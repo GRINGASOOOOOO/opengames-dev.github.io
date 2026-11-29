@@ -15,7 +15,7 @@ adding a game. [README.md](../README.md) contains runnable setup commands;
 | Timed direct targets and pointer/keyboard actions | [Whac-A-Mole game](../whac-a-mole/game.js), [styles](../whac-a-mole/style.css) |
 | Real-time physics, one-button input, hover-until-first-action start | [Flap game](../flap/game.js), [pure logic](../flap/logic.js) |
 | Rectangular canvas, extra on-screen buttons, held vs. repeated input | [Blocks game](../blocks/game.js), [pure logic](../blocks/logic.js), [layout](../blocks/style.css) |
-| Fixed-resolution (640×360) canvas with in-canvas menus, keyboard focus, saved progress, several mini-games | [Football Striker game](../football-striker/game.js), [drills](../football-striker/drills.js), [rules and data](../football-striker/logic.js), [art](../football-striker/art.js) |
+| Fixed-resolution (640×360) canvas with in-canvas menus, keyboard focus, saved progress, several mini-games, a scrolling tile world | [Football Striker game](../football-striker/game.js), [world](../football-striker/world.js), [drills](../football-striker/drills.js), [rules and data](../football-striker/logic.js), [art](../football-striker/art.js) |
 
 Create a lowercase hyphenated directory with index.html and game.js. Add style.css
 only for game-specific drawing/layout and logic.js when useful for rule tests.
@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-11-29`, on every page (homepage and source page included). When any
+`?v=2026-11-29.2`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -94,7 +94,8 @@ arrow navigation, following Memory/Mole. Decorative SVGs use aria-hidden=true.
 
 Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`,
 `opengames:<slug>:best:<difficulty>` where a best score exists, and
-`opengames:football-striker:career` (a validated JSON career, see D14). Helpers do not
+`opengames:football-striker:career` (a validated JSON career, version 2 with
+an upgrade path from version 1; see D14 and D15). Helpers do not
 save game sessions. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 

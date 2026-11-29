@@ -1,5 +1,5 @@
 (() => {
-  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, C = A.C;
+  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, C = A.C;
   const W = 640, H = 360, FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
   const SAVE_KEY = 'football-striker:career';
   const clamp = L.clamp;
@@ -8,7 +8,10 @@
   const statOvr = document.getElementById('ovr'), statLevel = document.getElementById('level'), statWeek = document.getElementById('week');
   let ctx = null, buttons = [], focusId = null, hoverId = null, keyboardMode = false;
   let career = null, scr = { name: 'title' }, match = null, paused = false, now = 0, last = 0, frameId = 0, toastMsg = null, changedAt = 0;
-  const held = { left: false, right: false, up: false, down: false };
+  // Open-world state: the generated city, the player on foot, camera, people to talk to, and the open dialog.
+  let world = null, pl = null, npcs = [], dialog = null, joy = null, moveTarget = null, saveTimer = 0, promptKey = '';
+  const cam = { x: 0, y: 0 };
+  const held = { left: false, right: false, up: false, down: false, run: false };
   const holdPointers = new Map();
   let dragPointer = null;
   const ui = OG.createUI({ restart, togglePause });
@@ -20,9 +23,19 @@
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const randomName = () => pick(FIRST) + ' ' + pick(LAST);
   const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+  // What activities cost. Hours pass only when you do something; walking is free.
+  const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25] };
+  const TAXI = 20, HOTEL = 90, LATE = 23;
+  const BOOT_SHOP = [[5, 'Flamingo', 250], [6, 'Silver', 300], [7, 'Violet', 350], [8, 'Mint', 350], [9, 'Sunburst', 400]];
+  const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', boots: 'Boot Room', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach' };
 
   // ---------- Saving ----------
-  function save() { if (career) OG.storage.set(SAVE_KEY, JSON.stringify(career)); syncStats(); }
+  function save() {
+    if (!career) return;
+    if (pl && world) Object.assign(career.world, { x: Math.round(pl.x), y: Math.round(pl.y), dir: pl.dir });
+    OG.storage.set(SAVE_KEY, JSON.stringify(career));
+    syncStats();
+  }
   function load() { return L.validate(OG.storage.get(SAVE_KEY, '')); }
   function syncStats() {
     statOvr.textContent = career ? String(L.ovr(career)) : '–';
@@ -41,6 +54,7 @@
       while (str.length > 1 && ctx.measureText(str + '…').width > o.max) str = str.slice(0, -1);
       str += '…';
     }
+    if (o.shadow) { ctx.fillStyle = o.shadow; ctx.fillText(str, x + 1, y + 1); }
     ctx.fillStyle = o.color || C.ink;
     ctx.fillText(str, x, y);
     return ctx.measureText(str).width;
@@ -111,6 +125,11 @@
     if (level) { ctx.fillStyle = colors[level]; ctx.fill(); ctx.strokeStyle = A.darker(colors[level], .7); ctx.lineWidth = Math.max(1, r / 4); ctx.stroke(); }
     else { ctx.strokeStyle = '#b9bcb0'; ctx.lineWidth = 1.5; ctx.stroke(); }
   }
+  function coin(x, y, amount, color = C.ink) {
+    ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(x + 5, y - 4, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#a87b1c'; ctx.fillRect(x + 4, y - 7, 2, 6);
+    return text(Number(amount).toLocaleString('en-US'), x + 13, y, { size: 11.5, weight: 800, color }) + 13;
+  }
   function header(title, back, right) {
     ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, 40);
     if (back) button('back', 8, 6, 74, 28, '← Back', { size: 12, dark: true, onPress: back });
@@ -128,7 +147,7 @@
     const w = Math.min(124, (W - 24 - (list.length - 1) * 6) / list.length);
     list.forEach(([id, label], i) => button('tab-' + id, 12 + i * (w + 6), y, w, 30, label, { size: 12, selected: id === current, onPress: () => onPick(id) }));
   }
-  function toast(message) { toastMsg = { text: message, t: 3 }; ui.announce(message); }
+  function toast(message) { toastMsg = { text: message, t: 3.2 }; ui.announce(message); }
 
   // ---------- Career helpers ----------
   const country = () => L.COUNTRY[career.country];
@@ -164,6 +183,48 @@
     return D.create(mentor.drill, cfg);
   }
 
+  // ---------- Calendar, energy and money ----------
+  const wd = () => career.world;
+  const clock = h => { const mins = Math.round(h * 60); return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`; };
+  const dayName = d => L.DAYS[(d ?? wd().day) - 1];
+  const isMatchDay = () => wd().day === L.MATCH_DAY && !wd().played && career.week <= 10;
+  const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
+  const homeName = () => L.CITY[wd().home].name;
+  // Why an activity cannot happen now, or '' when it can.
+  function blockReason(hours, energy = 0, money = 0) {
+    const w = wd();
+    if (money && career.money < money) return `Needs ${money} cash`;
+    if (energy && w.energy < energy) return `Needs ${energy} energy`;
+    if (w.hour + hours > LATE) return 'Too late today';
+    if (isMatchDay() && w.hour + hours > L.KICKOFF) return 'Match at 15:00';
+    return '';
+  }
+  function spend(hours, energy = 0, money = 0) {
+    const w = wd();
+    w.hour = Math.round((w.hour + hours) * 4) / 4;
+    w.energy = clamp(w.energy - energy, 0, 100);
+    career.money -= money;
+  }
+  const costText = (hours, energy, money) => [hours ? `${hours} h` : '', energy ? `${energy} energy` : '', money ? `${money} cash` : ''].filter(Boolean).join(' · ');
+  function sleep(kind) {
+    const w = wd();
+    let missed = null;
+    if (isMatchDay()) {
+      missed = L.missMatch(career);
+      const events = L.advanceWeek(career);
+      w.played = true;
+      if (events.includes('season')) { w.day = 7; }
+    }
+    const intl = intlToday();
+    if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
+    w.day = w.day % 7 + 1; w.hour = 8; w.energy = kind === 'bench' ? 60 : 100; w.daily = {};
+    if (w.day === 1) w.played = false;
+    dialog = null;
+    save();
+    if (career.week > 10) { go('season'); return; }
+    toast(missed ? `You slept through the match (${missed.for}–${missed.against}). ${dayName()} morning.` : `${dayName()} morning · energy ${w.energy}`);
+  }
+
   // ---------- Screens ----------
   function go(name, data = {}) {
     scr = { name, ...data };
@@ -171,8 +232,9 @@
     changedAt = performance.now();
     focusId = data.focus || null;
     hoverId = null;
-    const spoken = { title: 'Title screen', create: 'Create your player', hub: 'Career hub', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Inbox', season: 'Season review', result: 'Training result', drill: 'Drill', match: 'Match day' }[name];
-    if (spoken && name !== 'drill') ui.announce(spoken + (name === 'hub' && career ? `. Season ${career.season}, week ${Math.min(career.week, 10)}. Overall ${L.ovr(career)}.` : ''));
+    if (name !== 'world') { joy = null; moveTarget = null; }
+    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play' }[name];
+    if (spoken) ui.announce(spoken);
     syncStats();
   }
 
@@ -189,7 +251,7 @@
     ctx.save(); ctx.translate(4, 4);
     text('STRIKER', 320, 156, { size: 72, weight: 900, color: '#23352d', align: 'center' }); ctx.restore();
     text('STRIKER', 320, 156, { size: 72, weight: 900, color: C.gold, align: 'center' });
-    text('Build a player. Learn from legends. Become one.', 320, 182, { size: 14, color: C.chalk, align: 'center' });
+    text('Build a player. Explore the world. Learn from legends.', 320, 182, { size: 14, color: C.chalk, align: 'center' });
     if (scr.confirm) {
       panel(170, 200, 300, 120, { fill: '#f8f7f2f5' });
       wrap('Start a new career? Your current career will be replaced.', 190, 228, 260, 18, { size: 14, weight: 700 });
@@ -199,14 +261,19 @@
     }
     const saved = career;
     if (saved) {
-      button('continue', 220, 202, 200, 50, 'Continue career', { primary: true, sub: `${saved.name} · ${saved.playPos} · ${L.ovr(saved)} OVR`, onPress: () => go(saved.week > 10 ? 'season' : 'hub') });
+      button('continue', 220, 202, 200, 50, 'Continue career', { primary: true, sub: `${saved.name} · ${saved.playPos} · ${L.ovr(saved)} OVR`, onPress: continueCareer });
       button('new', 220, 260, 200, 38, 'New career', { onPress: () => { scr.confirm = true; focusId = 'cancel'; } });
     } else button('new', 220, 214, 200, 50, 'New career', { primary: true, sub: 'Create your player', onPress: startCreate });
+  }
+  function continueCareer() {
+    if (career.week > 10) { go('season'); return; }
+    enterCity(wd().city, 'saved');
+    go('world');
   }
 
   // Character creation
   function startCreate() {
-    go('create', { step: 1, draft: { name: randomName(), country: 'ENG', position: 'ST', look: { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right' } } });
+    go('create', { step: 1, draft: { name: randomName(), country: 'ENG', position: 'ST', look: { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: L.CELEBRATIONS[0] } } });
     nameInput.value = scr.draft.name;
   }
   function draftCareer() { return L.newCareer({ ...scr.draft, name: scr.draft.name || 'Player' }); }
@@ -220,7 +287,7 @@
       text('Name', 24, 62, { size: 12, weight: 700, color: C.muted });
       button('random-name', 334, 70, 96, 34, 'Random', { size: 12, onPress: () => { dr.name = randomName(); nameInput.value = dr.name; } });
       text('Country', 24, 124, { size: 12, weight: 700, color: C.muted });
-      text('Where you start shapes which clubs scout you first.', 90, 124, { size: 11, color: C.muted });
+      text('Your home city, and which clubs scout you first.', 90, 124, { size: 11, color: C.muted });
       L.COUNTRIES.forEach((c, i) => {
         const x = 24 + (i % 6) * 100, y = 132 + Math.floor(i / 6) * 54;
         button('country-' + c.id, x, y, 94, 48, '', { selected: dr.country === c.id, onPress: () => { dr.country = c.id; } });
@@ -229,8 +296,8 @@
       });
       const c = L.COUNTRY[dr.country];
       const scouts = [c.league ? `${c.name} (home)` : null, ...c.links.map(id => L.COUNTRY[id]?.name || id)].filter(Boolean);
-      text(`${c.heritage.name}: ${c.heritage.desc}`, 24, 314, { size: 12, weight: 700, max: 470 });
-      text(`Scouted most by: ${scouts.join(', ')}`, 24, 334, { size: 12, color: C.muted, max: 470 });
+      text(`${c.heritage.name}: ${c.heritage.desc} · You grow up in ${L.CITY[L.HOME_CITY[c.id]].name}.`, 24, 314, { size: 12, weight: 700, max: 476 });
+      text(`Scouted most by: ${scouts.join(', ')}`, 24, 334, { size: 12, color: C.muted, max: 476 });
       next('Next', !dr.name.trim(), !dr.name.trim() ? 'Enter a name' : '');
     } else if (step === 2) {
       A.turf(ctx, 24, 50, 190, 300, 30);
@@ -261,25 +328,35 @@
     } else if (step === 3) {
       const look = dr.look;
       A.turf(ctx, 24, 50, 190, 250, 30);
-      A.portrait(ctx, 55, 56, 8, look, ['#2f6b5e', '#f4f2e8'], {});
-      A.runner(ctx, 119, 294, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, look.foot === 'Left' ? -1 : 1);
-      const row = (label, y) => text(label, 232, y + 20, { size: 12, weight: 700, color: C.muted });
-      row('Skin', 52);
-      A.SKIN.forEach((color, i) => { button('skin-' + i, 330 + i * 48, 52, 42, 30, '', { selected: look.skin === i, onPress: () => { look.skin = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, 58, 26, 18); });
-      row('Hair', 92);
-      button('hair-prev', 330, 92, 40, 30, '◀', { onPress: () => { look.hair = (look.hair + 6) % 7; } });
-      text(A.HAIR_NAMES[look.hair], 430, 112, { size: 14, weight: 700, align: 'center' });
-      button('hair-next', 490, 92, 40, 30, '▶', { onPress: () => { look.hair = (look.hair + 1) % 7; } });
-      row('Hair colour', 132);
-      A.HAIR.forEach((color, i) => { button('hc-' + i, 330 + i * 48, 132, 42, 30, '', { selected: look.hairColor === i, onPress: () => { look.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, 138, 26, 18); });
-      row('Boots', 172);
-      A.BOOTS.forEach((color, i) => { button('boots-' + i, 330 + i * 48, 172, 42, 30, '', { selected: look.boots === i, onPress: () => { look.boots = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, 178, 26, 18); ctx.strokeStyle = C.line; ctx.strokeRect(338.5 + i * 48, 178.5, 25, 17); });
-      row('Strong foot', 212);
-      ['Left', 'Right'].forEach((foot, i) => button('foot-' + foot, 330 + i * 96, 212, 90, 30, foot, { size: 12, selected: look.foot === foot, onPress: () => { look.foot = foot; } }));
-      row('Shirt number', 252);
-      button('num-prev', 330, 252, 40, 30, '◀', { onPress: () => { look.number = look.number <= 1 ? 99 : look.number - 1; } });
-      text(look.number, 430, 273, { size: 16, weight: 800, align: 'center' });
-      button('num-next', 490, 252, 40, 30, '▶', { onPress: () => { look.number = look.number >= 99 ? 1 : look.number + 1; } });
+      A.portrait(ctx, 55, 54, 8, look, ['#2f6b5e', '#f4f2e8'], {});
+      A.runner(ctx, 90, 294, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, look.foot === 'Left' ? -1 : 1);
+      ctx.save(); ctx.translate(170, 290); ctx.scale(2, 2); A.walker(ctx, 0, 0, look, ['#2f6b5e', '#f4f2e8'], {}, ['down', 'right', 'up', 'left'][Math.floor(now * 1.2) % 4], Math.floor(now * 6) % 4); ctx.restore();
+      const row = (label, y) => text(label, 232, y + 19, { size: 12, weight: 700, color: C.muted });
+      const rowY = i => 48 + i * 32;
+      row('Skin', rowY(0));
+      A.SKIN.forEach((color, i) => { button('skin-' + i, 330 + i * 48, rowY(0), 42, 28, '', { selected: look.skin === i, onPress: () => { look.skin = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(0) + 6, 26, 16); });
+      row('Hair', rowY(1));
+      button('hair-prev', 330, rowY(1), 40, 28, '◀', { onPress: () => { look.hair = (look.hair + 6) % 7; } });
+      text(A.HAIR_NAMES[look.hair], 430, rowY(1) + 19, { size: 14, weight: 700, align: 'center' });
+      button('hair-next', 490, rowY(1), 40, 28, '▶', { onPress: () => { look.hair = (look.hair + 1) % 7; } });
+      row('Hair colour', rowY(2));
+      A.HAIR.forEach((color, i) => { button('hc-' + i, 330 + i * 48, rowY(2), 42, 28, '', { selected: look.hairColor === i, onPress: () => { look.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(2) + 6, 26, 16); });
+      row('Boots', rowY(3));
+      A.BOOTS.slice(0, 5).forEach((color, i) => { button('boots-' + i, 330 + i * 48, rowY(3), 42, 28, '', { selected: look.boots === i, onPress: () => { look.boots = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(3) + 6, 26, 16); ctx.strokeStyle = C.line; ctx.strokeRect(338.5 + i * 48, rowY(3) + 6.5, 25, 15); });
+      row('Height', rowY(4));
+      Object.entries(L.HEIGHTS).forEach(([name, h], i) => button('height-' + name, 330 + i * 96, rowY(4), 90, 28, `${name} · ${h.cm}`, { size: 11, selected: look.height === name, onPress: () => { look.height = name; } }));
+      row('Strong foot', rowY(5));
+      ['Left', 'Right'].forEach((foot, i) => button('foot-' + foot, 330 + i * 96, rowY(5), 90, 28, foot, { size: 12, selected: look.foot === foot, onPress: () => { look.foot = foot; } }));
+      row('Shirt number', rowY(6));
+      button('num-prev', 330, rowY(6), 40, 28, '◀', { onPress: () => { look.number = look.number <= 1 ? 99 : look.number - 1; } });
+      text(look.number, 430, rowY(6) + 20, { size: 16, weight: 800, align: 'center' });
+      button('num-next', 490, rowY(6), 40, 28, '▶', { onPress: () => { look.number = look.number >= 99 ? 1 : look.number + 1; } });
+      row('Celebration', rowY(7));
+      const ci = L.CELEBRATIONS.indexOf(look.celebration);
+      button('celeb-prev', 330, rowY(7), 40, 28, '◀', { onPress: () => { look.celebration = L.CELEBRATIONS[(ci + L.CELEBRATIONS.length - 1) % L.CELEBRATIONS.length]; } });
+      text(look.celebration, 430, rowY(7) + 19, { size: 13, weight: 700, align: 'center', max: 110 });
+      button('celeb-next', 490, rowY(7), 40, 28, '▶', { onPress: () => { look.celebration = L.CELEBRATIONS[(ci + 1) % L.CELEBRATIONS.length]; } });
+      text(look.height === 'Short' ? 'Short: quicker and nimbler, weaker in duels.' : look.height === 'Tall' ? 'Tall: stronger in duels, a little slower.' : 'Average height: balanced.', 540, rowY(4) + 12, { size: 9.5, color: C.muted, max: 96 });
       button('prev', 228, 310, 100, 42, 'Back', { onPress: () => { scr.step--; } });
       next();
     } else {
@@ -289,20 +366,21 @@
       A.flag(ctx, c.id, 160, 66, 42, 28);
       text(L.ovr(preview), 238, 120, { size: 34, weight: 900, color: C.gold, align: 'center' });
       text(dr.position, 238, 140, { size: 13, weight: 800, color: C.chalk, align: 'center' });
-      text(dr.name, 40, 200, { size: 19, weight: 800, color: C.chalk, max: 220 });
-      text(`${p.name} · ${c.name}`, 40, 220, { size: 12, color: C.chalk, max: 220 });
-      text(`#${dr.look.number} · ${dr.look.foot} foot · Age 17`, 40, 240, { size: 12, color: C.chalk });
+      text(dr.name, 40, 196, { size: 19, weight: 800, color: C.chalk, max: 220 });
+      text(`${p.name} · ${c.name}`, 40, 214, { size: 12, color: C.chalk, max: 220 });
+      text(`#${dr.look.number} · ${dr.look.foot} foot · ${L.HEIGHTS[dr.look.height].cm} cm · Age 17`, 40, 232, { size: 12, color: C.chalk, max: 226 });
+      text(`Celebration: ${dr.look.celebration}`, 40, 248, { size: 11, color: '#f4f2e8cc', max: 226 });
       ['PAC', 'SHO', 'DRI', 'PAS', 'DEF'].forEach((label, i) => {
         const x = 40 + i * 44;
-        text(label, x, 264, { size: 10, weight: 700, color: '#f4f2e8bb' });
-        text(L.mainStat(preview.stats, L.MAINS[i]), x, 286, { size: 18, weight: 900, color: C.chalk });
+        text(label, x, 270, { size: 10, weight: 700, color: '#f4f2e8bb' });
+        text(L.mainStat(preview.stats, L.MAINS[i]), x, 292, { size: 18, weight: 900, color: C.chalk });
       });
       panel(290, 50, 338, 252);
       text('Your story starts here', 306, 76, { size: 16, weight: 800 });
-      let y = wrap(`You join ${preview.league.teams[0].name} in the ${c.name} Youth League.`, 306, 100, 306, 18, { size: 13 });
+      let y = wrap(`You live in ${L.CITY[L.HOME_CITY[c.id]].name} and play for ${preview.league.teams[0].name} in the ${c.name} Youth League.`, 306, 100, 306, 18, { size: 13 });
       const scouts = [c.league ? L.LEAGUES[c.league].name : null, ...c.links.map(id => L.LEAGUES[id].name)].filter(Boolean);
       y = wrap(`Scouts who watch ${c.name} most: ${scouts.join(', ')}.`, 306, y + 6, 306, 18, { size: 13, color: C.muted });
-      y = wrap('Stats only grow by completing lessons with legends and current stars. Level up in matches and lessons to earn skill points for your trees.', 306, y + 6, 306, 18, { size: 13, color: C.muted });
+      y = wrap('Walk the city, find mentors and fly to meet legends abroad. Only their lessons raise your stats. Be at your stadium by 15:00 every Saturday.', 306, y + 6, 306, 18, { size: 13, color: C.muted });
       button('prev', 290, 310, 100, 42, 'Back', { onPress: () => { scr.step--; } });
       next('Start career');
     }
@@ -310,88 +388,29 @@
   function beginCareer() {
     const dr = scr.draft;
     career = L.newCareer({ ...dr, name: dr.name.trim().slice(0, 18) || 'Player' });
+    enterCity(wd().home, 'home');
     save();
-    go('hub', { focus: 'train' });
-    toast(`Welcome to ${myTeam().name}!`);
+    go('world');
+    dialog = { title: `Welcome to ${world.city.name}`, text: `You live here and play for ${myTeam().name}. Walk with the arrow keys or drag on the left of the screen. Press Space or tap A to talk and enter places. Your phone has the map, skills and calendar.`, options: [{ label: "Let's go", primary: true, onPress: () => { dialog = null; } }] };
+    focusId = 'dialog-0';
   }
 
-  // Career hub
-  function drawHub() {
-    menuBg();
-    const team = myTeam(), c = country();
-    ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, 40);
-    A.badge(ctx, 12, 6, 24, team.colors);
-    text(team.name, 44, 20, { size: 14, weight: 800, color: C.chalk, max: 300 });
-    text(career.league.name, 44, 34, { size: 10, color: '#f4f2e8bb', max: 300 });
-    text(`Season ${career.season} · Week ${Math.min(career.week, 10)} of 10`, W - 14, 20, { size: 13, weight: 700, color: C.chalk, align: 'right' });
-    text(`Age ${career.age} · ${career.trophies.length} trophies`, W - 14, 34, { size: 10, color: '#f4f2e8bb', align: 'right' });
-    // Player card
-    panel(12, 50, 220, 300);
-    ctx.save(); rr(12, 50, 220, 150, [10, 10, 0, 0]); ctx.clip(); A.turf(ctx, 12, 50, 220, 150, 22); ctx.restore();
-    A.portrait(ctx, 66, 66, 7, career.look, team.colors, equippedAcc(), nation());
-    A.flag(ctx, c.id, 22, 60, 30, 20);
-    panel(176, 58, 48, 50, { fill: '#23352de6', stroke: 'transparent', radius: 8 });
-    text(L.ovr(career), 200, 88, { size: 22, weight: 900, color: C.gold, align: 'center' });
-    text(career.playPos, 200, 102, { size: 11, weight: 800, color: C.chalk, align: 'center' });
-    text(career.name, 24, 222, { size: 16, weight: 800, max: 196 });
-    text(`${L.POSITIONS[career.playPos].name} · #${career.look.number}${career.learned.length ? ' · All-Round' : ''}`, 24, 238, { size: 11, color: C.muted, max: 196 });
-    text(`${L.repTitle(career.rep)}`, 24, 262, { size: 12, weight: 700 });
-    text(`${career.rep} rep`, 220, 262, { size: 11, color: C.muted, align: 'right' });
-    bar(24, 268, 196, 6, career.rep / 1000, C.orange);
-    text(`Level ${career.level}`, 24, 292, { size: 12, weight: 700 });
-    text(`${career.xp} / ${L.xpNeeded(career.level)} XP`, 220, 292, { size: 11, color: C.muted, align: 'right' });
-    bar(24, 298, 196, 6, career.xp / L.xpNeeded(career.level));
-    text(career.sp ? `${career.sp} skill point${career.sp > 1 ? 's' : ''} to spend` : 'No skill points yet', 24, 324, { size: 12, weight: 700, color: career.sp ? C.accent : C.muted });
-    text(`Role: ${L.squadRole(career, team.rating)}`, 24, 340, { size: 11, color: C.muted });
-    // Next match
-    const intl = L.intlFixture(career), fx = intl || L.fixture(career);
-    panel(244, 50, 384, 114);
-    if (fx) {
-      text(intl ? `International duty · Week ${career.week}` : `Next match · Week ${career.week}`, 258, 70, { size: 11, weight: 700, color: intl ? C.orange : C.muted });
-      const home = fx.home, away = fx.away;
-      if (intl) A.flag(ctx, home.id, 258, 80, 30, 20); else A.badge(ctx, 260, 78, 26, home.colors);
-      text(home.name, 296, 96, { size: 13, weight: 800, max: 112 });
-      text('vs', 432, 96, { size: 12, weight: 700, color: C.muted, align: 'center' });
-      if (intl) A.flag(ctx, away.id, 448, 80, 30, 20); else A.badge(ctx, 450, 78, 26, away.colors);
-      text(away.name, 486, 96, { size: 13, weight: 800, max: 130 });
-      text(`${fx.isHome ? 'Home' : 'Away'} · ${L.squadRole(career, fx.us.rating)} · Team ${Math.round(L.teamStrength(career, fx.us))} vs ${fx.them.rating}`, 258, 146, { size: 11, color: C.muted, max: 230 });
-      button('play', 506, 118, 112, 38, 'Play match', { primary: true, onPress: () => startMatch(fx) });
-    } else text('Season complete', 258, 100, { size: 14, weight: 700 });
-    const place = L.standings(career.league).findIndex(row => row.team.id === career.club) + 1;
-    const offers = career.offers.length;
-    const grid = [
-      ['train', 'Train', `${career.sessions} of 2 sessions left`, () => go('mentors', { page: 0 })],
-      ['trees', 'Skill trees', career.sp ? `${career.sp} SP to spend` : 'Moves · perks · gear', () => go('trees', { tab: 'moves' })],
-      ['player', 'Player', 'Stats · moves · kit', () => go('player', { tab: 'stats' })],
-      ['league', 'League', career.league.results.length ? `${ord(place)} of 6` : 'Season starts now', () => go('league')],
-      ['inbox', offers ? `Offers (${offers})` : 'Inbox', offers ? 'Clubs want you!' : `${career.inbox.length} message${career.inbox.length === 1 ? '' : 's'}`, () => go('inbox', { page: 0 })],
-      ['menu', 'Main menu', 'Saved automatically', () => { save(); go('title', { focus: 'continue' }); }]
-    ];
-    grid.forEach(([id, label, sub, onPress], i) => button(id, 244 + (i % 3) * 130, 172 + Math.floor(i / 3) * 64, 124, 58, label, { sub, onPress, selected: (id === 'inbox' && offers > 0) || (id === 'trees' && career.sp > 0) }));
-    const news = career.inbox[0];
-    panel(244, 302, 384, 48);
-    if (news) {
-      text(news.title, 256, 321, { size: 12, weight: 800, max: 290 });
-      text(news.when, 616, 321, { size: 10, color: C.muted, align: 'right' });
-      text(news.body, 256, 339, { size: 11, color: C.muted, max: 360 });
-    }
-  }
-
-  // Mentors
+  // ---------- Mentors ----------
+  const mentorSorted = () => L.MENTORS.slice().sort((a, b) => L.mentorUnlockLevel(career, a) - L.mentorUnlockLevel(career, b));
   function drawMentors() {
     menuBg();
-    header('Mentors', () => go('hub', { focus: 'train' }), `${career.sessions} of 2 training sessions left this week`);
-    const list = L.MENTORS.slice().sort((a, b) => L.mentorUnlockLevel(career, a) - L.mentorUnlockLevel(career, b));
+    header('Mentors', () => go('phone', { focus: 'app-mentors' }), 'Meet each mentor in their city');
+    const list = mentorSorted();
     const pages = Math.ceil(list.length / 8);
     const page = clamp(scr.page || 0, 0, pages - 1);
     list.slice(page * 8, page * 8 + 8).forEach((m, i) => {
       const x = 12 + (i % 4) * 155, y = 50 + Math.floor(i / 4) * 136, w = 149, h = 130;
-      const need = L.mentorUnlockLevel(career, m), locked = career.level < need;
-      button('mentor-' + m.id, x, y, w, h, '', { onPress: () => go('mentor', { id: m.id, back: page }) });
+      const need = L.mentorUnlockLevel(career, m), locked = career.level < need, here = world && world.city.id === m.at;
+      button('mentor-' + m.id, x, y, w, h, '', { selected: here, onPress: () => go('mentor', { id: m.id, back: page, view: true }) });
       ctx.save(); rr(x + 6, y + 6, 54, 60, 6); ctx.clip(); A.turf(ctx, x + 6, y + 6, 54, 60, 12); A.portrait(ctx, x + 9, y + 9, 3, m.look, m.kit, {}); ctx.restore();
       A.flag(ctx, m.country, x + 68, y + 10, 24, 16);
       text(m.kind, x + 68, y + 42, { size: 10, weight: 700, color: m.kind === 'Legend' ? C.orange : C.accent });
-      text(m.city, x + 68, y + 56, { size: 10, color: C.muted, max: 76 });
+      text(here ? 'In this city' : L.CITY[m.at].name, x + 68, y + 56, { size: 10, weight: here ? 800 : 400, color: here ? C.accent : C.muted, max: 76 });
       text(m.name, x + 8, y + 84, { size: 13, weight: 800, max: w - 16 });
       text(`“${m.nick}”`, x + 8, y + 99, { size: 11, weight: 700, color: '#8a6416', max: w - 16 });
       text(m.stats.map(s => L.LABEL[s]).join(' · '), x + 8, y + 113, { size: 10, color: C.muted, max: w - 16 });
@@ -409,32 +428,40 @@
       button('page-next', 548, 326, 80, 28, 'Next ▶', { size: 12, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
     }
   }
+  function mentorSpotLabel(m) {
+    const npc = npcs.find(n => n.type === 'mentor' && n.id === m.id);
+    return npc ? npc.place : PLACE[(PREF[m.drill] || [])[0]] || 'city';
+  }
   function drawMentor() {
     menuBg();
     const m = L.MENTOR[scr.id];
-    header(`${m.name} · ${m.nick}`, () => go('mentors', { page: scr.back || 0, focus: 'mentor-' + m.id }), `${career.sessions} of 2 sessions left`);
+    const here = !scr.view && world && world.city.id === m.at;
+    header(`${m.name} · ${m.nick}`, () => scr.view ? go('mentors', { page: scr.back || 0, focus: 'mentor-' + m.id }) : go('world'), here ? `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy` : `Lives in ${L.CITY[m.at].name}`);
     ctx.save(); rr(12, 50, 236, 300, 10); ctx.clip(); A.turf(ctx, 12, 50, 236, 300, 24); ctx.restore();
     A.portrait(ctx, 82, 58, 6, m.look, m.kit, {});
     text(m.name, 24, 186, { size: 16, weight: 800, color: C.chalk, max: 210 });
     text(`“${m.nick}”`, 24, 204, { size: 13, weight: 700, color: C.gold });
     A.flag(ctx, m.country, 24, 212, 24, 16);
-    text(`${m.kind} · ${m.city}`, 54, 225, { size: 11, color: C.chalk, max: 180 });
+    text(`${m.kind} · ${L.CITY[m.at].name}`, 54, 225, { size: 11, color: C.chalk, max: 180 });
     panel(22, 238, 216, 104, { fill: '#f8f7f2f2' });
     const locked = career.level < L.mentorUnlockLevel(career, m);
-    wrap(locked ? `Come back when you reach level ${L.mentorUnlockLevel(career, m)}. Then we will talk.` : m.intro, 34, 260, 194, 17, { size: 12.5 });
+    const said = locked ? `Come back when you reach level ${L.mentorUnlockLevel(career, m)}. Then we will talk.` : here ? m.intro : `Find me at the ${PLACE[(PREF[m.drill] || [])[0]] || 'park'} in ${L.CITY[m.at].name}. Fly there from any airport.`;
+    wrap(said, 34, 260, 194, 17, { size: 12.5 });
     text(`Teaches ${m.stats.map(s => L.LABEL[s]).join(' and ')}`, 34, 332, { size: 10.5, weight: 700, color: C.accent, max: 194 });
+    const [hours, energy] = COST.lesson;
     for (let tier = 1; tier <= 5; tier++) {
       const state = L.lessonState(career, m, tier), y = 50 + (tier - 1) * 54;
       const [p0, s0] = L.lessonGain(tier, state.medal || 0), [p3, s3] = L.lessonGain(tier, 3);
+      const reason = here ? blockReason(hours, energy) : `Meet in ${L.CITY[m.at].name}`;
       let sub;
       if (!state.open) sub = `Locked · ${state.reason}`;
-      else if (state.medal === 3) sub = 'Gold earned · replay for XP';
-      else sub = `Gold gives +${p3 - p0} ${L.LABEL[m.stats[0]]}, +${s3 - s0} ${L.LABEL[m.stats[1]]}`;
-      if (state.open && !career.sessions) sub = 'No sessions left · play this week’s match';
-      button('lesson-' + tier, 260, y, 368, 48, `Lesson ${tier} · ${L.LESSON_NAME[tier - 1]}`, { align: 'left', sub, disabled: !state.open || !career.sessions, onPress: () => openLesson(m, tier) });
+      else if (reason) sub = reason;
+      else if (state.medal === 3) sub = `Gold earned · replay for practice · ${costText(hours, energy)}`;
+      else sub = `Gold: +${p3 - p0} ${L.LABEL[m.stats[0]]}, +${s3 - s0} ${L.LABEL[m.stats[1]]} · ${costText(hours, energy)}`;
+      button('lesson-' + tier, 260, y, 368, 48, `Lesson ${tier} · ${L.LESSON_NAME[tier - 1]}`, { align: 'left', sub, disabled: !state.open || !!reason, onPress: () => openLesson(m, tier) });
       for (let k = 1; k <= 3; k++) medal(560 + k * 18, y + 24, 6, (state.medal || 0) >= k ? k : 0);
     }
-    text('Each lesson uses 1 of your 2 weekly sessions.', 260, 336, { size: 11, color: C.muted, max: 368 });
+    text(here ? 'A better medal gives bigger stat gains. Replays only add a little XP.' : 'Lessons happen in person. Book a flight at the airport.', 260, 336, { size: 11, color: C.muted, max: 368 });
   }
   function openLesson(mentor, tier) {
     go('drill', { lesson: { mentor: mentor.id, tier }, drill: lessonDrill(mentor, tier), focus: 'start' });
@@ -454,9 +481,11 @@
     for (const line of d.how) y = wrap(line, 140, y, 360, 18, { size: 13 }) + 2;
     text(d.controls, 140, y + 6, { size: 12, color: C.muted, max: 360 });
     const by = top + height - 54;
+    const charge = scr.lesson ? COST.lesson : scr.side ? COST[scr.side.kind] : null;
     if (scr.lesson) button('drill-back', 140, by, 110, 40, 'Back', { onPress: () => go('mentor', { id: scr.lesson.mentor, focus: 'lesson-' + scr.lesson.tier }) });
-    button('start', 390, by, 110, 40, scr.lesson ? 'Start' : 'Play', { primary: true, sub: scr.lesson && !scr.started ? '1 session' : '', onPress: () => {
-      if (scr.lesson && !scr.started) { career.sessions--; scr.started = true; save(); }
+    else if (scr.side && !scr.started) button('drill-back', 140, by, 110, 40, 'Not now', { onPress: () => go('world') });
+    button('start', 390, by, 110, 40, scr.lesson ? 'Start' : 'Play', { primary: true, sub: charge && !scr.started ? costText(charge[0], charge[1]) : '', onPress: () => {
+      if (charge && !scr.started) { spend(charge[0], charge[1]); scr.started = true; save(); }
       d.begin(); focusId = null; canvas.focus({ preventScroll: true });
     } });
   }
@@ -469,13 +498,14 @@
       save();
       go('result', { lesson: scr.lesson, result: d.result, outcome, before, focus: 'done' });
       ui.announce(`${['No medal', 'Bronze', 'Silver', 'Gold'][d.result.medal]}. ${d.result.summary}.`);
-    } else momentStep(d.result);
+    } else if (scr.side) sideStep(d.result);
+    else momentStep(d.result);
   }
   function drawResult() {
     menuBg();
     const { result, outcome, before, lesson } = scr;
     const m = L.MENTOR[lesson.mentor];
-    header(`${m.nick} · Lesson ${lesson.tier}`, null, `${career.sessions} of 2 sessions left`);
+    header(`${m.nick} · Lesson ${lesson.tier}`, null, `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy`);
     panel(110, 52, 420, 296);
     const level = result.medal;
     medal(170, 112, 32, level);
@@ -491,10 +521,11 @@
       text(`${career.stats[sub]} (+${amount})`, 460, y + 9, { size: 12, weight: 800, color: C.good });
       y += 22;
     });
-    else { text(level ? 'You matched your best medal. No new stat gains this time.' : 'No medal, no stat gains. Try again next session.', 130, y + 9, { size: 12, color: C.muted, max: 380 }); y += 22; }
-    text(`+${40 + 20 * lesson.tier + level * 15} XP · Level ${career.level}`, 130, y + 16, { size: 12, weight: 700, color: C.accent });
+    else { text(level ? 'You matched your best medal. No new stat gains this time.' : 'No medal, no stat gains. Try again when you have the energy.', 130, y + 9, { size: 12, color: C.muted, max: 380 }); y += 22; }
+    text(`+${outcome.xp} XP · Level ${career.level}`, 130, y + 16, { size: 12, weight: 700, color: C.accent });
     outcome.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill point${lv.points > 1 ? 's' : ''}`, 130, y + 36 + i * 16, { size: 12, weight: 800, color: C.orange }));
-    button('again', 130, 300, 160, 38, 'Train again', { sub: career.sessions ? '1 session' : 'No sessions left', disabled: !career.sessions || !L.lessonState(career, m, lesson.tier).open, onPress: () => openLesson(m, lesson.tier) });
+    const reason = blockReason(...COST.lesson);
+    button('again', 130, 300, 160, 38, 'Train again', { sub: reason || costText(...COST.lesson), disabled: !!reason || !L.lessonState(career, m, lesson.tier).open, onPress: () => openLesson(m, lesson.tier) });
     button('done', 350, 300, 160, 38, 'Done', { primary: true, onPress: () => go('mentor', { id: m.id, focus: 'lesson-' + lesson.tier }) });
   }
 
@@ -520,7 +551,7 @@
   }
   function drawTrees() {
     menuBg();
-    header('Skill trees', () => go('hub', { focus: 'trees' }), `${career.sp} skill point${career.sp === 1 ? '' : 's'}`);
+    header('Skill trees', () => go('phone', { focus: 'app-skills' }), `${career.sp} skill point${career.sp === 1 ? '' : 's'}`);
     tabs(TREE_TABS, scr.tab, id => { scr.tab = id; scr.sel = null; });
     let nodes = [];
     if (scr.tab === 'moves') {
@@ -585,7 +616,7 @@
   const PLAYER_TABS = [['stats', 'Stats'], ['moves', 'Skill moves'], ['locker', 'Locker'], ['positions', 'Positions']];
   function drawPlayer() {
     menuBg();
-    header(`${career.name}`, () => go('hub', { focus: 'player' }), `${L.ovr(career)} OVR · ${career.playPos} · ${L.repTitle(career.rep)}`);
+    header(`${career.name}`, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-player' }), `${L.ovr(career)} OVR · ${career.playPos} · ${L.repTitle(career.rep)}`);
     tabs(PLAYER_TABS, scr.tab, id => { scr.tab = id; });
     if (scr.tab === 'stats') {
       L.MAINS.forEach((main, i) => {
@@ -610,7 +641,7 @@
       });
       const t = career.totals;
       text(`Career: ${t.apps} apps · ${t.goals} goals · ${t.assists} assists · ${t.tackles} stops · ${t.motm} star ratings · ${career.intl.caps} caps · ${career.trophies.length} trophies`, 24, 330, { size: 11.5, max: 592 });
-      text('Stats only grow through mentor lessons. Bars show 20–99.', 24, 346, { size: 10.5, color: C.muted });
+      text(`Form ${career.form} · ${L.HEIGHTS[career.look.height || 'Average'].cm} cm · ${career.money.toLocaleString('en-US')} cash · Stats only grow through mentor lessons.`, 24, 346, { size: 10.5, color: C.muted, max: 592 });
     } else if (scr.tab === 'moves') {
       const slots = L.moveSlots(career), known = L.knownMoves(career);
       text(`Equipped ${career.equipped.length} of ${slots} slots`, 12, 100, { size: 14, weight: 800 });
@@ -658,7 +689,7 @@
   // League
   function drawLeague() {
     menuBg();
-    header(career.league.name, () => go('hub', { focus: 'league' }), `Season ${career.season}`);
+    header(career.league.name, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-league' }), `Season ${career.season}`);
     panel(12, 50, 404, 300);
     const cols = [['P', 266], ['W', 292], ['D', 316], ['L', 340], ['GD', 368], ['Pts', 400]];
     text('#', 24, 72, { size: 11, weight: 800, color: C.muted });
@@ -690,6 +721,7 @@
     });
   }
 
+
   // Inbox and transfers
   function offerCard(offer, i, x, y, w, onSign) {
     const club = L.CLUBS[offer.club], league = L.LEAGUES[club.league];
@@ -697,18 +729,20 @@
     A.badge(ctx, x + 10, y + 10, 30, club.colors, club.short);
     text(club.name, x + 50, y + 24, { size: 13, weight: 800, max: w - 160 });
     text(`${league.name} · ${'★'.repeat(club.tier)}`, x + 50, y + 40, { size: 10.5, color: C.muted, max: w - 160 });
-    text(`${offer.role} · ${L.clubRating(club)} rated · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 55, { size: 10, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 160 });
+    text(`${offer.role} · ${L.clubRating(club)} rated · ${L.CITY[L.LEAGUE_CITY[club.league]].name} · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 55, { size: 10, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 160 });
     button('sign-' + i, x + w - 100, y + 12, 88, 38, 'Sign', { primary: true, onPress: onSign });
   }
   function drawInbox() {
     menuBg();
-    header('Inbox', () => go('hub', { focus: 'inbox' }), career.offers.length ? `${career.offers.length} transfer offer${career.offers.length > 1 ? 's' : ''}` : '');
+    header('Inbox', () => go('phone', { focus: 'app-inbox' }), career.offers.length ? `${career.offers.length} transfer offer${career.offers.length > 1 ? 's' : ''}` : '');
     let y = 50;
     if (career.offers.length) {
       text('Transfer offers · window closes after week 7', 12, y + 14, { size: 12, weight: 800, color: C.orange });
       career.offers.forEach((offer, i) => offerCard(offer, i, 12 + (i % 2) * 312, y + 22 + Math.floor(i / 2) * 68, 304, () => {
         const club = L.CLUBS[offer.club];
-        L.joinClub(career, offer.club); save(); go('hub', { focus: 'play' }); toast(`Signed for ${club.name}!`);
+        L.joinClub(career, offer.club);
+        enterCity(wd().home, 'home');
+        save(); go('world'); toast(`Signed for ${club.name}! Welcome to ${world.city.name}.`);
       }));
       y += 26 + Math.ceil(career.offers.length / 2) * 68;
     }
@@ -740,38 +774,713 @@
       text(label, 28, 152 + i * 24, { size: 12.5, color: C.muted }); text(value, 246, 152 + i * 24, { size: 14, weight: 800, align: 'right' });
     });
     text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 11.5, weight: 700, max: 220 });
-    text(`Trophies: ${career.trophies.length}`, 28, 308, { size: 11.5, color: C.muted });
+    text(`Trophies: ${career.trophies.length} · Cash: ${career.money.toLocaleString('en-US')}`, 28, 308, { size: 11.5, color: C.muted, max: 220 });
     text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 12, weight: 800, color: C.accent, max: 220 });
     text('Summer transfer window', 276, 66, { size: 13, weight: 800 });
     const finish = clubId => {
       if (clubId) L.joinClub(career, clubId);
       delete career.pendingSeason;
       L.startSeason(career);
+      enterCity(wd().home, 'home');
       save();
-      go('hub', { focus: 'play' });
+      go('world');
+      toast(`Season ${career.season} · ${world.city.name}`);
     };
     career.offers.slice(0, 4).forEach((offer, i) => offerCard(offer, i, 276, 76 + i * 66, 352, () => finish(offer.club)));
     if (!career.youth || !career.offers.length) button('stay', 276, 76 + Math.min(4, career.offers.length) * 66, 352, 34, career.youth ? 'Stay in the academy' : `Stay at ${myTeam().name}`, { onPress: () => finish(null) });
   }
 
+  // ---------- Open world ----------
+  const PREF = { sprint: ['beach', 'track'], endurance: ['beach', 'track'], finishing: ['trainpitch', 'park'], power: ['trainpitch', 'park'], long: ['trainpitch', 'park'], combo: ['park', 'beach'], slalom: ['park', 'beach'], pass: ['trainpitch', 'park'], cross: ['trainpitch', 'park'], tackle: ['gym', 'trainpitch'], strength: ['gym', 'trainpitch'], quiz: ['museum', 'cafe'] };
+  const CHAT = ['Lovely day for a kickabout.', 'The park pitch is free if you fancy a game.', 'Have you been to the Football Museum? Your trophies could end up there one day.', 'Traffic is terrible today.', 'My cousin plays in an academy too!', 'The café does a great smoothie before training.', 'They say a legend trains people here sometimes.', 'Mind the cars at the crossings!'];
+  const CHAT_FAMOUS = name => [`Wait… you're ${name}! Can I get a selfie?`, `Big game this Saturday, ${name}. Score one for me!`, 'My kids have your shirt!', 'I saw your highlights last week. Unreal.'];
+  function stadiumFor(cityId) {
+    if (cityId === wd().home) { const t = myTeam(); return { name: t.name, colors: t.colors }; }
+    const leagueId = Object.keys(L.LEAGUE_CITY).find(k => L.LEAGUE_CITY[k] === cityId);
+    if (leagueId) { const top = L.LEAGUES[leagueId].clubs[0]; return { name: top.name, colors: top.colors }; }
+    const c = L.CITY[cityId];
+    return { name: `${c.name} FC`, colors: L.COUNTRY[c.country].kit };
+  }
+  function enterCity(cityId, at) {
+    const w = wd();
+    w.city = cityId;
+    world = WD.generate(L.CITY[cityId], { home: cityId === w.home, stadium: stadiumFor(cityId) });
+    const spot = at === 'saved' && w.x != null ? { x: w.x, y: w.y - 8 } : at === 'airport' ? world.spawn.airport : at === 'hotel' ? world.spawn.hotel : world.spawn.home;
+    pl = { x: spot.x, y: spot.y + 8, dir: at === 'saved' ? w.dir || 'down' : 'down', dist: 0, moving: false, carry: false };
+    if (!WD.canStand(world, pl.x, pl.y)) { const s = world.spawn.home; pl.x = s.x; pl.y = s.y + 8; }
+    dialog = null;
+    setupNpcs();
+    snapCamera();
+  }
+  function setupNpcs() {
+    npcs = [];
+    const mentor = L.MENTORS.find(m => m.at === world.city.id);
+    if (mentor) {
+      let spot = null;
+      for (const kind of PREF[mentor.drill]) { spot = world.spots.find(s => s.kind === kind); if (spot) break; }
+      spot ||= world.spawn.home;
+      const door = ['gym', 'museum', 'cafe'].includes(spot.kind);
+      npcs.push({ type: 'mentor', id: mentor.id, x: spot.x + (door ? 28 : 0), y: spot.y + (door ? 2 : 0), dir: 'down', look: { ...mentor.look, boots: 0 }, kit: mentor.kit, place: PLACE[spot.kind] || 'park' });
+    }
+    const pp = world.parkPitch, boots = world.spots.find(s => s.kind === 'boots');
+    const rng = L.seeded(world.city.id.length * 97 + career.week);
+    npcs.push({ type: 'kidquest', x: pp.x - 30, y: pp.y + pp.h - 6, dir: 'right', look: WD.randomLook(rng), kit: ['#e07b39', '#252921'], pants: '#3f5a7a' });
+    npcs.push({ type: 'shopquest', x: boots.x + 30, y: boots.y + 2, dir: 'left', look: WD.randomLook(rng), kit: ['#f4f2e8', '#3f5a7a'], pants: '#252921' });
+    for (const n of npcs) if (!WD.canStand(world, n.x, n.y)) { n.x -= 16; }
+  }
+  function questState() {
+    const w = wd(), key = `${world.city.id}:${career.season}:${career.week}`;
+    if (!w.quests[key]) {
+      const targets = ['stadium', 'training', 'museum', 'gym', 'airport', 'cafe'].filter(kind => world.spots.some(s => s.kind === kind));
+      w.quests = { [key]: { ball: 'new', ballPos: WD.randomGrassSpot(world), delivery: 'new', target: pick(targets) } };
+    }
+    return w.quests[key];
+  }
+  function snapCamera() {
+    cam.x = clamp(Math.round(pl.x - W / 2), 0, WD.PW - W);
+    cam.y = clamp(Math.round(pl.y - 10 - H / 2), 0, WD.PH - H);
+  }
+  const kitNow = () => clubKit();
+  function openLessonFor(id) {
+    const m = L.MENTOR[id];
+    for (let tier = 1; tier <= 5; tier++) { const s = L.lessonState(career, m, tier); if (s.open && s.medal < 3) return tier; }
+    return 0;
+  }
+  function updatePlayer(dt) {
+    if (dialog) { pl.moving = false; return; }
+    let vx = (held.right ? 1 : 0) - (held.left ? 1 : 0), vy = (held.down ? 1 : 0) - (held.up ? 1 : 0), run = held.run;
+    if (vx || vy) moveTarget = null;
+    if (joy) {
+      const dx = joy.x - joy.ox, dy = joy.y - joy.oy, len = Math.hypot(dx, dy);
+      if (len > 6) { vx = dx / len; vy = dy / len; run = len > 34; }
+    } else if (moveTarget && !vx && !vy) {
+      const dx = moveTarget.x - pl.x, dy = moveTarget.y - pl.y, len = Math.hypot(dx, dy);
+      if (len < 3) moveTarget = null; else { vx = dx / len; vy = dy / len; run = run || len > 140; }
+    }
+    const len = Math.hypot(vx, vy);
+    if (len) {
+      vx /= len; vy /= len;
+      const step = (run ? 138 : 82) * dt;
+      let moved = false;
+      if (WD.canStand(world, pl.x + vx * step, pl.y)) { pl.x += vx * step; moved = true; }
+      if (WD.canStand(world, pl.x, pl.y + vy * step)) { pl.y += vy * step; moved = true; }
+      if (!moved) moveTarget = null;
+      pl.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+      if (moved) pl.dist += step;
+      pl.moving = moved;
+    } else pl.moving = false;
+    const q = questState();
+    if (q.ball === 'search' && Math.hypot(q.ballPos.x - pl.x, q.ballPos.y - pl.y) < 16) { q.ball = 'found'; OGAudio.play('success'); toast('Found the ball! Take it back to the kid in the park.'); save(); }
+    for (const n of npcs) if (Math.hypot(n.x - pl.x, n.y - pl.y) < 70) { const dx = pl.x - n.x, dy = pl.y - n.y; n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
+    snapCamera();
+  }
+  // Everything the player can talk to or enter from where they stand.
+  function interactables() {
+    const list = [];
+    for (const s of world.spots) if (s.kind && s.r) list.push({ x: s.x, y: s.y, r: s.r, kind: s.kind, spot: s });
+    for (const n of npcs) list.push({ x: n.x, y: n.y, r: 22, kind: n.type, npc: n });
+    world.fans.forEach(f => list.push({ x: f.x, y: f.y, r: 18, kind: 'fan', fan: f }));
+    const captain = world.kids[0];
+    list.push({ x: captain.x, y: captain.y, r: 22, kind: 'pickup' });
+    for (const wk of world.walkers) list.push({ x: wk.x, y: wk.y, r: 16, kind: 'chat', walker: wk });
+    return list;
+  }
+  function nearest() {
+    if (!pl) return null;
+    let best = null, bd = Infinity;
+    // Doors and named people win over passers-by who happen to walk past.
+    for (const t of interactables()) { const raw = Math.hypot(t.x - pl.x, t.y - pl.y), d = raw + (t.kind === 'chat' ? 30 : 0); if (raw < t.r && d < bd) { bd = d; best = t; } }
+    return best;
+  }
+  function promptLabel(t) {
+    const q = questState();
+    if (t.spot && q.delivery === 'carrying' && t.kind === q.target) return 'Deliver the boots';
+    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', boots: 'Boot Room', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat' }[t.kind] || 'Look';
+  }
+  function openDialog(d) { dialog = d; focusId = 'dialog-0'; changedAt = performance.now(); ui.announce(`${d.title}. ${d.text}`); }
+  const closeDialog = () => { dialog = null; };
+  const leave = (label = 'Leave') => ({ label, onPress: closeDialog });
+  function reward(money, rep, xp) {
+    career.money += money; career.rep = Math.min(1000, career.rep + rep);
+    const levels = L.addXP(career, xp);
+    save();
+    return `+${money} cash · +${rep} reputation · +${xp} XP${levels.length ? ` · Level ${career.level}!` : ''}`;
+  }
+  function interact(t) {
+    if (!t) return;
+    const w = wd(), q = questState(), atHome = world.city.id === w.home, first = career.name.split(' ')[0];
+    if (t.spot && q.delivery === 'carrying' && t.kind === q.target) {
+      q.delivery = 'done';
+      OGAudio.play('success');
+      openDialog({ title: 'Delivery complete', text: `The kit man signs for the boots. "Cheers, ${first}!" ${reward(120, 2, 15)}`, options: [leave('Nice')] });
+      return;
+    }
+    switch (t.kind) {
+      case 'mentor': go('mentor', { id: t.npc.id, focus: 'lesson-' + (openLessonFor(t.npc.id) || 1) }); return;
+      case 'home': openDialog({ title: 'Home', text: isMatchDay() ? 'It is match day! If you sleep now you will miss the game.' : `${dayName()} ${clock(w.hour)}. Sleep to restore your energy. Tomorrow is ${dayName(w.day % 7 + 1)}.`, options: [
+        { label: 'Sleep', sub: isMatchDay() ? 'Miss the match' : 'Until 08:00', primary: !isMatchDay(), onPress: () => sleep('home') },
+        { label: 'Locker', sub: 'Kit and accessories', onPress: () => { dialog = null; go('player', { tab: 'locker', back: 'world' }); } }, leave()] }); return;
+      case 'hotel': {
+        const broke = career.money < HOTEL;
+        openDialog({ title: 'Hotel', text: atHome ? 'A comfortable room, though your own bed is free.' : `A room for the night costs ${HOTEL}. ${isMatchDay() ? 'Careful: it is match day.' : ''}`, options: [
+          { label: 'Book a room', sub: broke ? `Needs ${HOTEL} cash` : `${HOTEL} cash · full energy`, primary: !broke, disabled: broke, onPress: () => { career.money -= HOTEL; sleep('hotel'); } },
+          ...(broke ? [{ label: 'Lobby sofa', sub: 'Free · 60 energy', onPress: () => sleep('bench') }] : []), leave()] }); return;
+      }
+      case 'stadium': {
+        const fx = L.fixture(career);
+        if (atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: `${fx.home.name} vs ${fx.away.name}, kick-off 15:00. The squad is in the dressing room.`, options: [{ label: 'Play the match', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
+        else if (atHome) openDialog({ title: stadiumFor(world.city.id).name, text: fx ? `Next match: Saturday 15:00, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Report here on match day.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, leave()] });
+        else openDialog({ title: stadiumFor(world.city.id).name, text: `A famous ground. Your own club plays in ${homeName()}.`, options: [leave()] });
+        return;
+      }
+      case 'training': {
+        let textLine, options = [leave()];
+        if (!atHome) textLine = `${stadiumFor(world.city.id).name} train here. Your club trains in ${homeName()}.`;
+        else if (w.day > 5) textLine = 'No squad training at the weekend.';
+        else if (w.daily.training) textLine = 'You already trained with the squad today. The manager noticed.';
+        else {
+          const reason = blockReason(...COST.training);
+          textLine = `Squad training. Impress the manager to raise your form (now ${career.form}). Better form helps you start matches.`;
+          options = [{ label: 'Train with the squad', sub: reason || costText(...COST.training), primary: !reason, disabled: !!reason, onPress: () => startSide('training') }, leave()];
+        }
+        openDialog({ title: 'Training ground', text: textLine, options }); return;
+      }
+      case 'gym': {
+        const reason = w.daily.gym ? 'Done today' : blockReason(...COST.gym);
+        openDialog({ title: 'Gym', text: 'Weights, bikes and a recovery pool. A session keeps you sharp: +4 form.', options: [{ label: 'Work out', sub: reason || costText(...COST.gym), primary: !reason, disabled: !!reason, onPress: () => { spend(...COST.gym); w.daily.gym = true; career.form = clamp(career.form + 4, 0, 100); const lv = L.addXP(career, 10); save(); dialog = null; toast(`Good session. Form ${career.form} · +10 XP${lv.length ? ` · Level ${career.level}!` : ''}`); } }, leave()] }); return;
+      }
+      case 'cafe': case 'boots': case 'barber': go('shop', { kind: t.kind, draft: { hair: career.look.hair, hairColor: career.look.hairColor } }); return;
+      case 'museum': go('museum'); return;
+      case 'airport': go('airport', { sel: w.city === w.home ? null : w.home }); return;
+      case 'fan': {
+        const key = 'fan' + t.fan.id;
+        if (w.daily[key]) { openDialog({ title: 'Fan', text: 'Thanks again! See you Saturday!', options: [leave('Bye')] }); return; }
+        w.daily[key] = true; career.rep = Math.min(1000, career.rep + 1); save();
+        openDialog({ title: 'Fan', text: career.rep >= 150 ? `"${first}! Sign my shirt, please!" You sign it. +1 reputation` : `"Are you in the academy? I'll remember your name!" You sign a scrap of paper. +1 reputation`, options: [leave('Bye')] }); return;
+      }
+      case 'pickup': {
+        if (w.daily.pickup) { openDialog({ title: 'Street football', text: '"Good game earlier! Come back tomorrow."', options: [leave('Bye')] }); return; }
+        const reason = blockReason(...COST.pickup);
+        openDialog({ title: 'Street football', text: '"We need one more! Beat our last defender and score, if you can."', options: [{ label: 'Play', sub: reason || costText(...COST.pickup), primary: !reason, disabled: !!reason, onPress: () => startSide('pickup') }, leave('Not now')] }); return;
+      }
+      case 'kidquest': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit };
+        if (q.ball === 'new') openDialog({ title: 'A worried kid', portrait, text: '"I kicked my ball over a fence somewhere in the city. Can you find it? It is on some grass. Check your phone map!"', options: [{ label: 'I will find it', primary: true, onPress: () => { q.ball = 'search'; save(); dialog = null; } }, leave('Not now')] });
+        else if (q.ball === 'search') openDialog({ title: 'A worried kid', portrait, text: '"Any luck? The map on your phone shows where it landed."', options: [leave('Still looking')] });
+        else if (q.ball === 'found') { q.ball = 'done'; OGAudio.play('success'); openDialog({ title: 'A happy kid', portrait, text: `"My ball! Thank you!" ${reward(60, 3, 15)}`, options: [leave('No problem')] }); }
+        else openDialog({ title: 'Kid', portrait, text: '"Thanks again! The others are playing at the pitch."', options: [leave('Bye')] });
+        return;
+      }
+      case 'shopquest': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit };
+        if (q.delivery === 'new') openDialog({ title: 'Boot Room owner', portrait, text: `"Could you take these boots to the ${PLACE[q.target]}? The kit man ordered them. I will pay 120."`, options: [{ label: 'Take the boots', primary: true, onPress: () => { q.delivery = 'carrying'; save(); dialog = null; toast(`Deliver the boots to the ${PLACE[q.target]}`); } }, leave('Not now')] });
+        else if (q.delivery === 'carrying') openDialog({ title: 'Boot Room owner', portrait, text: `"The ${PLACE[q.target]} is waiting for them!"`, options: [leave('On my way')] });
+        else openDialog({ title: 'Boot Room owner', portrait, text: '"Thanks for the help this week. Come in and look at the new boots!"', options: [leave('Bye')] });
+        return;
+      }
+      case 'chat': {
+        const famous = career.rep >= 150;
+        const line = pick(famous ? CHAT_FAMOUS(first) : CHAT);
+        openDialog({ title: 'Passer-by', portrait: { look: t.walker.look, kit: t.walker.kit }, text: line, options: [leave('Bye')] }); return;
+      }
+    }
+  }
+  // Squad training and street football reuse the match-moment drills.
+  function startSide(kind) {
+    dialog = null;
+    const moment = kind === 'pickup' ? 'attack' : pick(L.POSITIONS[career.playPos].moments);
+    const seq = moment === 'attack' ? ['takeon', 'shot'] : [moment];
+    go('drill', { side: { kind, seq, step: 0 }, drill: sideDrill(kind, seq[0]), context: kind === 'training' ? 'Squad training: the manager is watching. Do well to raise your form.' : 'Street football in the park. Get past the last defender, then score.', focus: 'start' });
+  }
+  function sideDrill(kind, type, bonus) {
+    const cfg = drillConfig({ mode: 'moment', d: kind === 'pickup' ? .1 : .3, oppKit: kind === 'pickup' ? ['#e07b39', '#252921'] : ['#f2c94c', '#252921'], bonus, mentor: { name: '', nick: '' } });
+    if (type === 'takeon') cfg.moves = career.equipped.filter(id => L.movePool(career).has(id)).map(moveObj);
+    if (type === 'cross') cfg.side = ['RW', 'RB'].includes(career.playPos) ? 'right' : 'left';
+    return D.create(type, cfg);
+  }
+  function sideStep(result) {
+    const s = scr.side, w = wd();
+    if (s.seq[s.step] === 'takeon' && result.success) {
+      s.step++;
+      go('drill', { side: s, started: true, drill: sideDrill(s.kind, 'shot', result.bonus), context: 'Through on goal. Finish it!', focus: 'start' });
+      return;
+    }
+    const ok = !!result.success;
+    let title, body;
+    if (s.kind === 'training') {
+      w.daily.training = true;
+      career.form = clamp(career.form + (ok ? 8 : 3), 0, 100);
+      const lv = L.addXP(career, ok ? 25 : 10);
+      title = ok ? 'The manager is impressed' : 'Solid session';
+      body = `Form ${career.form} · +${ok ? 25 : 10} XP${lv.length ? ` · Level ${career.level}!` : ''}. Good form helps you start on Saturday.`;
+    } else {
+      w.daily.pickup = true;
+      career.rep = Math.min(1000, career.rep + (ok ? 2 : 0));
+      const lv = L.addXP(career, ok ? 20 : 8);
+      title = ok ? 'Golazo in the park!' : 'The kids win this time';
+      body = `${ok ? 'The kids cheer. +2 reputation · ' : ''}+${ok ? 20 : 8} XP${lv.length ? ` · Level ${career.level}!` : ''}`;
+    }
+    save();
+    go('world');
+    openDialog({ title, text: body, options: [leave('Back to the city')] });
+  }
+  function objective() {
+    const w = wd(), atHome = world.city.id === w.home;
+    const gate = world.spots.find(s => s.kind === 'stadium'), airport = world.spawn.airport;
+    if (career.week > 10) return { text: 'Season over: open your phone' };
+    if (isMatchDay()) return atHome ? { text: 'Match day! Be at the stadium by 15:00', target: gate } : { text: `Match day! Fly home to ${homeName()} before 15:00`, target: airport };
+    if (intlToday()) return { text: 'International duty today: go to the airport', target: airport };
+    if (w.hour >= LATE - .5 || w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
+    if (!atHome && w.day >= 5) return { text: `Fly home to ${homeName()} before Saturday`, target: airport };
+    const q = questState();
+    if (q.delivery === 'carrying') return { text: `Deliver the boots to the ${PLACE[q.target]}`, target: world.spots.find(s => s.kind === q.target) };
+    if (q.ball === 'found') return { text: 'Return the ball to the kid in the park', target: npcs.find(n => n.type === 'kidquest') };
+    if (q.ball === 'search') return { text: 'Find the lost ball (see your map)', target: q.ballPos };
+    const mentor = npcs.find(n => n.type === 'mentor');
+    if (mentor && openLessonFor(mentor.id) && wd().energy >= COST.lesson[1]) return { text: `Train with ${L.MENTOR[mentor.id].nick} at the ${mentor.place}`, target: mentor };
+    if (career.sp > 0) return { text: `${career.sp} skill point${career.sp > 1 ? 's' : ''} to spend: open your phone` };
+    if (atHome && w.day <= 5 && !w.daily.training) return { text: 'Train with the squad at the training ground', target: world.spots.find(s => s.kind === 'training') };
+    return { text: 'Explore, or fly to meet more mentors', target: airport };
+  }
+  function marker(x, y, color, label) {
+    panel(x - 7, y - 8, 14, 14, { fill: color, stroke: 'transparent', radius: 7 });
+    text(label, x, y + 3, { size: 10, weight: 900, color: C.ink, align: 'center' });
+  }
+  function worldExtras() {
+    const list = [{ x: pl.x, y: pl.y, draw: (sx, sy) => {
+      A.walker(ctx, sx, sy, career.look, kitNow(), equippedAcc(), pl.dir, pl.moving ? Math.floor(pl.dist / 7) % 4 : 0, nation());
+      const q = questState();
+      if (q.delivery === 'carrying') { ctx.fillStyle = '#b98a56'; ctx.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 10, 7); ctx.fillStyle = '#7a5434'; ctx.fillRect(Math.round(sx) - 5, Math.round(sy) - 28, 10, 1); }
+      if (q.ball === 'found') A.ball(ctx, sx + 7, sy - 3, 3);
+    } }];
+    const q = questState();
+    for (const n of npcs) list.push({ x: n.x, y: n.y, draw: (sx, sy) => {
+      A.walker(ctx, sx, sy, n.look, n.kit, {}, n.dir, 0, undefined, n.pants);
+      if (n.type === 'mentor') { const locked = career.level < L.mentorUnlockLevel(career, L.MENTOR[n.id]); marker(sx, sy - 32, locked ? '#b9bcb0' : openLessonFor(n.id) ? C.gold : '#9fd0a8', locked ? '…' : '!'); }
+      if (n.type === 'kidquest' && (q.ball === 'new' || q.ball === 'found')) marker(sx, sy - 32, '#8fc1e3', '?');
+      if (n.type === 'shopquest' && q.delivery === 'new') marker(sx, sy - 32, '#8fc1e3', '?');
+    } });
+    if (q.ball === 'search') list.push({ x: q.ballPos.x, y: q.ballPos.y, draw: (sx, sy) => A.ball(ctx, sx, sy - 3, 4) });
+    return list;
+  }
+  function drawMinimap(x, y, w, h, big) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    panel(x - 2, y - 2, w + 4, h + 4, { fill: '#23352de6', stroke: 'transparent', radius: 6 });
+    ctx.drawImage(world.mini, x, y, w, h);
+    const sx = w / WD.PW, sy = h / WD.PH;
+    if (!big) { ctx.strokeStyle = '#f8f7f2aa'; ctx.lineWidth = 1; ctx.strokeRect(x + cam.x * sx + .5, y + cam.y * sy + .5, W * sx, H * sy); }
+    const dot = (px, py, color, r = 2.5) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + px * sx, y + py * sy, r, 0, Math.PI * 2); ctx.fill(); };
+    const mentor = npcs.find(n => n.type === 'mentor');
+    if (mentor) dot(mentor.x, mentor.y, C.gold, big ? 5 : 2.5);
+    const q = questState();
+    if (q.ball === 'search') dot(q.ballPos.x, q.ballPos.y, '#ffffff', big ? 5 : 2.5);
+    const obj = objective();
+    if (obj.target) dot(obj.target.x, obj.target.y, '#8fc1e3', big ? 5 : 2.5);
+    dot(pl.x, pl.y, C.orange, big ? 5 : 3);
+    ctx.restore();
+  }
+  function phoneIcon(x, y, color = C.chalk) {
+    ctx.fillStyle = color; rr(x - 7, y - 11, 14, 22, 3); ctx.fill();
+    ctx.fillStyle = '#23352d'; ctx.fillRect(x - 5, y - 8, 10, 14);
+    ctx.fillStyle = color; ctx.fillRect(x - 2, y + 8, 4, 1);
+  }
+  function drawWorld() {
+    WD.draw(ctx, world, cam, worldExtras(), wd().hour, text);
+    const w = wd();
+    // Player card
+    panel(8, 8, 216, 54, { fill: '#f8f7f2ee', stroke: 'transparent' });
+    ctx.save(); rr(12, 12, 40, 46, 7); ctx.clip(); A.turf(ctx, 12, 12, 40, 46, 10); A.portrait(ctx, 16, 15, 2, career.look, kitNow(), equippedAcc(), nation()); ctx.restore();
+    text(career.name, 60, 25, { size: 12.5, weight: 800, max: 92 });
+    text(`${L.ovr(career)} ${career.playPos} · Lv ${career.level} · Form ${career.form}`, 60, 39, { size: 10, color: C.muted, max: 156 });
+    coin(156, 25, career.money);
+    text('Energy', 60, 54, { size: 9.5, weight: 700, color: C.muted });
+    bar(96, 48, 120, 7, w.energy / 100, w.energy < 25 ? C.bad : w.energy < 50 ? C.gold : C.good);
+    // Clock
+    panel(436, 8, 196, 44, { fill: '#23352de6', stroke: 'transparent' });
+    text(`${dayName()} ${clock(w.hour)}`, 448, 30, { size: 17, weight: 800, color: C.chalk });
+    text(`Week ${Math.min(career.week, 10)} · ${world.city.name}`, 448, 45, { size: 10, color: '#f4f2e8cc', max: 142 });
+    A.flag(ctx, world.city.country, 600, 16, 24, 16);
+    drawMinimap(532, 60, 98, 67);
+    button('phone', 478, 60, 46, 44, '', { dark: true, radius: 10, onPress: openPhone });
+    phoneIcon(501, 78); text('Phone', 501, 100, { size: 8.5, weight: 700, color: C.chalk, align: 'center' });
+    // Objective
+    const obj = objective();
+    ctx.font = font(11, 700);
+    const ow = Math.min(420, ctx.measureText(obj.text).width + 38);
+    panel(8, 68, ow, 22, { fill: '#23352dd9', stroke: 'transparent', radius: 11 });
+    ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(19, 79, 3.5, 0, Math.PI * 2); ctx.fill();
+    text(obj.text, 28, 83, { size: 11, weight: 700, color: C.chalk, max: ow - 30 });
+    if (obj.target && !dialog) {
+      const tx = obj.target.x - cam.x, ty = obj.target.y - 12 - cam.y;
+      if (tx < 16 || tx > W - 16 || ty < 100 || ty > H - 16) {
+        const cx = W / 2, cy = H / 2 + 20, a = Math.atan2(ty - cy, tx - cx);
+        const ex = clamp(cx + Math.cos(a) * 400, 24, W - 24);
+        // Keep the arrow clear of the minimap, phone and A button.
+        const ey = clamp(cy + Math.sin(a) * 400, ex > 466 ? 142 : 104, ex > 540 ? 266 : H - 24);
+        ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+        ctx.fillStyle = '#23352dcc'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -6); ctx.lineTo(-4, 6); ctx.fill();
+        ctx.restore();
+      } else if (!OG.reducedMotion.matches) {
+        ctx.fillStyle = C.gold; const bob = Math.sin(now * 5) * 2;
+        ctx.beginPath(); ctx.moveTo(tx, ty - 26 + bob); ctx.lineTo(tx - 5, ty - 34 + bob); ctx.lineTo(tx + 5, ty - 34 + bob); ctx.fill();
+      }
+    }
+    if (dialog) { drawDialog(); return; }
+    const t = nearest();
+    const label = t ? promptLabel(t) : '';
+    if (label !== promptKey) { promptKey = label; if (label) ui.announce(label + '. Press Space.'); }
+    if (t) {
+      ctx.font = font(12, 700);
+      const pw = ctx.measureText(label).width + 64;
+      panel(W / 2 - pw / 2, 300, pw, 28, { fill: '#f8f7f2f2', stroke: 'transparent', radius: 14 });
+      panel(W / 2 - pw / 2 + 5, 304, 34, 20, { fill: C.ink, stroke: 'transparent', radius: 10 });
+      text(keyboardMode ? 'Space' : 'A', W / 2 - pw / 2 + 22, 318, { size: 10, weight: 800, color: C.paper, align: 'center' });
+      text(label, W / 2 - pw / 2 + 46, 319, { size: 12, weight: 700 });
+    }
+    button('act', 566, 280, 62, 62, 'A', { control: true, radius: 31, size: 24, disabled: !t, onPress: () => interact(nearest()) });
+    if (joy) {
+      ctx.strokeStyle = '#f8f7f2aa'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 34, 0, Math.PI * 2); ctx.stroke();
+      const dx = joy.x - joy.ox, dy = joy.y - joy.oy, len = Math.min(34, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
+      ctx.fillStyle = '#f8f7f2cc'; ctx.beginPath(); ctx.arc(joy.ox + Math.cos(a) * len, joy.oy + Math.sin(a) * len, 14, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function drawDialog() {
+    const d = dialog, x = 16, y = 208, w = 608, h = 144;
+    panel(x, y, w, h, { fill: '#f8f7f2f7' });
+    let tx = x + 16;
+    if (d.portrait) {
+      ctx.save(); rr(x + 12, y + 12, 64, 74, 8); ctx.clip(); A.turf(ctx, x + 12, y + 12, 64, 74, 16); A.portrait(ctx, x + 12, y + 14, 4, d.portrait.look, d.portrait.kit, {}); ctx.restore();
+      tx = x + 88;
+    }
+    text(d.title, tx, y + 28, { size: 15, weight: 800, max: w - (tx - x) - 16 });
+    wrap(d.text, tx, y + 48, w - (tx - x) - 20, 17, { size: 12.5, maxLines: 3 });
+    const n = d.options.length, bw = Math.min(190, (w - 32 - (n - 1) * 8) / n);
+    d.options.forEach((o, i) => button('dialog-' + i, x + w - 16 - (n - i) * bw - (n - 1 - i) * 8, y + h - 50, bw, 40, o.label, { primary: o.primary, sub: o.sub, disabled: o.disabled, size: 13, onPress: o.onPress }));
+  }
+  function openPhone() { if (scr.name === 'world' && !dialog) go('phone', { focus: 'app-player' }); }
+
+  // ---------- Phone and its apps ----------
+  const APPS = [
+    ['player', 'Player', '#2f6b5e', () => go('player', { tab: 'stats' })],
+    ['skills', 'Skill trees', '#b8483a', () => go('trees', { tab: 'moves' })],
+    ['map', 'City map', '#2f5f8a', () => go('map')],
+    ['calendar', 'Calendar', '#d9a441', () => go('calendar')],
+    ['mentors', 'Mentors', '#5b3a6e', () => go('mentors', { page: 0 })],
+    ['league', 'League', '#3c7a4a', () => go('league')],
+    ['inbox', 'Inbox', '#e07b39', () => go('inbox', { page: 0 })],
+    ['help', 'How to play', '#7a7f86', () => go('help')],
+    ['quit', 'Save & quit', '#252921', () => { save(); go('title', { focus: 'continue' }); }]
+  ];
+  function appIcon(id, x, y) {
+    ctx.fillStyle = '#f8f7f2'; ctx.strokeStyle = '#f8f7f2'; ctx.lineWidth = 2;
+    if (id === 'player') { ctx.beginPath(); ctx.arc(x, y - 4, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x - 8, y + 3, 16, 7); }
+    if (id === 'skills') { ctx.beginPath(); ctx.moveTo(x - 7, y + 7); ctx.lineTo(x, y - 6); ctx.lineTo(x + 7, y + 7); ctx.stroke(); for (const [a, b] of [[x, y - 7], [x - 7, y + 7], [x + 7, y + 7]]) { ctx.beginPath(); ctx.arc(a, b, 3, 0, Math.PI * 2); ctx.fill(); } }
+    if (id === 'map') { ctx.beginPath(); ctx.arc(x, y - 3, 6, Math.PI, 0); ctx.lineTo(x, y + 9); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#2f5f8a'; ctx.beginPath(); ctx.arc(x, y - 3, 2.5, 0, Math.PI * 2); ctx.fill(); }
+    if (id === 'calendar') { ctx.strokeRect(x - 8, y - 7, 16, 15); ctx.fillRect(x - 8, y - 7, 16, 4); ctx.fillRect(x - 4, y + 1, 3, 3); ctx.fillRect(x + 2, y + 1, 3, 3); }
+    if (id === 'mentors') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 9; ctx.lineTo(x + Math.cos(a) * r, y + 1 + Math.sin(a) * r); } ctx.fill(); }
+    if (id === 'league') { ctx.fillRect(x - 8, y + 2, 4, 7); ctx.fillRect(x - 2, y - 5, 4, 14); ctx.fillRect(x + 4, y - 1, 4, 10); }
+    if (id === 'inbox') { ctx.strokeRect(x - 8, y - 5, 16, 12); ctx.beginPath(); ctx.moveTo(x - 8, y - 5); ctx.lineTo(x, y + 2); ctx.lineTo(x + 8, y - 5); ctx.stroke(); }
+    if (id === 'help') text('?', x, y + 7, { size: 18, weight: 900, color: '#f8f7f2', align: 'center' });
+    if (id === 'quit') { ctx.beginPath(); ctx.arc(x, y + 1, 7, -Math.PI * .3, Math.PI * 1.3); ctx.stroke(); ctx.fillRect(x - 1, y - 9, 2, 9); }
+  }
+  function drawPhone() {
+    WD.draw(ctx, world, cam, worldExtras(), wd().hour, text);
+    ctx.fillStyle = '#16201ccc'; ctx.fillRect(0, 0, W, H);
+    rr(196, 10, 248, 340, 24); ctx.fillStyle = '#1d2622'; ctx.fill();
+    rr(206, 28, 228, 306, 14); ctx.fillStyle = '#eef1ea'; ctx.fill();
+    ctx.fillStyle = '#1d2622'; rr(300, 16, 40, 6, 3); ctx.fill();
+    text(`${dayName()} ${clock(wd().hour)}`, 218, 46, { size: 11, weight: 800 });
+    text(world.city.name, 422, 46, { size: 10.5, color: C.muted, align: 'right', max: 120 });
+    APPS.forEach(([id, label, color, open], i) => {
+      const x = 218 + (i % 3) * 70, y = 58 + Math.floor(i / 3) * 84;
+      const badge = id === 'inbox' && career.offers.length ? career.offers.length : id === 'skills' && career.sp ? career.sp : 0;
+      button('app-' + id, x, y, 64, 78, '', { onPress: open, radius: 12 });
+      panel(x + 12, y + 8, 40, 40, { fill: color, stroke: 'transparent', radius: 11 });
+      appIcon(id, x + 32, y + 28);
+      text(label, x + 32, y + 66, { size: 10, weight: 700, align: 'center', max: 62 });
+      if (badge) { panel(x + 44, y + 2, 18, 16, { fill: C.bad, stroke: 'transparent', radius: 8 }); text(badge, x + 53, y + 14, { size: 10, weight: 800, color: '#fff', align: 'center' }); }
+    });
+    button('phone-close', 262, 306, 116, 24, 'Close', { size: 11, radius: 12, onPress: () => go('world') });
+  }
+  function drawMap() {
+    menuBg();
+    header(`${world.city.name} · Map`, () => go('phone', { focus: 'app-map' }), `Taxi ${TAXI} cash · 15 min`);
+    drawMinimap(14, 50, 432, 296, true);
+    const sx = 432 / WD.PW, sy = 296 / WD.PH;
+    const places = [...world.places];
+    const mentor = npcs.find(n => n.type === 'mentor');
+    if (mentor) places.unshift({ kind: 'mentor', label: `${L.MENTOR[mentor.id].nick} (mentor)`, x: mentor.x, y: mentor.y });
+    const q = questState();
+    if (q.ball === 'search') places.unshift({ kind: 'ball', label: 'Lost ball', x: q.ballPos.x, y: q.ballPos.y });
+    for (const p of places) {
+      if (p.kind === 'mentor' || p.kind === 'ball') continue;
+      const px = 14 + p.x * sx, py = 50 + p.y * sy;
+      panel(px - 3, py - 3, 6, 6, { fill: C.ink, stroke: 'transparent', radius: 3 });
+      text(p.label, px + 5, py + 4, { size: 9.5, weight: 800, color: '#f8f7f2', shadow: '#23352d', max: 110 });
+    }
+    text('You', 14 + pl.x * sx + 7, 50 + pl.y * sy + 4, { size: 9.5, weight: 900, color: C.orange, shadow: '#23352d' });
+    text('Taxi to', 456, 62, { size: 12, weight: 800, color: C.muted });
+    const step = Math.min(21, 280 / Math.max(1, places.length));
+    places.forEach((p, i) => {
+      const reason = blockReason(.25, 0, TAXI);
+      button('taxi-' + i, 456, 68 + i * step, 172, step - 2, p.label, { size: step < 19 ? 10 : 10.5, align: 'left', pad: 8, disabled: !!reason, radius: 6, onPress: () => taxi(p) });
+    });
+  }
+  function taxi(p) {
+    const reason = blockReason(.25, 0, TAXI);
+    if (reason) { toast(reason); return; }
+    spend(.25, 0, TAXI);
+    let x = p.x, y = p.y + 10;
+    for (let i = 0; i < 40 && !WD.canStand(world, x, y); i++) { x += (i % 2 ? -1 : 1) * (i + 1) * 4; }
+    pl.x = x; pl.y = y; pl.dir = 'down';
+    snapCamera(); save(); go('world'); toast(`Taxi to ${p.label}`);
+  }
+  function drawCalendar() {
+    menuBg();
+    const w = wd();
+    header('Calendar', () => go('phone', { focus: 'app-calendar' }), `Season ${career.season} · Week ${Math.min(career.week, 10)} of 10`);
+    const fx = L.fixture(career), intl = L.intlFixture(career);
+    for (let d = 1; d <= 7; d++) {
+      const x = 12 + (d - 1) * 88, today = d === w.day;
+      panel(x, 50, 82, 100, { fill: today ? C.tint : C.card, stroke: today ? C.accent : C.line });
+      text(L.DAYS[d - 1], x + 10, 70, { size: 13, weight: 800 });
+      if (today) text(clock(w.hour), x + 72, 70, { size: 10.5, weight: 700, color: C.accent, align: 'right' });
+      const lines = [];
+      if (d === 1) lines.push(['Payday', C.good]);
+      if (d <= 5) lines.push(['Training', C.muted]);
+      if (d === L.INTL_DAY && intl) lines.push([`Intl vs ${intl.them.short}`, C.orange]);
+      if (d === L.MATCH_DAY && fx) lines.push([`Match 15:00`, C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
+      if (d === 7) lines.push(['Rest day', C.muted]);
+      lines.forEach(([t, color], i) => text(t, x + 10, 90 + i * 15, { size: 10.5, weight: 700, color, max: 66 }));
+    }
+    text('Season', 12, 172, { size: 12, weight: 800, color: C.muted });
+    const index = career.league.teams.findIndex(t => t.id === career.club);
+    career.league.fixtures.forEach((round, i) => {
+      const x = 12 + i * 62, pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
+      const opp = career.league.teams[home ? pair[1] : pair[0]];
+      const res = career.league.results.find(r => r.week === i + 1 && (r.home === career.club || r.away === career.club));
+      const current = i + 1 === career.week;
+      panel(x, 180, 56, 62, { fill: current ? C.tint : C.card, stroke: current ? C.accent : C.line });
+      text(`W${i + 1}`, x + 8, 196, { size: 10, weight: 800, color: C.muted });
+      text(`${home ? 'H' : 'A'} ${opp.short}`, x + 8, 213, { size: 11, weight: 700 });
+      if (res) { const a = home ? res.hg : res.ag, b = home ? res.ag : res.hg; text(`${a}–${b}`, x + 8, 232, { size: 13, weight: 900, color: a > b ? C.good : a < b ? C.bad : C.muted }); }
+      else if (current) text('next', x + 8, 232, { size: 11, weight: 800, color: C.orange });
+    });
+    const pay = L.weeklyIncome(career);
+    panel(12, 252, 616, 98);
+    text('This week', 26, 274, { size: 13, weight: 800 });
+    text(`Wage ${pay.wage.toLocaleString('en-US')}${pay.sponsor ? ` + sponsors ${pay.sponsor}` : ''} every Monday · Win bonus ${Math.round(pay.wage * .25)}`, 26, 294, { size: 11.5, color: C.muted, max: 590 });
+    text('Form', 26, 318, { size: 11.5, weight: 700 }); bar(70, 310, 160, 8, career.form / 100, career.form >= 60 ? C.good : C.gold);
+    text(`${career.form}`, 238, 318, { size: 11.5, weight: 800 });
+    text('Energy', 290, 318, { size: 11.5, weight: 700 }); bar(342, 310, 160, 8, w.energy / 100, C.good); text(`${w.energy}`, 510, 318, { size: 11.5, weight: 800 });
+    text(`Be at your stadium in ${homeName()} by 15:00 on Saturday. Sleeping through match day means missing the game.`, 26, 340, { size: 10.5, color: C.muted, max: 590 });
+  }
+
+  // ---------- Airport ----------
+  const LAND = [
+    [[-168, 65], [-140, 70], [-95, 72], [-75, 60], [-55, 50], [-66, 44], [-80, 30], [-82, 25], [-97, 26], [-105, 20], [-90, 15], [-83, 9], [-78, 8], [-100, 17], [-110, 23], [-117, 32], [-125, 40], [-125, 50], [-140, 59], [-160, 58]],
+    [[-80, 10], [-60, 10], [-50, 0], [-35, -6], [-40, -22], [-48, -28], [-58, -38], [-65, -55], [-72, -50], [-72, -30], [-70, -18], [-80, -5]],
+    [[-10, 36], [-9, 43], [-2, 44], [-5, 48], [0, 50], [5, 53], [8, 57], [5, 62], [15, 69], [28, 71], [40, 67], [40, 55], [30, 45], [28, 41], [22, 37], [15, 38], [12, 44], [8, 44], [3, 42], [-1, 37]],
+    [[-17, 15], [-17, 21], [-10, 30], [-6, 36], [10, 37], [20, 32], [32, 31], [35, 28], [43, 12], [51, 12], [42, -2], [40, -15], [35, -25], [20, -35], [15, -28], [12, -6], [9, 4], [-8, 5], [-15, 10]],
+    [[40, 67], [70, 73], [110, 77], [140, 72], [170, 68], [160, 60], [140, 52], [135, 43], [127, 38], [122, 40], [122, 30], [110, 20], [105, 10], [100, 13], [92, 22], [80, 10], [73, 20], [60, 25], [50, 30], [45, 40], [40, 55]],
+    [[130, 32], [135, 34], [140, 36], [142, 40], [141, 45], [138, 38], [133, 34]],
+    [[114, -22], [122, -18], [132, -12], [142, -11], [150, -23], [153, -28], [148, -38], [138, -35], [130, -32], [115, -34]],
+    [[-5, 50], [1, 51], [2, 53], [-2, 57], [-5, 58], [-3, 55], [-5, 54]]
+  ];
+  function flightInfo(dest) {
+    const w = wd(), f = L.flight(w.city, dest), arrive = w.hour + f.hours;
+    const cost = dest === w.home && career.money < f.cost ? 0 : f.cost;
+    let reason = '';
+    if (dest === w.city) reason = 'You are here';
+    else if (career.money < cost) reason = `Needs ${cost} cash`;
+    else if (isMatchDay() && (dest !== w.home || arrive > L.KICKOFF - .5)) reason = 'Match day: only flights home that land by 14:30';
+    return { ...f, cost, arrive, overnight: arrive > LATE, reason };
+  }
+  function fly(dest) {
+    const info = flightInfo(dest), w = wd();
+    if (info.reason) { toast(info.reason); return; }
+    career.money -= info.cost;
+    if (info.overnight) {
+      const intl = intlToday();
+      if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); }
+      w.day = w.day % 7 + 1; w.hour = 9; w.energy = Math.max(w.energy, 70); w.daily = {};
+      if (w.day === 1) w.played = false;
+    } else spend(info.hours, 10);
+    enterCity(dest, 'airport');
+    save();
+    go('world');
+    toast(`Landed in ${world.city.name} · ${dayName()} ${clock(w.hour)}${info.cost === 0 ? ' · the club paid' : ''}`);
+  }
+  function drawAirport() {
+    const w = wd();
+    ctx.fillStyle = '#dfe9ec'; ctx.fillRect(0, 0, W, H);
+    header('Airport · Departures', () => go('world'), `${dayName()} ${clock(w.hour)} · ${career.money.toLocaleString('en-US')} cash`);
+    const mx = 12, my = 48, mw = 400, mh = 228;
+    panel(mx, my, mw, mh, { fill: '#8fc1d8', stroke: 'transparent', radius: 8 });
+    const proj = (lon, lat) => [mx + (lon + 170) / 340 * mw, my + (75 - lat) / 135 * mh];
+    ctx.save(); rr(mx, my, mw, mh, 8); ctx.clip();
+    ctx.fillStyle = '#d7dfc0'; ctx.strokeStyle = '#a9b58e'; ctx.lineWidth = 1;
+    for (const shape of LAND) { ctx.beginPath(); shape.forEach(([lon, lat], i) => { const [x, y] = proj(lon, lat); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    const here = L.CITY[w.city], [hx, hy] = proj(here.lon, here.lat);
+    if (scr.sel && scr.sel !== w.city) {
+      const dest = L.CITY[scr.sel], [dx, dy] = proj(dest.lon, dest.lat);
+      ctx.strokeStyle = C.orange; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + dx) / 2, Math.min(hy, dy) - 30, dx, dy); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const c of L.CITIES) {
+      const [x, y] = proj(c.lon, c.lat), mentor = L.MENTORS.find(m => m.at === c.id);
+      ctx.fillStyle = c.id === w.city ? C.orange : c.id === scr.sel ? C.ink : mentor ? C.gold : '#f8f7f2';
+      ctx.beginPath(); ctx.arc(x, y, c.id === w.city || c.id === scr.sel ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#23352d'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.restore();
+    text('Gold: a mentor lives there · Orange: you are here', mx + 8, my + mh - 8, { size: 9.5, weight: 700, color: '#23352d' });
+    L.CITIES.forEach((c, i) => {
+      const mentor = L.MENTORS.find(m => m.at === c.id);
+      button('city-' + c.id, 420 + (i % 2) * 105, 48 + Math.floor(i / 2) * 23, 101, 21, c.name.replace('Rio de Janeiro', 'Rio'), { size: 10.5, align: 'left', pad: 7, radius: 6, selected: scr.sel === c.id, right: c.id === w.home ? '⌂' : mentor ? '★' : '', rightColor: mentor ? '#a87b1c' : C.accent, onPress: () => { scr.sel = c.id; } });
+    });
+    panel(12, 282, 400, 70);
+    if (scr.sel) {
+      const c = L.CITY[scr.sel], info = flightInfo(scr.sel), mentor = L.MENTORS.find(m => m.at === c.id);
+      A.flag(ctx, c.country, 24, 294, 30, 20);
+      text(c.name, 62, 308, { size: 15, weight: 800, max: 200 });
+      text(`${info.hours} h · ${info.km.toLocaleString('en-US')} km · ${info.cost ? info.cost + ' cash' : 'club pays'} · ${info.overnight ? `overnight, lands ${dayName(w.day % 7 + 1)} 09:00` : `lands ${clock(info.arrive)}`}`, 24, 328, { size: 11, color: C.muted, max: 270 });
+      text(mentor ? `Mentor: ${mentor.name} “${mentor.nick}”` : c.id === w.home ? 'Your home and your club' : 'No mentor lives here', 24, 344, { size: 11, weight: 700, color: mentor ? '#8a6416' : C.muted, max: 270 });
+      button('fly', 300, 292, 102, 50, 'Fly', { primary: !info.reason, disabled: !!info.reason, sub: info.reason || 'Board now', onPress: () => fly(scr.sel) });
+    } else text('Choose a destination on the right or on the map.', 26, 322, { size: 12.5, color: C.muted });
+    const intl = intlToday();
+    if (intl) button('intl', 420, 282, 208, 70, 'National team camp', { primary: true, sub: `${intl.home.name} vs ${intl.them.name} · free`, onPress: () => startMatch(intl) });
+    else { panel(420, 282, 208, 70); wrap('Flights cost cash and time. Long flights land the next morning. Mentors only teach in person.', 432, 302, 186, 15, { size: 10.5, color: C.muted }); }
+  }
+
+  // ---------- Shops, museum and help ----------
+  const FOOD = [['Espresso', 15, 8, 0], ['Sandwich', 30, 18, 0], ['Smoothie', 25, 22, 2], ['Pasta plate', 45, 30, 0]];
+  function drawShop() {
+    menuBg();
+    const kind = scr.kind, w = wd();
+    header(PLACE[kind], () => go('world'), `${dayName()} ${clock(w.hour)} · ${career.money.toLocaleString('en-US')} cash`);
+    if (kind === 'cafe') {
+      text('What can I get you?', 24, 74, { size: 16, weight: 800 });
+      FOOD.forEach(([name, energy, price, form], i) => {
+        const reason = career.money < price ? `Needs ${price} cash` : w.energy >= 100 ? 'Energy is full' : blockReason(.25);
+        button('food-' + i, 24 + (i % 2) * 300, 90 + Math.floor(i / 2) * 70, 290, 60, name, { align: 'left', sub: reason || `+${energy} energy${form ? ` · +${form} form` : ''} · ${price} cash · 15 min`, disabled: !!reason, onPress: () => {
+          career.money -= price; w.energy = Math.min(100, w.energy + energy); career.form = clamp(career.form + form, 0, 100); spend(.25); save(); OGAudio.play('eat'); toast(`${name}: energy ${w.energy}`);
+        } });
+      });
+      text(`Energy ${w.energy} / 100`, 24, 250, { size: 13, weight: 700 }); bar(24, 258, 300, 10, w.energy / 100, C.good);
+      text('Food tops up energy so you can fit in another lesson. Sleep restores it fully.', 24, 290, { size: 11.5, color: C.muted });
+    } else if (kind === 'boots') {
+      text('Your boots', 24, 70, { size: 14, weight: 800 });
+      A.BOOTS.forEach((color, i) => {
+        const owned = career.boots.includes(i), shopItem = BOOT_SHOP.find(b => b[0] === i), on = career.look.boots === i;
+        const x = 24 + (i % 5) * 120, y = 82 + Math.floor(i / 5) * 92;
+        const price = shopItem ? shopItem[2] : 0;
+        button('boot-' + i, x, y, 112, 84, '', { selected: on, disabled: !owned && career.money < price, onPress: () => {
+          if (!owned) { career.money -= price; career.boots.push(i); OGAudio.play('success'); }
+          career.look.boots = i; save();
+        } });
+        ctx.fillStyle = color; rr(x + 30, y + 14, 52, 22, 6); ctx.fill(); ctx.fillStyle = '#00000030'; ctx.fillRect(x + 30, y + 30, 52, 6);
+        ctx.fillStyle = '#f8f7f2'; for (let s = 0; s < 4; s++) ctx.fillRect(x + 40 + s * 9, y + 20, 5, 2);
+        text(shopItem ? shopItem[1] : ['Classic black', 'White', 'Orange', 'Blue', 'Lime'][i], x + 56, y + 56, { size: 11.5, weight: 800, align: 'center', max: 104 });
+        text(on ? 'Wearing' : owned ? 'Owned · tap to wear' : `${price} cash`, x + 56, y + 72, { size: 10, color: on ? C.accent : owned ? C.muted : C.orange, align: 'center' });
+      });
+      text('New colours are cosmetic. Earn cash from wages, win bonuses, sponsors and side jobs.', 24, 286, { size: 11.5, color: C.muted });
+    } else {
+      const dr = scr.draft;
+      ctx.save(); rr(24, 54, 180, 200, 10); ctx.clip(); A.turf(ctx, 24, 54, 180, 200, 20); A.portrait(ctx, 50, 66, 8, { ...career.look, hair: dr.hair, hairColor: dr.hairColor }, clubKit(), equippedAcc(), nation()); ctx.restore();
+      text('Style', 224, 80, { size: 13, weight: 800 });
+      button('hair-prev', 224, 90, 44, 34, '◀', { onPress: () => { dr.hair = (dr.hair + 6) % 7; } });
+      text(A.HAIR_NAMES[dr.hair], 324, 113, { size: 15, weight: 800, align: 'center' });
+      button('hair-next', 380, 90, 44, 34, '▶', { onPress: () => { dr.hair = (dr.hair + 1) % 7; } });
+      text('Colour', 224, 150, { size: 13, weight: 800 });
+      A.HAIR.forEach((color, i) => { button('hc-' + i, 224 + i * 50, 160, 44, 34, '', { selected: dr.hairColor === i, onPress: () => { dr.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(233 + i * 50, 168, 26, 18); });
+      const changed = dr.hair !== career.look.hair || dr.hairColor !== career.look.hairColor;
+      const reason = !changed ? 'Pick a new look' : career.money < 60 ? 'Needs 60 cash' : blockReason(1);
+      button('cut', 224, 214, 200, 44, 'Get the cut', { primary: !reason, disabled: !!reason, sub: reason || '60 cash · 1 h', onPress: () => {
+        career.money -= 60; career.look.hair = dr.hair; career.look.hairColor = dr.hairColor; spend(1); save(); OGAudio.play('success'); go('world'); toast('Fresh cut!');
+      } });
+    }
+  }
+  function drawMuseum() {
+    menuBg();
+    header('Football Museum', () => go('world'), world.city.name);
+    panel(12, 50, 400, 300);
+    text('Your career', 26, 74, { size: 14, weight: 800 });
+    const cols = [['Season', 26], ['Club', 82], ['Apps', 266], ['G', 300], ['A', 330], ['Avg', 366], ['Pos', 398]];
+    cols.forEach(([label, x], i) => text(label, x, 96, { size: 10.5, weight: 800, color: C.muted, align: i > 1 ? 'right' : 'left' }));
+    const rows = career.history.slice(-9);
+    if (!rows.length) text('Your first season is still being written.', 26, 120, { size: 12, color: C.muted });
+    rows.forEach((h, i) => {
+      const y = 116 + i * 22;
+      text(`S${h.season} · ${h.age}`, 26, y, { size: 11.5, weight: 700 });
+      text(h.club, 82, y, { size: 11.5, max: 150 });
+      [h.apps, h.goals, h.assists, h.avg || '–', ord(h.place)].forEach((v, k) => text(v, cols[k + 2][1], y, { size: 11.5, align: 'right', weight: k === 4 && h.place === 1 ? 800 : 400, color: k === 4 && h.place === 1 ? '#8a6416' : C.ink }));
+    });
+    panel(424, 50, 204, 300, { fill: '#f5ecd3' });
+    text('Trophy cabinet', 438, 74, { size: 14, weight: 800, color: '#8a6416' });
+    if (!career.trophies.length) wrap('Empty for now. Win a league to put your first trophy here.', 438, 96, 176, 16, { size: 11.5, color: C.muted });
+    career.trophies.slice(-6).forEach((t, i) => { medal(446, 96 + i * 24, 7, 3); text(t, 460, 100 + i * 24, { size: 11, weight: 700, max: 160 }); });
+    const t = career.totals;
+    [['Appearances', t.apps], ['Goals', t.goals], ['Assists', t.assists], ['Star ratings', t.motm], ['Caps', career.intl.caps]].forEach(([label, value], i) => { text(label, 438, 256 + i * 18, { size: 11.5, color: C.muted }); text(value, 614, 256 + i * 18, { size: 12, weight: 800, align: 'right' }); });
+  }
+  function drawHelp() {
+    menuBg();
+    header('How to play', () => go('phone', { focus: 'app-help' }));
+    const blocks = [
+      ['Move', 'Arrow keys or WASD; hold Shift to run. On touch, drag on the left of the screen. You can also click or tap a spot to walk there.'],
+      ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button.'],
+      ['Your week', 'Lessons, squad training and street games cost time and energy. Sleep at home (or a hotel) to start the next day. Every Saturday be at your stadium by 15:00. Wages arrive on Monday.'],
+      ['Getting better', 'Only mentor lessons raise stats. Mentors live in different cities: book flights at the airport. Levels give skill points for your trees.'],
+      ['Side jobs', 'Kids lose their balls, shop owners need deliveries, fans want autographs. They pay cash, XP and reputation.'],
+      ['Phone', 'Press M or Tab, or tap the phone: stats, skills, city map with taxis, calendar, mentors, league and offers.']
+    ];
+    blocks.forEach(([title, body], i) => {
+      const x = 12 + (i % 2) * 312, y = 50 + Math.floor(i / 2) * 100;
+      panel(x, y, 304, 94);
+      text(title, x + 14, y + 22, { size: 13, weight: 800, color: C.accent });
+      wrap(body, x + 14, y + 40, 278, 15, { size: 11.5, maxLines: 4 });
+    });
+  }
+
   // ---------- Match day ----------
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
   const SLOT = { ST: 9, LW: 8, RW: 10, CAM: 6, CM: 7, CDM: 5, LB: 1, RB: 4, CB: 2 };
+  const FILLER = [
+    (m, us, them) => `${us.name} keep the ball patiently.`,
+    (m, us, them) => `Half-chance for ${them.name}, straight at the keeper.`,
+    (m, us, them) => `The crowd gets behind ${us.name}.`,
+    (m, us, them) => `${them.name} press high and win a corner. Cleared.`,
+    (m, us, them) => `A long spell of possession for ${m.stats.poss >= 50 ? us.name : them.name}.`,
+    (m, us, them) => 'Yellow card for a cynical foul in midfield.'
+  ];
+  function lineup(plan) {
+    const rng = L.seeded([...String(plan.us.id)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+    const names = L.TEAMMATES.slice().sort(() => rng() - .5);
+    const slot = SLOT[career.playPos];
+    return FORMATION.map((_, i) => i === slot ? career.name.split(' ').pop() : names[i]);
+  }
   function startMatch(fx) {
     const plan = L.planMatch(career, fx);
-    match = { plan, fx, phase: 'pre', minute: 0, next: 0, score: [0, 0], log: [], out: { goals: 0, assists: 0, stops: 0, misses: 0 }, fast: false, holder: 9, side: 'us', ballX: 320, ballY: 160, swap: 0, flash: 0 };
+    const strength = L.teamStrength(career, fx.us);
+    const poss = clamp(Math.round(50 + (strength - fx.them.rating) * 1.1 + (Math.random() - .5) * 8), 30, 70);
+    const goals = side => plan.events.filter(e => e.type === 'goal' && e.side === side).length;
+    const shotsUs = goals('us') + 4 + Math.round(Math.random() * 5 + (poss - 50) / 6), shotsThem = goals('them') + 4 + Math.round(Math.random() * 5 + (50 - poss) / 6);
+    match = { plan, fx, phase: 'pre', minute: 0, next: 0, score: [0, 0], log: [], out: { goals: 0, assists: 0, stops: 0, misses: 0 }, fast: false, holder: 9, side: 'us', ballX: 320, ballY: 160, swap: 0, flash: 0, filler: 3, half: false, stats: { poss, shots: [Math.max(1, shotsUs), Math.max(1, shotsThem)] }, names: lineup(plan) };
     go('match', { focus: 'kickoff' });
   }
   const kitUs = () => match.plan.intl ? country().kit : clubKit();
   function matchLog(line) { match.log.unshift(line); match.log.length = Math.min(match.log.length, 4); ui.announce(line); }
   function advanceMatch(dt) {
     const m = match;
+    const before = m.minute;
     m.minute = Math.min(90, m.minute + dt * (m.fast ? 16 : 4));
     m.flash = Math.max(0, m.flash - dt);
     m.swap -= dt;
     if (m.swap <= 0) {
       m.swap = .7;
-      if (Math.random() < .3) m.side = m.side === 'us' ? 'them' : 'us';
+      if (Math.random() < (m.side === 'us' ? .3 : .3 * m.stats.poss / 50)) m.side = m.side === 'us' ? 'them' : 'us';
       m.holder = 1 + Math.floor(Math.random() * 10);
     }
     while (m.next < m.plan.events.length && m.plan.events[m.next].minute <= m.minute) {
@@ -783,7 +1492,24 @@
         OGAudio.play(ev.side === 'us' ? 'success' : 'failure');
       } else { m.phase = 'moment'; m.pending = ev; m.fast = false; focusId = 'moment-play'; ui.announce(`${ev.minute} minutes. Key moment.`); return; }
     }
+    m.filler -= dt * (m.fast ? 4 : 1);
+    if (m.filler <= 0) { m.filler = 3 + Math.random() * 2.5; if (m.minute > 2 && m.minute < 88) matchLog(`${Math.floor(m.minute)}' ${pick(FILLER)(m, m.plan.us, m.plan.them)}`); }
+    if (!m.half && before < 45 && m.minute >= 45) { m.minute = 45; m.half = true; m.phase = 'ht'; m.fast = false; focusId = 'talk-calm'; ui.announce(`Half time. ${m.score[0]} to ${m.score[1]}.`); return; }
     if (m.minute >= 90) { m.phase = 'ft'; finishMatch(); }
+  }
+  // The half-time talk changes how the second half plays out.
+  function teamTalk(choice) {
+    const m = match, rng = Math.random;
+    m.plan.events = m.plan.events.filter((e, i) => i < m.next || !(e.type === 'goal' && e.minute > 45));
+    let [a, b] = L.simScore(L.teamStrength(career, m.plan.us), m.plan.them.rating, rng, .36);
+    if (choice === 'attack') { if (rng() < .45) a++; if (rng() < .35) b++; }
+    if (choice === 'tight') { if (a && rng() < .2) a--; if (b && rng() < .5) b--; }
+    for (let i = 0; i < a; i++) m.plan.events.push({ minute: 46 + Math.floor(rng() * 44), side: 'us', type: 'goal', scorer: pick(L.TEAMMATES) });
+    for (let i = 0; i < b; i++) m.plan.events.push({ minute: 46 + Math.floor(rng() * 44), side: 'them', type: 'goal' });
+    const done = m.plan.events.slice(0, m.next), rest = m.plan.events.slice(m.next).sort((x, y) => x.minute - y.minute || (x.side === 'me' ? -1 : 1));
+    m.plan.events = [...done, ...rest];
+    m.phase = 'live';
+    matchLog(`46' Second half. ${choice === 'attack' ? 'You urged the team to go for it.' : choice === 'tight' ? 'You told the team to stay compact.' : 'You kept everyone calm.'}`);
   }
   const MOMENT_TEXT = {
     attack: 'You pick the ball up 25 yards out with one defender to beat.',
@@ -819,42 +1545,43 @@
     const done = line => { matchLog(line); m.phase = 'live'; m.moment = null; go('match'); };
     const ev = mo.ev.moment;
     if (ev === 'attack' || ev === 'shot' || ev === 'longshot') {
-      if (result.success) { out.goals++; m.score[0]++; m.flash = 1.2; return done(`${min}' GOAL! ${ev === 'longshot' ? 'What a strike from distance' : mo.move ? `A ${mo.move}, then a cool finish` : 'You finish it off'}, ${career.name.split(' ')[0]}!`); }
+      if (result.success) { out.goals++; m.score[0]++; m.flash = 1.2; return done(`${min}' GOAL! ${ev === 'longshot' ? 'What a strike from distance' : mo.move ? `A ${mo.move}, then a cool finish` : 'You finish it off'}. ${career.look.celebration || 'Knee slide'}!`); }
       out.misses++;
-      return done(type === 'takeon' ? `${min}' Dispossessed trying to beat your marker.` : `${min}' Chance gone — no goal.`);
+      return done(type === 'takeon' ? `${min}' Dispossessed trying to beat your marker.` : `${min}' Chance gone, no goal.`);
     }
     if (ev === 'pass' || ev === 'cross') {
       if (result.success) {
-        if (Math.random() < .72 + (fxs.assistChance || 0)) { out.assists++; m.score[0]++; m.flash = 1.2; return done(`${min}' ASSIST! Your ${ev === 'pass' ? 'through ball' : 'cross'} sets up ${mate} — GOAL!`); }
+        if (Math.random() < .72 + (fxs.assistChance || 0)) { out.assists++; m.score[0]++; m.flash = 1.2; return done(`${min}' ASSIST! Your ${ev === 'pass' ? 'through ball' : 'cross'} sets up ${mate}. GOAL!`); }
         return done(`${min}' Great ${ev === 'pass' ? 'pass' : 'delivery'}, but ${mate} cannot finish.`);
       }
       if (result.safe) return done(`${min}' You keep it simple and recycle possession.`);
       out.misses++;
       return done(`${min}' Your ${ev === 'pass' ? 'pass is cut out' : 'cross is cleared'}.`);
     }
-    if (result.success) { out.stops++; return done(`${min}' ${ev === 'strength' ? 'You bully the striker off the ball' : 'Perfectly timed tackle'} — danger over.`); }
+    if (result.success) { out.stops++; return done(`${min}' ${ev === 'strength' ? 'You bully the striker off the ball' : 'Perfectly timed tackle'}. Danger over.`); }
     out.misses++;
-    if (Math.random() < .45) { m.score[1]++; m.flash = 1.2; return done(`${min}' Beaten — and ${m.plan.them.name} score.`); }
+    if (Math.random() < .45) { m.score[1]++; m.flash = 1.2; return done(`${min}' Beaten, and ${m.plan.them.name} score.`); }
     return done(`${min}' Beaten, but they waste the chance.`);
   }
   function finishMatch() {
     const m = match;
+    const formBefore = career.form;
     m.result = L.finishMatch(career, m.plan, { ...m.out, for: m.score[0], against: m.score[1] });
+    m.result.formChange = career.form - formBefore;
     save();
     focusId = 'ft-continue';
     ui.announce(`Full time. ${m.plan.us.name} ${m.score[0]}, ${m.plan.them.name} ${m.score[1]}. Your rating ${m.result.rating}.`);
   }
   function leaveMatch() {
-    const m = match;
+    const m = match, w = wd();
     match = null;
-    if (!m.plan.intl) {
-      const events = L.advanceWeek(career);
-      save();
-      if (events.includes('season')) { go('season'); return; }
-      if (events.includes('window')) { go('hub', { focus: 'inbox' }); toast('Transfer window open — check your inbox'); return; }
-    }
+    if (m.plan.intl) { w.hour = Math.max(w.hour, 21); save(); go('world'); toast('Back from international duty'); return; }
+    const events = L.advanceWeek(career);
+    w.played = true; w.hour = Math.max(w.hour, 17.5); w.energy = clamp(w.energy - 30, 0, 100);
     save();
-    go('hub', { focus: 'play' });
+    if (events.includes('season')) { go('season'); return; }
+    go('world');
+    toast(events.includes('window') ? 'Transfer window open: check your phone inbox' : 'Rest up. The next match is next Saturday.');
   }
   function drawMatch() {
     const m = match, plan = m.plan, us = plan.us, them = plan.them;
@@ -865,7 +1592,13 @@
     crest(them, 586); text(them.name, 578, 30, { size: 14, weight: 800, color: C.chalk, align: 'right', max: 170 });
     panel(262, 6, 116, 36, { fill: '#f8f7f2', stroke: 'transparent', radius: 8 });
     text(`${m.score[0]} – ${m.score[1]}`, 320, 32, { size: 22, weight: 900, align: 'center' });
-    text(m.phase === 'pre' ? 'Kick-off' : m.phase === 'ft' ? 'Full time' : `${Math.floor(m.minute)}'`, 320, 60, { size: 13, weight: 800, color: C.chalk, align: 'center' });
+    text(m.phase === 'pre' ? 'Kick-off' : m.phase === 'ft' ? 'Full time' : m.phase === 'ht' ? 'Half time' : `${Math.floor(m.minute)}'`, 320, 60, { size: 13, weight: 800, color: C.chalk, align: 'center' });
+    if (m.phase !== 'pre') {
+      const f = m.phase === 'ft' ? 1 : m.minute / 90;
+      const shots = [Math.max(m.score[0], Math.round(m.stats.shots[0] * f)), Math.max(m.score[1], Math.round(m.stats.shots[1] * f))];
+      text(`Possession ${m.stats.poss}%`, 20, 60, { size: 10.5, weight: 700, color: C.chalk });
+      text(`Shots ${shots[0]}–${shots[1]}`, 620, 60, { size: 10.5, weight: 700, color: C.chalk, align: 'right' });
+    }
     // Mini pitch
     const px = 130, py = 66, pw = 380, ph = 170;
     ctx.strokeStyle = '#f4f2e8aa'; ctx.lineWidth = 2;
@@ -875,29 +1608,44 @@
     const t = OG.reducedMotion.matches ? 0 : now;
     const shiftUs = m.side === 'us' ? .06 : -.04, shiftThem = m.side === 'them' ? .06 : -.04;
     const spot = (f, i, mine) => {
-      const along = i === 0 ? f[0] : f[0] * .9 + (mine ? shiftUs : shiftThem);
-      const x = mine ? px + along * pw : px + (1 - along) * pw, y = py + (mine ? f[1] : 1 - f[1]) * ph;
+      const along = i === 0 ? f[0] : f[0] * .9 + (m.phase === 'pre' ? -.02 : mine ? shiftUs : shiftThem);
+      const x = mine ? px + along * pw * (m.phase === 'pre' ? .5 : 1) : px + (1 - along) * pw, y = py + (mine ? f[1] : 1 - f[1]) * ph;
       return [x + Math.sin(t * 1.3 + i) * 3, y + Math.cos(t * 1.1 + i * 2) * 3];
     };
     const mySlot = SLOT[career.playPos];
-    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, false); A.dot(ctx, x, y, i ? them.colors : ['#b9d24a', '#252921'], null, .8); });
-    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, true); A.dot(ctx, x, y, i ? kitUs() : ['#e07b39', '#252921'], i === mySlot ? career.look : null, .8, i === mySlot ? '#f4f2e8aa' : ''); });
-    const [hx, hy] = spot(FORMATION[m.holder], m.holder, m.side === 'us');
-    m.ballX += (hx - m.ballX) * .12; m.ballY += (hy + 4 - m.ballY) * .12;
-    A.ball(ctx, m.ballX, m.ballY, 3);
+    if (m.phase !== 'pre') FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, false); A.dot(ctx, x, y, i ? them.colors : ['#b9d24a', '#252921'], null, .8); });
+    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, true); A.dot(ctx, x, y, i ? kitUs() : ['#e07b39', '#252921'], i === mySlot ? career.look : null, .8, i === mySlot ? '#f4f2e8aa' : ''); if (m.phase === 'pre') text(m.names[i], x, y + 16, { size: 9.5, weight: i === mySlot ? 900 : 700, color: i === mySlot ? C.gold : C.chalk, align: 'center', shadow: '#23352d' }); });
+    if (m.phase !== 'pre') {
+      const [hx, hy] = spot(FORMATION[m.holder], m.holder, m.side === 'us');
+      m.ballX += (hx - m.ballX) * .12; m.ballY += (hy + 4 - m.ballY) * .12;
+      A.ball(ctx, m.ballX, m.ballY, 3);
+    } else {
+      panel(px + pw / 2 + 20, py + 20, pw / 2 - 40, ph - 40, { fill: '#23352dcc', stroke: 'transparent' });
+      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · Week ${career.week}`, px + pw * .75, py + 46, { size: 12, weight: 800, color: C.gold, align: 'center' });
+      text(`You: ${plan.role}`, px + pw * .75, py + 68, { size: 12, weight: 700, color: C.chalk, align: 'center' });
+      text(`Team ${Math.round(L.teamStrength(career, us))} vs ${them.rating}`, px + pw * .75, py + 88, { size: 11.5, color: C.chalk, align: 'center' });
+      text(`Form ${career.form} · Energy ${wd().energy}`, px + pw * .75, py + 108, { size: 11.5, color: C.chalk, align: 'center' });
+      text(`${them.short} line up ${['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'][them.rating % 4]}`, px + pw * .75, py + 128, { size: 11, color: '#f4f2e8bb', align: 'center' });
+    }
     if (m.flash > 0) text('GOAL!', 320, 160, { size: 40, weight: 900, color: C.gold, align: 'center' });
     // Ticker
     panel(12, 246, 616, 64, { fill: '#f8f7f2f0' });
     m.log.slice(0, 3).forEach((line, i) => text(line, 24, 266 + i * 17, { size: i ? 11.5 : 12.5, weight: i ? 400 : 700, color: i ? C.muted : C.ink, max: 590 }));
-    if (!m.log.length) text(plan.intl ? `International friendly · ${us.name} vs ${them.name}` : `${plan.isHome ? 'Home' : 'Away'} · You start as: ${plan.role}`, 24, 266, { size: 12.5, weight: 700 });
+    if (!m.log.length) text(plan.intl ? `International friendly · ${us.name} vs ${them.name}` : `Starting XI · you play ${career.playPos} · ${plan.role}`, 24, 266, { size: 12.5, weight: 700 });
     if (m.phase === 'pre') {
       text(`${plan.role === 'Starter' ? 'You start. Expect three key moments.' : plan.role === 'Rotation' ? 'You come off the bench around the hour.' : 'You are on the bench. You may get one late chance.'}`, 24, 286, { size: 11.5, color: C.muted, max: 400 });
-      button('match-back', 12, 318, 110, 36, 'Back', { onPress: () => { match = null; go('hub', { focus: 'play' }); } });
       button('kickoff', 506, 318, 122, 36, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; matchLog(`1' Kick-off: ${us.name} vs ${them.name}.`); } });
     } else if (m.phase === 'live') {
       button('fast', 470, 318, 158, 36, m.fast ? 'Normal speed' : 'Skip ahead ▸▸', { onPress: () => { m.fast = !m.fast; } });
       const nextMoment = plan.events.slice(m.next).find(e => e.type === 'moment');
       text(nextMoment ? 'Key moments come to you automatically.' : 'No more key moments this match.', 24, 340, { size: 11.5, color: C.chalk });
+    } else if (m.phase === 'ht') {
+      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
+      panel(120, 82, 400, 200);
+      text('Half time · team talk', 140, 112, { size: 17, weight: 800 });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${m.stats.poss}%`, 140, 134, { size: 12, color: C.muted, max: 360 });
+      wrap('The manager asks you to speak. How should the team play the second half?', 140, 158, 360, 17, { size: 12.5 });
+      [['tight', 'Stay compact', 'Fewer goals'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'More goals']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 13, primary: id === 'calm', onPress: () => teamTalk(id) }));
     } else if (m.phase === 'moment') {
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
       panel(150, 96, 340, 170);
@@ -907,21 +1655,21 @@
     } else if (m.phase === 'ft') {
       const r = m.result;
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
-      panel(140, 70, 360, 270);
-      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 102, { size: 22, weight: 900, color: r.win ? C.good : r.draw ? C.ink : C.bad });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 124, { size: 12.5, weight: 700, max: 320 });
-      panel(400, 84, 84, 58, { fill: C.night, stroke: 'transparent', radius: 8 });
-      text(r.rating.toFixed(1), 442, 118, { size: 26, weight: 900, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
-      text('rating', 442, 134, { size: 10, color: C.chalk, align: 'center' });
-      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Stops', m.out.stops], ['Reputation', '+' + r.repGain]].forEach(([label, value], i) => {
-        text(label, 160, 160 + i * 22, { size: 12.5, color: C.muted }); text(value, 380, 160 + i * 22, { size: 13, weight: 800, align: 'right' });
+      panel(140, 62, 360, 286);
+      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 94, { size: 22, weight: 900, color: r.win ? C.good : r.draw ? C.ink : C.bad });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 116, { size: 12.5, weight: 700, max: 230 });
+      panel(400, 76, 84, 58, { fill: C.night, stroke: 'transparent', radius: 8 });
+      text(r.rating.toFixed(1), 442, 110, { size: 26, weight: 900, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
+      text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 126, { size: 10, color: C.chalk, align: 'center' });
+      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Stops', m.out.stops], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${r.bonus} cash` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
+        text(label, 160, 152 + i * 20, { size: 12.5, color: C.muted }); text(value, 380, 152 + i * 20, { size: 13, weight: 800, align: 'right' });
       });
-      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill point${lv.points > 1 ? 's' : ''}`, 160, 260 + i * 16, { size: 12, weight: 800, color: C.orange }));
-      button('ft-continue', 350, 290, 130, 38, 'Continue', { primary: true, onPress: leaveMatch });
+      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill point${lv.points > 1 ? 's' : ''}`, 160, 284 + i * 16, { size: 12, weight: 800, color: C.orange }));
+      button('ft-continue', 356, 300, 130, 38, 'Continue', { primary: true, onPress: leaveMatch });
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, hub: drawHub, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: drawTrees, player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: drawPhone, map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: drawShop, museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: drawTrees, player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch };
 
   // ---------- Rendering ----------
   function render(context, width, height) {
@@ -930,16 +1678,18 @@
     ctx.save();
     ctx.scale(width / W, height / H);
     buttons = [];
+    const freeRoam = scr.name === 'world' && !dialog;
+    if (freeRoam) focusId = null;
     try { (SCREENS[scr.name] || drawTitle)(); } catch (error) { ctx.restore(); throw error; }
-    if (keyboardMode && !drillOwnsInput()) {
+    if (keyboardMode && !drillOwnsInput() && !freeRoam) {
       const usable = buttons.filter(b => !b.disabled && b.onPress);
       if (usable.length && !usable.some(b => b.id === focusId)) focusId = usable[0].id;
     }
     if (toastMsg && toastMsg.t > 0) {
       ctx.font = font(13, 700);
-      const w = ctx.measureText(toastMsg.text).width + 28;
-      panel(W / 2 - w / 2, H - 46, w, 32, { fill: C.ink, stroke: 'transparent', radius: 8 });
-      text(toastMsg.text, W / 2, H - 25, { size: 13, weight: 700, color: C.paper, align: 'center' });
+      const w = Math.min(600, ctx.measureText(toastMsg.text).width + 28), ty = scr.name === 'world' ? 96 : H - 46;
+      panel(W / 2 - w / 2, ty, w, 32, { fill: C.ink, stroke: 'transparent', radius: 8 });
+      text(toastMsg.text, W / 2, ty + 21, { size: 13, weight: 700, color: C.paper, align: 'center', max: 580 });
     }
     ctx.restore();
     placeNameInput(width / W);
@@ -982,11 +1732,12 @@
     if (best) focusId = best.id;
   }
   const drillOwnsInput = () => scr.name === 'drill' && scr.drill.phase === 'play' && !(scr.drill.wantsUI && scr.drill.wantsUI());
+  const roaming = () => scr.name === 'world' && !dialog;
   function onDirection(dir) {
     if (paused) return;
     keyboardMode = true;
     if (drillOwnsInput()) scr.drill.dir(dir);
-    else moveFocus(dir);
+    else if (!roaming()) moveFocus(dir);
     view.draw();
   }
   function onAction() {
@@ -995,6 +1746,7 @@
     if (performance.now() - changedAt < 300 && !drillOwnsInput()) return;
     keyboardMode = true;
     if (drillOwnsInput()) scr.drill.act();
+    else if (roaming()) interact(nearest());
     else press(buttons.find(b => b.id === focusId));
     view.draw();
   }
@@ -1002,6 +1754,8 @@
     const box = canvas.getBoundingClientRect();
     return { x: (event.clientX - box.left) / box.width * W, y: (event.clientY - box.top) / box.height * H };
   }
+  // Pointer capture is optional; some synthetic or cancelled pointers cannot be captured.
+  const capture = id => { try { canvas.setPointerCapture(id); } catch { /* Keep handling the pointer without capture. */ } };
   const hit = p => { for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b; } return null; };
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || paused) return;
@@ -1009,35 +1763,46 @@
     canvas.focus({ preventScroll: true });
     keyboardMode = false;
     const p = toGame(event), b = hit(p);
-    if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); canvas.setPointerCapture(event.pointerId); return; }
+    if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
     if (b) { focusId = b.id; press(b); view.draw(); return; }
+    if (roaming()) {
+      if (event.pointerType !== 'mouse' && p.x < 300 && p.y > 96) { joy = { id: event.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y }; capture(event.pointerId); }
+      else if (p.y > 96) moveTarget = { x: p.x + cam.x, y: p.y + cam.y + 6 };
+      return;
+    }
     if (scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.pointer) {
-      scr.drill.pointer('down', p.x, p.y); dragPointer = event.pointerId; canvas.setPointerCapture(event.pointerId);
+      scr.drill.pointer('down', p.x, p.y); dragPointer = event.pointerId; capture(event.pointerId);
     }
   });
   canvas.addEventListener('pointermove', event => {
     const p = toGame(event);
     if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
+    if (joy && joy.id === event.pointerId) { joy.x = p.x; joy.y = p.y; }
     if (dragPointer === event.pointerId && scr.name === 'drill' && scr.drill.pointer) scr.drill.pointer('move', p.x, p.y);
   });
   function release(event) {
     const key = holdPointers.get(event.pointerId);
     if (key) { held[key] = false; holdPointers.delete(event.pointerId); }
+    if (joy && joy.id === event.pointerId) joy = null;
     if (dragPointer === event.pointerId) { dragPointer = null; if (scr.name === 'drill' && scr.drill.pointer) scr.drill.pointer('up'); }
   }
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('pointerleave', () => { hoverId = null; });
-  const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down' };
+  const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run' };
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (HELD[key]) held[HELD[key]] = true;
+    if (roaming() && !paused && !event.repeat) {
+      if (key === 'e') { keyboardMode = true; interact(nearest()); }
+      if (key === 'm' || key === 'Tab') { event.preventDefault(); openPhone(); }
+    } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }
   });
   window.addEventListener('keyup', event => { const key = event.key.length === 1 ? event.key.toLowerCase() : event.key; if (HELD[key]) held[HELD[key]] = false; });
-  const releaseAll = () => { for (const k in held) held[k] = false; holdPointers.clear(); };
+  const releaseAll = () => { for (const k in held) held[k] = false; holdPointers.clear(); joy = null; };
   OGInput.bind({ surface: canvas, direction: onDirection, action: onAction, pause: togglePause, restart: () => restart(true), swipe: false });
 
   // ---------- Lifecycle ----------
@@ -1052,7 +1817,7 @@
       placeNameInput(1);
     } else { ui.hideOverlay(); wake(); }
   }
-  // Restart replays the current training drill. Matches and menus have nothing to restart.
+  // Restart replays the current training drill. The city, matches and menus have nothing to restart.
   function restart() {
     if (paused) { paused = false; ui.setPaused(false); ui.hideOverlay(); }
     if (scr.name === 'drill' && scr.lesson) {
@@ -1069,6 +1834,12 @@
       scr.drill.update(dt, { held });
       if (scr.drill.phase === 'done') drillDone();
     } else if (scr.name === 'match' && match && match.phase === 'live') advanceMatch(dt);
+    if (world && pl && (scr.name === 'world' || scr.name === 'phone')) {
+      WD.update(world, dt, pl);
+      if (scr.name === 'world') updatePlayer(dt);
+      saveTimer -= dt;
+      if (saveTimer <= 0) { saveTimer = 8; save(); }
+    }
   }
   function frame(t) {
     frameId = 0;
@@ -1082,7 +1853,7 @@
   function wake() { if (!frameId && !paused && !document.hidden) { last = performance.now(); frameId = requestAnimationFrame(frame); } }
   document.addEventListener('visibilitychange', () => {
     releaseAll();
-    if (document.hidden) { if (!paused && timedPlay()) togglePause(); }
+    if (document.hidden) { if (career && world) save(); if (!paused && timedPlay()) togglePause(); }
     else wake();
   });
   window.addEventListener('blur', () => { releaseAll(); if (!paused && timedPlay()) togglePause(); });

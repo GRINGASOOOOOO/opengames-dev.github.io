@@ -289,16 +289,30 @@ async function run(browser, label, touch = false) {
   assert.match(await page.locator('#next').getAttribute('aria-label'), /^Next piece: [IOTSZJL]$/);
   console.log(`${label}: Blocks rotation, held-key guard, movement, line clear, pause, top-out, and replay passed`);
 
-  // Football Striker: create a player, train with a mentor, pause/restart a drill, play a match, and reload the save.
+  // Football Striker: create a player, walk the city, train with a mentor, pause/restart a drill,
+  // sleep through the week, play Saturday's match, and reload the save.
   await visit(page, 'football-striker');
   await page.evaluate(() => localStorage.removeItem('opengames:football-striker:career'));
   await visit(page, 'football-striker');
-  await page.evaluate(() => { const create = StrikerDrills.create; StrikerDrills.create = (...args) => (window.testDrill = create(...args)); });
+  await page.evaluate(() => {
+    const create = StrikerDrills.create; StrikerDrills.create = (...args) => (window.testDrill = create(...args));
+    const generate = StrikerWorld.generate; StrikerWorld.generate = (...args) => (window.testWorld = generate(...args));
+  });
   const fsBox = await page.locator('#board').boundingBox();
   const fsTap = async (x, y) => { await page.mouse.click(fsBox.x + x / 640 * fsBox.width, fsBox.y + y / 360 * fsBox.height); await page.clock.runFor(60); };
   const fsKey = async key => { await page.clock.runFor(400); await page.keyboard.press(key); await page.clock.runFor(60); };
   const fsSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-striker:career')));
   const announced = () => page.locator('#announcement').textContent();
+  // Taxi from the phone's city map to a named place (the mentor, when present, is listed first).
+  const fsTaxi = async label => {
+    await fsKey('m'); await fsTap(390, 97);
+    const { index, count } = await page.evaluate(name => {
+      const w = window.testWorld, mentor = StrikerLogic.MENTORS.some(m => m.at === w.city.id);
+      return { index: name === 'mentor' ? 0 : w.places.findIndex(p => p.label === name) + (mentor ? 1 : 0), count: w.places.length + (mentor ? 1 : 0) };
+    }, label);
+    const step = Math.min(21, 280 / count);
+    await fsTap(540, 68 + index * step + (step - 2) / 2);
+  };
   await fsTap(320, 239);
   assert.equal(await page.locator('#player-name').isVisible(), true);
   await page.locator('#player-name').fill('Test Striker');
@@ -309,15 +323,38 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('#player-name').isVisible(), false);
   let fs = await fsSave();
   assert.equal(fs.name, 'Test Striker'); assert.equal(fs.country, 'NGA'); assert.equal(fs.position, 'ST');
+  assert.equal(fs.world.city, 'lagos', 'a Nigerian player grows up in Lagos');
   const startOvr = Number(await page.locator('#ovr').textContent());
   assert(startOvr >= 45 && startOvr <= 60, `start overall ${startOvr}`);
   assert.equal(await page.locator('#week').textContent(), '1/10');
-  // A Nigerian player meets the Nigerian sprint legend at level 1.
-  await fsTap(306, 201); await fsTap(86, 226); await fsTap(444, 74);
+  await fsTap(513, 322); // close the welcome dialog
+  // Walking with held keys moves the player through the city.
+  const startX = fs.world.x;
+  await page.keyboard.down('ArrowLeft'); await page.clock.runFor(700); await page.keyboard.up('ArrowLeft');
+  await page.clock.runFor(9000);
+  fs = await fsSave();
+  assert(fs.world.x < startX - 20, `walking left moves the player (${startX} → ${fs.world.x})`);
+  // A touch drag on the left half works as a joystick.
+  const touchMove = async (dx) => {
+    const at = { x: fsBox.x + fsBox.width * .15, y: fsBox.y + fsBox.height * .75 };
+    await page.locator('#board').dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: at.x, clientY: at.y });
+    await page.locator('#board').dispatchEvent('pointermove', { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: at.x + dx, clientY: at.y });
+    await page.clock.runFor(600);
+    await page.locator('#board').dispatchEvent('pointerup', { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: at.x + dx, clientY: at.y });
+  };
+  await touchMove(60);
+  await page.clock.runFor(9000);
+  assert((await fsSave()).world.x > fs.world.x + 15, 'touch joystick moves the player');
+  // Lagos' legend teaches on the beach.
+  await fsTaxi('mentor');
+  await fsKey('Space');
+  await fsTap(444, 74);
   assert.equal(await page.evaluate(() => window.testDrill.title), 'Sprint duel');
   await fsKey('Space');
   assert.equal(await page.evaluate(() => window.testDrill.phase), 'play');
-  assert.equal((await fsSave()).sessions, 1);
+  fs = await fsSave();
+  assert.equal(fs.world.energy, 70, 'a lesson costs energy');
+  assert.equal(fs.world.hour, 10.25, 'taxi and lesson cost time');
   await page.clock.runFor(2600);
   for (let i = 0; i < 10; i++) { await page.keyboard.press(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.clock.runFor(125); }
   const ran = await page.evaluate(() => window.testDrill.x);
@@ -330,7 +367,7 @@ async function run(browser, label, touch = false) {
   await page.keyboard.press('r');
   assert.equal(await page.evaluate(() => window.testDrill.phase), 'intro', 'R restarts the drill');
   await fsKey('Space');
-  assert.equal((await fsSave()).sessions, 1, 'restarting does not use another session');
+  assert.equal((await fsSave()).world.energy, 70, 'restarting does not cost more energy');
   await page.clock.runFor(2600);
   for (let i = 0; i < 140 && await page.evaluate(() => window.testDrill.phase === 'play'); i++) { await page.keyboard.press(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.clock.runFor(110); }
   await page.clock.runFor(2000);
@@ -338,11 +375,26 @@ async function run(browser, label, touch = false) {
   assert.equal(fs.medals.obi.length, 5);
   assert(fs.xp > 0 || fs.level > 1, 'lessons give XP');
   await fsKey('Space'); // Done
-  await fsTap(45, 20); await fsTap(45, 20);
-  // Match day: every key moment is resolved through its drill.
-  await fsTap(562, 137); await fsTap(567, 336);
-  for (let i = 0; i < 80 && !(await announced()).startsWith('Full time'); i++) {
-    if ((await announced()).includes('Key moment')) {
+  await fsTap(45, 20); // back to the city
+  // Sleep at home until Saturday.
+  await fsTaxi('Home');
+  for (let day = 1; day < 6; day++) {
+    await fsKey('Space');
+    assert.match(await announced(), /^Home/, 'the home door opens the home dialog');
+    await fsKey('Space');
+  }
+  fs = await fsSave();
+  assert.equal(fs.world.day, 6, 'five nights later it is Saturday');
+  assert.equal(fs.world.energy, 100);
+  assert.match(await page.evaluate(() => document.querySelector('#announcement').textContent), /Sat|morning/);
+  // Match day: report to the stadium and play every key moment.
+  await fsTaxi('Stadium');
+  await fsKey('Space'); await fsKey('Space'); // stadium → Play the match
+  await fsKey('Space'); // Kick off
+  for (let i = 0; i < 100 && !(await announced()).startsWith('Full time'); i++) {
+    const said = await announced();
+    if (said.startsWith('Half time')) await fsKey('Space');
+    else if (said.includes('Key moment')) {
       await fsKey('Space');
       for (let k = 0; k < 3 && await page.evaluate(() => window.testDrill?.phase === 'intro'); k++) {
         await fsKey('Space');
@@ -356,14 +408,14 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('#week').textContent(), '2/10');
   fs = await fsSave();
   assert.equal(fs.seasonStats.apps, 1);
+  assert.equal(fs.world.played, true);
   assert(fs.seasonStats.goals + fs.seasonStats.assists + fs.seasonStats.tackles >= 1, 'forced moments count');
   await page.reload();
   await page.clock.runFor(100);
-  assert.equal(await page.locator('#ovr').textContent(), String(fs.stats ? Number(await page.locator('#ovr').textContent()) : '–'));
   assert.notEqual(await page.locator('#ovr').textContent(), '–', 'the saved career loads');
   await fsTap(320, 227);
   assert.equal(await page.locator('#week').textContent(), '2/10');
-  console.log(`${label}: Football Striker creation, lesson, pause/restart, match moments, and saved career passed`);
+  console.log(`${label}: Football Striker creation, walking, touch joystick, taxi, lesson, pause/restart, sleep, match day, and saved career passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

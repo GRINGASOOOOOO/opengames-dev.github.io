@@ -177,22 +177,66 @@ const StrikerLogic = (() => {
   const CLUBS = Object.fromEntries(Object.values(LEAGUES).flatMap(league => league.clubs).map(club => [club.id, club]));
   const clubRating = club => 56 + club.tier * 5 + LEAGUES[club.league].mod;
 
+  // Cities you can walk around. Each league plays in its country's main city.
+  const STYLE = {
+    brick: { walls: ['#a8594a', '#b8705a', '#8f4f44', '#c9a88a', '#9c6b55'], roofs: ['#4f5560', '#5c4a44', '#3f454f'] },
+    stone: { walls: ['#e2d3b6', '#d9c3a0', '#efe4cf', '#cdb89a', '#e8dcc6'], roofs: ['#b8603f', '#a8523a', '#c9764e'] },
+    bright: { walls: ['#f0d9a8', '#e8b6a0', '#bfe0d8', '#f3efe4', '#e0c4e8', '#f2c98a'], roofs: ['#c9764e', '#7a9a6a', '#d9a441', '#b8603f'] },
+    modern: { walls: ['#cfd6dc', '#b9c4cc', '#e6e9ec', '#a9b8c4', '#d8d2c8'], roofs: ['#5a6670', '#3f4a54', '#6b7a86'] }
+  };
+  const CITIES = [
+    ['london', 'London', 'ENG', 51.5, -.1, 'river', 'round', 'clock', 'brick'],
+    ['madrid', 'Madrid', 'ESP', 40.4, -3.7, 'none', 'round', 'arch', 'stone'],
+    ['barcelona', 'Barcelona', 'ESP', 41.4, 2.2, 'sea', 'palm', 'fountain', 'stone'],
+    ['milan', 'Milan', 'ITA', 45.5, 9.2, 'none', 'pine', 'arch', 'stone'],
+    ['munich', 'Munich', 'GER', 48.1, 11.6, 'river', 'pine', 'clock', 'stone'],
+    ['marseille', 'Marseille', 'FRA', 43.3, 5.4, 'sea', 'palm', 'statue', 'stone'],
+    ['lisbon', 'Lisbon', 'POR', 38.7, -9.1, 'sea', 'round', 'wheel', 'bright'],
+    ['amsterdam', 'Amsterdam', 'NED', 52.4, 4.9, 'river', 'round', 'wheel', 'brick'],
+    ['antwerp', 'Antwerp', 'BEL', 51.2, 4.4, 'river', 'round', 'clock', 'brick'],
+    ['zagreb', 'Zagreb', 'CRO', 45.8, 16, 'none', 'pine', 'statue', 'stone'],
+    ['rio', 'Rio de Janeiro', 'BRA', -22.9, -43.2, 'sea', 'palm', 'statue', 'bright'],
+    ['rosario', 'Rosario', 'ARG', -32.9, -60.6, 'river', 'round', 'statue', 'bright'],
+    ['newyork', 'New York', 'USA', 40.7, -74, 'river', 'round', 'statue', 'modern'],
+    ['guadalajara', 'Guadalajara', 'MEX', 20.7, -103.3, 'none', 'palm', 'fountain', 'bright'],
+    ['lagos', 'Lagos', 'NGA', 6.5, 3.4, 'sea', 'palm', 'fountain', 'bright'],
+    ['dakar', 'Dakar', 'SEN', 14.7, -17.4, 'sea', 'palm', 'statue', 'bright'],
+    ['casablanca', 'Casablanca', 'MAR', 33.6, -7.6, 'sea', 'palm', 'clock', 'bright'],
+    ['tokyo', 'Tokyo', 'JPN', 35.7, 139.7, 'river', 'blossom', 'pagoda', 'modern'],
+    ['seoul', 'Seoul', 'KOR', 37.6, 127, 'river', 'blossom', 'pagoda', 'modern']
+  ].map(([id, name, country, lat, lon, water, trees, landmark, style]) => ({ id, name, country, lat, lon, water, trees, landmark, style: STYLE[style], warm: Math.abs(lat) < 36 }));
+  const CITY = Object.fromEntries(CITIES.map(c => [c.id, c]));
+  const LEAGUE_CITY = { ENG: 'london', ESP: 'madrid', ITA: 'milan', GER: 'munich', FRA: 'marseille', POR: 'lisbon', NED: 'amsterdam', BRA: 'rio', USA: 'newyork', JPN: 'tokyo' };
+  const HOME_CITY = { ENG: 'london', ESP: 'madrid', FRA: 'marseille', GER: 'munich', ITA: 'milan', POR: 'lisbon', NED: 'amsterdam', BEL: 'antwerp', CRO: 'zagreb', BRA: 'rio', ARG: 'rosario', USA: 'newyork', MEX: 'guadalajara', NGA: 'lagos', SEN: 'dakar', MAR: 'casablanca', JPN: 'tokyo', KOR: 'seoul' };
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const MATCH_DAY = 6, INTL_DAY = 3, KICKOFF = 15;
+  function distanceKm(a, b) {
+    const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(x));
+  }
+  function flight(fromId, toId) {
+    const km = distanceKm(CITY[fromId], CITY[toId]);
+    return { km: Math.round(km), hours: clamp(Math.round((1 + km / 750) * 2) / 2, 1.5, 14), cost: Math.round((60 + km * .045) / 10) * 10 };
+  }
+  const HEIGHTS = { Short: { cm: 168, mods: { agility: 3, acceleration: 2, strength: -4 } }, Average: { cm: 180, mods: {} }, Tall: { cm: 192, mods: { strength: 4, agility: -2, acceleration: -1 } } };
+  const CELEBRATIONS = ['Knee slide', 'Backflip', 'Arms wide', 'Heart hands', 'Corner-flag dance', 'Calm shrug'];
+
   // Mentors are original characters. Legends need a higher level unless they share your country.
   const MENTORS = [
-    { id: 'price', name: 'Danny Price', nick: 'Hawkeye', country: 'ENG', kind: 'Current star', city: 'London', drill: 'cross', stats: ['crossing', 'vision'], unlock: 1, look: { skin: 1, hair: 1, hairColor: 2 }, kit: ['#b8483a', '#f4f2e8'], intro: 'Crossing is geometry. Pick the runner, not the space.' },
-    { id: 'ruiz', name: 'Mateo Ruiz', nick: 'El Cohete', country: 'ARG', kind: 'Current star', city: 'Madrid', drill: 'long', stats: ['longShots', 'shotPower'], unlock: 1, look: { skin: 2, hair: 3, hairColor: 0 }, kit: ['#f4f2e8', '#d9a441'], intro: 'From thirty yards, the keeper is just a spectator. Strike it clean.' },
-    { id: 'takeda', name: 'Ren Takeda', nick: 'Swift', country: 'JPN', kind: 'Current star', city: 'Tokyo', drill: 'slalom', variant: 'fast', stats: ['agility', 'acceleration'], unlock: 1, look: { skin: 0, hair: 4, hairColor: 0 }, kit: ['#26365e', '#d9a441'], intro: 'Quick feet, quicker decisions. Keep up if you can.' },
-    { id: 'brooks', name: 'Tyler Brooks', nick: 'The Motor', country: 'USA', kind: 'Current star', city: 'New York', drill: 'endurance', stats: ['stamina', 'sprintSpeed'], unlock: 1, look: { skin: 3, hair: 0, hairColor: 0 }, kit: ['#26365e', '#b8483a'], intro: 'Anyone can sprint once. Do it in the 90th minute.' },
-    { id: 'obi', name: 'Emeka Obi', nick: 'Lightning', country: 'NGA', kind: 'Legend', city: 'Lagos', drill: 'sprint', stats: ['acceleration', 'sprintSpeed'], unlock: 2, look: { skin: 4, hair: 5, hairColor: 0 }, kit: ['#3c7a4a', '#f4f2e8'], intro: 'The first three steps win the race. Left, right, left — no wasted feet.' },
-    { id: 'moreau', name: 'Yanis Moreau', nick: 'Silk', country: 'FRA', kind: 'Legend', city: 'Marseille', drill: 'slalom', stats: ['ballControl', 'agility'], unlock: 2, look: { skin: 3, hair: 2, hairColor: 0 }, kit: ['#26365e', '#f4f2e8'], intro: 'The ball is a friend. Keep it close and it never leaves you.' },
-    { id: 'almeida', name: 'Rui Almeida', nick: 'Thunderfoot', country: 'POR', kind: 'Legend', city: 'Lisbon', drill: 'power', stats: ['shotPower', 'longShots'], unlock: 3, look: { skin: 1, hair: 1, hairColor: 0 }, kit: ['#8a2f3c', '#3c7a4a'], intro: 'Hit through the ball. Power without control is just noise.' },
-    { id: 'becker', name: 'Lars Becker', nick: 'The Iceman', country: 'GER', kind: 'Legend', city: 'Munich', drill: 'finishing', stats: ['finishing', 'footballIQ'], unlock: 3, look: { skin: 0, hair: 1, hairColor: 3 }, kit: ['#f4f2e8', '#252921'], intro: 'Calm head, low corners. The net does the celebrating.' },
-    { id: 'dewit', name: 'Joost de Wit', nick: 'The Architect', country: 'NED', kind: 'Legend', city: 'Amsterdam', drill: 'pass', stats: ['vision', 'shortPass'], unlock: 4, look: { skin: 0, hair: 3, hairColor: 2 }, kit: ['#e07b39', '#252921'], intro: 'Find the lane before it opens. Then the pass plays itself.' },
-    { id: 'bassani', name: 'Franco Bassani', nick: 'Il Muro', country: 'ITA', kind: 'Legend', city: 'Milan', drill: 'tackle', stats: ['tackling', 'strength'], unlock: 4, look: { skin: 1, hair: 0, hairColor: 5 }, kit: ['#2f5f8a', '#f4f2e8'], intro: 'Patience. Wait for the heavy touch, then take everything.' },
-    { id: 'ribeiro', name: 'Dudu Ribeiro', nick: 'O Mágico', country: 'BRA', kind: 'Legend', city: 'Rio de Janeiro', drill: 'combo', stats: ['flair', 'agility'], unlock: 5, look: { skin: 3, hair: 6, hairColor: 0 }, kit: ['#d9a441', '#2f5f8a'], intro: 'Football is music. Feel the rhythm, then play the trick.' },
-    { id: 'han', name: 'Han Jae-won', nick: 'The Engine', country: 'KOR', kind: 'Legend', city: 'Seoul', drill: 'endurance', stats: ['stamina', 'strength'], unlock: 5, look: { skin: 0, hair: 1, hairColor: 0 }, kit: ['#b8483a', '#252921'], intro: 'Pace yourself. The race is won by the one who still has legs.' },
-    { id: 'diallo', name: 'Moussa Diallo', nick: 'The Tank', country: 'SEN', kind: 'Legend', city: 'Dakar', drill: 'strength', stats: ['strength', 'stamina'], unlock: 6, look: { skin: 5, hair: 0, hairColor: 0 }, kit: ['#f4f2e8', '#3c7a4a'], intro: 'Lower your shoulder, hold your ground — and never fall for a spin.' },
-    { id: 'arrieta', name: 'Iñigo Arrieta', nick: 'El Profesor', country: 'ESP', kind: 'Legend', city: 'Barcelona', drill: 'quiz', stats: ['footballIQ', 'vision'], unlock: 6, look: { skin: 1, hair: 5, hairColor: 5 }, kit: ['#b8483a', '#d9a441'], intro: 'Legs fade. Understanding the game never does. Answer quickly.' }
+    { id: 'price', at: 'london', name: 'Danny Price', nick: 'Hawkeye', country: 'ENG', kind: 'Current star', city: 'London', drill: 'cross', stats: ['crossing', 'vision'], unlock: 1, look: { skin: 1, hair: 1, hairColor: 2 }, kit: ['#b8483a', '#f4f2e8'], intro: 'Crossing is geometry. Pick the runner, not the space.' },
+    { id: 'ruiz', at: 'madrid', name: 'Mateo Ruiz', nick: 'El Cohete', country: 'ARG', kind: 'Current star', city: 'Madrid', drill: 'long', stats: ['longShots', 'shotPower'], unlock: 1, look: { skin: 2, hair: 3, hairColor: 0 }, kit: ['#f4f2e8', '#d9a441'], intro: 'From thirty yards, the keeper is just a spectator. Strike it clean.' },
+    { id: 'takeda', at: 'tokyo', name: 'Ren Takeda', nick: 'Swift', country: 'JPN', kind: 'Current star', city: 'Tokyo', drill: 'slalom', variant: 'fast', stats: ['agility', 'acceleration'], unlock: 1, look: { skin: 0, hair: 4, hairColor: 0 }, kit: ['#26365e', '#d9a441'], intro: 'Quick feet, quicker decisions. Keep up if you can.' },
+    { id: 'brooks', at: 'newyork', name: 'Tyler Brooks', nick: 'The Motor', country: 'USA', kind: 'Current star', city: 'New York', drill: 'endurance', stats: ['stamina', 'sprintSpeed'], unlock: 1, look: { skin: 3, hair: 0, hairColor: 0 }, kit: ['#26365e', '#b8483a'], intro: 'Anyone can sprint once. Do it in the 90th minute.' },
+    { id: 'obi', at: 'lagos', name: 'Emeka Obi', nick: 'Lightning', country: 'NGA', kind: 'Legend', city: 'Lagos', drill: 'sprint', stats: ['acceleration', 'sprintSpeed'], unlock: 2, look: { skin: 4, hair: 5, hairColor: 0 }, kit: ['#3c7a4a', '#f4f2e8'], intro: 'The first three steps win the race. Left, right, left — no wasted feet.' },
+    { id: 'moreau', at: 'marseille', name: 'Yanis Moreau', nick: 'Silk', country: 'FRA', kind: 'Legend', city: 'Marseille', drill: 'slalom', stats: ['ballControl', 'agility'], unlock: 2, look: { skin: 3, hair: 2, hairColor: 0 }, kit: ['#26365e', '#f4f2e8'], intro: 'The ball is a friend. Keep it close and it never leaves you.' },
+    { id: 'almeida', at: 'lisbon', name: 'Rui Almeida', nick: 'Thunderfoot', country: 'POR', kind: 'Legend', city: 'Lisbon', drill: 'power', stats: ['shotPower', 'longShots'], unlock: 3, look: { skin: 1, hair: 1, hairColor: 0 }, kit: ['#8a2f3c', '#3c7a4a'], intro: 'Hit through the ball. Power without control is just noise.' },
+    { id: 'becker', at: 'munich', name: 'Lars Becker', nick: 'The Iceman', country: 'GER', kind: 'Legend', city: 'Munich', drill: 'finishing', stats: ['finishing', 'footballIQ'], unlock: 3, look: { skin: 0, hair: 1, hairColor: 3 }, kit: ['#f4f2e8', '#252921'], intro: 'Calm head, low corners. The net does the celebrating.' },
+    { id: 'dewit', at: 'amsterdam', name: 'Joost de Wit', nick: 'The Architect', country: 'NED', kind: 'Legend', city: 'Amsterdam', drill: 'pass', stats: ['vision', 'shortPass'], unlock: 4, look: { skin: 0, hair: 3, hairColor: 2 }, kit: ['#e07b39', '#252921'], intro: 'Find the lane before it opens. Then the pass plays itself.' },
+    { id: 'bassani', at: 'milan', name: 'Franco Bassani', nick: 'Il Muro', country: 'ITA', kind: 'Legend', city: 'Milan', drill: 'tackle', stats: ['tackling', 'strength'], unlock: 4, look: { skin: 1, hair: 0, hairColor: 5 }, kit: ['#2f5f8a', '#f4f2e8'], intro: 'Patience. Wait for the heavy touch, then take everything.' },
+    { id: 'ribeiro', at: 'rio', name: 'Dudu Ribeiro', nick: 'O Mágico', country: 'BRA', kind: 'Legend', city: 'Rio de Janeiro', drill: 'combo', stats: ['flair', 'agility'], unlock: 5, look: { skin: 3, hair: 6, hairColor: 0 }, kit: ['#d9a441', '#2f5f8a'], intro: 'Football is music. Feel the rhythm, then play the trick.' },
+    { id: 'han', at: 'seoul', name: 'Han Jae-won', nick: 'The Engine', country: 'KOR', kind: 'Legend', city: 'Seoul', drill: 'endurance', stats: ['stamina', 'strength'], unlock: 5, look: { skin: 0, hair: 1, hairColor: 0 }, kit: ['#b8483a', '#252921'], intro: 'Pace yourself. The race is won by the one who still has legs.' },
+    { id: 'diallo', at: 'dakar', name: 'Moussa Diallo', nick: 'The Tank', country: 'SEN', kind: 'Legend', city: 'Dakar', drill: 'strength', stats: ['strength', 'stamina'], unlock: 6, look: { skin: 5, hair: 0, hairColor: 0 }, kit: ['#f4f2e8', '#3c7a4a'], intro: 'Lower your shoulder, hold your ground — and never fall for a spin.' },
+    { id: 'arrieta', at: 'barcelona', name: 'Iñigo Arrieta', nick: 'El Profesor', country: 'ESP', kind: 'Legend', city: 'Barcelona', drill: 'quiz', stats: ['footballIQ', 'vision'], unlock: 6, look: { skin: 1, hair: 5, hairColor: 5 }, kit: ['#b8483a', '#d9a441'], intro: 'Legs fade. Understanding the game never does. Answer quickly.' }
   ];
   const MENTOR = Object.fromEntries(MENTORS.map(m => [m.id, m]));
   const LESSON_LEVEL = [1, 3, 6, 10, 14];
@@ -247,9 +291,12 @@ const StrikerLogic = (() => {
   function newCareer({ name, country, position, look }) {
     const c = COUNTRY[country], p = POSITIONS[position];
     const stats = {};
-    for (const main of MAINS) for (const sub of SUBS[main]) stats[sub] = clamp(46 + p.profile[main] + (p.bias[sub] || 0) + (c.trait[sub] || 0), 25, 72);
+    const height = HEIGHTS[look.height] ? look.height : 'Average';
+    for (const main of MAINS) for (const sub of SUBS[main]) stats[sub] = clamp(46 + p.profile[main] + (p.bias[sub] || 0) + (c.trait[sub] || 0) + (HEIGHTS[height].mods[sub] || 0), 25, 72);
+    const home = HOME_CITY[country];
     const career = {
-      v: 1, name, country, position, playPos: position, look: { ...look }, stats,
+      v: 2, name, country, position, playPos: position, look: { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats,
+      money: 600, form: 60, boots: [0, 1, 2, 3, 4], world: freshWorld(home),
       level: 1, xp: 0, sp: 2, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
@@ -265,6 +312,8 @@ const StrikerLogic = (() => {
     return career;
   }
   const freshSeason = () => ({ apps: 0, goals: 0, assists: 0, tackles: 0, ratingSum: 0 });
+  const freshWorld = home => ({ city: home, home, day: 1, hour: 8, energy: 100, x: null, y: null, dir: 'down', played: false, daily: {}, quests: {} });
+  const homeCityFor = career => career.youth ? HOME_CITY[career.country] : LEAGUE_CITY[CLUBS[career.club].league];
   function message(career, title, body) {
     career.inbox.unshift({ title, body, when: `S${career.season} · W${career.week}` });
     career.inbox.length = Math.min(career.inbox.length, 14);
@@ -415,9 +464,12 @@ const StrikerLogic = (() => {
     };
     raise(mentor.stats[0], p1 - p0);
     raise(mentor.stats[1], s1 - s0);
-    career.rep = Math.min(1000, career.rep + medal * 2);
-    const levels = addXP(career, 40 + 20 * tier + medal * 15);
-    return { gains, levels, medal, improved: best > previous };
+    const improved = best > previous;
+    if (improved) career.rep = Math.min(1000, career.rep + medal * 2);
+    // Full XP only when a medal improves, so replays cannot farm levels.
+    const xp = improved ? 30 + 15 * tier + medal * 10 : 10;
+    const levels = addXP(career, xp);
+    return { gains, levels, medal, improved, xp };
   }
 
   // ---------- Leagues ----------
@@ -493,14 +545,15 @@ const StrikerLogic = (() => {
     const them = { id: opp.id, name: opp.name, short: opp.id, colors: opp.kit, rating: opp.nat };
     return { home: mine, away: them, isHome: true, us: mine, them, intl: true, key };
   }
+  const formEdge = career => ((career.form ?? 60) - 60) / 10;
   function squadRole(career, rating) {
-    const diff = ovr(career) - rating;
+    const diff = ovr(career) - rating + formEdge(career);
     return diff >= -3 ? 'Starter' : diff >= -8 ? 'Rotation' : 'Bench';
   }
   function teamStrength(career, side) {
     const role = squadRole(career, side.rating);
     const share = role === 'Starter' ? .3 : role === 'Rotation' ? .15 : .06;
-    return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0);
+    return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0) + formEdge(career) * .6;
   }
   // Plan a match: background goals plus the player's key moments.
   function planMatch(career, fx, rng = Math.random) {
@@ -551,7 +604,10 @@ const StrikerLogic = (() => {
     }
     t.apps++; t.goals += outcome.goals; t.assists += outcome.assists; t.tackles += outcome.stops;
     if (rating >= 8.5) t.motm++;
-    return { rating, repGain, levels, win, draw };
+    const bonus = win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
+    career.money += bonus;
+    career.form = clamp(Math.round((career.form ?? 60) + (rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6)), 0, 100);
+    return { rating, repGain, levels, win, draw, bonus };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -562,10 +618,33 @@ const StrikerLogic = (() => {
       league.results.push({ week: roundIndex + 1, home: home.id, away: away.id, hg, ag });
     }
   }
-  // After the club match: next week, windows, and season end.
+  function weeklyIncome(career) {
+    const wage = career.youth ? 300 : Math.max(600, Math.round((clubRating(CLUBS[career.club]) - 50) * 140));
+    return { wage, sponsor: career.rep >= 150 ? Math.round(career.rep / 3) : 0 };
+  }
+  // Sleeping through match day: the team plays without you.
+  function missMatch(career, rng = Math.random) {
+    const fx = fixture(career);
+    if (!fx) return null;
+    const [hg, ag] = simScore(fx.home.id === career.club ? fx.home.rating - 2 : fx.home.rating, fx.away.id === career.club ? fx.away.rating - 2 : fx.away.rating, rng);
+    record(career.league, fx.home.id, fx.away.id, hg, ag);
+    career.league.results.push({ week: career.week, home: fx.home.id, away: fx.away.id, hg, ag });
+    simulateOthers(career.league, career.week - 1, career.club, rng);
+    career.rep = Math.max(0, career.rep - 8);
+    career.form = clamp((career.form ?? 60) - 15, 0, 100);
+    const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
+    message(career, 'You missed the match', `${fx.us.name} ${ours}–${theirs} ${fx.them.name} without you. The manager is not impressed.`);
+    return { for: ours, against: theirs };
+  }
+  // After the club match: next week, pay, windows, and season end.
   function advanceWeek(career, rng = Math.random) {
     career.week++;
     career.sessions = 2;
+    const pay = weeklyIncome(career);
+    career.money = (career.money || 0) + pay.wage + pay.sponsor;
+    career.form = Math.round((career.form ?? 60) + (60 - (career.form ?? 60)) * .15);
+    if (career.world) career.world.played = false;
+    message(career, 'Payday', `+${pay.wage} wage${pay.sponsor ? ` and +${pay.sponsor} from sponsors` : ''}.`);
     const events = [];
     if (career.week === 6) {
       const offers = transferOffers(career, rng, false);
@@ -634,7 +713,12 @@ const StrikerLogic = (() => {
     const owned = ownedAccessories(career);
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
-    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
+    if (career.world) {
+      career.world.home = LEAGUE_CITY[club.league];
+      career.world.city = career.world.home;
+      career.world.x = career.world.y = null;
+    }
+    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}. The club has moved you to ${CITY[LEAGUE_CITY[club.league]].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
   }
   function startSeason(career) {
     career.season++;
@@ -644,6 +728,7 @@ const StrikerLogic = (() => {
     career.seasonStats = freshSeason();
     career.offers = [];
     career.league = career.youth ? youthLeague(career.country) : proLeague(CLUBS[career.club].league);
+    if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: 100, played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
   }
   function seeded(seed) {
@@ -653,9 +738,21 @@ const StrikerLogic = (() => {
   function validate(data) {
     try {
       const career = typeof data === 'string' ? JSON.parse(data) : data;
-      if (!career || career.v !== 1 || !COUNTRY[career.country] || !POSITIONS[career.position] || !career.league?.teams?.length) return null;
+      if (career && career.v === 1) {
+        // Version 1 saves predate the open world: give them a city, a wallet and form.
+        career.v = 2;
+        career.money = 600; career.form = 60; career.boots = [0, 1, 2, 3, 4];
+        career.look = { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: CELEBRATIONS[0], ...career.look };
+        career.world = freshWorld(career.youth ? HOME_CITY[career.country] : LEAGUE_CITY[CLUBS[career.club]?.league] || HOME_CITY[career.country]);
+      }
+      if (!career || career.v !== 2 || !COUNTRY[career.country] || !POSITIONS[career.position] || !career.league?.teams?.length) return null;
       for (const sub of ALL_SUBS) if (!Number.isFinite(career.stats?.[sub])) return null;
-      for (const key of ['level', 'xp', 'sp', 'rep', 'week', 'season', 'sessions', 'age', 'apps']) if (!Number.isFinite(career[key])) return null;
+      for (const key of ['level', 'xp', 'sp', 'rep', 'week', 'season', 'age', 'apps', 'money', 'form']) if (!Number.isFinite(career[key])) return null;
+      const w = career.world;
+      if (!w || !CITY[w.city] || !CITY[w.home] || !Number.isFinite(w.day) || !Number.isFinite(w.hour) || !Number.isFinite(w.energy)) return null;
+      w.day = clamp(Math.round(w.day), 1, 7); w.hour = clamp(w.hour, 6, 30); w.energy = clamp(w.energy, 0, 100);
+      w.daily ||= {}; w.quests ||= {};
+      if (!Array.isArray(career.boots)) career.boots = [0, 1, 2, 3, 4];
       if (!career.league.teams.some(item => item.id === career.club)) return null;
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       return career;
@@ -664,7 +761,8 @@ const StrikerLogic = (() => {
 
   return {
     clamp, MAINS, MAIN_LABEL, SUBS, LABEL, ALL_SUBS, MOVES, MOVE_COST, MOVE_LEVEL, PERKS, ACCESSORIES, POSITIONS, POSITION_ORDER,
-    GROUP_TREE, COUNTRIES, COUNTRY, LEAGUES, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
+    GROUP_TREE, COUNTRIES, COUNTRY, LEAGUES, CITIES, CITY, LEAGUE_CITY, HOME_CITY, DAYS, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS,
+    distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
     mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, repTitle, clubRating,
     positionNodes, countryNodes, clubNodes, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,

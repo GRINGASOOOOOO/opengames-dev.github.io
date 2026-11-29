@@ -433,3 +433,61 @@ test('Football Striker rejects malformed saves', () => {
   repaired.playPos = 'GK';
   assert.equal(Striker.validate(JSON.stringify(repaired)).playPos, 'ST');
 });
+
+test('Football Striker cities, flights and homes are consistent', () => {
+  for (const country of Striker.COUNTRIES) assert.equal(Striker.CITY[Striker.HOME_CITY[country.id]].country, country.id);
+  for (const league of Object.keys(Striker.LEAGUES)) assert.equal(Striker.CITY[Striker.LEAGUE_CITY[league]].country, league);
+  const mentorCities = Striker.MENTORS.map(m => m.at);
+  assert.equal(new Set(mentorCities).size, mentorCities.length, 'one mentor per city');
+  for (const id of mentorCities) assert(Striker.CITY[id]);
+  const near = Striker.flight('london', 'madrid'), far = Striker.flight('london', 'tokyo');
+  assert(near.cost < far.cost && near.hours < far.hours);
+  assert(far.hours <= 14 && near.hours >= 1.5);
+  assert.deepEqual(Striker.flight('lagos', 'london'), Striker.flight('london', 'lagos'));
+});
+
+test('Football Striker pays wages, rewards wins, and punishes missed matches', () => {
+  const career = newPlayer('ENG', 'ST');
+  assert.equal(career.money, 600);
+  assert.equal(Striker.weeklyIncome(career).wage, 300, 'academy allowance');
+  Striker.advanceWeek(career, seeded(1));
+  assert.equal(career.money, 900);
+  Striker.joinClub(career, 'ENG0');
+  assert(Striker.weeklyIncome(career).wage > Striker.weeklyIncome(newPlayer()).wage, 'a top club pays more');
+  assert.equal(career.world.home, 'london');
+  const before = { rep: career.rep = 100, form: career.form };
+  const missed = Striker.missMatch(career, seeded(3));
+  assert(missed && Number.isInteger(missed.for));
+  assert.equal(career.rep, before.rep - 8);
+  assert.equal(career.form, before.form - 15);
+  assert.equal(Striker.standings(career.league).reduce((n, row) => n + row.p, 0), career.week * 6, 'the missed round is still played, after the round simulated on joining');
+  const winner = newPlayer();
+  const plan = Striker.planMatch(winner, Striker.fixture(winner), seeded(5));
+  const money = winner.money;
+  const result = Striker.finishMatch(winner, plan, { goals: 2, assists: 0, stops: 0, misses: 0, for: 3, against: 0 }, seeded(6));
+  assert(result.win && result.bonus > 0 && winner.money === money + result.bonus);
+  assert(winner.form > 60, 'a strong game lifts form');
+});
+
+test('Football Striker height shapes the player and replayed lessons only give a little XP', () => {
+  const short = Striker.newCareer({ name: 'S', country: 'ENG', position: 'CM', look: { height: 'Short' } });
+  const tall = Striker.newCareer({ name: 'T', country: 'ENG', position: 'CM', look: { height: 'Tall' } });
+  assert(short.stats.agility > tall.stats.agility && tall.stats.strength > short.stats.strength);
+  const career = newPlayer();
+  const first = Striker.applyLesson(career, 'price', 1, 2);
+  assert.equal(first.xp, 30 + 15 + 20);
+  const replay = Striker.applyLesson(career, 'price', 1, 1);
+  assert.equal(replay.xp, 10);
+});
+
+test('Football Striker upgrades version 1 saves into the open world', () => {
+  const old = newPlayer('JPN', 'CB');
+  old.v = 1; delete old.world; delete old.money; delete old.form; delete old.boots; old.sessions = 2;
+  const upgraded = Striker.validate(JSON.stringify(old));
+  assert.equal(upgraded.v, 2);
+  assert.equal(upgraded.world.city, 'tokyo');
+  assert.equal(upgraded.money, 600);
+  assert.equal(upgraded.look.height, 'Average');
+  const broken = newPlayer(); broken.world.city = 'atlantis';
+  assert.equal(Striker.validate(JSON.stringify(broken)), null);
+});

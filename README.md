@@ -40,7 +40,7 @@ Then open <http://127.0.0.1:8080>.
 | Whac-A-Mole | Tap/click; keys 1–9; arrows to select and Space to hit | Three reaction windows; 30-second rounds |
 | Flap | Tap/click the board, Space / Enter / ↑ / W, gamepad A or D-pad up | Gap size and speed; slightly faster as you score |
 | Blocks | Arrows / WASD, X / Z rotate, Space drops; swipe to move, tap to rotate; on-screen buttons; gamepad | Starting level 1, 3, or 6; faster every 10 lines |
-| Football Striker | Tap/click on-screen buttons; arrows move between buttons, Space / Enter choose; each drill shows its own controls; 1–5 pick moves and answers | Drill difficulty only; your career is kept |
+| Football Striker | Walk with arrows / WASD (Shift runs), drag on the left or tap a spot on touch; Space / E / A button to talk and enter; M or Tab opens the phone; menus by tap or arrows + Space; drills show their own controls | Drill difficulty only; your career is kept |
 
 All games have immediate restart, difficulty selection, optional synthesized
 sound, and fullscreen. Escape closes settings or exits fullscreen first; during
@@ -105,7 +105,8 @@ memory/                  DOM cards and original SVG symbols
 whac-a-mole/             DOM holes and original SVG moles
 flap/                    Canvas game and pure flight/collision logic
 blocks/                  Tall canvas well and pure falling-block logic
-football-striker/        640×360 career game: rules/data, pixel art, drills, screens
+football-striker/        640×360 open-world career game: rules/data, pixel art, city
+                         generator and traffic (world.js), drills, screens
 tests/                   Logic and optional browser checks
 AGENTS.md                Coding-agent entry point and working conventions
 docs/GAME_DEVELOPMENT.md  New-game implementation and evaluation guide
@@ -139,7 +140,8 @@ posts per difficulty; and Blocks' bags, rotation, kicks, gravity, lock delay,
 line clears, scoring, levels, and top-out; and Football Striker's starting
 players, round-robin seasons, lesson rewards, skill points and trees,
 position-restricted skill moves, country-based scouting, club refunds on
-transfer, and save validation.
+transfer, cities and flights, wages, missed matches, height, replay XP, and
+save validation and migration.
 
 Browser checks are optional development tools, not app dependencies. With Node
 20+ and Playwright available outside the repository, start the preview server

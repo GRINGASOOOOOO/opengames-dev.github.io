@@ -202,6 +202,53 @@ wide); the page asks players to turn sideways, and several canvas list buttons
 are 30–40 game units tall, which is under 44 CSS px unless the screen is shown
 at about 1.1× or larger (landscape fullscreen on most phones).
 
+## Football Striker open world (2026-11-29, later)
+
+Scope: the hub menu replaced by walkable cities (new `world.js`), a daily
+clock with energy, money and form, flights, side jobs, shops, the phone apps,
+richer match day, height and celebrations, and save version 2. Only Football
+Striker files, its tests and docs changed; shared code did not.
+
+Environment: as in the previous section (Node 22.23, Playwright 1.63 with
+Chromium 158, `python3 -m http.server`). Firefox still unavailable: untested.
+
+Passed:
+
+- `node --test tests/logic.test.cjs`: 27 tests (4 new): home and league cities,
+  one mentor per city, symmetric flights with sensible cost/time; wages, win
+  bonus, form, and a missed match still being played and costing reputation
+  and form; height trade-offs; 10 XP for replaying a lesson; upgrading a
+  version 1 save and rejecting an unknown city.
+- `tests/browser.cjs` (Chromium): the rewritten Football Striker flow creates a
+  Nigerian striker who starts in Lagos, walks with held keys, moves with a
+  synthetic touch joystick, takes a taxi from the phone map, meets the Lagos
+  legend on the beach, starts a lesson (energy 100 → 70, time 08:00 → 10:15),
+  pauses and restarts it without extra cost, finishes it, sleeps five nights at
+  home to Saturday (the home door opens the home dialog every time), plays the
+  match through the half-time talk and every key moment to full time, ends on
+  week 2 with the match recorded, and reloads. All other games still pass.
+- `tests/input-browser.cjs` and `tests/focus-browser.cjs` (Chromium): pass.
+- Scripted checks (not committed): all screens on the phone, calendar, mentor
+  directory, airport world map and a London → Madrid flight, café, boot shop,
+  barber, gym, a boot delivery from pick-up to reward, a hotel night abroad,
+  squad training, night lighting at 21:30, and a visual tour of London, Madrid,
+  Rio (beach, park, stadium) and Tokyo (park, track, river). No page errors.
+  These found and fixed: passers-by stealing the "go home" prompt, the taxi
+  list cutting off the beach, low-contrast stadium signs, the objective arrow
+  covering the minimap, a clipped objective line, and missing look defaults.
+- Headless Chromium at 1280×800, DPR 2: about 60 frames per second while
+  walking; generating a city takes about 40 ms.
+
+Payload, uncompressed: Football Striker 328 KB of game files, 354 KB with
+shared runtime files (D10 target 500 KB). All homepage and game runtime files:
+469 KB.
+
+Not verified: human play of the open world (pace of a week, walking distances,
+joystick feel on a real phone), physical devices, Safari, Firefox, sound, and
+seasons beyond the first transfer in the open world. The lost-ball quest and
+street football were exercised through code paths shared with tested features,
+not end to end.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

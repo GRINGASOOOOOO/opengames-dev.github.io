@@ -3,7 +3,7 @@ const StrikerArt = (() => {
   const SKIN = ['#f2d3b8', '#e2b48c', '#c99368', '#a86f47', '#7d4f31', '#55331f'];
   const SKIN_DARK = ['#dcb595', '#c99a72', '#ad7a52', '#8c5836', '#653d24', '#3f2516'];
   const HAIR = ['#2a1e17', '#5a3a22', '#9c6b3a', '#d8b360', '#b8483a', '#d9d5c8'];
-  const BOOTS = ['#252921', '#f4f2e8', '#e07b39', '#4a8bc2', '#b9d24a'];
+  const BOOTS = ['#252921', '#f4f2e8', '#e07b39', '#4a8bc2', '#b9d24a', '#d94f8a', '#b9bcc2', '#7a4ad9', '#2fb38a', '#f2c94c'];
   const INK = '#252921';
   const C = {
     ink: INK, paper: '#f8f7f2', card: '#fffdf7', line: '#dedfd4', muted: '#65685e', orange: '#bd411c',
@@ -133,6 +133,108 @@ const StrikerArt = (() => {
     r(3, 28, 4, 2, INK); r(9, 28, 4, 2, INK);
     ctx.restore();
   }
+
+  // Top-down walker, 14×22 pixels with feet at (x, y). dir is down, up, left or right; frame 0–3 walks.
+  function walker(ctx, x, y, look, kit, acc = {}, dir = 'down', frame = 0, nation = ['#f4f2e8', '#b8483a'], pants) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.fillStyle = '#0000002e'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    if (dir === 'left') ctx.scale(-1, 1);
+    const r = grid(ctx, -7, -22, 1);
+    const skin = SKIN[look.skin] || SKIN[1], shade = SKIN_DARK[look.skin] || SKIN_DARK[1], hc = HAIR[look.hairColor] || HAIR[0];
+    const boot = acc.goldBoots ? '#d9a441' : acc.nationalBoots ? nation[1] : BOOTS[look.boots] || BOOTS[0];
+    const shorts = pants || (kit[1] === kit[0] ? darker(kit[0], .7) : kit[1]);
+    const sock = pants ? darker(pants, .8) : kit[0];
+    const f = frame % 4, side = dir === 'left' || dir === 'right';
+    const hand = acc.gloves ? INK : skin, forearm = acc.longSleeves ? kit[0] : acc.armSleeve ? INK : skin;
+    if (!side) {
+      const leg = (lx, up) => {
+        r(lx, 16 - up, 2, 1, skin);
+        r(lx, 17 - up, 2, 3, sock);
+        if (acc.sockTape) r(lx, 17 - up, 2, 1, '#f4f2e8');
+        r(lx - (lx < 7 ? 1 : 0), 20 - up, 3, 2, boot);
+      };
+      leg(4, f === 1 ? 1 : 0); leg(8, f === 3 ? 1 : 0);
+      r(3, 14, 8, 2, shorts);
+      const arm = (ax, len) => {
+        r(ax, 9, 2, 2, kit[0]);
+        r(ax, 11, 2, len, forearm);
+        if (acc.nationalWristband) r(ax, 10 + len, 2, 1, ax < 7 ? nation[0] : nation[1]);
+        r(ax, 11 + len, 2, 1, hand);
+        if (acc.captainArmband && ax < 7) r(ax, 10, 2, 1, '#e07b39');
+      };
+      arm(1, f === 1 ? 1 : f === 3 ? 3 : 2); arm(11, f === 3 ? 1 : f === 1 ? 3 : 2);
+      r(3, 9, 8, 5, kit[0]);
+      if (dir === 'down') { r(5, 9, 4, 1, kit[1]); r(4, 10, 1, 3, darker(kit[0], .9)); }
+      else r(6, 10, 2, 3, kit[1]);
+      r(6, 8, 2, 1, acc.snood ? INK : shade);
+      if (acc.snood) r(5, 8, 4, 1, INK);
+      r(3, 2, 8, 5, skin); r(4, 7, 6, 1, skin);
+      if (dir === 'down') {
+        r(2, 4, 1, 2, skin); r(11, 4, 1, 2, skin);
+        r(5, 4, 1, 1, INK); r(8, 4, 1, 1, INK); r(6, 6, 2, 1, '#8a4b3a'); r(10, 3, 1, 4, shade);
+        const h = look.hair;
+        if (h === 0) { r(4, 0, 6, 1, hc); r(3, 1, 8, 2, hc); }
+        if (h === 1) { r(4, 0, 6, 1, hc); r(3, 1, 8, 2, hc); r(3, 3, 1, 2, hc); r(10, 3, 1, 2, hc); r(4, 3, 3, 1, hc); }
+        if (h === 2) { r(3, -1, 8, 1, hc); r(2, 0, 10, 3, hc); r(2, 3, 1, 3, hc); r(11, 3, 1, 3, hc); }
+        if (h === 3) { r(4, 0, 6, 1, hc); r(3, 1, 8, 2, hc); r(2, 2, 1, 7, hc); r(11, 2, 1, 7, hc); r(3, 3, 1, 5, hc); r(10, 3, 1, 5, hc); }
+        if (h === 4) { r(6, -1, 2, 3, hc); r(5, 1, 4, 1, hc); }
+        if (h === 5) r(4, 1, 6, 1, skin);
+        if (h === 6) { r(5, -2, 4, 2, hc); r(4, 0, 6, 1, hc); r(3, 1, 8, 2, hc); }
+      } else {
+        const h = look.hair;
+        if (h !== 5) r(3, 1, 8, h === 3 ? 8 : 6, hc); else r(3, 2, 8, 5, shade);
+        if (h === 2) { r(2, 0, 10, 7, hc); r(3, -1, 8, 1, hc); }
+        if (h === 4) { r(6, -1, 2, 2, hc); r(3, 2, 8, 4, shade); r(6, 1, 2, 5, hc); }
+        if (h === 6) r(5, -2, 4, 2, hc);
+        if (h !== 5) r(4, 0, 6, 1, hc);
+      }
+      if (acc.headband) r(3, 2, 8, 1, '#f4f2e8');
+      if (acc.hairband) r(3, 1, 8, 1, '#e07b39');
+    } else {
+      const legs = f === 1 ? [[8, 0], [3, 1]] : f === 3 ? [[3, 0], [8, 1]] : [[6, 0], [5, 1]];
+      legs.slice().sort((a, b) => b[1] - a[1]).forEach(([lx, back]) => {
+        r(lx, 16, 2, 1, back ? shade : skin);
+        r(lx, 17, 2, 3, back ? darker(sock, .85) : sock);
+        if (acc.sockTape) r(lx, 17, 2, 1, '#f4f2e8');
+        r(lx, 20, 3, 2, back ? darker(boot, .8) : boot);
+      });
+      r(4, 14, 6, 2, shorts);
+      const swing = f === 1 ? 1 : f === 3 ? -1 : 0;
+      r(6 - swing, 9, 2, 2, darker(kit[0], .85)); r(6 - swing, 11, 2, 2, acc.longSleeves ? darker(kit[0], .85) : shade);
+      r(4, 9, 6, 5, kit[0]);
+      r(6 + swing, 9, 2, 2, kit[0]); r(6 + swing, 11, 2, 2, forearm); r(6 + swing, 13, 2, 1, hand);
+      if (acc.captainArmband) r(6 + swing, 10, 2, 1, '#e07b39');
+      r(6, 8, 2, 1, acc.snood ? INK : shade);
+      r(4, 2, 6, 5, skin); r(5, 7, 4, 1, skin); r(10, 5, 1, 1, skin);
+      r(8, 4, 1, 1, INK); r(4, 4, 1, 2, shade);
+      const h = look.hair;
+      if (h === 0) { r(4, 0, 5, 1, hc); r(3, 1, 6, 2, hc); r(3, 3, 1, 2, hc); }
+      if (h === 1) { r(4, 0, 5, 1, hc); r(3, 1, 7, 2, hc); r(3, 3, 2, 3, hc); }
+      if (h === 2) { r(2, -1, 8, 1, hc); r(2, 0, 8, 3, hc); r(2, 3, 3, 4, hc); }
+      if (h === 3) { r(4, 0, 5, 1, hc); r(3, 1, 7, 2, hc); r(2, 3, 3, 7, hc); }
+      if (h === 4) { r(5, -1, 3, 3, hc); }
+      if (h === 6) { r(4, 0, 5, 1, hc); r(3, 1, 7, 2, hc); r(1, 0, 3, 3, hc); }
+      if (acc.headband) r(4, 2, 6, 1, '#f4f2e8');
+      if (acc.hairband) r(4, 1, 6, 1, '#e07b39');
+    }
+    ctx.restore();
+  }
+  // Top-down car. dir: left, right, up, down.
+  function car(ctx, x, y, color, dir) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (dir === 'up') ctx.rotate(-Math.PI / 2); else if (dir === 'down') ctx.rotate(Math.PI / 2); else if (dir === 'left') ctx.rotate(Math.PI);
+    ctx.fillStyle = '#00000038'; ctx.fillRect(-13, -6, 28, 14);
+    ctx.fillStyle = INK; ctx.fillRect(-10, -8, 5, 2); ctx.fillRect(5, -8, 5, 2); ctx.fillRect(-10, 6, 5, 2); ctx.fillRect(5, 6, 5, 2);
+    ctx.fillStyle = color; ctx.fillRect(-14, -7, 28, 14);
+    ctx.fillStyle = darker(color, .82); ctx.fillRect(-14, 4, 28, 3);
+    ctx.fillStyle = '#9fc3d8'; ctx.fillRect(2, -5, 5, 10); ctx.fillRect(-10, -5, 3, 10);
+    ctx.fillStyle = darker(color, 1.12 > 1 ? .95 : 1); ctx.fillRect(-7, -5, 9, 10);
+    ctx.fillStyle = '#fff6c8'; ctx.fillRect(13, -6, 1, 3); ctx.fillRect(13, 3, 1, 3);
+    ctx.fillStyle = '#b8483a'; ctx.fillRect(-14, -6, 1, 3); ctx.fillRect(-14, 3, 1, 3);
+    ctx.restore();
+  }
   function flag(ctx, id, x, y, w, h) {
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     const R = '#c8463a', W = '#f6f4ec', B = '#2f4f8f', G = '#2f7a4a', Y = '#e8c44a', K = '#252921';
@@ -198,5 +300,5 @@ const StrikerArt = (() => {
       if (height > 0) ctx.fillRect(x, y + Math.max(0, yy), w, height);
     }
   }
-  return { C, SKIN, HAIR, BOOTS, HAIR_NAMES, darker, portrait, runner, dot, ball, keeper, flag, badge, turf, hturf };
+  return { walker, car, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, darker, portrait, runner, dot, ball, keeper, flag, badge, turf, hturf };
 })();

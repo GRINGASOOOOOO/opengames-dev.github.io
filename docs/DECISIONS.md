@@ -286,6 +286,54 @@ supersedes D01's short-session guidance for this one title. Balance targets
 were checked with simulated players (see TESTING.md): a new player can medal at
 lesson 1, and top-tier golds need both skill and trained stats.
 
+## D15 — Football Striker becomes an open world (added 2026-11-29, later)
+
+**Decision:** At the user's request ("more detailed… make it open world, don't
+make it just a screen"), the career hub menu is replaced by walkable cities.
+This supersedes D14's weekly loop of two menu-driven training sessions; D14's
+stat, tree, scouting and skill-move rules are unchanged.
+
+- **Cities:** 19 real cities (one per country plus Barcelona), each generated
+  from a fixed seed on a 108×74 tile grid of 16-unit tiles: roads with crossings
+  and traffic, the stadium (in your club's colours at home), training ground,
+  park with the city's landmark and a street pitch, running track and gym, shops,
+  hotel, Football Museum, airport, and a beach or river where the city has one.
+  Pedestrians, cars (which stop for you), boats, a departing plane, kids playing,
+  joggers and fans move around. Props are y-sorted with people; the ground is
+  pre-rendered once per city. Day and night follow the clock, with street lamps.
+- **Moving:** arrows/WASD with Shift to run, a touch joystick on the left half,
+  or click/tap a spot to walk there. Space, E or the on-screen A button talks to
+  people and enters places; the nearest door or named person wins over
+  passers-by. A phone (M, Tab or the HUD button) holds the existing screens plus
+  a city map with taxis, a calendar, a mentor directory and help.
+- **Time, energy, money, form:** hours pass only through activities (lesson
+  2 h / 30 energy, squad training 2 h / 20, street football 1 h / 15, gym, food,
+  taxis, flights). Sleep at home or a hotel starts the next day. Wages arrive
+  with each week; wins pay a bonus. Form (0–100) moves with training and match
+  ratings and slightly changes team strength and squad role. Saturday's match is
+  at the home stadium by 15:00; sleeping through it plays the match without you.
+- **Mentors in person:** each of the 14 mentors lives in one city at a fitting
+  place (track or beach for sprinters, museum for the tactics professor…). Flights
+  cost cash and hours by real distance; long flights land the next morning; the
+  club pays a flight home when you cannot. Replaying a lesson for a medal you
+  already have gives 10 XP instead of full XP, so travel and levels pace progress.
+- **Side content:** a weekly lost-ball hunt and boot delivery per city, daily
+  street football and autographs, chatting to passers-by, café food for energy,
+  boot colours and a barber (cosmetic), and the museum's career history.
+- **Matches:** a starting XI on the pre-match screen, live possession and shots,
+  commentary, and a half-time team talk that re-rolls the second half.
+- **Character:** height (Short/Average/Tall, small stat trade-offs) and a goal
+  celebration named in commentary.
+
+**Persistence:** the save becomes `v: 2` with `money`, `form`, owned `boots`
+and a `world` record (city, home, day, hour, energy, position, daily flags, the
+current week's quests). Version 1 saves are upgraded on load; invalid worlds are
+rejected and the game starts at the title screen.
+
+**Reason:** The user's direct instruction. The shell adaptations in D14 still
+hold; pausing is still offered everywhere, while hidden pages auto-pause only
+drills and live matches because walking does not spend time.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files
