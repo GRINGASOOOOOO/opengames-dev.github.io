@@ -52,7 +52,10 @@ async function run(browser, label, touch = false) {
       await press(page, '#sound');
       assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true');
       await press(page, '#sound');
-      if (game === 'labyrinth' || game === 'snake' || game === 'flap' || game === 'blocks' || game === 'football-striker') {
+      if (game === 'football-striker') {
+        // A true 640×360 pixel buffer, scaled by CSS.
+        assert(await page.locator('#board').evaluate(canvas => canvas.width === 640 && canvas.height === 360), `${label} football-striker: buffer is not 640×360`);
+      } else if (game === 'labyrinth' || game === 'snake' || game === 'flap' || game === 'blocks') {
         assert(await page.locator('#board').evaluate(canvas => Math.abs(canvas.width - canvas.getBoundingClientRect().width * devicePixelRatio) < 2 && Math.abs(canvas.height - canvas.getBoundingClientRect().height * devicePixelRatio) < 2));
       }
     }
@@ -303,27 +306,31 @@ async function run(browser, label, touch = false) {
   const fsKey = async key => { await page.clock.runFor(400); await page.keyboard.press(key); await page.clock.runFor(60); };
   const fsSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-striker:career')));
   const announced = () => page.locator('#announcement').textContent();
-  // Taxi from the phone's city map to a named place (the mentor, when present, is listed first).
-  const fsTaxi = async label => {
-    await fsKey('m'); await fsTap(390, 97);
-    const { index, count } = await page.evaluate(name => {
-      const w = window.testWorld, mentor = StrikerLogic.MENTORS.some(m => m.at === w.city.id);
-      return { index: name === 'mentor' ? 0 : w.places.findIndex(p => p.label === name) + (mentor ? 1 : 0), count: w.places.length + (mentor ? 1 : 0) };
-    }, label);
-    const step = Math.min(21, 280 / count);
-    await fsTap(540, 68 + index * step + (step - 2) / 2);
+  // Taxi from the phone's city map to a place by kind (mentors are listed first).
+  const fsTaxi = async kind => {
+    await fsKey('m'); await fsTap(294, 305); // Map, in the phone's dock
+    const index = await page.evaluate(want => {
+      const w = window.testWorld, mentors = StrikerLogic.MENTORS.filter(m => m.at === w.city.id).length;
+      return want === 'mentor' ? 0 : w.places.findIndex(p => p.kind === want) + mentors;
+    }, kind);
+    assert(index >= 0 && index < 13, `${kind} is on the first page of the taxi list`);
+    await fsTap(540, 66 + index * 20 + 9);
   };
   await fsTap(320, 239);
   assert.equal(await page.locator('#player-name').isVisible(), true);
   await page.locator('#player-name').fill('Test Striker');
-  await fsTap(171, 264); // Nigeria
+  await fsTap(271, 264); // Senegal
   await fsTap(569, 331);
   await fsTap(119, 89); // Striker
   await fsTap(569, 331); await fsTap(569, 331); await fsTap(569, 331);
   assert.equal(await page.locator('#player-name').isVisible(), false);
   let fs = await fsSave();
-  assert.equal(fs.name, 'Test Striker'); assert.equal(fs.country, 'NGA'); assert.equal(fs.position, 'ST');
-  assert.equal(fs.world.city, 'lagos', 'a Nigerian player grows up in Lagos');
+  assert.equal(fs.name, 'Test Striker'); assert.equal(fs.country, 'SEN'); assert.equal(fs.position, 'ST');
+  assert.equal(fs.world.city, 'dakar', 'a Senegalese player grows up in Dakar');
+  assert.equal(fs.league.teams[0].name, 'ASC Jaraaf U18', 'the academy is a real club');
+  assert.equal(fs.v, 3);
+  assert(fs.life.threads.mum.length && fs.life.threads.manager.length, 'the phone receives welcome messages');
+  assert.deepEqual(await page.locator('#board').evaluate(canvas => [canvas.width, canvas.height, Math.round(canvas.getBoundingClientRect().width)]), [640, 360, 640], 'shown at exactly 640×360 outside focus mode');
   const startOvr = Number(await page.locator('#ovr').textContent());
   assert(startOvr >= 45 && startOvr <= 60, `start overall ${startOvr}`);
   assert.equal(await page.locator('#week').textContent(), '1/10');
@@ -345,7 +352,7 @@ async function run(browser, label, touch = false) {
   await touchMove(60);
   await page.clock.runFor(9000);
   assert((await fsSave()).world.x > fs.world.x + 15, 'touch joystick moves the player');
-  // Lagos' legend teaches on the beach.
+  // Sadio Mané teaches sprinting on Dakar's beach.
   await fsTaxi('mentor');
   await fsKey('Space');
   await fsTap(444, 74);
@@ -372,15 +379,27 @@ async function run(browser, label, touch = false) {
   for (let i = 0; i < 140 && await page.evaluate(() => window.testDrill.phase === 'play'); i++) { await page.keyboard.press(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.clock.runFor(110); }
   await page.clock.runFor(2000);
   fs = await fsSave();
-  assert.equal(fs.medals.obi.length, 5);
+  assert.equal(fs.medals.mane.length, 5);
   assert(fs.xp > 0 || fs.level > 1, 'lessons give XP');
   await fsKey('Space'); // Done
   await fsTap(45, 20); // back to the city
+  // Shops sell real things: buy an espresso at the café.
+  await fsTaxi('cafe');
+  await fsKey('Space');
+  assert.match(await announced(), /^Shop/);
+  const cash = (await fsSave()).money;
+  await fsTap(524, 324); // Buy and eat the selected espresso
+  assert.equal((await fsSave()).money, cash - 2, 'the espresso costs €2');
+  await fsTap(45, 20);
+  // The phone opens the skill trees.
+  await fsKey('m'); await fsTap(350, 305);
+  assert.match(await announced(), /Skill trees/);
+  await fsTap(45, 20); await fsTap(504, 327);
   // Sleep at home until Saturday.
-  await fsTaxi('Home');
+  await fsTaxi('home');
   for (let day = 1; day < 6; day++) {
     await fsKey('Space');
-    assert.match(await announced(), /^Home/, 'the home door opens the home dialog');
+    assert.match(await announced(), /^Home/, 'the home door opens your home');
     await fsKey('Space');
   }
   fs = await fsSave();
@@ -388,7 +407,7 @@ async function run(browser, label, touch = false) {
   assert.equal(fs.world.energy, 100);
   assert.match(await page.evaluate(() => document.querySelector('#announcement').textContent), /Sat|morning/);
   // Match day: report to the stadium and play every key moment.
-  await fsTaxi('Stadium');
+  await fsTaxi('stadium');
   await fsKey('Space'); await fsKey('Space'); // stadium → Play the match
   await fsKey('Space'); // Kick off
   for (let i = 0; i < 100 && !(await announced()).startsWith('Full time'); i++) {
@@ -415,7 +434,7 @@ async function run(browser, label, touch = false) {
   assert.notEqual(await page.locator('#ovr').textContent(), '–', 'the saved career loads');
   await fsTap(320, 227);
   assert.equal(await page.locator('#week').textContent(), '2/10');
-  console.log(`${label}: Football Striker creation, walking, touch joystick, taxi, lesson, pause/restart, sleep, match day, and saved career passed`);
+  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, match day, and saved career passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

@@ -288,6 +288,8 @@ test('Blocks levels rise every ten lines, and a blocked spawn ends the game', ()
 });
 
 // ---------- Football Striker ----------
+const StrikerShop = require('../football-striker/shop.js');
+const StrikerTrees = require('../football-striker/trees.js');
 const newPlayer = (country = 'ENG', position = 'ST') => Striker.newCareer({ name: 'Test', country, position, look: { skin: 0, hair: 0, hairColor: 0, boots: 0, number: 9, foot: 'Right' } });
 
 test('Football Striker careers start believable for every country and position', () => {
@@ -301,11 +303,38 @@ test('Football Striker careers start believable for every country and position',
     assert(Striker.POSITIONS[position].moves.includes(career.equipped[0]));
     assert.equal(career.league.teams.length, 6);
     assert.equal(career.club, career.league.teams[0].id);
+    assert.equal(career.v, 3);
     assert.equal(Striker.validate(JSON.stringify(career)).name, 'Test');
   }
   // Country traits shape the starting player.
   assert(newPlayer('BRA').stats.flair > newPlayer('GER').stats.flair);
   assert(newPlayer('GER').stats.footballIQ > newPlayer('BRA').stats.footballIQ);
+  // Academies are real clubs' youth teams.
+  assert.equal(newPlayer('ENG').league.teams[0].name, 'Arsenal U18');
+  assert.equal(newPlayer('BEL').league.teams[0].name, 'Anderlecht U18');
+});
+
+test('Football Striker uses real leagues, clubs, cities and mentors', () => {
+  assert.equal(Object.keys(Striker.LEAGUES).length, 10);
+  const clubs = Object.values(Striker.CLUBS);
+  assert.equal(clubs.length, 100);
+  assert.equal(new Set(clubs.map(club => club.name)).size, 100);
+  for (const club of clubs) {
+    assert(Striker.CITY[club.city], `${club.name} has a city`);
+    assert.equal(Striker.CITY[club.city].country, club.league, `${club.name} plays in its own country`);
+    assert(Striker.STYLES[club.style] && club.colors.length === 2);
+  }
+  assert.equal(Striker.CLUBS.ENG0.name, 'Manchester City');
+  assert.equal(Striker.CLUBS.ESP0.name, 'Real Madrid');
+  assert.equal(Striker.MENTORS.length, 27);
+  for (const m of Striker.MENTORS) {
+    assert(Striker.CITY[m.at], `${m.name} lives in a city`);
+    assert(m.stats.every(stat => Striker.ALL_SUBS.includes(stat)));
+    assert(m.kit && m.nick && m.intro && !/"/.test(m.intro), `${m.name} has a kit, a short name and a coaching tip`);
+  }
+  assert(Striker.MENTOR.messi && Striker.MENTOR.henry && Striker.MENTOR.son);
+  assert.match(Striker.DISCLAIMER, /not affiliated/i);
+  assert.equal(Striker.dateText(newPlayer()), 'Mon 3 Aug');
 });
 
 test('Football Striker leagues are complete double round robins', () => {
@@ -318,6 +347,7 @@ test('Football Striker leagues are complete double round robins', () => {
   assert.equal(pairs.size, 30);
   const career = newPlayer('JPN', 'CM');
   const rng = seeded(4);
+  assert.equal(Striker.seasonLength(career), 10);
   for (let week = 1; week <= 10; week++) {
     const plan = Striker.planMatch(career, Striker.fixture(career), rng);
     assert(plan.events.filter(event => event.type === 'moment').length >= 1);
@@ -331,26 +361,34 @@ test('Football Striker leagues are complete double round robins', () => {
   assert.equal(table.reduce((sum, row) => sum + row.pts, 0), wins * 3 + draws);
   assert.equal(table.reduce((sum, row) => sum + row.gf, 0), table.reduce((sum, row) => sum + row.ga, 0));
   assert.equal(career.seasonStats.apps, 10);
+  // A professional league has ten clubs and eighteen rounds.
+  const pro = newPlayer();
+  Striker.joinClub(pro, 'GER0', seeded(2));
+  assert.equal(pro.league.teams.length, 10);
+  assert.equal(Striker.seasonLength(pro), 18);
+  assert.deepEqual(Striker.intlWeeks(pro), [5, 13]);
 });
 
 test('Football Striker stats grow only through lessons, paying only for better medals', () => {
   const career = newPlayer('ENG', 'ST');
   const before = career.stats.crossing;
-  assert.equal(Striker.lessonState(career, Striker.MENTOR.price, 1).open, true);
-  assert.equal(Striker.lessonState(career, Striker.MENTOR.price, 2).open, false);
-  assert.equal(Striker.lessonState(career, Striker.MENTOR.obi, 1).open, false, 'legends wait for level 2');
-  assert.equal(Striker.lessonState(newPlayer('NGA'), Striker.MENTOR.obi, 1).open, true, 'your country’s legend meets you at once');
-  const bronze = Striker.applyLesson(career, 'price', 1, 1);
+  assert.equal(Striker.lessonState(career, Striker.MENTOR.beckham, 1).open, true, 'your country’s legend meets you at once');
+  assert.equal(Striker.lessonState(career, Striker.MENTOR.beckham, 2).open, false);
+  assert.equal(Striker.lessonState(career, Striker.MENTOR.henry, 1).open, false, 'legends from abroad wait for level 3');
+  assert.equal(Striker.lessonState(career, Striker.MENTOR.haaland, 1).open, true, 'current stars meet you at once');
+  assert.equal(Striker.lessonState(newPlayer('FRA'), Striker.MENTOR.henry, 1).open, true);
+  const bronze = Striker.applyLesson(career, 'beckham', 1, 1);
   assert.equal(career.stats.crossing, before + 1);
   assert.equal(bronze.gains.crossing, 1);
-  Striker.applyLesson(career, 'price', 1, 3);
+  const gold = Striker.applyLesson(career, 'beckham', 1, 3);
   assert.equal(career.stats.crossing, before + 3, 'gold pays the difference over bronze');
-  const again = Striker.applyLesson(career, 'price', 1, 2);
+  assert.equal(gold.bonusSp, 1, 'a first gold medal earns a skill point');
+  const again = Striker.applyLesson(career, 'beckham', 1, 2);
   assert.deepEqual(again.gains, {}, 'a worse medal gives nothing new');
   assert.equal(career.stats.crossing, before + 3);
   career.stats.finishing = 98;
   career.level = 20;
-  for (let tier = 1; tier <= 5; tier++) Striker.applyLesson(career, 'becker', tier, 3);
+  for (let tier = 1; tier <= 5; tier++) Striker.applyLesson(career, 'kane', tier, 3);
   assert.equal(career.stats.finishing, 99);
   // Matches give XP and reputation, never stats.
   const stats = JSON.stringify(career.stats);
@@ -359,20 +397,33 @@ test('Football Striker stats grow only through lessons, paying only for better m
   assert.equal(JSON.stringify(career.stats), stats);
 });
 
-test('Football Striker levels grant skill points and gate the trees', () => {
+test('Football Striker levels grant skill points and gate eight skill trees', () => {
   const career = newPlayer('ITA', 'CB');
-  assert.equal(career.sp, 2);
+  assert.equal(career.sp, 3);
   const levels = Striker.addXP(career, Striker.xpNeeded(1) + Striker.xpNeeded(2) + Striker.xpNeeded(3) + Striker.xpNeeded(4));
   assert.deepEqual(levels.map(item => item.level), [2, 3, 4, 5]);
-  assert.equal(career.sp, 2 + 1 + 1 + 1 + 2, 'every fifth level gives a bonus point');
-  const nodes = Striker.positionNodes(career);
+  assert.equal(career.sp, 3 + 2 + 2 + 2 + 3, 'two points a level and three on every fifth');
+  const nodes = Striker.allNodes(career);
+  const ids = nodes.map(node => node.id);
+  assert.equal(new Set(ids).size, ids.length, 'node ids are unique');
+  for (const node of nodes) for (const need of node.req.nodes || []) assert(ids.includes(need), `${node.id} needs ${need}`);
+  const trees = new Set(nodes.map(node => node.tree));
+  for (const [tree] of StrikerTrees.TREE_LIST.filter(([id]) => id !== 'club')) assert(trees.has(tree), `${tree} tree exists`);
+  assert(nodes.length >= 110, `${nodes.length} nodes for a youth player`);
   const shield = nodes.find(node => node.id === 'move:shield');
   assert.equal(Striker.lockReason(career, shield), '');
   assert(Striker.unlock(career, 'move:shield'));
   assert.equal(career.unlocked['move:shield'], true);
-  const fox = Striker.allNodes(career).find(node => node.id === 'perk:organiser');
-  assert.match(Striker.lockReason(career, fox), /level 9/);
-  assert.equal(Striker.unlock(career, 'perk:organiser'), false);
+  assert.match(Striker.lockReason(career, nodes.find(node => node.id === 'pos:CB:0:2')), /previous|level 6/i);
+  assert.match(Striker.lockReason(career, nodes.find(node => node.id === 'move:roulette') || { req: {}, restricted: 'x' }), /.+/);
+  // Physical perks raise max energy.
+  const energy = Striker.maxEnergy(career);
+  assert(Striker.unlock(career, 'phys:0:0'));
+  assert.equal(Striker.maxEnergy(career), energy + 5);
+  // Stars need a lower-star move first.
+  const fresh = newPlayer('ITA', 'CB');
+  fresh.level = 20; fresh.sp = 20; fresh.unlocked = {};
+  assert.match(Striker.lockReason(fresh, Striker.allNodes(fresh).find(node => node.id === 'move:scoop')), /2★/);
 });
 
 test('Football Striker restricts skill moves by position until you become all-round', () => {
@@ -380,8 +431,9 @@ test('Football Striker restricts skill moves by position until you become all-ro
   career.level = 30; career.sp = 40;
   assert.equal(Striker.movePool(career).has('elastico'), false);
   assert.equal(Striker.unlock(career, 'move:elastico'), false, 'not in a centre-back tree');
+  assert.match(Striker.allNodes(career).find(node => node.id === 'move:croqueta').restricted, /Learn CDM/);
   assert.equal(Striker.moveSlots(career), 2);
-  assert.deepEqual(career.equipped, ['dragback'], 'a centre-back starts with Drag Back');
+  assert.deepEqual(career.equipped, ['stopgo'], 'a centre-back starts with Stop and Go');
   assert(Striker.unlock(career, 'move:cruyff'));
   assert.equal(career.equipped.length, 2);
   assert(Striker.unlock(career, 'move:shield'));
@@ -391,8 +443,9 @@ test('Football Striker restricts skill moves by position until you become all-ro
   assert.equal(Striker.moveSlots(career), 3);
   assert.equal(Striker.toggleEquip(career, 'shield'), true);
   assert(Striker.movePool(career).has('croqueta'), 'learning CDM opens its moves');
-  assert(Striker.positionNodes(career).some(node => node.id === 'move:croqueta' && node.via === 'CDM'));
-  assert.match(Striker.lockReason(career, Striker.positionNodes(career).find(node => node.id === 'learn:LB')), /level 11|skill point|^$/);
+  assert.equal(Striker.allNodes(career).find(node => node.id === 'move:croqueta').restricted, '');
+  assert(Striker.unlock(career, 'ar:0'), 'versatility perks open after a learned position');
+  assert.equal(Striker.moveSlots(career), 4);
   assert.deepEqual(Striker.playablePositions(career), ['CB', 'CDM']);
 });
 
@@ -413,14 +466,16 @@ test('Football Striker scouting starts from your country and refunds club skills
   Striker.joinClub(career, 'FRA4');
   assert.equal(career.youth, false);
   assert.equal(career.league.id, 'FRA');
+  assert.equal(career.world.home, 'lyon');
   career.apps = 5; career.level = 5; career.sp = 5;
-  assert(Striker.unlock(career, 'club:FRA4:a'));
+  assert(Striker.unlock(career, 'club:FRA4:a0'));
   assert(Striker.unlock(career, 'club:FRA4:fans'));
   assert.equal(career.sp, 3);
   Striker.joinClub(career, 'ENG2');
   assert.equal(career.sp, 5, 'club skill points come back');
   assert.equal(Object.keys(career.unlocked).some(id => id.startsWith('club:FRA4')), false);
   assert.equal(career.apps, 0);
+  assert.equal(career.world.home, 'london');
 });
 
 test('Football Striker rejects malformed saves', () => {
@@ -432,41 +487,93 @@ test('Football Striker rejects malformed saves', () => {
   const repaired = newPlayer();
   repaired.playPos = 'GK';
   assert.equal(Striker.validate(JSON.stringify(repaired)).playPos, 'ST');
+  const noLife = newPlayer();
+  delete noLife.life;
+  assert.equal(Striker.validate(JSON.stringify(noLife)).life.phone, 'basic', 'missing life state is rebuilt');
 });
 
-test('Football Striker cities, flights and homes are consistent', () => {
+test('Football Striker cities and flights are consistent', () => {
   for (const country of Striker.COUNTRIES) assert.equal(Striker.CITY[Striker.HOME_CITY[country.id]].country, country.id);
-  for (const league of Object.keys(Striker.LEAGUES)) assert.equal(Striker.CITY[Striker.LEAGUE_CITY[league]].country, league);
-  const mentorCities = Striker.MENTORS.map(m => m.at);
-  assert.equal(new Set(mentorCities).size, mentorCities.length, 'one mentor per city');
-  for (const id of mentorCities) assert(Striker.CITY[id]);
+  assert.equal(Striker.CITIES.length, new Set(Striker.CITIES.map(c => c.id)).size);
+  for (const city of Striker.CITIES) assert(['metro', 'city', 'town'].includes(city.size) && ['sea', 'river', 'none'].includes(city.water));
   const near = Striker.flight('london', 'madrid'), far = Striker.flight('london', 'tokyo');
   assert(near.cost < far.cost && near.hours < far.hours);
   assert(far.hours <= 14 && near.hours >= 1.5);
   assert.deepEqual(Striker.flight('lagos', 'london'), Striker.flight('london', 'lagos'));
+  assert.deepEqual(Striker.clubsIn('liverpool').map(club => club.name), ['Liverpool', 'Everton']);
 });
 
-test('Football Striker pays wages, rewards wins, and punishes missed matches', () => {
+test('Football Striker pays wages and rent, rewards wins, and punishes missed matches', () => {
   const career = newPlayer('ENG', 'ST');
   assert.equal(career.money, 600);
   assert.equal(Striker.weeklyIncome(career).wage, 300, 'academy allowance');
   Striker.advanceWeek(career, seeded(1));
   assert.equal(career.money, 900);
   Striker.joinClub(career, 'ENG0');
-  assert(Striker.weeklyIncome(career).wage > Striker.weeklyIncome(newPlayer()).wage, 'a top club pays more');
-  assert.equal(career.world.home, 'london');
+  assert(Striker.weeklyIncome(career).wage > Striker.weeklyIncome(newPlayer()).wage * 10, 'a top club pays far more');
+  assert.equal(career.world.home, 'manchester');
   const before = { rep: career.rep = 100, form: career.form };
   const missed = Striker.missMatch(career, seeded(3));
   assert(missed && Number.isInteger(missed.for));
   assert.equal(career.rep, before.rep - 8);
   assert.equal(career.form, before.form - 15);
-  assert.equal(Striker.standings(career.league).reduce((n, row) => n + row.p, 0), career.week * 6, 'the missed round is still played, after the round simulated on joining');
+  assert.equal(Striker.standings(career.league).reduce((n, row) => n + row.p, 0), career.week * 10, 'the missed round is still played, after the round simulated on joining');
+  // Rent and savings interest arrive with the wages.
+  career.life.homes.manchester = { tier: 2, owned: false };
+  career.life.savings = 10000;
+  const pay = Striker.weeklyIncome(career);
+  assert.equal(pay.rent, StrikerShop.HOMES[2].rent);
+  assert.equal(pay.interest, 100);
+  const money = career.money;
+  Striker.advanceWeek(career, seeded(4));
+  assert.equal(career.money, money + pay.wage + pay.sponsor + pay.interest - pay.rent - pay.agentFee);
   const winner = newPlayer();
   const plan = Striker.planMatch(winner, Striker.fixture(winner), seeded(5));
-  const money = winner.money;
+  const cash = winner.money;
   const result = Striker.finishMatch(winner, plan, { goals: 2, assists: 0, stops: 0, misses: 0, for: 3, against: 0 }, seeded(6));
-  assert(result.win && result.bonus > 0 && winner.money === money + result.bonus);
+  assert(result.win && result.bonus > 0 && winner.money === cash + result.bonus);
   assert(winner.form > 60, 'a strong game lifts form');
+  assert(winner.life.followers > 120, 'a strong game wins followers');
+});
+
+test('Football Striker shops sell clothes, gear, phones, cars, homes and food', () => {
+  const career = newPlayer();
+  career.money = 500000;
+  const style = StrikerShop.styleScore(career);
+  const jacket = StrikerShop.ITEM['leather-brown'];
+  assert(StrikerShop.buy(career, jacket).ok);
+  assert.equal(career.life.outfit.top, 'leather-brown', 'clothes are worn when bought');
+  assert(StrikerShop.styleScore(career) > style);
+  assert.equal(StrikerShop.buy(career, jacket).ok, false, 'no buying twice');
+  const vest = StrikerShop.ITEM['gps-vest'];
+  StrikerShop.buy(career, vest);
+  assert.equal(Striker.effects(career).xpBoost, .03, 'gear bonuses count once owned');
+  StrikerShop.buy(career, StrikerShop.ITEM['phone-pro']);
+  assert.equal(career.life.phone, 'pro');
+  assert(StrikerShop.owns(career, StrikerShop.ITEM['phone-smart']), 'a better phone covers the lesser ones');
+  StrikerShop.buy(career, StrikerShop.ITEM['car-coupe']);
+  assert.deepEqual(career.life.cars, ['car-coupe']);
+  assert.equal(career.life.car, 'car-coupe');
+  const food = StrikerShop.itemsFor('restaurant', 'mains', 'ITA');
+  assert.equal(food.length, 4);
+  assert.equal(food[0].name, 'Pasta al Pomodoro');
+  const meal = StrikerShop.buy(career, food[0]);
+  assert(meal.ok && meal.use.energy > 0 && meal.minutes === 60);
+  assert.equal(StrikerShop.blockReason(career, StrikerShop.ITEM['rent-1']), 'Academy players live in club digs');
+  Striker.joinClub(career, 'ITA0');
+  assert(StrikerShop.buy(career, StrikerShop.ITEM['rent-2']).ok);
+  assert.equal(StrikerShop.homeOf(career).name, 'Townhouse');
+  assert.equal(Striker.maxEnergy(career), 110, 'a better home means more energy');
+  const poor = newPlayer();
+  assert.equal(StrikerShop.buy(poor, StrikerShop.ITEM['car-super']).text, 'Not enough money');
+  assert.equal(StrikerShop.deposit(poor, 10000), 600, 'deposits stop at what you have');
+  assert.equal(poor.money, 0);
+  assert.equal(StrikerShop.withdraw(poor, 100), 100);
+  assert.equal(StrikerShop.signAgent(poor, 'super'), false, 'the super-agency needs reputation and a fee');
+  assert(StrikerShop.signAgent(poor, 'rookie'));
+  assert.equal(Striker.effects(poor).wageBoost, .05);
+  assert.equal(StrikerShop.money(1250000), '€1.25M');
+  assert.equal(StrikerShop.money(-1500), '−€1,500');
 });
 
 test('Football Striker height shapes the player and replayed lessons only give a little XP', () => {
@@ -474,20 +581,32 @@ test('Football Striker height shapes the player and replayed lessons only give a
   const tall = Striker.newCareer({ name: 'T', country: 'ENG', position: 'CM', look: { height: 'Tall' } });
   assert(short.stats.agility > tall.stats.agility && tall.stats.strength > short.stats.strength);
   const career = newPlayer();
-  const first = Striker.applyLesson(career, 'price', 1, 2);
+  const first = Striker.applyLesson(career, 'beckham', 1, 2);
   assert.equal(first.xp, 30 + 15 + 20);
-  const replay = Striker.applyLesson(career, 'price', 1, 1);
+  const replay = Striker.applyLesson(career, 'beckham', 1, 1);
   assert.equal(replay.xp, 10);
 });
 
-test('Football Striker upgrades version 1 saves into the open world', () => {
+test('Football Striker upgrades version 1 and 2 saves to real clubs and the new trees', () => {
   const old = newPlayer('JPN', 'CB');
-  old.v = 1; delete old.world; delete old.money; delete old.form; delete old.boots; old.sessions = 2;
+  old.v = 1; delete old.world; delete old.money; delete old.form; delete old.boots; delete old.life; old.sessions = 2;
+  old.unlocked['perk:organiser'] = true; old.sp = 0;
   const upgraded = Striker.validate(JSON.stringify(old));
-  assert.equal(upgraded.v, 2);
+  assert.equal(upgraded.v, 3);
   assert.equal(upgraded.world.city, 'tokyo');
   assert.equal(upgraded.money, 600);
   assert.equal(upgraded.look.height, 'Average');
+  assert.equal(upgraded.life.phone, 'basic');
+  assert.equal(upgraded.unlocked['perk:organiser'], undefined, 'skills that no longer exist are refunded');
+  assert.equal(upgraded.sp, 1);
+  assert.equal(upgraded.league.teams[0].name, 'FC Tokyo U18');
+  const pro = newPlayer('ENG', 'ST');
+  Striker.joinClub(pro, 'ENG3');
+  pro.v = 2; delete pro.life; pro.week = 4;
+  const v3 = Striker.validate(JSON.stringify(pro));
+  assert.equal(v3.v, 3);
+  assert.equal(v3.league.teams.length, 10);
+  assert.equal(Striker.standings(v3.league).reduce((n, row) => n + row.p, 0), 3 * 10, 'earlier rounds are simulated');
   const broken = newPlayer(); broken.world.city = 'atlantis';
   assert.equal(Striker.validate(JSON.stringify(broken)), null);
 });

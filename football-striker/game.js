@@ -1,21 +1,23 @@
 (() => {
-  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, C = A.C;
-  const W = 640, H = 360, FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, C = A.C;
+  // The game draws into a fixed 640×360 pixel buffer; CSS scales it with crisp pixels.
+  const W = 640, H = 360;
   const SAVE_KEY = 'football-striker:career';
   const clamp = L.clamp;
   const canvas = document.getElementById('board');
+  canvas.width = W; canvas.height = H;
   const playArea = canvas.parentElement;
   const statOvr = document.getElementById('ovr'), statLevel = document.getElementById('level'), statWeek = document.getElementById('week');
-  let ctx = null, buttons = [], focusId = null, hoverId = null, keyboardMode = false;
-  let career = null, scr = { name: 'title' }, match = null, paused = false, now = 0, last = 0, frameId = 0, toastMsg = null, changedAt = 0;
-  // Open-world state: the generated city, the player on foot, camera, people to talk to, and the open dialog.
+  const ctx = canvas.getContext('2d');
+  let buttons = [], focusId = null, hoverId = null, keyboardMode = false;
+  let career = null, scr = { name: 'title' }, match = null, paused = false, now = 0, last = 0, frameId = 0, toastMsg = null, banner = null, changedAt = 0;
+  // Open-world state: the generated city, the player (on foot or driving), camera, people to talk to, and the open dialog.
   let world = null, pl = null, npcs = [], dialog = null, joy = null, moveTarget = null, saveTimer = 0, promptKey = '';
   const cam = { x: 0, y: 0 };
   const held = { left: false, right: false, up: false, down: false, run: false };
   const holdPointers = new Map();
   let dragPointer = null;
   const ui = OG.createUI({ restart, togglePause });
-  const view = OG.canvasView(canvas, render);
 
   const FIRST = ['Leo', 'Kai', 'Sami', 'Noah', 'Theo', 'Iker', 'Rafa', 'Yusuf', 'Malik', 'Joao', 'Enzo', 'Luca', 'Arda', 'Kenji', 'Mateus', 'Ollie', 'Femi', 'Zayn', 'Hugo', 'Nico', 'Ade', 'Remy', 'Tomas', 'Ji-ho', 'Amara', 'Tariq'];
   const LAST = ['Silva', 'Okafor', 'Moreno', 'Bakker', 'Rossi', 'Fischer', 'Dubois', 'Tanaka', 'Kim', 'Haddad', 'Mensah', 'Costa', 'Novak', 'Walker', 'Diaz', 'Sow', 'Benali', 'Park', 'Hughes', 'Ferreira'];
@@ -23,16 +25,16 @@
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const randomName = () => pick(FIRST) + ' ' + pick(LAST);
   const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
-  // What activities cost. Hours pass only when you do something; walking is free.
+  const money = SH.money;
+  // What activities cost. Hours pass only when you do something; walking and driving are free.
   const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25] };
   const TAXI = 20, HOTEL = 90, LATE = 23;
-  const BOOT_SHOP = [[5, 'Flamingo', 250], [6, 'Silver', 300], [7, 'Violet', 350], [8, 'Mint', 350], [9, 'Sunburst', 400]];
-  const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', boots: 'Boot Room', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach' };
+  const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
 
   // ---------- Saving ----------
   function save() {
     if (!career) return;
-    if (pl && world) Object.assign(career.world, { x: Math.round(pl.x), y: Math.round(pl.y), dir: pl.dir });
+    if (pl && world && !pl.car) Object.assign(career.world, { x: Math.round(pl.x), y: Math.round(pl.y), dir: pl.dir });
     OG.storage.set(SAVE_KEY, JSON.stringify(career));
     syncStats();
   }
@@ -40,50 +42,47 @@
   function syncStats() {
     statOvr.textContent = career ? String(L.ovr(career)) : '–';
     statLevel.textContent = career ? String(career.level) : '–';
-    statWeek.textContent = career ? `${Math.min(career.week, 10)}/10` : '–';
+    statWeek.textContent = career ? `${Math.min(career.week, L.seasonLength(career))}/${L.seasonLength(career)}` : '–';
   }
 
-  // ---------- Drawing helpers ----------
-  const font = (size, weight = 400) => `${weight} ${size}px ${FONT}`;
+  // ---------- Drawing helpers (pixel font) ----------
+  function fit(str, size, max) {
+    if (!max || F.measure(str, size) <= max) return str;
+    while (str.length > 1 && F.measure(str + '…', size) > max) str = str.slice(0, -1);
+    return str + '…';
+  }
   function text(str, x, y, o = {}) {
-    str = String(str);
-    ctx.font = font(o.size || 13, o.weight);
-    ctx.textAlign = o.align || 'left';
-    ctx.textBaseline = 'alphabetic';
-    if (o.max && ctx.measureText(str).width > o.max) {
-      while (str.length > 1 && ctx.measureText(str + '…').width > o.max) str = str.slice(0, -1);
-      str += '…';
+    const size = o.size || 13;
+    str = fit(String(str), size, o.max);
+    const w = F.measure(str, size);
+    const px = Math.round(x - (o.align === 'center' ? w / 2 : o.align === 'right' ? w : 0)), py = Math.round(y);
+    if (o.shadow) F.draw(ctx, str, px + 1, py + 1, { size, color: o.shadow });
+    F.draw(ctx, str, px, py, { size, color: o.color || C.ink, bold: (o.weight || 400) >= 800 });
+    return w;
+  }
+  function lines(str, width, size = 13) {
+    const out = [];
+    let line = '';
+    for (const word of String(str).split(' ')) {
+      const test = line ? line + ' ' + word : word;
+      if (F.measure(test, size) > width && line) { out.push(line); line = word; } else line = test;
     }
-    if (o.shadow) { ctx.fillStyle = o.shadow; ctx.fillText(str, x + 1, y + 1); }
-    ctx.fillStyle = o.color || C.ink;
-    ctx.fillText(str, x, y);
-    return ctx.measureText(str).width;
+    if (line) out.push(line);
+    return out;
   }
   function wrap(str, x, y, width, lh, o = {}) {
-    ctx.font = font(o.size || 13, o.weight);
-    let line = '', lines = 0;
-    for (const word of String(str).split(' ')) {
-      const test = line ? line + ' ' + word : word;
-      if (ctx.measureText(test).width > width && line) {
-        if (o.maxLines && lines === o.maxLines - 1) { text(line + '…', x, y, o); return y + lh; }
-        text(line, x, y, o); y += lh; lines++; line = word;
-      } else line = test;
-    }
-    if (line) { text(line, x, y, o); y += lh; }
+    const list = lines(str, width, o.size || 13);
+    list.forEach((line, i) => {
+      if (o.maxLines && i >= o.maxLines) return;
+      text(o.maxLines && i === o.maxLines - 1 && list.length > o.maxLines ? line + '…' : line, x, y, o);
+      y += lh;
+    });
     return y;
   }
-  function countLines(str, width, size, weight) {
-    ctx.font = font(size, weight);
-    let line = '', lines = 1;
-    for (const word of String(str).split(' ')) {
-      const test = line ? line + ' ' + word : word;
-      if (ctx.measureText(test).width > width && line) { lines++; line = word; } else line = test;
-    }
-    return lines;
-  }
-  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  const countLines = (str, width, size) => lines(str, width, size).length;
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h), r); }
   function panel(x, y, w, h, o = {}) {
-    rr(x, y, w, h, o.radius ?? 10);
+    rr(x, y, w, h, o.radius ?? 8);
     ctx.fillStyle = o.fill || C.card; ctx.fill();
     if (o.stroke !== 'transparent') { ctx.strokeStyle = o.stroke || C.line; ctx.lineWidth = 1; ctx.stroke(); }
   }
@@ -97,25 +96,27 @@
     const focused = keyboardMode && focusId === id, hovered = !keyboardMode && hoverId === id && !o.disabled;
     let fill = C.card, stroke = C.line, color = C.ink, sub = C.muted;
     if (o.dark) { fill = '#ffffff14'; stroke = '#ffffff33'; color = C.chalk; sub = '#f4f2e8aa'; }
+    if (o.ghost) { fill = 'transparent'; stroke = 'transparent'; }
     if (o.control) { fill = held[o.hold] ? '#2f6b5ee6' : '#23352dcc'; stroke = '#f4f2e855'; color = C.chalk; sub = '#f4f2e8aa'; }
     if (o.primary) { fill = C.ink; stroke = C.ink; color = C.paper; sub = '#d8d9cf'; }
     if (o.selected) { fill = C.tint; stroke = C.accent; }
     if (o.state === 'good') { fill = '#d9eedd'; stroke = C.good; }
     if (o.state === 'bad') { fill = '#f3dcd6'; stroke = C.bad; }
     if (o.state === 'dim') color = C.muted;
-    if (o.disabled) { fill = o.control || o.dark ? '#ffffff10' : '#efefe8'; stroke = o.dark ? '#ffffff22' : C.line; color = o.dark ? '#f4f2e877' : '#8b8e84'; }
-    if (hovered) fill = o.primary ? '#454b3e' : o.control ? '#2f6b5ecc' : o.dark ? '#ffffff26' : o.selected ? '#d3e6df' : '#f1f1ea';
-    rr(x, y, w, h, o.radius ?? 9);
+    if (o.disabled) { fill = o.control || o.dark ? '#ffffff10' : o.ghost ? 'transparent' : '#efefe8'; stroke = o.dark ? '#ffffff22' : o.ghost ? 'transparent' : C.line; color = o.dark ? '#f4f2e877' : '#8b8e84'; }
+    if (hovered) fill = o.ghost ? '#ffffff22' : o.primary ? '#454b3e' : o.control ? '#2f6b5ecc' : o.dark ? '#ffffff26' : o.selected ? '#d3e6df' : '#f1f1ea';
+    rr(x, y, w, h, o.radius ?? 7);
     ctx.fillStyle = fill; ctx.fill();
     ctx.strokeStyle = stroke; ctx.lineWidth = o.selected ? 2 : 1; ctx.stroke();
-    const size = o.size || (h >= 50 ? 16 : h >= 34 ? 14 : 12);
+    const size = o.size || (h >= 50 ? 16 : h >= 34 ? 13 : 12);
+    const cap = 7 * F.scaleFor(size);
     const left = o.align === 'left';
-    const tx = left ? x + (o.pad || 12) : x + w / 2;
-    const ty = o.sub ? y + h / 2 - 1 : y + h / 2 + size * .36;
-    if (label) text(label, tx, ty, { size, weight: 700, color, align: left ? 'left' : 'center', max: w - (o.right ? 60 : 16) - (o.pad ? o.pad - 12 : 0) });
-    if (o.sub) text(o.sub, tx, y + h / 2 + 12, { size: 10.5, color: o.subColor || sub, align: left ? 'left' : 'center', max: w - 16 - (o.pad ? o.pad - 12 : 0) });
-    if (o.right) text(o.right, x + w - 10, y + h / 2 + 4, { size: 11, weight: 700, color: o.rightColor || sub, align: 'right' });
-    if (focused && !o.control) { rr(x - 3, y - 3, w + 6, h + 6, (o.radius ?? 9) + 3); ctx.strokeStyle = C.orange; ctx.lineWidth = 3; ctx.stroke(); }
+    const tx = left ? x + (o.pad || 10) : x + w / 2;
+    const ty = o.sub ? y + h / 2 - 2 : y + h / 2 + cap / 2;
+    if (label !== '' && label != null) text(label, tx, ty, { size, color, align: left ? 'left' : 'center', max: w - (o.right ? 50 : 12) - (o.pad ? o.pad - 10 : 0) });
+    if (o.sub) text(o.sub, tx, y + h / 2 + 10, { size: 9, color: o.subColor || sub, align: left ? 'left' : 'center', max: w - 12 - (o.pad ? o.pad - 10 : 0) });
+    if (o.right) text(o.right, x + w - 8, y + h / 2 + 4, { size: 10, color: o.rightColor || sub, align: 'right' });
+    if (focused && !o.control) { rr(x - 2, y - 2, w + 4, h + 4, (o.radius ?? 7) + 2); ctx.strokeStyle = C.orange; ctx.lineWidth = 2; ctx.stroke(); }
     return b;
   }
   const G = { text, wrap, button, panel, bar };
@@ -125,16 +126,11 @@
     if (level) { ctx.fillStyle = colors[level]; ctx.fill(); ctx.strokeStyle = A.darker(colors[level], .7); ctx.lineWidth = Math.max(1, r / 4); ctx.stroke(); }
     else { ctx.strokeStyle = '#b9bcb0'; ctx.lineWidth = 1.5; ctx.stroke(); }
   }
-  function coin(x, y, amount, color = C.ink) {
-    ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(x + 5, y - 4, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#a87b1c'; ctx.fillRect(x + 4, y - 7, 2, 6);
-    return text(Number(amount).toLocaleString('en-US'), x + 13, y, { size: 11.5, weight: 800, color }) + 13;
-  }
   function header(title, back, right) {
     ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, 40);
-    if (back) button('back', 8, 6, 74, 28, '← Back', { size: 12, dark: true, onPress: back });
-    text(title, back ? 94 : 14, 26, { size: 17, weight: 800, color: C.chalk, max: right ? 360 : 520 });
-    if (right) text(right, W - 14, 26, { size: 12, weight: 700, color: C.chalk, align: 'right' });
+    if (back) button('back', 8, 7, 70, 26, '← Back', { size: 11, dark: true, onPress: back });
+    text(title, back ? 90 : 14, 27, { size: 17, color: C.chalk, max: right ? 330 : 520 });
+    if (right) text(right, W - 12, 25, { size: 11, color: C.chalk, align: 'right', max: 220 });
   }
   function menuBg() {
     ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
@@ -145,9 +141,10 @@
   }
   function tabs(list, current, onPick, y = 46) {
     const w = Math.min(124, (W - 24 - (list.length - 1) * 6) / list.length);
-    list.forEach(([id, label], i) => button('tab-' + id, 12 + i * (w + 6), y, w, 30, label, { size: 12, selected: id === current, onPress: () => onPick(id) }));
+    list.forEach(([id, label], i) => button('tab-' + id, 12 + i * (w + 6), y, w, 28, label, { size: 11, selected: id === current, onPress: () => onPick(id) }));
   }
   function toast(message) { toastMsg = { text: message, t: 3.2 }; ui.announce(message); }
+  function notify(message) { banner = { text: message, t: 3.5 }; OGAudio.play('flip'); }
 
   // ---------- Career helpers ----------
   const country = () => L.COUNTRY[career.country];
@@ -159,6 +156,7 @@
     for (const key of owned) if (career.acc[key]) acc[key] = true;
     return acc;
   }
+  const outfit = () => SH.outfitItems(career);
   const norms = () => Object.fromEntries(L.ALL_SUBS.map(k => [k, L.norm(career.stats[k])]));
   const moveObj = id => ({ id, ...L.MOVES[id] });
   function drillConfig(extra) {
@@ -183,29 +181,39 @@
     return D.create(mentor.drill, cfg);
   }
 
-  // ---------- Calendar, energy and money ----------
+  // ---------- Calendar, energy, money and weather ----------
   const wd = () => career.world;
   const clock = h => { const mins = Math.round(h * 60); return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`; };
   const dayName = d => L.DAYS[(d ?? wd().day) - 1];
-  const isMatchDay = () => wd().day === L.MATCH_DAY && !wd().played && career.week <= 10;
+  const seasonOver = () => career.week > L.seasonLength(career);
+  const isMatchDay = () => wd().day === L.MATCH_DAY && !wd().played && !seasonOver();
   const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
   const homeName = () => L.CITY[wd().home].name;
+  const maxE = () => L.maxEnergy(career);
+  const energyCost = e => Math.round(e * (1 - clamp(L.effects(career).energySave || 0, 0, .5)));
   // Why an activity cannot happen now, or '' when it can.
-  function blockReason(hours, energy = 0, money = 0) {
+  function blockReason(hours, energy = 0, cost = 0) {
     const w = wd();
-    if (money && career.money < money) return `Needs ${money} cash`;
-    if (energy && w.energy < energy) return `Needs ${energy} energy`;
+    if (cost && career.money < cost) return `Needs ${money(cost)}`;
+    if (energy && w.energy < energyCost(energy)) return `Needs ${energyCost(energy)} energy`;
     if (w.hour + hours > LATE) return 'Too late today';
     if (isMatchDay() && w.hour + hours > L.KICKOFF) return 'Match at 15:00';
     return '';
   }
-  function spend(hours, energy = 0, money = 0) {
+  function spend(hours, energy = 0, cost = 0) {
     const w = wd();
     w.hour = Math.round((w.hour + hours) * 4) / 4;
-    w.energy = clamp(w.energy - energy, 0, 100);
-    career.money -= money;
+    w.energy = clamp(w.energy - energyCost(energy), 0, maxE());
+    career.money -= cost;
   }
-  const costText = (hours, energy, money) => [hours ? `${hours} h` : '', energy ? `${energy} energy` : '', money ? `${money} cash` : ''].filter(Boolean).join(' · ');
+  const costText = (hours, energy, cost) => [hours ? `${hours} h` : '', energy ? `${energyCost(energy)} energy` : '', cost ? money(cost) : ''].filter(Boolean).join(' · ');
+  function weatherOn(cityId, day, week = career.week) {
+    const c = L.CITY[cityId], r = L.seeded([...cityId].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) + career.season * 977 + week * 53 + day * 7)();
+    const rain = c.warm ? .1 : .28, cloud = c.warm ? .25 : .55;
+    return r < rain ? 'rain' : r < cloud ? 'cloud' : 'sun';
+  }
+  const weather = () => world ? weatherOn(world.city.id, wd().day) : 'sun';
+  const weatherGlyph = () => ({ sun: '☀', cloud: '☁', rain: '☁' })[weather()];
   function sleep(kind) {
     const w = wd();
     let missed = null;
@@ -213,16 +221,19 @@
       missed = L.missMatch(career);
       const events = L.advanceWeek(career);
       w.played = true;
-      if (events.includes('season')) { w.day = 7; }
+      if (events.includes('season')) w.day = 7;
     }
     const intl = intlToday();
     if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
-    w.day = w.day % 7 + 1; w.hour = 8; w.energy = kind === 'bench' ? 60 : 100; w.daily = {};
+    w.day = w.day % 7 + 1; w.hour = 8; w.energy = kind === 'bench' ? Math.round(maxE() * .6) : kind === 'hotel' ? maxE() : maxE(); w.daily = {};
     if (w.day === 1) w.played = false;
     dialog = null;
+    if (pl) pl.car = null;
     save();
-    if (career.week > 10) { go('season'); return; }
-    toast(missed ? `You slept through the match (${missed.for}–${missed.against}). ${dayName()} morning.` : `${dayName()} morning · energy ${w.energy}`);
+    if (seasonOver()) { go('season'); return; }
+    go('world');
+    PH.onEvent('morning');
+    toast(missed ? `You slept through the match (${missed.for}–${missed.against}). ${dayName()} morning.` : `${dayName()} ${L.dateText(career)} · energy ${w.energy}`);
   }
 
   // ---------- Screens ----------
@@ -233,7 +244,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play' }[name];
+    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -247,14 +258,14 @@
     const x = still ? 470 : ((now * 110) % 820) - 90;
     A.runner(ctx, x, 344, 3, { skin: 3, hair: 2, hairColor: 0, boots: 2 }, ['#2f6b5e', '#f4f2e8'], { headband: true }, still ? 1 : Math.floor(now * 9) % 4, 1);
     A.ball(ctx, x + 26, 340, 6);
-    text('FOOTBALL', 320, 92, { size: 22, weight: 800, color: C.chalk, align: 'center' });
-    ctx.save(); ctx.translate(4, 4);
-    text('STRIKER', 320, 156, { size: 72, weight: 900, color: '#23352d', align: 'center' }); ctx.restore();
-    text('STRIKER', 320, 156, { size: 72, weight: 900, color: C.gold, align: 'center' });
-    text('Build a player. Explore the world. Learn from legends.', 320, 182, { size: 14, color: C.chalk, align: 'center' });
+    text('FOOTBALL', 320, 92, { size: 22, color: C.chalk, align: 'center' });
+    text('STRIKER', 324, 158, { size: 72, color: '#23352d', align: 'center' });
+    text('STRIKER', 320, 154, { size: 72, color: C.gold, align: 'center' });
+    text('Build a player. Explore the world. Learn from legends.', 320, 180, { size: 13, color: C.chalk, align: 'center' });
+    text('Unofficial fan game · real names used for fun · not endorsed by any player, club or league', 320, 352, { size: 9, color: '#f4f2e8aa', align: 'center' });
     if (scr.confirm) {
       panel(170, 200, 300, 120, { fill: '#f8f7f2f5' });
-      wrap('Start a new career? Your current career will be replaced.', 190, 228, 260, 18, { size: 14, weight: 700 });
+      wrap('Start a new career? Your current career will be replaced.', 190, 228, 260, 16, { size: 12 });
       button('cancel', 190, 268, 120, 38, 'Keep career', { onPress: () => { scr.confirm = false; focusId = 'continue'; } });
       button('replace', 330, 268, 120, 38, 'Replace', { primary: true, onPress: startCreate });
       return;
@@ -266,38 +277,38 @@
     } else button('new', 220, 214, 200, 50, 'New career', { primary: true, sub: 'Create your player', onPress: startCreate });
   }
   function continueCareer() {
-    if (career.week > 10) { go('season'); return; }
+    if (seasonOver()) { go('season'); return; }
     enterCity(wd().city, 'saved');
     go('world');
   }
 
   // Character creation
   function startCreate() {
-    go('create', { step: 1, draft: { name: randomName(), country: 'ENG', position: 'ST', look: { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: L.CELEBRATIONS[0] } } });
+    go('create', { step: 1, draft: { name: randomName(), country: 'ENG', position: 'ST', look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: L.CELEBRATIONS[0] } } });
     nameInput.value = scr.draft.name;
   }
   function draftCareer() { return L.newCareer({ ...scr.draft, name: scr.draft.name || 'Player' }); }
   function drawCreate() {
     menuBg();
     const step = scr.step, dr = scr.draft;
-    const titles = ['Who are you?', 'Choose your position', 'Your look', 'Ready for kick-off'];
-    header(`Create your player · ${titles[step - 1]}`, () => step > 1 ? (scr.step--, focusId = null) : go('title'), `Step ${step} of 4`);
-    const next = (label = 'Next', disabled = false, sub) => button('next', 510, 310, 118, 42, label, { primary: true, disabled, sub, onPress: () => { if (step < 4) { scr.step++; focusId = 'next'; } else beginCareer(); } });
+    const titles = ['Who are you?', 'Position', 'Your look', 'Ready'];
+    header(`New player · ${titles[step - 1]}`, () => step > 1 ? (scr.step--, focusId = null) : go('title'), `Step ${step} of 4`);
+    const next = (label = 'Next', disabled = false, sub) => button('next', 510, 312, 118, 40, label, { primary: true, disabled, sub, onPress: () => { if (step < 4) { scr.step++; focusId = 'next'; } else beginCareer(); } });
     if (step === 1) {
-      text('Name', 24, 62, { size: 12, weight: 700, color: C.muted });
-      button('random-name', 334, 70, 96, 34, 'Random', { size: 12, onPress: () => { dr.name = randomName(); nameInput.value = dr.name; } });
-      text('Country', 24, 124, { size: 12, weight: 700, color: C.muted });
-      text('Your home city, and which clubs scout you first.', 90, 124, { size: 11, color: C.muted });
+      text('Name', 24, 62, { size: 11, color: C.muted });
+      button('random-name', 334, 70, 96, 34, 'Random', { size: 11, onPress: () => { dr.name = randomName(); nameInput.value = dr.name; } });
+      text('Country', 24, 124, { size: 11, color: C.muted });
+      text('Your home city, and which clubs scout you first.', 90, 124, { size: 10, color: C.muted });
       L.COUNTRIES.forEach((c, i) => {
         const x = 24 + (i % 6) * 100, y = 132 + Math.floor(i / 6) * 54;
         button('country-' + c.id, x, y, 94, 48, '', { selected: dr.country === c.id, onPress: () => { dr.country = c.id; } });
         A.flag(ctx, c.id, x + 33, y + 7, 28, 18);
-        text(SHORT_NAME[c.id] || c.name, x + 47, y + 40, { size: 11, weight: 700, align: 'center', max: 86 });
+        text(SHORT_NAME[c.id] || c.name, x + 47, y + 40, { size: 10, align: 'center', max: 86 });
       });
       const c = L.COUNTRY[dr.country];
-      const scouts = [c.league ? `${c.name} (home)` : null, ...c.links.map(id => L.COUNTRY[id]?.name || id)].filter(Boolean);
-      text(`${c.heritage.name}: ${c.heritage.desc} · You grow up in ${L.CITY[L.HOME_CITY[c.id]].name}.`, 24, 314, { size: 12, weight: 700, max: 476 });
-      text(`Scouted most by: ${scouts.join(', ')}`, 24, 334, { size: 12, color: C.muted, max: 476 });
+      const scouts = [c.league ? `${L.LEAGUES[c.league].name} (home)` : null, ...c.links.map(id => L.LEAGUES[id]?.name || id)].filter(Boolean);
+      text(`${c.heritage.name}: ${c.heritage.desc} · You grow up in ${L.CITY[L.HOME_CITY[c.id]].name}.`, 24, 314, { size: 10, max: 476 });
+      text(`Scouted most by: ${scouts.join(', ')}`, 24, 334, { size: 10, color: C.muted, max: 476 });
       next('Next', !dr.name.trim(), !dr.name.trim() ? 'Enter a name' : '');
     } else if (step === 2) {
       A.turf(ctx, 24, 50, 190, 300, 30);
@@ -306,82 +317,80 @@
       ctx.beginPath(); ctx.arc(119, 200, 22, 0, Math.PI * 2); ctx.stroke(); ctx.strokeRect(74, 56, 90, 34); ctx.strokeRect(74, 310, 90, 34);
       for (const id of L.POSITION_ORDER) {
         const p = L.POSITIONS[id];
-        button('pos-' + id, 24 + p.x * 190 - 24, 50 + p.y * 300 - 14, 48, 28, id, { size: 12, selected: dr.position === id, onPress: () => { dr.position = id; } });
+        button('pos-' + id, 24 + p.x * 190 - 24, 50 + p.y * 300 - 14, 48, 28, id, { size: 11, selected: dr.position === id, onPress: () => { dr.position = id; } });
       }
       const p = L.POSITIONS[dr.position], preview = draftCareer();
-      panel(228, 50, 400, 252);
-      text(p.name, 244, 76, { size: 19, weight: 800 });
-      text(p.line, 244, 96, { size: 12, color: C.muted });
+      panel(228, 50, 400, 254);
+      text(p.name, 244, 76, { size: 17 });
+      text(p.line, 244, 94, { size: 10, color: C.muted });
       L.MAINS.forEach((main, i) => {
-        const value = L.mainStat(preview.stats, main), y = 116 + i * 20;
-        text(L.MAIN_LABEL[main], 244, y + 9, { size: 11, weight: 700 });
-        bar(310, y, 150, 10, (value - 20) / 79);
-        text(value, 470, y + 9, { size: 11, weight: 700 });
+        const value = L.mainStat(preview.stats, main), y = 108 + i * 20;
+        text(L.MAIN_LABEL[main], 244, y + 9, { size: 10 });
+        bar(310, y + 2, 150, 8, (value - 20) / 79);
+        text(value, 470, y + 9, { size: 10 });
       });
-      text(`${L.ovr(preview)} OVR`, 612, 76, { size: 18, weight: 800, align: 'right', color: C.accent });
-      text(`Skill moves · ${p.slots} slots`, 500, 126, { size: 11, weight: 700 });
-      p.moves.forEach((id, i) => text(`${'★'.repeat(L.MOVES[id].stars)} ${L.MOVES[id].name}`, 500, 144 + i * 15, { size: 10.5, color: C.muted, max: 124 }));
-      wrap(`All-round paths: ${p.learn.join(', ')}. Learning a position opens its skill moves.`, 244, 236, 240, 16, { size: 11.5, color: C.muted });
-      wrap(`Match moments: ${[...new Set(p.moments)].map(m => ({ attack: 'take-ons', shot: 'finishing', longshot: 'long shots', pass: 'through balls', cross: 'crosses', tackle: 'tackles', strength: 'duels' })[m]).join(', ')}.`, 244, 274, 370, 16, { size: 11.5, color: C.muted });
-      button('prev', 228, 310, 100, 42, 'Back', { onPress: () => { scr.step--; } });
+      text(`${L.ovr(preview)} OVR`, 612, 76, { size: 17, align: 'right', color: C.accent });
+      text(`Skill moves · ${p.slots} slots · ${p.moves.length} available`, 244, 222, { size: 10 });
+      wrap(p.moves.slice(0, 14).map(id => L.MOVES[id].name).join(', ') + (p.moves.length > 14 ? '…' : ''), 244, 236, 370, 11, { size: 9, color: C.muted, maxLines: 2 });
+      wrap(`All-round paths: ${p.learn.join(', ')}. Learning a position opens its skill moves. Match moments: ${[...new Set(p.moments)].map(m => ({ attack: 'take-ons', shot: 'finishing', longshot: 'long shots', pass: 'through balls', cross: 'crosses', tackle: 'tackles', strength: 'duels' })[m]).join(', ')}.`, 244, 266, 370, 12, { size: 9, color: C.muted, maxLines: 3 });
+      button('prev', 228, 312, 100, 40, 'Back', { onPress: () => { scr.step--; } });
       next();
     } else if (step === 3) {
       const look = dr.look;
-      A.turf(ctx, 24, 50, 190, 250, 30);
+      A.turf(ctx, 24, 50, 190, 254, 30);
       A.portrait(ctx, 55, 54, 8, look, ['#2f6b5e', '#f4f2e8'], {});
-      A.runner(ctx, 90, 294, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, look.foot === 'Left' ? -1 : 1);
-      ctx.save(); ctx.translate(170, 290); ctx.scale(2, 2); A.walker(ctx, 0, 0, look, ['#2f6b5e', '#f4f2e8'], {}, ['down', 'right', 'up', 'left'][Math.floor(now * 1.2) % 4], Math.floor(now * 6) % 4); ctx.restore();
-      const row = (label, y) => text(label, 232, y + 19, { size: 12, weight: 700, color: C.muted });
-      const rowY = i => 48 + i * 32;
+      A.runner(ctx, 90, 296, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, look.foot === 'Left' ? -1 : 1);
+      ctx.save(); ctx.translate(170, 292); ctx.scale(2, 2); A.walker(ctx, 0, 0, look, ['#2f6b5e', '#f4f2e8'], {}, ['down', 'right', 'up', 'left'][Math.floor(now * 1.2) % 4], Math.floor(now * 6) % 4); ctx.restore();
+      const row = (label, y) => text(label, 232, y + 16, { size: 10, color: C.muted });
+      const rowY = i => 46 + i * 29;
+      const cycle = (id, y, list, get, set) => {
+        button(id + '-prev', 330, y, 36, 24, '◀', { size: 10, onPress: () => set((get() + list.length - 1) % list.length) });
+        text(list[get()], 430, y + 16, { size: 11, align: 'center', max: 120 });
+        button(id + '-next', 494, y, 36, 24, '▶', { size: 10, onPress: () => set((get() + 1) % list.length) });
+      };
       row('Skin', rowY(0));
-      A.SKIN.forEach((color, i) => { button('skin-' + i, 330 + i * 48, rowY(0), 42, 28, '', { selected: look.skin === i, onPress: () => { look.skin = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(0) + 6, 26, 16); });
-      row('Hair', rowY(1));
-      button('hair-prev', 330, rowY(1), 40, 28, '◀', { onPress: () => { look.hair = (look.hair + 6) % 7; } });
-      text(A.HAIR_NAMES[look.hair], 430, rowY(1) + 19, { size: 14, weight: 700, align: 'center' });
-      button('hair-next', 490, rowY(1), 40, 28, '▶', { onPress: () => { look.hair = (look.hair + 1) % 7; } });
+      A.SKIN.forEach((color, i) => { button('skin-' + i, 330 + i * 40, rowY(0), 36, 24, '', { selected: look.skin === i, onPress: () => { look.skin = i; } }); ctx.fillStyle = color; ctx.fillRect(337 + i * 40, rowY(0) + 5, 22, 14); });
+      row('Hair', rowY(1)); cycle('hair', rowY(1), A.HAIR_NAMES, () => look.hair, v => { look.hair = v; });
       row('Hair colour', rowY(2));
-      A.HAIR.forEach((color, i) => { button('hc-' + i, 330 + i * 48, rowY(2), 42, 28, '', { selected: look.hairColor === i, onPress: () => { look.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(2) + 6, 26, 16); });
-      row('Boots', rowY(3));
-      A.BOOTS.slice(0, 5).forEach((color, i) => { button('boots-' + i, 330 + i * 48, rowY(3), 42, 28, '', { selected: look.boots === i, onPress: () => { look.boots = i; } }); ctx.fillStyle = color; ctx.fillRect(338 + i * 48, rowY(3) + 6, 26, 16); ctx.strokeStyle = C.line; ctx.strokeRect(338.5 + i * 48, rowY(3) + 6.5, 25, 15); });
-      row('Height', rowY(4));
-      Object.entries(L.HEIGHTS).forEach(([name, h], i) => button('height-' + name, 330 + i * 96, rowY(4), 90, 28, `${name} · ${h.cm}`, { size: 11, selected: look.height === name, onPress: () => { look.height = name; } }));
-      row('Strong foot', rowY(5));
-      ['Left', 'Right'].forEach((foot, i) => button('foot-' + foot, 330 + i * 96, rowY(5), 90, 28, foot, { size: 12, selected: look.foot === foot, onPress: () => { look.foot = foot; } }));
-      row('Shirt number', rowY(6));
-      button('num-prev', 330, rowY(6), 40, 28, '◀', { onPress: () => { look.number = look.number <= 1 ? 99 : look.number - 1; } });
-      text(look.number, 430, rowY(6) + 20, { size: 16, weight: 800, align: 'center' });
-      button('num-next', 490, rowY(6), 40, 28, '▶', { onPress: () => { look.number = look.number >= 99 ? 1 : look.number + 1; } });
-      row('Celebration', rowY(7));
-      const ci = L.CELEBRATIONS.indexOf(look.celebration);
-      button('celeb-prev', 330, rowY(7), 40, 28, '◀', { onPress: () => { look.celebration = L.CELEBRATIONS[(ci + L.CELEBRATIONS.length - 1) % L.CELEBRATIONS.length]; } });
-      text(look.celebration, 430, rowY(7) + 19, { size: 13, weight: 700, align: 'center', max: 110 });
-      button('celeb-next', 490, rowY(7), 40, 28, '▶', { onPress: () => { look.celebration = L.CELEBRATIONS[(ci + 1) % L.CELEBRATIONS.length]; } });
-      text(look.height === 'Short' ? 'Short: quicker and nimbler, weaker in duels.' : look.height === 'Tall' ? 'Tall: stronger in duels, a little slower.' : 'Average height: balanced.', 540, rowY(4) + 12, { size: 9.5, color: C.muted, max: 96 });
-      button('prev', 228, 310, 100, 42, 'Back', { onPress: () => { scr.step--; } });
+      A.HAIR.forEach((color, i) => { button('hc-' + i, 330 + i * 36, rowY(2), 32, 24, '', { selected: look.hairColor === i, onPress: () => { look.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(336 + i * 36, rowY(2) + 5, 20, 14); });
+      row('Beard', rowY(3)); cycle('beard', rowY(3), A.BEARD_NAMES, () => look.beard || 0, v => { look.beard = v; });
+      row('Boots', rowY(4));
+      A.BOOTS.slice(0, 5).forEach((color, i) => { button('boots-' + i, 330 + i * 40, rowY(4), 36, 24, '', { selected: look.boots === i, onPress: () => { look.boots = i; } }); ctx.fillStyle = color; ctx.fillRect(337 + i * 40, rowY(4) + 5, 22, 14); ctx.strokeStyle = C.line; ctx.strokeRect(337.5 + i * 40, rowY(4) + 5.5, 21, 13); });
+      row('Height', rowY(5));
+      Object.entries(L.HEIGHTS).forEach(([name, h], i) => button('height-' + name, 330 + i * 96, rowY(5), 90, 24, `${name} ${h.cm}`, { size: 10, selected: look.height === name, onPress: () => { look.height = name; } }));
+      row('Strong foot', rowY(6));
+      ['Left', 'Right'].forEach((foot, i) => button('foot-' + foot, 330 + i * 96, rowY(6), 90, 24, foot, { size: 10, selected: look.foot === foot, onPress: () => { look.foot = foot; } }));
+      row('Shirt number', rowY(7));
+      button('num-prev', 330, rowY(7), 36, 24, '◀', { size: 10, onPress: () => { look.number = look.number <= 1 ? 99 : look.number - 1; } });
+      text(look.number, 430, rowY(7) + 16, { size: 13, align: 'center' });
+      button('num-next', 494, rowY(7), 36, 24, '▶', { size: 10, onPress: () => { look.number = look.number >= 99 ? 1 : look.number + 1; } });
+      row('Celebration', rowY(8)); cycle('celeb', rowY(8), L.CELEBRATIONS, () => Math.max(0, L.CELEBRATIONS.indexOf(look.celebration)), v => { look.celebration = L.CELEBRATIONS[v]; });
+      button('prev', 228, 312, 100, 40, 'Back', { onPress: () => { scr.step--; } });
       next();
     } else {
       const preview = draftCareer(), c = L.COUNTRY[dr.country], p = L.POSITIONS[dr.position];
-      A.turf(ctx, 24, 50, 250, 252, 30);
+      A.turf(ctx, 24, 50, 250, 254, 30);
       A.portrait(ctx, 40, 62, 6, dr.look, ['#2f6b5e', '#f4f2e8'], {});
       A.flag(ctx, c.id, 160, 66, 42, 28);
-      text(L.ovr(preview), 238, 120, { size: 34, weight: 900, color: C.gold, align: 'center' });
-      text(dr.position, 238, 140, { size: 13, weight: 800, color: C.chalk, align: 'center' });
-      text(dr.name, 40, 196, { size: 19, weight: 800, color: C.chalk, max: 220 });
-      text(`${p.name} · ${c.name}`, 40, 214, { size: 12, color: C.chalk, max: 220 });
-      text(`#${dr.look.number} · ${dr.look.foot} foot · ${L.HEIGHTS[dr.look.height].cm} cm · Age 17`, 40, 232, { size: 12, color: C.chalk, max: 226 });
-      text(`Celebration: ${dr.look.celebration}`, 40, 248, { size: 11, color: '#f4f2e8cc', max: 226 });
+      text(L.ovr(preview), 238, 124, { size: 34, color: C.gold, align: 'center' });
+      text(dr.position, 238, 142, { size: 13, color: C.chalk, align: 'center' });
+      text(dr.name, 40, 196, { size: 17, color: C.chalk, max: 220 });
+      text(`${p.name} · ${c.name}`, 40, 214, { size: 10, color: C.chalk, max: 220 });
+      text(`#${dr.look.number} · ${dr.look.foot} foot · ${L.HEIGHTS[dr.look.height].cm} cm · Age 17`, 40, 230, { size: 10, color: C.chalk, max: 226 });
+      text(`Celebration: ${dr.look.celebration}`, 40, 246, { size: 10, color: '#f4f2e8cc', max: 226 });
       ['PAC', 'SHO', 'DRI', 'PAS', 'DEF'].forEach((label, i) => {
         const x = 40 + i * 44;
-        text(label, x, 270, { size: 10, weight: 700, color: '#f4f2e8bb' });
-        text(L.mainStat(preview.stats, L.MAINS[i]), x, 292, { size: 18, weight: 900, color: C.chalk });
+        text(label, x, 270, { size: 9, color: '#f4f2e8bb' });
+        text(L.mainStat(preview.stats, L.MAINS[i]), x, 294, { size: 17, color: C.chalk });
       });
-      panel(290, 50, 338, 252);
-      text('Your story starts here', 306, 76, { size: 16, weight: 800 });
-      let y = wrap(`You live in ${L.CITY[L.HOME_CITY[c.id]].name} and play for ${preview.league.teams[0].name} in the ${c.name} Youth League.`, 306, 100, 306, 18, { size: 13 });
+      panel(290, 50, 338, 254);
+      text('Your story starts here', 306, 76, { size: 16 });
+      let y = wrap(`You live in ${L.CITY[L.HOME_CITY[c.id]].name} and play for ${preview.league.teams[0].name} in the ${c.name} U18 league.`, 306, 98, 306, 14, { size: 11 });
       const scouts = [c.league ? L.LEAGUES[c.league].name : null, ...c.links.map(id => L.LEAGUES[id].name)].filter(Boolean);
-      y = wrap(`Scouts who watch ${c.name} most: ${scouts.join(', ')}.`, 306, y + 6, 306, 18, { size: 13, color: C.muted });
-      y = wrap('Walk the city, find mentors and fly to meet legends abroad. Only their lessons raise your stats. Be at your stadium by 15:00 every Saturday.', 306, y + 6, 306, 18, { size: 13, color: C.muted });
-      button('prev', 290, 310, 100, 42, 'Back', { onPress: () => { scr.step--; } });
+      y = wrap(`Scouts who watch ${c.name} most: ${scouts.join(', ')}.`, 306, y + 6, 306, 14, { size: 11, color: C.muted });
+      y = wrap('Walk or drive around big cities, find real legends and stars, and fly abroad to train with them. Only their lessons raise your stats. Be at your stadium by 15:00 every Saturday.', 306, y + 6, 306, 14, { size: 11, color: C.muted });
+      wrap(L.DISCLAIMER, 306, 282, 306, 10, { size: 8, color: C.muted, maxLines: 2 });
+      button('prev', 290, 312, 100, 40, 'Back', { onPress: () => { scr.step--; } });
       next('Start career');
     }
   }
@@ -391,63 +400,60 @@
     enterCity(wd().home, 'home');
     save();
     go('world');
-    dialog = { title: `Welcome to ${world.city.name}`, text: `You live here and play for ${myTeam().name}. Walk with the arrow keys or drag on the left of the screen. Press Space or tap A to talk and enter places. Your phone has the map, skills and calendar.`, options: [{ label: "Let's go", primary: true, onPress: () => { dialog = null; } }] };
+    PH.onEvent('start');
+    dialog = { title: `Welcome to ${world.city.name}`, text: `You live here and play for ${myTeam().name}. Walk with the arrow keys or drag on the left of the screen. Press Space or tap A to talk and enter places. Your phone (M) has messages, the map, skills and the calendar.`, options: [{ label: "Let's go", primary: true, onPress: () => { dialog = null; } }] };
     focusId = 'dialog-0';
   }
 
   // ---------- Mentors ----------
-  const mentorSorted = () => L.MENTORS.slice().sort((a, b) => L.mentorUnlockLevel(career, a) - L.mentorUnlockLevel(career, b));
+  const mentorSorted = () => L.MENTORS.slice().sort((a, b) => L.mentorUnlockLevel(career, a) - L.mentorUnlockLevel(career, b) || a.name.localeCompare(b.name));
   function drawMentors() {
     menuBg();
-    header('Mentors', () => go('phone', { focus: 'app-mentors' }), 'Meet each mentor in their city');
+    header('Mentors', () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-mentors' }), `${L.MENTORS.length} legends and stars`);
     const list = mentorSorted();
     const pages = Math.ceil(list.length / 8);
     const page = clamp(scr.page || 0, 0, pages - 1);
     list.slice(page * 8, page * 8 + 8).forEach((m, i) => {
-      const x = 12 + (i % 4) * 155, y = 50 + Math.floor(i / 4) * 136, w = 149, h = 130;
+      const x = 12 + (i % 4) * 155, y = 48 + Math.floor(i / 4) * 136, w = 149, h = 130;
       const need = L.mentorUnlockLevel(career, m), locked = career.level < need, here = world && world.city.id === m.at;
       button('mentor-' + m.id, x, y, w, h, '', { selected: here, onPress: () => go('mentor', { id: m.id, back: page, view: true }) });
-      ctx.save(); rr(x + 6, y + 6, 54, 60, 6); ctx.clip(); A.turf(ctx, x + 6, y + 6, 54, 60, 12); A.portrait(ctx, x + 9, y + 9, 3, m.look, m.kit, {}); ctx.restore();
+      ctx.save(); rr(x + 6, y + 6, 54, 60, 6); ctx.clip(); A.turf(ctx, x + 6, y + 6, 54, 60, 12); A.portrait(ctx, x + 9, y + 9, 3, m.look, m.kit, m.acc || {}); ctx.restore();
       A.flag(ctx, m.country, x + 68, y + 10, 24, 16);
-      text(m.kind, x + 68, y + 42, { size: 10, weight: 700, color: m.kind === 'Legend' ? C.orange : C.accent });
-      text(here ? 'In this city' : L.CITY[m.at].name, x + 68, y + 56, { size: 10, weight: here ? 800 : 400, color: here ? C.accent : C.muted, max: 76 });
-      text(m.name, x + 8, y + 84, { size: 13, weight: 800, max: w - 16 });
-      text(`“${m.nick}”`, x + 8, y + 99, { size: 11, weight: 700, color: '#8a6416', max: w - 16 });
-      text(m.stats.map(s => L.LABEL[s]).join(' · '), x + 8, y + 113, { size: 10, color: C.muted, max: w - 16 });
+      text(m.kind, x + 68, y + 40, { size: 9, color: m.kind === 'Legend' ? C.orange : C.accent });
+      text(here ? 'In this city' : L.CITY[m.at].name, x + 68, y + 54, { size: 9, color: here ? C.accent : C.muted, max: 76 });
+      text(m.name, x + 8, y + 82, { size: 10, max: w - 16 });
+      text(m.stats.map(s => L.LABEL[s]).join(' · '), x + 8, y + 98, { size: 8, color: C.muted, max: w - 16 });
+      text(`Drill: ${({ finishing: 'Finishing', strength: 'Strength', cross: 'Crossing', power: 'Power shot', sprint: 'Sprint', tackle: 'Tackling', quiz: 'Football IQ', slalom: 'Dribbling', pass: 'Passing', long: 'Long shots', endurance: 'Endurance', combo: 'Skill moves' })[m.drill]}`, x + 8, y + 110, { size: 8, color: '#8a6416', max: w - 16 });
       const medals = career.medals[m.id] || [];
       for (let k = 0; k < 5; k++) medal(x + 13 + k * 12, y + 122, 4, medals[k] || 0);
       if (locked) {
-        ctx.fillStyle = '#f8f7f2c8'; rr(x + 1, y + 1, w - 2, h - 2, 9); ctx.fill();
-        panel(x + 18, y + 52, w - 36, 26, { fill: C.ink, stroke: 'transparent', radius: 13 });
-        text(`Unlocks at level ${need}`, x + w / 2, y + 69, { size: 11.5, weight: 800, align: 'center', color: C.paper });
+        ctx.fillStyle = '#f8f7f2c8'; rr(x + 1, y + 1, w - 2, h - 2, 7); ctx.fill();
+        panel(x + 18, y + 52, w - 36, 24, { fill: C.ink, stroke: 'transparent', radius: 12 });
+        text(`Unlocks at level ${need}`, x + w / 2, y + 68, { size: 10, align: 'center', color: C.paper });
       }
     });
     if (pages > 1) {
-      button('page-prev', 12, 326, 80, 28, '◀ Prev', { size: 12, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
-      text(`Page ${page + 1} of ${pages}`, 320, 345, { size: 12, color: C.muted, align: 'center' });
-      button('page-next', 548, 326, 80, 28, 'Next ▶', { size: 12, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
+      button('page-prev', 12, 326, 80, 28, '◀ Prev', { size: 11, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
+      text(`Page ${page + 1} of ${pages}`, 320, 345, { size: 10, color: C.muted, align: 'center' });
+      button('page-next', 548, 326, 80, 28, 'Next ▶', { size: 11, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
     }
-  }
-  function mentorSpotLabel(m) {
-    const npc = npcs.find(n => n.type === 'mentor' && n.id === m.id);
-    return npc ? npc.place : PLACE[(PREF[m.drill] || [])[0]] || 'city';
   }
   function drawMentor() {
     menuBg();
     const m = L.MENTOR[scr.id];
     const here = !scr.view && world && world.city.id === m.at;
-    header(`${m.name} · ${m.nick}`, () => scr.view ? go('mentors', { page: scr.back || 0, focus: 'mentor-' + m.id }) : go('world'), here ? `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy` : `Lives in ${L.CITY[m.at].name}`);
-    ctx.save(); rr(12, 50, 236, 300, 10); ctx.clip(); A.turf(ctx, 12, 50, 236, 300, 24); ctx.restore();
-    A.portrait(ctx, 82, 58, 6, m.look, m.kit, {});
-    text(m.name, 24, 186, { size: 16, weight: 800, color: C.chalk, max: 210 });
-    text(`“${m.nick}”`, 24, 204, { size: 13, weight: 700, color: C.gold });
-    A.flag(ctx, m.country, 24, 212, 24, 16);
-    text(`${m.kind} · ${L.CITY[m.at].name}`, 54, 225, { size: 11, color: C.chalk, max: 180 });
-    panel(22, 238, 216, 104, { fill: '#f8f7f2f2' });
+    header(m.name, () => scr.view ? go('mentors', { page: scr.back || 0, focus: 'mentor-' + m.id }) : go('world'), here ? `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy` : `Based in ${L.CITY[m.at].name}`);
+    ctx.save(); rr(12, 50, 236, 300, 8); ctx.clip(); A.turf(ctx, 12, 50, 236, 300, 24); ctx.restore();
+    A.portrait(ctx, 82, 58, 6, m.look, m.kit, m.acc || {});
+    text(m.name, 24, 186, { size: 13, color: C.chalk, max: 210 });
+    text(m.kind, 24, 202, { size: 10, color: C.gold });
+    A.flag(ctx, m.country, 24, 210, 24, 16);
+    text(`${(L.COUNTRY[m.country] || L.EXTRA_FLAGS[m.country]).name} · ${L.CITY[m.at].name}`, 54, 222, { size: 9, color: C.chalk, max: 180 });
+    panel(22, 236, 216, 106, { fill: '#f8f7f2f2' });
     const locked = career.level < L.mentorUnlockLevel(career, m);
-    const said = locked ? `Come back when you reach level ${L.mentorUnlockLevel(career, m)}. Then we will talk.` : here ? m.intro : `Find me at the ${PLACE[(PREF[m.drill] || [])[0]] || 'park'} in ${L.CITY[m.at].name}. Fly there from any airport.`;
-    wrap(said, 34, 260, 194, 17, { size: 12.5 });
-    text(`Teaches ${m.stats.map(s => L.LABEL[s]).join(' and ')}`, 34, 332, { size: 10.5, weight: 700, color: C.accent, max: 194 });
+    const said = locked ? `Come back when you reach level ${L.mentorUnlockLevel(career, m)}.` : here ? `“${m.intro}”` : `Find ${m.nick} at the ${npcPlaceFor(m)} in ${L.CITY[m.at].name}. Fly there from any airport.`;
+    wrap(said, 34, 256, 194, 13, { size: 10, maxLines: 5 });
+    text(`Teaches ${m.stats.map(s => L.LABEL[s]).join(' and ')}`, 34, 334, { size: 9, color: C.accent, max: 194 });
     const [hours, energy] = COST.lesson;
     for (let tier = 1; tier <= 5; tier++) {
       const state = L.lessonState(career, m, tier), y = 50 + (tier - 1) * 54;
@@ -458,10 +464,10 @@
       else if (reason) sub = reason;
       else if (state.medal === 3) sub = `Gold earned · replay for practice · ${costText(hours, energy)}`;
       else sub = `Gold: +${p3 - p0} ${L.LABEL[m.stats[0]]}, +${s3 - s0} ${L.LABEL[m.stats[1]]} · ${costText(hours, energy)}`;
-      button('lesson-' + tier, 260, y, 368, 48, `Lesson ${tier} · ${L.LESSON_NAME[tier - 1]}`, { align: 'left', sub, disabled: !state.open || !!reason, onPress: () => openLesson(m, tier) });
+      button('lesson-' + tier, 260, y, 368, 48, `Lesson ${tier} · ${L.LESSON_NAME[tier - 1]}`, { align: 'left', size: 12, sub, disabled: !state.open || !!reason, onPress: () => openLesson(m, tier) });
       for (let k = 1; k <= 3; k++) medal(560 + k * 18, y + 24, 6, (state.medal || 0) >= k ? k : 0);
     }
-    text(here ? 'A better medal gives bigger stat gains. Replays only add a little XP.' : 'Lessons happen in person. Book a flight at the airport.', 260, 336, { size: 11, color: C.muted, max: 368 });
+    text(here ? 'A better medal gives bigger stat gains. Replays only add a little XP.' : 'Lessons happen in person. Book a flight at the airport.', 260, 336, { size: 9, color: C.muted, max: 368 });
   }
   function openLesson(mentor, tier) {
     go('drill', { lesson: { mentor: mentor.id, tier }, drill: lessonDrill(mentor, tier), focus: 'start' });
@@ -472,19 +478,19 @@
     d.draw(ctx, G);
     if (d.phase !== 'intro') return;
     ctx.fillStyle = '#23352d88'; ctx.fillRect(0, 0, W, H);
-    const lines = (scr.context ? countLines(scr.context, 360, 13, 700) : 0) + d.how.reduce((n, line) => n + countLines(line, 360, 13), 0);
-    const height = 132 + lines * 18 + d.how.length * 2, top = Math.round((H - height) / 2);
+    const n = (scr.context ? countLines(scr.context, 360, 11) : 0) + d.how.reduce((k, line) => k + countLines(line, 360, 11), 0);
+    const height = 124 + n * 14 + d.how.length * 2, top = Math.round((H - height) / 2);
     panel(120, top, 400, height);
-    text(d.title, 140, top + 32, { size: 21, weight: 800 });
+    text(d.title, 140, top + 32, { size: 20 });
     let y = top + 54;
-    if (scr.context) { y = wrap(scr.context, 140, y, 360, 18, { size: 13, weight: 700, color: C.orange }); y += 4; }
-    for (const line of d.how) y = wrap(line, 140, y, 360, 18, { size: 13 }) + 2;
-    text(d.controls, 140, y + 6, { size: 12, color: C.muted, max: 360 });
-    const by = top + height - 54;
+    if (scr.context) { y = wrap(scr.context, 140, y, 360, 14, { size: 11, color: C.orange }); y += 4; }
+    for (const line of d.how) y = wrap(line, 140, y, 360, 14, { size: 11 }) + 2;
+    text(d.controls, 140, y + 6, { size: 10, color: C.muted, max: 360 });
+    const by = top + height - 52;
     const charge = scr.lesson ? COST.lesson : scr.side ? COST[scr.side.kind] : null;
-    if (scr.lesson) button('drill-back', 140, by, 110, 40, 'Back', { onPress: () => go('mentor', { id: scr.lesson.mentor, focus: 'lesson-' + scr.lesson.tier }) });
-    else if (scr.side && !scr.started) button('drill-back', 140, by, 110, 40, 'Not now', { onPress: () => go('world') });
-    button('start', 390, by, 110, 40, scr.lesson ? 'Start' : 'Play', { primary: true, sub: charge && !scr.started ? costText(charge[0], charge[1]) : '', onPress: () => {
+    if (scr.lesson) button('drill-back', 140, by, 110, 38, 'Back', { onPress: () => go('mentor', { id: scr.lesson.mentor, focus: 'lesson-' + scr.lesson.tier }) });
+    else if (scr.side && !scr.started) button('drill-back', 140, by, 110, 38, 'Not now', { onPress: () => go('world') });
+    button('start', 390, by, 110, 38, scr.lesson ? 'Start' : 'Play', { primary: true, sub: charge && !scr.started ? costText(charge[0], charge[1]) : '', onPress: () => {
       if (charge && !scr.started) { spend(charge[0], charge[1]); scr.started = true; save(); }
       d.begin(); focusId = null; canvas.focus({ preventScroll: true });
     } });
@@ -505,115 +511,32 @@
     menuBg();
     const { result, outcome, before, lesson } = scr;
     const m = L.MENTOR[lesson.mentor];
-    header(`${m.nick} · Lesson ${lesson.tier}`, null, `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy`);
+    header(`${m.name} · Lesson ${lesson.tier}`, null, `${dayName()} ${clock(wd().hour)} · ${wd().energy} energy`);
     panel(110, 52, 420, 296);
     const level = result.medal;
     medal(170, 112, 32, level);
-    text(['Keep at it', 'Bronze medal', 'Silver medal', 'Gold medal'][level], 216, 104, { size: 22, weight: 800 });
-    text(result.summary, 216, 124, { size: 13, color: C.muted, max: 300 });
-    text(result.detail || '', 216, 142, { size: 11, color: C.muted, max: 300 });
+    text(['Keep at it', 'Bronze medal', 'Silver medal', 'Gold medal'][level], 216, 104, { size: 20 });
+    text(result.summary, 216, 124, { size: 11, color: C.muted, max: 300 });
+    text(result.detail || '', 216, 140, { size: 10, color: C.muted, max: 300 });
     let y = 172;
     const gains = Object.entries(outcome.gains);
     if (gains.length) gains.forEach(([sub, amount]) => {
-      text(`${L.LABEL[sub]}`, 130, y + 9, { size: 12, weight: 700 });
-      bar(250, y, 200, 10, (career.stats[sub] - 20) / 79, C.gold);
-      bar(250, y, 200, 10, (before[sub] - 20) / 79, C.accent, 'transparent');
-      text(`${career.stats[sub]} (+${amount})`, 460, y + 9, { size: 12, weight: 800, color: C.good });
+      text(`${L.LABEL[sub]}`, 130, y + 9, { size: 11 });
+      bar(250, y + 1, 200, 9, (career.stats[sub] - 20) / 79, C.gold);
+      bar(250, y + 1, 200, 9, (before[sub] - 20) / 79, C.accent, 'transparent');
+      text(`${career.stats[sub]} (+${amount})`, 460, y + 9, { size: 11, color: C.good });
       y += 22;
     });
-    else { text(level ? 'You matched your best medal. No new stat gains this time.' : 'No medal, no stat gains. Try again when you have the energy.', 130, y + 9, { size: 12, color: C.muted, max: 380 }); y += 22; }
-    text(`+${outcome.xp} XP · Level ${career.level}`, 130, y + 16, { size: 12, weight: 700, color: C.accent });
-    outcome.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill point${lv.points > 1 ? 's' : ''}`, 130, y + 36 + i * 16, { size: 12, weight: 800, color: C.orange }));
+    else { text(level ? 'You matched your best medal. No new stat gains this time.' : 'No medal, no stat gains. Try again when you have the energy.', 130, y + 9, { size: 10, color: C.muted, max: 380 }); y += 22; }
+    text(`+${outcome.xp} XP · Level ${career.level}${outcome.bonusSp ? ' · +1 skill point for gold' : ''}`, 130, y + 16, { size: 11, color: C.accent });
+    outcome.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 130, y + 34 + i * 14, { size: 11, color: C.orange }));
     const reason = blockReason(...COST.lesson);
     button('again', 130, 300, 160, 38, 'Train again', { sub: reason || costText(...COST.lesson), disabled: !!reason || !L.lessonState(career, m, lesson.tier).open, onPress: () => openLesson(m, lesson.tier) });
     button('done', 350, 300, 160, 38, 'Done', { primary: true, onPress: () => go('mentor', { id: m.id, focus: 'lesson-' + lesson.tier }) });
   }
 
-  // Skill trees
-  const TREE_TABS = [['moves', 'Skill moves'], ['perks', 'Perks & gear'], ['allround', 'All-Round'], ['country', 'Country'], ['club', 'Club']];
-  function nodeButton(node, x, y, w, h) {
-    const done = !!career.unlocked[node.id], reason = L.lockReason(career, node);
-    const sub = done ? '✓ Unlocked' : reason ? reason.replace('Unlock the previous skill first', 'Needs previous').replace(/^Needs (\d) skill points?$/, '$1 SP needed') : `${node.cost} SP · ready`;
-    button('node-' + node.id, x, y, w, h, node.name, { size: 12, sub, selected: scr.sel === node.id, subColor: done ? C.good : reason ? C.muted : C.accent, onPress: () => { scr.sel = node.id; } });
-    if (done) { ctx.fillStyle = C.accent; ctx.fillRect(x + 1, y + 6, 3, h - 12); }
-  }
-  function link(a, b) {
-    ctx.strokeStyle = '#b9bcb0'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo((a[0] + b[0]) / 2, a[1]); ctx.lineTo((a[0] + b[0]) / 2, b[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-  }
-  function graph(nodes) {
-    const pos = node => [40 + node.col * 200, 96 + node.row * 82];
-    for (const node of nodes) for (const id of node.req.nodes || []) {
-      const from = nodes.find(n => n.id === id);
-      if (from) { const [ax, ay] = pos(from), [bx, by] = pos(node); link([ax + 170, ay + 23], [bx, by + 23]); }
-    }
-    nodes.forEach(node => { const [x, y] = pos(node); nodeButton(node, x, y, 170, 46); });
-  }
-  function drawTrees() {
-    menuBg();
-    header('Skill trees', () => go('phone', { focus: 'app-skills' }), `${career.sp} skill point${career.sp === 1 ? '' : 's'}`);
-    tabs(TREE_TABS, scr.tab, id => { scr.tab = id; scr.sel = null; });
-    let nodes = [];
-    if (scr.tab === 'moves') {
-      nodes = L.positionNodes(career).filter(n => n.tab === 'moves');
-      for (let star = 1; star <= 5; star++) {
-        const x = 12 + (star - 1) * 124;
-        text('★'.repeat(star), x + 59, 96, { size: 13, color: '#a87b1c', align: 'center', weight: 800 });
-        text(`Level ${L.MOVE_LEVEL[star]}+ · ${L.MOVE_COST[star]} SP`, x + 59, 108, { size: 9.5, color: C.muted, align: 'center' });
-        nodes.filter(n => n.stars === star).forEach((n, k) => nodeButton(n, x, 114 + k * 42, 118, 38));
-      }
-      text(`${career.position} moves${career.learned.length ? ' + ' + career.learned.join(', ') : ''}. Other positions' moves stay locked until you learn them in All-Round.`, 12, 280, { size: 10.5, color: C.muted, max: 616 });
-    } else if (scr.tab === 'perks') {
-      nodes = L.positionNodes(career).filter(n => n.tab === 'perks');
-      text(`${L.POSITIONS[career.position].name} perks`, 40, 90, { size: 12, weight: 800, color: C.muted });
-      text('Gear', 40, 172, { size: 12, weight: 800, color: C.muted });
-      graph(nodes.map(n => ({ ...n, row: n.row ? 1.08 : .08 })));
-    } else if (scr.tab === 'allround') {
-      nodes = L.positionNodes(career).filter(n => n.tab === 'allround');
-      A.turf(ctx, 12, 84, 130, 196, 24);
-      ctx.strokeStyle = '#f4f2e8aa'; ctx.lineWidth = 2; ctx.strokeRect(16, 88, 122, 188);
-      const spot = id => [12 + L.POSITIONS[id].x * 130, 84 + L.POSITIONS[id].y * 196];
-      const [px, py] = spot(career.position);
-      for (const n of nodes) { const [x, y] = spot(n.pos); ctx.strokeStyle = career.learned.includes(n.pos) ? C.gold : '#f4f2e8aa'; ctx.setLineDash(career.learned.includes(n.pos) ? [] : [4, 4]); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); }
-      for (const n of nodes) { const [x, y] = spot(n.pos); ctx.fillStyle = career.learned.includes(n.pos) ? C.gold : '#f4f2e8'; ctx.fillRect(x - 13, y - 9, 26, 18); text(n.pos, x, y + 4, { size: 10, weight: 800, align: 'center' }); }
-      ctx.fillStyle = C.orange; ctx.fillRect(px - 15, py - 10, 30, 20); text(career.position, px, py + 4, { size: 10, weight: 800, align: 'center', color: C.chalk });
-      nodes.forEach((n, i) => nodeButton(n, 154, 86 + i * 50, 230, 44));
-      panel(396, 84, 232, 196, { fill: career.learned.length ? C.tint : C.card });
-      text(career.learned.length ? 'All-Round Player' : 'Specialist', 410, 108, { size: 15, weight: 800, color: career.learned.length ? C.accent : C.ink });
-      wrap('Each position has its own skill moves. Learn a second position to unlock its moves, gain a move slot, and switch to it in Player · Positions.', 410, 128, 206, 16, { size: 11.5, color: C.muted });
-      text(`Playable: ${L.playablePositions(career).join(', ')}`, 410, 268, { size: 11.5, weight: 700, max: 206 });
-    } else if (scr.tab === 'country') {
-      nodes = L.countryNodes(career);
-      A.flag(ctx, career.country, 586, 86, 36, 24);
-      graph(nodes);
-    } else {
-      nodes = L.clubNodes(career);
-      if (!nodes.length) {
-        panel(40, 96, 560, 120);
-        text('No club tree yet', 60, 126, { size: 16, weight: 800 });
-        wrap('Sign a professional contract to open a club tree. Every club plays a style (Possession, High Press, Counter-Attack, Fortress, Flair, Direct) with its own skills. Points spent here come back if you transfer.', 60, 150, 520, 18, { size: 12.5, color: C.muted });
-      } else {
-        const club = L.CLUBS[career.club];
-        text(`${club.name} · ${L.STYLES[club.style].name} style · ${career.apps} apps here`, 40, 90, { size: 12, weight: 800, color: C.muted });
-        graph(nodes.map(n => ({ ...n, row: n.row + .08 })));
-      }
-    }
-    if (!scr.sel && nodes.length) scr.sel = nodes[0].id;
-    const node = nodes.find(n => n.id === scr.sel);
-    panel(12, 290, 616, 62);
-    if (node) {
-      const done = !!career.unlocked[node.id], reason = L.lockReason(career, node);
-      text(node.name, 24, 310, { size: 14, weight: 800, max: 450 });
-      text(node.desc, 24, 328, { size: 11.5, color: C.muted, max: 470 });
-      text(done ? 'Unlocked' : reason || `Costs ${node.cost} skill point${node.cost > 1 ? 's' : ''}`, 24, 345, { size: 11, weight: 700, color: done ? C.good : reason ? C.bad : C.accent, max: 470 });
-      button('unlock', 504, 300, 114, 42, done ? 'Unlocked' : 'Unlock', { primary: !done && !reason, disabled: done || !!reason, sub: done ? '' : `${node.cost} SP`, onPress: () => {
-        if (L.unlock(career, node.id)) { OGAudio.play('success'); save(); ui.announce(`${node.name} unlocked`); }
-      } });
-    }
-  }
-
   // Player
-  const PLAYER_TABS = [['stats', 'Stats'], ['moves', 'Skill moves'], ['locker', 'Locker'], ['positions', 'Positions']];
+  const PLAYER_TABS = [['stats', 'Stats'], ['moves', 'Skill moves'], ['positions', 'Positions'], ['career', 'Career']];
   function drawPlayer() {
     menuBg();
     header(`${career.name}`, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-player' }), `${L.ovr(career)} OVR · ${career.playPos} · ${L.repTitle(career.rep)}`);
@@ -621,162 +544,158 @@
     if (scr.tab === 'stats') {
       L.MAINS.forEach((main, i) => {
         const x = 12 + i * 124, value = L.mainStat(career.stats, main);
-        panel(x, 84, 118, 156);
-        text(L.MAIN_LABEL[main].toUpperCase(), x + 10, 104, { size: 11, weight: 800, color: C.muted });
-        text(value, x + 108, 108, { size: 26, weight: 900, align: 'right', color: C.accent });
-        bar(x + 10, 116, 98, 5, (value - 20) / 79);
+        panel(x, 82, 118, 158);
+        text(L.MAIN_LABEL[main].toUpperCase(), x + 10, 100, { size: 10, color: C.muted });
+        text(value, x + 108, 106, { size: 24, align: 'right', color: C.accent });
+        bar(x + 10, 114, 98, 4, (value - 20) / 79);
         L.SUBS[main].forEach((sub, k) => {
           const y = 140 + k * 32;
-          text(L.LABEL[sub], x + 10, y, { size: 10.5, weight: 700, max: 76 });
-          text(career.stats[sub], x + 108, y, { size: 12, weight: 800, align: 'right' });
-          bar(x + 10, y + 6, 98, 4, (career.stats[sub] - 20) / 79, C.gold);
+          text(L.LABEL[sub], x + 10, y, { size: 9, max: 76 });
+          text(career.stats[sub], x + 108, y, { size: 11, align: 'right' });
+          bar(x + 10, y + 5, 98, 4, (career.stats[sub] - 20) / 79, C.gold);
         });
       });
       panel(12, 248, 616, 104);
-      text('Overall by position', 24, 268, { size: 12, weight: 800, color: C.muted });
+      text('Overall by position', 24, 266, { size: 10, color: C.muted });
       L.POSITION_ORDER.forEach((pos, i) => {
         const x = 24 + i * 67, playable = L.playablePositions(career).includes(pos);
-        rr(x, 276, 60, 30, 7); ctx.fillStyle = pos === career.playPos ? C.accent : playable ? C.tint : '#efefe8'; ctx.fill();
-        text(`${pos} ${L.overall(career.stats, pos)}`, x + 30, 296, { size: 11.5, weight: 800, align: 'center', color: pos === career.playPos ? C.chalk : playable ? C.ink : C.muted });
+        rr(x, 274, 60, 28, 6); ctx.fillStyle = pos === career.playPos ? C.accent : playable ? C.tint : '#efefe8'; ctx.fill();
+        text(`${pos} ${L.overall(career.stats, pos)}`, x + 30, 292, { size: 10, align: 'center', color: pos === career.playPos ? C.chalk : playable ? C.ink : C.muted });
       });
       const t = career.totals;
-      text(`Career: ${t.apps} apps · ${t.goals} goals · ${t.assists} assists · ${t.tackles} stops · ${t.motm} star ratings · ${career.intl.caps} caps · ${career.trophies.length} trophies`, 24, 330, { size: 11.5, max: 592 });
-      text(`Form ${career.form} · ${L.HEIGHTS[career.look.height || 'Average'].cm} cm · ${career.money.toLocaleString('en-US')} cash · Stats only grow through mentor lessons.`, 24, 346, { size: 10.5, color: C.muted, max: 592 });
+      text(`Career: ${t.apps} apps · ${t.goals} goals · ${t.assists} assists · ${t.tackles} stops · ${t.motm} star ratings · ${career.intl.caps} caps · ${career.trophies.length} trophies`, 24, 324, { size: 9, max: 592 });
+      text(`Form ${career.form} · ${L.HEIGHTS[career.look.height || 'Average'].cm} cm · ${money(career.money)} · ${career.life.followers.toLocaleString('en-GB')} followers · stats only grow through mentor lessons`, 24, 340, { size: 9, color: C.muted, max: 592 });
     } else if (scr.tab === 'moves') {
       const slots = L.moveSlots(career), known = L.knownMoves(career);
-      text(`Equipped ${career.equipped.length} of ${slots} slots`, 12, 100, { size: 14, weight: 800 });
-      for (let i = 0; i < slots; i++) { rr(220 + i * 22, 88, 16, 16, 4); ctx.fillStyle = i < career.equipped.length ? C.accent : '#e6e7dc'; ctx.fill(); }
-      known.forEach((id, i) => {
+      text(`Equipped ${career.equipped.length} of ${slots} slots`, 12, 98, { size: 13 });
+      for (let i = 0; i < slots; i++) { rr(220 + i * 22, 86, 16, 16, 4); ctx.fillStyle = i < career.equipped.length ? C.accent : '#e6e7dc'; ctx.fill(); }
+      known.slice(0, 20).forEach((id, i) => {
         const move = L.MOVES[id], on = career.equipped.includes(id);
-        button('equip-' + id, 12 + (i % 4) * 156, 112 + Math.floor(i / 4) * 46, 150, 40, move.name, { size: 12, selected: on, sub: `${'★'.repeat(move.stars)} · ${move.combo.map(d => L.ARROW[d]).join('')}${on ? ' · equipped' : ''}`, onPress: () => {
+        button('equip-' + id, 12 + (i % 4) * 156, 110 + Math.floor(i / 4) * 36, 150, 32, move.name, { size: 10, selected: on, sub: `${'★'.repeat(move.stars)} · ${move.combo.map(d => L.ARROW[d]).join('')}${on ? ' · on' : ''}`, onPress: () => {
           if (!L.toggleEquip(career, id)) toast(`All ${slots} slots are full. Unequip a move first.`); else save();
         } });
       });
-      if (!known.length) text('No skill moves unlocked yet.', 12, 130, { size: 13, color: C.muted });
-      panel(12, 292, 616, 60);
-      wrap(`Equipped moves appear in match take-ons. A ${career.position} can learn ${L.POSITIONS[career.position].moves.length} moves. Moves from other positions are restricted until you become an All-Round player by learning that position in Skill trees.`, 24, 312, 592, 16, { size: 11.5, color: C.muted });
-    } else if (scr.tab === 'locker') {
-      ctx.save(); rr(12, 84, 200, 268, 10); ctx.clip(); A.turf(ctx, 12, 84, 200, 268, 24); ctx.restore();
-      const acc = equippedAcc();
-      A.portrait(ctx, 64, 94, 6, career.look, clubKit(), acc, nation());
-      A.runner(ctx, 112, 340, 4, career.look, clubKit(), acc, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, career.look.foot === 'Left' ? -1 : 1, nation());
-      const owned = L.ownedAccessories(career);
-      const GROUP_NAMES = { ST: 'striker', W: 'winger', CAM: 'attacking mid', CM: 'midfield', CDM: 'holding mid', CB: 'centre-back', FB: 'full-back' };
-      const where = key => {
-        if (L.positionNodes(career).find(n => n.acc === key)) return 'Unlock in Perks & gear';
-        if (L.countryNodes(career).find(n => n.acc === key)) return 'Unlock in Country tree';
-        if (key === 'captainArmband') return 'Unlock in Club tree';
-        const groups = Object.entries(L.GROUP_TREE).filter(([, tree]) => tree.gear.includes(key)).map(([id]) => GROUP_NAMES[id]);
-        return `Gear for ${groups.join(' and ')} players`;
-      };
-      Object.entries(L.ACCESSORIES).forEach(([key, name], i) => {
-        const has = owned.has(key), on = has && career.acc[key];
-        button('acc-' + key, 224 + (i % 2) * 204, 84 + Math.floor(i / 2) * 45, 198, 40, name, { size: 12, selected: on, disabled: !has, sub: has ? (on ? 'Wearing · tap to remove' : 'Tap to wear') : where(key), onPress: () => { career.acc[key] = !career.acc[key]; save(); } });
-      });
-    } else {
-      text('Choose the position you play in matches', 12, 100, { size: 14, weight: 800 });
+      if (!known.length) text('No skill moves unlocked yet.', 12, 130, { size: 11, color: C.muted });
+      panel(12, 296, 616, 56);
+      wrap(`Equipped moves appear in match take-ons. A ${career.position} can learn ${L.POSITIONS[career.position].moves.length} of ${Object.keys(L.MOVES).length} moves. The rest are restricted until you become an All-Round player by learning another position in Skill trees.`, 24, 314, 592, 12, { size: 9, color: C.muted });
+    } else if (scr.tab === 'positions') {
+      text('Choose the position you play in matches', 12, 98, { size: 13 });
       L.playablePositions(career).forEach((pos, i) => {
-        button('play-' + pos, 12 + i * 150, 112, 144, 54, `${pos} · ${L.overall(career.stats, pos)} OVR`, { selected: career.playPos === pos, sub: i ? 'Learned position' : 'Natural position', onPress: () => { career.playPos = pos; save(); } });
+        button('play-' + pos, 12 + i * 150, 110, 144, 52, `${pos} · ${L.overall(career.stats, pos)} OVR`, { selected: career.playPos === pos, sub: i ? 'Learned position' : 'Natural position', onPress: () => { career.playPos = pos; save(); } });
       });
-      panel(12, 180, 616, 172, { fill: career.learned.length ? C.tint : C.card });
-      text(career.learned.length ? 'All-Round Player' : 'Specialist', 28, 206, { size: 16, weight: 800, color: career.learned.length ? C.accent : C.ink });
+      panel(12, 176, 616, 176, { fill: career.learned.length ? C.tint : C.card });
+      text(career.learned.length ? 'All-Round Player' : 'Specialist', 28, 202, { size: 16, color: career.learned.length ? C.accent : C.ink });
       wrap(career.learned.length
         ? `You can play ${L.playablePositions(career).join(', ')}. You may equip skill moves from every position you know, and each learned position adds a move slot. Your position decides which match moments you get.`
-        : `Right now you can only play ${career.position} and use its skill moves. Learn ${L.POSITIONS[career.position].learn.join(', ')} in Skill trees · All-Round (from level 6) to become an All-Round player.`, 28, 228, 580, 18, { size: 12.5, color: C.muted });
+        : `Right now you can only play ${career.position} and use its skill moves. Learn ${L.POSITIONS[career.position].learn.join(', ')} in Skill trees · All-Round (from level 6) to become an All-Round player.`, 28, 224, 580, 14, { size: 11, color: C.muted });
+    } else {
+      panel(12, 82, 616, 270);
+      text('Season by season', 24, 102, { size: 12 });
+      const cols = [['Season', 24], ['Club', 92], ['Apps', 360], ['G', 400], ['A', 436], ['Avg', 480], ['Pos', 520], ['Finish', 600]];
+      cols.forEach(([label, x], i) => text(label, x, 122, { size: 9, color: C.muted, align: i > 1 ? 'right' : 'left' }));
+      career.history.slice(-12).forEach((h, i) => {
+        const y = 140 + i * 16;
+        text(`${L.seasonLabel(h.season)}`, 24, y, { size: 9 });
+        text(h.club, 92, y, { size: 9, max: 230 });
+        [h.apps, h.goals, h.assists, h.avg || '–', h.pos || '', ord(h.place)].forEach((v, k) => text(v, cols[k + 2][1], y, { size: 9, align: 'right', color: k === 5 && h.place === 1 ? '#8a6416' : C.ink }));
+      });
+      if (!career.history.length) text('Your first season is still being written.', 24, 144, { size: 10, color: C.muted });
     }
   }
 
   // League
   function drawLeague() {
     menuBg();
-    header(career.league.name, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-league' }), `Season ${career.season}`);
-    panel(12, 50, 404, 300);
+    header(career.league.name, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-league' }), `Season ${L.seasonLabel(career.season)}`);
+    panel(12, 48, 404, 304);
     const cols = [['P', 266], ['W', 292], ['D', 316], ['L', 340], ['GD', 368], ['Pts', 400]];
-    text('#', 24, 72, { size: 11, weight: 800, color: C.muted });
-    text('Team', 72, 72, { size: 11, weight: 800, color: C.muted });
-    cols.forEach(([label, x]) => text(label, x, 72, { size: 11, weight: 800, color: C.muted, align: 'right' }));
-    L.standings(career.league).forEach((row, i) => {
-      const y = 82 + i * 42, mine = row.team.id === career.club;
-      if (mine) { rr(18, y, 392, 38, 7); ctx.fillStyle = C.tint; ctx.fill(); }
-      text(i + 1, 24, y + 24, { size: 13, weight: 800 });
-      A.badge(ctx, 40, y + 7, 20, row.team.colors);
-      text(row.team.name, 72, y + 18, { size: 12.5, weight: mine ? 800 : 700, max: 170 });
-      text(`${row.team.rating} rated`, 72, y + 32, { size: 10, color: C.muted });
-      [row.p, row.w, row.d, row.l, row.gf - row.ga, row.pts].forEach((value, k) => text(k === 4 && value > 0 ? '+' + value : value, cols[k][1], y + 24, { size: 12.5, weight: k === 5 ? 800 : 400, align: 'right' }));
+    text('#', 24, 66, { size: 9, color: C.muted });
+    text('Team', 72, 66, { size: 9, color: C.muted });
+    cols.forEach(([label, x]) => text(label, x, 66, { size: 9, color: C.muted, align: 'right' }));
+    const table = L.standings(career.league), step = Math.min(42, 276 / table.length);
+    table.forEach((row, i) => {
+      const y = 72 + i * step, mine = row.team.id === career.club;
+      if (mine) { rr(18, y, 392, step - 2, 6); ctx.fillStyle = C.tint; ctx.fill(); }
+      text(i + 1, 24, y + step / 2 + 4, { size: 10 });
+      A.badge(ctx, 42, y + 3, Math.min(18, step - 8), row.team.colors);
+      text(row.team.name, 72, y + step / 2 + (step > 30 ? -1 : 4), { size: 10, max: 180 });
+      if (step > 30) text(`${row.team.rating} rated`, 72, y + step / 2 + 11, { size: 8, color: C.muted });
+      [row.p, row.w, row.d, row.l, row.gf - row.ga, row.pts].forEach((value, k) => text(k === 4 && value > 0 ? '+' + value : value, cols[k][1], y + step / 2 + 4, { size: 10, align: 'right' }));
     });
-    panel(424, 50, 204, 300);
-    text('Your fixtures', 436, 70, { size: 12, weight: 800, color: C.muted });
+    panel(424, 48, 204, 304);
+    text('Your fixtures', 436, 66, { size: 10, color: C.muted });
     const index = career.league.teams.findIndex(t => t.id === career.club);
-    career.league.fixtures.forEach((round, i) => {
+    const fs = career.league.fixtures, fstep = Math.min(25, 272 / fs.length);
+    fs.forEach((round, i) => {
       const pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
       const opp = career.league.teams[home ? pair[1] : pair[0]];
       const res = career.league.results.find(r => r.week === i + 1 && (r.home === career.club || r.away === career.club));
-      const y = 92 + i * 25.5;
-      text(`W${i + 1}`, 436, y, { size: 11, color: C.muted });
-      text(`${home ? 'H' : 'A'} ${opp.name}`, 466, y, { size: 11.5, weight: i + 1 === career.week ? 800 : 400, max: 110 });
+      const y = 84 + i * fstep;
+      text(`W${i + 1}`, 436, y, { size: 9, color: C.muted });
+      text(`${home ? 'H' : 'A'} ${opp.name}`, 464, y, { size: 9, color: i + 1 === career.week ? C.orange : C.ink, max: 116 });
       if (res) {
         const mine = home ? res.hg : res.ag, theirs = home ? res.ag : res.hg;
-        text(`${mine}–${theirs}`, 616, y, { size: 11.5, weight: 800, align: 'right', color: mine > theirs ? C.good : mine < theirs ? C.bad : C.muted });
-      } else if (i + 1 === career.week) text('next', 616, y, { size: 10.5, weight: 700, align: 'right', color: C.orange });
+        text(`${mine}–${theirs}`, 616, y, { size: 9, align: 'right', color: mine > theirs ? C.good : mine < theirs ? C.bad : C.muted });
+      } else if (i + 1 === career.week) text('next', 616, y, { size: 9, align: 'right', color: C.orange });
     });
   }
-
 
   // Inbox and transfers
   function offerCard(offer, i, x, y, w, onSign) {
     const club = L.CLUBS[offer.club], league = L.LEAGUES[club.league];
     panel(x, y, w, 62);
     A.badge(ctx, x + 10, y + 10, 30, club.colors, club.short);
-    text(club.name, x + 50, y + 24, { size: 13, weight: 800, max: w - 160 });
-    text(`${league.name} · ${'★'.repeat(club.tier)}`, x + 50, y + 40, { size: 10.5, color: C.muted, max: w - 160 });
-    text(`${offer.role} · ${L.clubRating(club)} rated · ${L.CITY[L.LEAGUE_CITY[club.league]].name} · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 55, { size: 10, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 160 });
-    button('sign-' + i, x + w - 100, y + 12, 88, 38, 'Sign', { primary: true, onPress: onSign });
+    text(club.name, x + 50, y + 22, { size: 11, max: w - 160 });
+    text(`${league.name} · ${'★'.repeat(club.tier)} · ${L.STYLES[club.style].name}`, x + 50, y + 37, { size: 9, color: C.muted, max: w - 160 });
+    text(`${offer.role} · ${L.clubRating(club)} rated · ${L.CITY[club.city].name} · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 52, { size: 9, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 156 });
+    button('sign-' + i, x + w - 96, y + 12, 84, 38, 'Sign', { primary: true, onPress: onSign });
   }
   function drawInbox() {
     menuBg();
-    header('Inbox', () => go('phone', { focus: 'app-inbox' }), career.offers.length ? `${career.offers.length} transfer offer${career.offers.length > 1 ? 's' : ''}` : '');
-    let y = 50;
+    header('Transfers & inbox', () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-transfers' }), career.offers.length ? `${career.offers.length} offer${career.offers.length > 1 ? 's' : ''}` : '');
+    let y = 48;
     if (career.offers.length) {
-      text('Transfer offers · window closes after week 7', 12, y + 14, { size: 12, weight: 800, color: C.orange });
+      text(`Transfer offers · window closes after week ${Math.floor(L.seasonLength(career) / 2) + 2}`, 12, y + 14, { size: 10, color: C.orange });
       career.offers.forEach((offer, i) => offerCard(offer, i, 12 + (i % 2) * 312, y + 22 + Math.floor(i / 2) * 68, 304, () => {
         const club = L.CLUBS[offer.club];
         L.joinClub(career, offer.club);
         enterCity(wd().home, 'home');
+        PH.send('agent', `Done deal! Welcome to ${club.name}. I found you a club flat in ${L.CITY[club.city].name}.`);
         save(); go('world'); toast(`Signed for ${club.name}! Welcome to ${world.city.name}.`);
       }));
       y += 26 + Math.ceil(career.offers.length / 2) * 68;
     }
-    const per = Math.max(1, Math.floor((338 - y) / 46));
+    const per = Math.max(1, Math.floor((338 - y) / 44));
     const pages = Math.max(1, Math.ceil(career.inbox.length / per));
     const page = clamp(scr.page || 0, 0, pages - 1);
     career.inbox.slice(page * per, page * per + per).forEach((msg, i) => {
-      const my = y + 4 + i * 46;
-      panel(12, my, 616, 42);
-      text(msg.title, 24, my + 18, { size: 12.5, weight: 800, max: 480 });
-      text(msg.when, 616, my + 18, { size: 10, color: C.muted, align: 'right' });
-      text(msg.body, 24, my + 34, { size: 11, color: C.muted, max: 590 });
+      const my = y + 4 + i * 44;
+      panel(12, my, 616, 40);
+      text(msg.title, 24, my + 16, { size: 11, max: 480 });
+      text(msg.when, 616, my + 16, { size: 9, color: C.muted, align: 'right' });
+      text(msg.body, 24, my + 31, { size: 9, color: C.muted, max: 590 });
     });
     if (pages > 1) {
-      button('page-prev', 12, 330, 70, 26, '◀', { size: 12, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
-      button('page-next', 558, 330, 70, 26, '▶', { size: 12, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
+      button('page-prev', 12, 330, 70, 26, '◀', { size: 11, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
+      button('page-next', 558, 330, 70, 26, '▶', { size: 11, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
     }
   }
   function drawSeason() {
     menuBg();
     if (!career.pendingSeason) { career.pendingSeason = L.endSeason(career); save(); }
     const sum = career.pendingSeason;
-    header(`Season ${career.season} review`, null, `Age ${career.age}`);
+    header(`Season ${L.seasonLabel(career.season)} review`, null, `Age ${career.age}`);
     panel(12, 50, 250, 300, { fill: sum.champion ? '#f5ecd3' : C.card });
-    text(sum.champion ? 'Champions!' : `Finished ${ord(sum.place)}`, 28, 84, { size: 24, weight: 900, color: sum.champion ? '#8a6416' : C.ink });
-    text(sum.clubName, 28, 104, { size: 13, weight: 700, max: 220 });
-    text(career.league.name, 28, 120, { size: 11, color: C.muted, max: 220 });
+    text(sum.champion ? 'Champions!' : `Finished ${ord(sum.place)}`, 28, 84, { size: 22, color: sum.champion ? '#8a6416' : C.ink });
+    text(sum.clubName, 28, 104, { size: 11, max: 220 });
+    text(career.league.name, 28, 120, { size: 9, color: C.muted, max: 220 });
     [['Apps', sum.apps], ['Goals', sum.goals], ['Assists', sum.assists], ['Stops', sum.tackles], ['Avg rating', sum.avg || '–']].forEach(([label, value], i) => {
-      text(label, 28, 152 + i * 24, { size: 12.5, color: C.muted }); text(value, 246, 152 + i * 24, { size: 14, weight: 800, align: 'right' });
+      text(label, 28, 152 + i * 24, { size: 11, color: C.muted }); text(value, 246, 152 + i * 24, { size: 13, align: 'right' });
     });
-    text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 11.5, weight: 700, max: 220 });
-    text(`Trophies: ${career.trophies.length} · Cash: ${career.money.toLocaleString('en-US')}`, 28, 308, { size: 11.5, color: C.muted, max: 220 });
-    text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 12, weight: 800, color: C.accent, max: 220 });
-    text('Summer transfer window', 276, 66, { size: 13, weight: 800 });
+    text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 10, max: 220 });
+    text(`Trophies: ${career.trophies.length} · ${money(career.money)}`, 28, 308, { size: 10, color: C.muted, max: 220 });
+    text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 10, color: C.accent, max: 220 });
+    text('Summer transfer window', 276, 66, { size: 13 });
     const finish = clubId => {
       if (clubId) L.joinClub(career, clubId);
       delete career.pendingSeason;
@@ -784,61 +703,78 @@
       enterCity(wd().home, 'home');
       save();
       go('world');
-      toast(`Season ${career.season} · ${world.city.name}`);
+      toast(`Season ${L.seasonLabel(career.season)} · ${world.city.name}`);
     };
     career.offers.slice(0, 4).forEach((offer, i) => offerCard(offer, i, 276, 76 + i * 66, 352, () => finish(offer.club)));
     if (!career.youth || !career.offers.length) button('stay', 276, 76 + Math.min(4, career.offers.length) * 66, 352, 34, career.youth ? 'Stay in the academy' : `Stay at ${myTeam().name}`, { onPress: () => finish(null) });
   }
 
   // ---------- Open world ----------
-  const PREF = { sprint: ['beach', 'track'], endurance: ['beach', 'track'], finishing: ['trainpitch', 'park'], power: ['trainpitch', 'park'], long: ['trainpitch', 'park'], combo: ['park', 'beach'], slalom: ['park', 'beach'], pass: ['trainpitch', 'park'], cross: ['trainpitch', 'park'], tackle: ['gym', 'trainpitch'], strength: ['gym', 'trainpitch'], quiz: ['museum', 'cafe'] };
-  const CHAT = ['Lovely day for a kickabout.', 'The park pitch is free if you fancy a game.', 'Have you been to the Football Museum? Your trophies could end up there one day.', 'Traffic is terrible today.', 'My cousin plays in an academy too!', 'The café does a great smoothie before training.', 'They say a legend trains people here sometimes.', 'Mind the cars at the crossings!'];
-  const CHAT_FAMOUS = name => [`Wait… you're ${name}! Can I get a selfie?`, `Big game this Saturday, ${name}. Score one for me!`, 'My kids have your shirt!', 'I saw your highlights last week. Unreal.'];
-  function stadiumFor(cityId) {
-    if (cityId === wd().home) { const t = myTeam(); return { name: t.name, colors: t.colors }; }
-    const leagueId = Object.keys(L.LEAGUE_CITY).find(k => L.LEAGUE_CITY[k] === cityId);
-    if (leagueId) { const top = L.LEAGUES[leagueId].clubs[0]; return { name: top.name, colors: top.colors }; }
-    const c = L.CITY[cityId];
-    return { name: `${c.name} FC`, colors: L.COUNTRY[c.country].kit };
+  const PREF = { sprint: ['beach', 'track', 'park'], endurance: ['track', 'beach', 'park'], finishing: ['trainpitch', 'park'], power: ['trainpitch', 'park'], long: ['park', 'trainpitch'], combo: ['park', 'beach', 'plaza'], slalom: ['park', 'beach', 'track'], pass: ['trainpitch', 'park'], cross: ['trainpitch', 'park'], tackle: ['gym', 'trainpitch'], strength: ['gym', 'trainpitch', 'track'], quiz: ['museum', 'cafe'] };
+  const CHAT = ['Lovely day for a kickabout.', 'The park pitch is free if you fancy a game.', 'Have you been to the Football Museum? Your trophies could end up there one day.', 'Traffic is terrible today.', 'My cousin plays in an academy too!', 'The café does a great smoothie before training.', 'They say famous players train people here sometimes.', 'Mind the cars at the crossings!', 'The market square is busy on weekends.', 'Did you see the new boots at Pro Sport?'];
+  const CHAT_FAMOUS = name => [`Wait… you're ${name}! Can I get a selfie?`, `Big game this Saturday, ${name}. Score one for me!`, 'My kids have your shirt!', 'I saw your highlights last week. Unreal.', 'Sign for my club, please!'];
+  // Which stadiums stand in a city, and which one is yours.
+  function stadiumsFor(cityId) {
+    const home = cityId === wd().home;
+    const list = L.clubsIn(cityId).map(c => ({ id: c.id, name: c.name, short: c.short, colors: c.colors, mine: !career.youth && c.id === career.club }));
+    const shared = { milan: ['ITA0', 'ITA2'], rome: ['ITA5', 'ITA6'], rio: ['BRA0', 'BRA4'] }[cityId];
+    if (shared) { const [a, b] = shared, keep = list.find(s => s.id === a); const other = list.find(s => s.id === b); if (keep && other) { keep.name = `${keep.name} & ${other.name}`; keep.mine ||= other.mine; keep.ids = [a, b]; list.splice(list.indexOf(other), 1); } }
+    if (home && career.youth) {
+      const t = myTeam(), parent = list.find(s => s.id === t.parent || (s.ids || []).includes(t.parent));
+      if (parent) parent.mine = true; else list.unshift({ id: t.id, name: t.name.replace(' U18', ''), short: t.short, colors: t.colors, mine: true });
+    }
+    if (!list.length) { const c = L.CITY[cityId], k = L.COUNTRY[c.country]; list.push({ id: 'nat', name: `${c.name} Stadium`, colors: k ? k.kit : ['#2f5f8a', '#f4f2e8'] }); }
+    return list;
   }
+  const myGate = () => world.stadiums.find(g => g.club.mine) || null;
   function enterCity(cityId, at) {
     const w = wd();
     w.city = cityId;
-    world = WD.generate(L.CITY[cityId], { home: cityId === w.home, stadium: stadiumFor(cityId) });
+    world = WD.generate(L.CITY[cityId], { home: cityId === w.home, stadiums: stadiumsFor(cityId) });
     const spot = at === 'saved' && w.x != null ? { x: w.x, y: w.y - 8 } : at === 'airport' ? world.spawn.airport : at === 'hotel' ? world.spawn.hotel : world.spawn.home;
-    pl = { x: spot.x, y: spot.y + 8, dir: at === 'saved' ? w.dir || 'down' : 'down', dist: 0, moving: false, carry: false };
+    pl = { x: spot.x, y: spot.y + 8, dir: at === 'saved' ? w.dir || 'down' : 'down', dist: 0, moving: false, car: null, speed: 0 };
     if (!WD.canStand(world, pl.x, pl.y)) { const s = world.spawn.home; pl.x = s.x; pl.y = s.y + 8; }
+    placeCar();
     dialog = null;
     setupNpcs();
     snapCamera();
   }
+  // Your car waits at home; it stays where you parked it in your home city.
+  function placeCar() {
+    const l = career.life;
+    if (!l.car || !world) return;
+    if (!l.carAt || l.carAt.city !== wd().home) l.carAt = { city: wd().home, x: world.parking.x, y: world.parking.y, dir: 'down' };
+  }
+  const carHere = () => { const l = career.life; return l.car && l.carAt && l.carAt.city === world.city.id && !pl.car ? l.carAt : null; };
   function setupNpcs() {
     npcs = [];
-    const mentor = L.MENTORS.find(m => m.at === world.city.id);
-    if (mentor) {
+    const usedSpots = new Set();
+    L.MENTORS.filter(m => m.at === world.city.id).forEach((mentor, k) => {
       let spot = null;
-      for (const kind of PREF[mentor.drill]) { spot = world.spots.find(s => s.kind === kind); if (spot) break; }
-      spot ||= world.spawn.home;
+      for (const kind of PREF[mentor.drill]) { spot = world.spots.find(s => s.kind === kind && !usedSpots.has(s)); if (spot) break; }
+      spot ||= world.spots.find(s => s.kind === 'park' && !usedSpots.has(s)) || world.spawn.home;
+      usedSpots.add(spot);
       const door = ['gym', 'museum', 'cafe'].includes(spot.kind);
-      npcs.push({ type: 'mentor', id: mentor.id, x: spot.x + (door ? 28 : 0), y: spot.y + (door ? 2 : 0), dir: 'down', look: { ...mentor.look, boots: 0 }, kit: mentor.kit, place: PLACE[spot.kind] || 'park' });
-    }
-    const pp = world.parkPitch, boots = world.spots.find(s => s.kind === 'boots');
+      npcs.push({ type: 'mentor', id: mentor.id, x: spot.x + (door ? 28 : 0) + k * 4, y: spot.y + (door ? 2 : 0), dir: 'down', look: { ...mentor.look }, kit: mentor.kit, acc: mentor.acc || {}, place: PLACE[spot.kind] || 'park' });
+    });
+    const pp = world.parkPitch, shop = world.spots.find(s => s.kind === 'sport');
     const rng = L.seeded(world.city.id.length * 97 + career.week);
     npcs.push({ type: 'kidquest', x: pp.x - 30, y: pp.y + pp.h - 6, dir: 'right', look: WD.randomLook(rng), kit: ['#e07b39', '#252921'], pants: '#3f5a7a' });
-    npcs.push({ type: 'shopquest', x: boots.x + 30, y: boots.y + 2, dir: 'left', look: WD.randomLook(rng), kit: ['#f4f2e8', '#3f5a7a'], pants: '#252921' });
-    for (const n of npcs) if (!WD.canStand(world, n.x, n.y)) { n.x -= 16; }
+    if (shop) npcs.push({ type: 'shopquest', x: shop.x + 30, y: shop.y + 2, dir: 'left', look: WD.randomLook(rng), kit: ['#f4f2e8', '#3f5a7a'], pants: '#252921' });
+    for (const n of npcs) for (let i = 0; i < 6 && !WD.canStand(world, n.x, n.y); i++) n.x -= 12;
   }
+  const npcPlaceFor = m => { const n = npcs.find(x => x.type === 'mentor' && x.id === m.id); return n ? n.place : PLACE[(PREF[m.drill] || [])[0]] || 'park'; };
   function questState() {
     const w = wd(), key = `${world.city.id}:${career.season}:${career.week}`;
     if (!w.quests[key]) {
-      const targets = ['stadium', 'training', 'museum', 'gym', 'airport', 'cafe'].filter(kind => world.spots.some(s => s.kind === kind));
+      const targets = ['stadium', 'training', 'museum', 'gym', 'airport', 'cafe', 'tv', 'hotel'].filter(kind => world.spots.some(s => s.kind === kind));
       w.quests = { [key]: { ball: 'new', ballPos: WD.randomGrassSpot(world), delivery: 'new', target: pick(targets) } };
     }
     return w.quests[key];
   }
   function snapCamera() {
-    cam.x = clamp(Math.round(pl.x - W / 2), 0, WD.PW - W);
-    cam.y = clamp(Math.round(pl.y - 10 - H / 2), 0, WD.PH - H);
+    cam.x = clamp(Math.round(pl.x - W / 2), 0, world.PW - W);
+    cam.y = clamp(Math.round(pl.y - 10 - H / 2), 0, world.PH - H);
   }
   const kitNow = () => clubKit();
   function openLessonFor(id) {
@@ -847,7 +783,7 @@
     return 0;
   }
   function updatePlayer(dt) {
-    if (dialog) { pl.moving = false; return; }
+    if (dialog) { pl.moving = false; pl.speed = 0; return; }
     let vx = (held.right ? 1 : 0) - (held.left ? 1 : 0), vy = (held.down ? 1 : 0) - (held.up ? 1 : 0), run = held.run;
     if (vx || vy) moveTarget = null;
     if (joy) {
@@ -858,9 +794,24 @@
       if (len < 3) moveTarget = null; else { vx = dx / len; vy = dy / len; run = run || len > 140; }
     }
     const len = Math.hypot(vx, vy);
-    if (len) {
+    if (pl.car) {
+      // Arcade driving: the car turns to face the input and builds up speed.
+      const top = 190 * pl.car.speed * (run ? 1.25 : 1);
+      if (len) {
+        const dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+        if (dir !== pl.dir && WD.canDrive(world, pl.x, pl.y, dir)) { pl.dir = dir; pl.speed *= .5; }
+        pl.speed = Math.min(top, pl.speed + 260 * dt);
+      } else pl.speed = Math.max(0, pl.speed - 420 * dt);
+      const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[pl.dir];
+      const step = pl.speed * dt;
+      if (step) {
+        if (WD.canDrive(world, pl.x + ux * step, pl.y + uy * step, pl.dir)) { pl.x += ux * step; pl.y += uy * step; pl.dist += step; }
+        else { if (pl.speed > 120) OGAudio.play('hit'); pl.speed = 0; moveTarget = null; }
+      }
+      pl.moving = pl.speed > 1;
+    } else if (len) {
       vx /= len; vy /= len;
-      const step = (run ? 138 : 82) * dt;
+      const step = (run ? 138 : 82) * (1 + (L.effects(career).walkSpeed || 0)) * dt;
       let moved = false;
       if (WD.canStand(world, pl.x + vx * step, pl.y)) { pl.x += vx * step; moved = true; }
       if (WD.canStand(world, pl.x, pl.y + vy * step)) { pl.y += vy * step; moved = true; }
@@ -870,18 +821,39 @@
       pl.moving = moved;
     } else pl.moving = false;
     const q = questState();
-    if (q.ball === 'search' && Math.hypot(q.ballPos.x - pl.x, q.ballPos.y - pl.y) < 16) { q.ball = 'found'; OGAudio.play('success'); toast('Found the ball! Take it back to the kid in the park.'); save(); }
+    if (q.ball === 'search' && !pl.car && Math.hypot(q.ballPos.x - pl.x, q.ballPos.y - pl.y) < 16) { q.ball = 'found'; OGAudio.play('success'); toast('Found the ball! Take it back to the kid in the park.'); save(); }
     for (const n of npcs) if (Math.hypot(n.x - pl.x, n.y - pl.y) < 70) { const dx = pl.x - n.x, dy = pl.y - n.y; n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
     snapCamera();
+  }
+  function enterCar() {
+    const at = carHere(), item = SH.carOf(career);
+    if (!at || !item) return;
+    pl.car = item; pl.x = at.x; pl.y = at.y; pl.dir = at.dir || 'down'; pl.speed = 0;
+    career.life.carAt = null;
+    OGAudio.play('move'); toast(`Driving your ${item.name} · Space to get out`);
+  }
+  function exitCar() {
+    const item = pl.car;
+    const spots = [[0, 24], [0, -24], [24, 0], [-24, 0], [0, 36], [36, 0], [-36, 0], [0, -36]];
+    for (const [dx, dy] of spots) if (WD.canStand(world, pl.x + dx, pl.y + dy)) {
+      career.life.carAt = { city: world.city.id, x: Math.round(pl.x), y: Math.round(pl.y), dir: pl.dir };
+      pl.car = null; pl.x += dx; pl.y += dy; pl.speed = 0;
+      if (world.city.id !== wd().home) { career.life.carAt = null; toast(`The club driver takes your ${item.name} home`); }
+      save(); return;
+    }
+    toast('No room to get out here');
   }
   // Everything the player can talk to or enter from where they stand.
   function interactables() {
     const list = [];
+    if (pl.car) return [{ x: pl.x, y: pl.y, r: 999, kind: 'exitcar' }];
     for (const s of world.spots) if (s.kind && s.r) list.push({ x: s.x, y: s.y, r: s.r, kind: s.kind, spot: s });
     for (const n of npcs) list.push({ x: n.x, y: n.y, r: 22, kind: n.type, npc: n });
     world.fans.forEach(f => list.push({ x: f.x, y: f.y, r: 18, kind: 'fan', fan: f }));
     const captain = world.kids[0];
     list.push({ x: captain.x, y: captain.y, r: 22, kind: 'pickup' });
+    const car = carHere();
+    if (car) list.push({ x: car.x, y: car.y + 4, r: 26, kind: 'mycar' });
     for (const wk of world.walkers) list.push({ x: wk.x, y: wk.y, r: 16, kind: 'chat', walker: wk });
     return list;
   }
@@ -892,50 +864,63 @@
     for (const t of interactables()) { const raw = Math.hypot(t.x - pl.x, t.y - pl.y), d = raw + (t.kind === 'chat' ? 30 : 0); if (raw < t.r && d < bd) { bd = d; best = t; } }
     return best;
   }
+  const nearestPlace = () => { let best = 'Street', bd = 260; for (const p of world.places) { const d = Math.hypot(p.x - pl.x, p.y - pl.y); if (d < bd) { bd = d; best = p.label; } } return best; };
+  const placeName = kind => world.spots.find(s => s.kind === kind)?.label;
   function promptLabel(t) {
     const q = questState();
     if (t.spot && q.delivery === 'carrying' && t.kind === q.target) return 'Deliver the boots';
-    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', boots: 'Boot Room', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat' }[t.kind] || 'Look';
+    if (t.kind === 'stadium') return t.spot.club.mine ? 'Your stadium' : t.spot.label;
+    if (t.kind === 'restaurant') return t.spot.label;
+    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', fashion: 'Atelier fashion', jeweller: 'Lumière jewellers', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat', mycar: `Drive your ${SH.carOf(career)?.name || 'car'}`, exitcar: 'Get out of the car' }[t.kind] || 'Look';
   }
   function openDialog(d) { dialog = d; focusId = 'dialog-0'; changedAt = performance.now(); ui.announce(`${d.title}. ${d.text}`); }
   const closeDialog = () => { dialog = null; };
   const leave = (label = 'Leave') => ({ label, onPress: closeDialog });
-  function reward(money, rep, xp) {
-    career.money += money; career.rep = Math.min(1000, career.rep + rep);
+  function reward(cash, rep, xp) {
+    career.money += cash; career.rep = Math.min(1000, career.rep + rep);
+    L.logMoney(career, 'Side job', cash);
     const levels = L.addXP(career, xp);
     save();
-    return `+${money} cash · +${rep} reputation · +${xp} XP${levels.length ? ` · Level ${career.level}!` : ''}`;
+    return `+${money(cash)} · +${rep} reputation · +${xp} XP${levels.length ? ` · Level ${career.level}!` : ''}`;
   }
+  const SHOP_KINDS = ['sport', 'fashion', 'jeweller', 'tech', 'cars', 'estate', 'market', 'restaurant', 'cafe', 'physio', 'barber'];
   function interact(t) {
     if (!t) return;
     const w = wd(), q = questState(), atHome = world.city.id === w.home, first = career.name.split(' ')[0];
     if (t.spot && q.delivery === 'carrying' && t.kind === q.target) {
       q.delivery = 'done';
       OGAudio.play('success');
-      openDialog({ title: 'Delivery complete', text: `The kit man signs for the boots. "Cheers, ${first}!" ${reward(120, 2, 15)}`, options: [leave('Nice')] });
+      openDialog({ title: 'Delivery complete', text: `They sign for the boots. "Cheers, ${first}!" ${reward(120, 2, 15)}`, options: [leave('Nice')] });
       return;
     }
+    if (SHOP_KINDS.includes(t.kind)) {
+      if (t.kind === 'estate' && career.youth) { openDialog({ title: 'Prime Estates', text: 'Academy players live in club digs. Come back when you sign a professional contract.', options: [leave()] }); return; }
+      go('shop', { kind: t.kind, cat: null, page: 0 }); return;
+    }
     switch (t.kind) {
+      case 'exitcar': exitCar(); return;
+      case 'mycar': enterCar(); return;
       case 'mentor': go('mentor', { id: t.npc.id, focus: 'lesson-' + (openLessonFor(t.npc.id) || 1) }); return;
-      case 'home': openDialog({ title: 'Home', text: isMatchDay() ? 'It is match day! If you sleep now you will miss the game.' : `${dayName()} ${clock(w.hour)}. Sleep to restore your energy. Tomorrow is ${dayName(w.day % 7 + 1)}.`, options: [
-        { label: 'Sleep', sub: isMatchDay() ? 'Miss the match' : 'Until 08:00', primary: !isMatchDay(), onPress: () => sleep('home') },
-        { label: 'Locker', sub: 'Kit and accessories', onPress: () => { dialog = null; go('player', { tab: 'locker', back: 'world' }); } }, leave()] }); return;
+      case 'home': go('home', { focus: isMatchDay() ? 'home-leave' : 'home-sleep' }); return;
+      case 'bank': go('bank'); return;
+      case 'agency': go('agency'); return;
+      case 'tv': go('tv'); return;
       case 'hotel': {
         const broke = career.money < HOTEL;
-        openDialog({ title: 'Hotel', text: atHome ? 'A comfortable room, though your own bed is free.' : `A room for the night costs ${HOTEL}. ${isMatchDay() ? 'Careful: it is match day.' : ''}`, options: [
-          { label: 'Book a room', sub: broke ? `Needs ${HOTEL} cash` : `${HOTEL} cash · full energy`, primary: !broke, disabled: broke, onPress: () => { career.money -= HOTEL; sleep('hotel'); } },
-          ...(broke ? [{ label: 'Lobby sofa', sub: 'Free · 60 energy', onPress: () => sleep('bench') }] : []), leave()] }); return;
+        openDialog({ title: 'Hotel', text: atHome ? 'A comfortable room, though your own bed is free.' : `A room for the night costs ${money(HOTEL)}. ${isMatchDay() ? 'Careful: it is match day.' : ''}`, options: [
+          { label: 'Book a room', sub: broke ? `Needs ${money(HOTEL)}` : `${money(HOTEL)} · full energy`, primary: !broke, disabled: broke, onPress: () => { career.money -= HOTEL; L.logMoney(career, 'Hotel', -HOTEL); sleep('hotel'); } },
+          ...(broke ? [{ label: 'Lobby sofa', sub: 'Free · 60% energy', onPress: () => sleep('bench') }] : []), leave()] }); return;
       }
       case 'stadium': {
-        const fx = L.fixture(career);
-        if (atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: `${fx.home.name} vs ${fx.away.name}, kick-off 15:00. The squad is in the dressing room.`, options: [{ label: 'Play the match', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
-        else if (atHome) openDialog({ title: stadiumFor(world.city.id).name, text: fx ? `Next match: Saturday 15:00, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Report here on match day.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, leave()] });
-        else openDialog({ title: stadiumFor(world.city.id).name, text: `A famous ground. Your own club plays in ${homeName()}.`, options: [leave()] });
+        const fx = L.fixture(career), mine = t.spot.club.mine;
+        if (mine && atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}, kick-off 15:00. The squad is in the dressing room.` : `Away at ${fx.them.name}. The team bus leaves from here and gets you there for 15:00.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
+        else if (mine && atHome) openDialog({ title: t.spot.label, text: fx ? `Next match: Saturday 15:00, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Report here on match day.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, { label: 'Club shop', sub: 'Shirts and scarves', onPress: () => { dialog = null; go('shop', { kind: 'sport', cat: 'training' }); } }, leave()] });
+        else openDialog({ title: t.spot.label, text: t.spot.club.id === 'nat' ? 'The national stadium. Internationals are played in places like this.' : `${t.spot.label} play here. Your own club plays in ${homeName()}.`, options: [leave()] });
         return;
       }
       case 'training': {
         let textLine, options = [leave()];
-        if (!atHome) textLine = `${stadiumFor(world.city.id).name} train here. Your club trains in ${homeName()}.`;
+        if (!atHome) textLine = `A local club trains here. Your club trains in ${homeName()}.`;
         else if (w.day > 5) textLine = 'No squad training at the weekend.';
         else if (w.daily.training) textLine = 'You already trained with the squad today. The manager noticed.';
         else {
@@ -949,14 +934,13 @@
         const reason = w.daily.gym ? 'Done today' : blockReason(...COST.gym);
         openDialog({ title: 'Gym', text: 'Weights, bikes and a recovery pool. A session keeps you sharp: +4 form.', options: [{ label: 'Work out', sub: reason || costText(...COST.gym), primary: !reason, disabled: !!reason, onPress: () => { spend(...COST.gym); w.daily.gym = true; career.form = clamp(career.form + 4, 0, 100); const lv = L.addXP(career, 10); save(); dialog = null; toast(`Good session. Form ${career.form} · +10 XP${lv.length ? ` · Level ${career.level}!` : ''}`); } }, leave()] }); return;
       }
-      case 'cafe': case 'boots': case 'barber': go('shop', { kind: t.kind, draft: { hair: career.look.hair, hairColor: career.look.hairColor } }); return;
       case 'museum': go('museum'); return;
-      case 'airport': go('airport', { sel: w.city === w.home ? null : w.home }); return;
+      case 'airport': go('airport', { sel: w.city === w.home ? null : w.home, region: L.CITY[w.city].country && ['BRA', 'ARG', 'USA', 'MEX'].includes(L.CITY[w.city].country) ? 'americas' : ['NGA', 'SEN', 'MAR', 'JPN', 'KOR'].includes(L.CITY[w.city].country) ? 'world' : 'europe' }); return;
       case 'fan': {
         const key = 'fan' + t.fan.id;
         if (w.daily[key]) { openDialog({ title: 'Fan', text: 'Thanks again! See you Saturday!', options: [leave('Bye')] }); return; }
-        w.daily[key] = true; career.rep = Math.min(1000, career.rep + 1); save();
-        openDialog({ title: 'Fan', text: career.rep >= 150 ? `"${first}! Sign my shirt, please!" You sign it. +1 reputation` : `"Are you in the academy? I'll remember your name!" You sign a scrap of paper. +1 reputation`, options: [leave('Bye')] }); return;
+        w.daily[key] = true; career.rep = Math.min(1000, career.rep + 1); career.life.followers += 5; save();
+        openDialog({ title: 'Fan', text: career.rep >= 150 ? `"${first}! Sign my shirt, please!" You sign it and pose for a photo. +1 reputation` : `"Are you in the academy? I'll remember your name!" You sign a scrap of paper. +1 reputation`, options: [leave('Bye')] }); return;
       }
       case 'pickup': {
         if (w.daily.pickup) { openDialog({ title: 'Street football', text: '"Good game earlier! Come back tomorrow."', options: [leave('Bye')] }); return; }
@@ -973,15 +957,15 @@
       }
       case 'shopquest': {
         const portrait = { look: t.npc.look, kit: t.npc.kit };
-        if (q.delivery === 'new') openDialog({ title: 'Boot Room owner', portrait, text: `"Could you take these boots to the ${PLACE[q.target]}? The kit man ordered them. I will pay 120."`, options: [{ label: 'Take the boots', primary: true, onPress: () => { q.delivery = 'carrying'; save(); dialog = null; toast(`Deliver the boots to the ${PLACE[q.target]}`); } }, leave('Not now')] });
-        else if (q.delivery === 'carrying') openDialog({ title: 'Boot Room owner', portrait, text: `"The ${PLACE[q.target]} is waiting for them!"`, options: [leave('On my way')] });
-        else openDialog({ title: 'Boot Room owner', portrait, text: '"Thanks for the help this week. Come in and look at the new boots!"', options: [leave('Bye')] });
+        if (q.delivery === 'new') openDialog({ title: 'Pro Sport manager', portrait, text: `"Could you take these boots to the ${PLACE[q.target]}? They ordered them this morning. I will pay ${money(120)}."`, options: [{ label: 'Take the boots', primary: true, onPress: () => { q.delivery = 'carrying'; save(); dialog = null; toast(`Deliver the boots to the ${PLACE[q.target]}`); } }, leave('Not now')] });
+        else if (q.delivery === 'carrying') openDialog({ title: 'Pro Sport manager', portrait, text: `"The ${PLACE[q.target]} is waiting for them!"`, options: [leave('On my way')] });
+        else openDialog({ title: 'Pro Sport manager', portrait, text: '"Thanks for the help this week. Come in and look at the new boots!"', options: [leave('Bye')] });
         return;
       }
       case 'chat': {
-        const famous = career.rep >= 150;
+        const famous = career.rep >= 150 || career.life.followers > 5000;
         const line = pick(famous ? CHAT_FAMOUS(first) : CHAT);
-        openDialog({ title: 'Passer-by', portrait: { look: t.walker.look, kit: t.walker.kit }, text: line, options: [leave('Bye')] }); return;
+        openDialog({ title: 'Passer-by', portrait: { look: t.walker.look, kit: [t.walker.outfit.top.color, t.walker.outfit.bottom.color], outfit: t.walker.outfit }, text: line, options: [leave('Bye')] }); return;
       }
     }
   }
@@ -1009,7 +993,8 @@
     let title, body;
     if (s.kind === 'training') {
       w.daily.training = true;
-      career.form = clamp(career.form + (ok ? 8 : 3), 0, 100);
+      const gain = Math.round((ok ? 8 : 3) * (1 + (L.effects(career).formGain || 0)));
+      career.form = clamp(career.form + gain, 0, 100);
       const lv = L.addXP(career, ok ? 25 : 10);
       title = ok ? 'The manager is impressed' : 'Solid session';
       body = `Form ${career.form} · +${ok ? 25 : 10} XP${lv.length ? ` · Level ${career.level}!` : ''}. Good form helps you start on Saturday.`;
@@ -1026,9 +1011,9 @@
   }
   function objective() {
     const w = wd(), atHome = world.city.id === w.home;
-    const gate = world.spots.find(s => s.kind === 'stadium'), airport = world.spawn.airport;
-    if (career.week > 10) return { text: 'Season over: open your phone' };
-    if (isMatchDay()) return atHome ? { text: 'Match day! Be at the stadium by 15:00', target: gate } : { text: `Match day! Fly home to ${homeName()} before 15:00`, target: airport };
+    const gate = myGate(), airport = world.spawn.airport;
+    if (seasonOver()) return { text: 'Season over: open your phone' };
+    if (isMatchDay()) return atHome ? { text: 'Match day! Be at your stadium by 15:00', target: gate } : { text: `Match day! Fly home to ${homeName()} before 15:00`, target: airport };
     if (intlToday()) return { text: 'International duty today: go to the airport', target: airport };
     if (w.hour >= LATE - .5 || w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
     if (!atHome && w.day >= 5) return { text: `Fly home to ${homeName()} before Saturday`, target: airport };
@@ -1036,26 +1021,31 @@
     if (q.delivery === 'carrying') return { text: `Deliver the boots to the ${PLACE[q.target]}`, target: world.spots.find(s => s.kind === q.target) };
     if (q.ball === 'found') return { text: 'Return the ball to the kid in the park', target: npcs.find(n => n.type === 'kidquest') };
     if (q.ball === 'search') return { text: 'Find the lost ball (see your map)', target: q.ballPos };
-    const mentor = npcs.find(n => n.type === 'mentor');
-    if (mentor && openLessonFor(mentor.id) && wd().energy >= COST.lesson[1]) return { text: `Train with ${L.MENTOR[mentor.id].nick} at the ${mentor.place}`, target: mentor };
+    const mentor = npcs.find(n => n.type === 'mentor' && openLessonFor(n.id));
+    if (mentor && wd().energy >= energyCost(COST.lesson[1])) return { text: `Train with ${L.MENTOR[mentor.id].name} at the ${mentor.place}`, target: mentor };
     if (career.sp > 0) return { text: `${career.sp} skill point${career.sp > 1 ? 's' : ''} to spend: open your phone` };
+    if (PH.unread()) return { text: `${PH.unread()} unread message${PH.unread() > 1 ? 's' : ''} on your phone` };
     if (atHome && w.day <= 5 && !w.daily.training) return { text: 'Train with the squad at the training ground', target: world.spots.find(s => s.kind === 'training') };
-    return { text: 'Explore, or fly to meet more mentors', target: airport };
+    return { text: 'Explore, shop, or fly to meet more mentors', target: airport };
   }
   function marker(x, y, color, label) {
     panel(x - 7, y - 8, 14, 14, { fill: color, stroke: 'transparent', radius: 7 });
-    text(label, x, y + 3, { size: 10, weight: 900, color: C.ink, align: 'center' });
+    text(label, x, y + 3, { size: 9, color: C.ink, align: 'center' });
   }
   function worldExtras() {
-    const list = [{ x: pl.x, y: pl.y, draw: (sx, sy) => {
-      A.walker(ctx, sx, sy, career.look, kitNow(), equippedAcc(), pl.dir, pl.moving ? Math.floor(pl.dist / 7) % 4 : 0, nation());
+    const list = [{ x: pl.x, y: pl.y + (pl.car ? 8 : 0), draw: (sx, sy) => {
+      if (pl.car) { A.car(ctx, sx, sy - 8, pl.car.color, pl.dir, pl.car.body); return; }
+      A.walker(ctx, sx, sy, career.look, kitNow(), {}, pl.dir, pl.moving ? Math.floor(pl.dist / 7) % 4 : 0, nation(), undefined, outfit());
       const q = questState();
       if (q.delivery === 'carrying') { ctx.fillStyle = '#b98a56'; ctx.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 10, 7); ctx.fillStyle = '#7a5434'; ctx.fillRect(Math.round(sx) - 5, Math.round(sy) - 28, 10, 1); }
       if (q.ball === 'found') A.ball(ctx, sx + 7, sy - 3, 3);
+      if (weather() === 'rain') { ctx.fillStyle = '#26365e'; ctx.fillRect(Math.round(sx) - 9, Math.round(sy) - 27, 18, 3); ctx.fillRect(Math.round(sx) - 7, Math.round(sy) - 29, 14, 2); ctx.fillStyle = '#3d4246'; ctx.fillRect(Math.round(sx), Math.round(sy) - 24, 1, 6); }
     } }];
+    const car = carHere();
+    if (car) list.push({ x: car.x, y: car.y + 6, draw: (sx, sy) => A.car(ctx, sx, sy - 6, SH.carOf(career).color, car.dir, SH.carOf(career).body) });
     const q = questState();
     for (const n of npcs) list.push({ x: n.x, y: n.y, draw: (sx, sy) => {
-      A.walker(ctx, sx, sy, n.look, n.kit, {}, n.dir, 0, undefined, n.pants);
+      A.walker(ctx, sx, sy, n.look, n.kit, n.acc || {}, n.dir, 0, undefined, n.pants);
       if (n.type === 'mentor') { const locked = career.level < L.mentorUnlockLevel(career, L.MENTOR[n.id]); marker(sx, sy - 32, locked ? '#b9bcb0' : openLessonFor(n.id) ? C.gold : '#9fd0a8', locked ? '…' : '!'); }
       if (n.type === 'kidquest' && (q.ball === 'new' || q.ball === 'found')) marker(sx, sy - 32, '#8fc1e3', '?');
       if (n.type === 'shopquest' && q.delivery === 'new') marker(sx, sy - 32, '#8fc1e3', '?');
@@ -1063,21 +1053,33 @@
     if (q.ball === 'search') list.push({ x: q.ballPos.x, y: q.ballPos.y, draw: (sx, sy) => A.ball(ctx, sx, sy - 3, 4) });
     return list;
   }
+  // Billboards advertise you once you are famous enough.
+  function billboard(g, x, y, w, h) {
+    const famous = career.rep >= 150 || career.life.followers >= 3000;
+    g.fillStyle = famous ? C.night : '#2f5f8a'; g.fillRect(x, y, w, h);
+    if (famous) {
+      g.save(); g.beginPath(); g.rect(x, y, 26, h); g.clip(); A.portrait(g, x + 2, y + 1, 1.5, career.look, kitNow(), {}, nation(), outfit()); g.restore();
+      text(career.name.split(' ').pop().toUpperCase(), x + 28, y + 12, { size: 8, color: C.gold, max: w - 30 });
+      text(career.life.agent ? 'Boots · Pro Sport' : 'Play like a pro', x + 28, y + 22, { size: 7, color: C.chalk, max: w - 30 });
+    } else { text('PRO SPORT', x + w / 2, y + 12, { size: 8, color: '#f4f2e8', align: 'center' }); text('New boots in store', x + w / 2, y + 22, { size: 7, color: '#cfe0ea', align: 'center', max: w - 4 }); }
+  }
+  function drawWorldBehind() { WD.draw(ctx, world, cam, worldExtras(), { hour: wd().hour, text, weather: weather(), billboard, still: OG.reducedMotion.matches }); }
   function drawMinimap(x, y, w, h, big) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    panel(x - 2, y - 2, w + 4, h + 4, { fill: '#23352de6', stroke: 'transparent', radius: 6 });
+    panel(x - 2, y - 2, w + 4, h + 4, { fill: '#23352de6', stroke: 'transparent', radius: 5 });
     ctx.drawImage(world.mini, x, y, w, h);
-    const sx = w / WD.PW, sy = h / WD.PH;
-    if (!big) { ctx.strokeStyle = '#f8f7f2aa'; ctx.lineWidth = 1; ctx.strokeRect(x + cam.x * sx + .5, y + cam.y * sy + .5, W * sx, H * sy); }
-    const dot = (px, py, color, r = 2.5) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + px * sx, y + py * sy, r, 0, Math.PI * 2); ctx.fill(); };
-    const mentor = npcs.find(n => n.type === 'mentor');
-    if (mentor) dot(mentor.x, mentor.y, C.gold, big ? 5 : 2.5);
+    const sx = w / world.PW, sy = h / world.PH;
+    if (!big) { ctx.strokeStyle = '#f8f7f2aa'; ctx.lineWidth = 1; ctx.strokeRect(Math.round(x + cam.x * sx) + .5, Math.round(y + cam.y * sy) + .5, Math.round(W * sx), Math.round(H * sy)); }
+    const dot = (px, py, color, r = 2) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x + px * sx - r), Math.round(y + py * sy - r), r * 2, r * 2); };
+    for (const n of npcs) if (n.type === 'mentor') dot(n.x, n.y, C.gold, big ? 3 : 1.5);
     const q = questState();
-    if (q.ball === 'search') dot(q.ballPos.x, q.ballPos.y, '#ffffff', big ? 5 : 2.5);
+    if (q.ball === 'search') dot(q.ballPos.x, q.ballPos.y, '#ffffff', big ? 3 : 1.5);
+    const car = carHere();
+    if (car) dot(car.x, car.y, '#8fc1e3', big ? 3 : 1.5);
     const obj = objective();
-    if (obj.target) dot(obj.target.x, obj.target.y, '#8fc1e3', big ? 5 : 2.5);
-    dot(pl.x, pl.y, C.orange, big ? 5 : 3);
+    if (obj.target) dot(obj.target.x, obj.target.y, '#8fc1e3', big ? 3 : 1.5);
+    dot(pl.x, pl.y, C.orange, big ? 3 : 2);
     ctx.restore();
   }
   function phoneIcon(x, y, color = C.chalk) {
@@ -1086,58 +1088,59 @@
     ctx.fillStyle = color; ctx.fillRect(x - 2, y + 8, 4, 1);
   }
   function drawWorld() {
-    WD.draw(ctx, world, cam, worldExtras(), wd().hour, text);
+    drawWorldBehind();
     const w = wd();
     // Player card
-    panel(8, 8, 216, 54, { fill: '#f8f7f2ee', stroke: 'transparent' });
-    ctx.save(); rr(12, 12, 40, 46, 7); ctx.clip(); A.turf(ctx, 12, 12, 40, 46, 10); A.portrait(ctx, 16, 15, 2, career.look, kitNow(), equippedAcc(), nation()); ctx.restore();
-    text(career.name, 60, 25, { size: 12.5, weight: 800, max: 92 });
-    text(`${L.ovr(career)} ${career.playPos} · Lv ${career.level} · Form ${career.form}`, 60, 39, { size: 10, color: C.muted, max: 156 });
-    coin(156, 25, career.money);
-    text('Energy', 60, 54, { size: 9.5, weight: 700, color: C.muted });
-    bar(96, 48, 120, 7, w.energy / 100, w.energy < 25 ? C.bad : w.energy < 50 ? C.gold : C.good);
+    panel(8, 8, 222, 54, { fill: '#f8f7f2ee', stroke: 'transparent' });
+    ctx.save(); rr(12, 12, 40, 46, 6); ctx.clip(); A.turf(ctx, 12, 12, 40, 46, 10); A.portrait(ctx, 16, 15, 2, career.look, kitNow(), {}, nation(), outfit()); ctx.restore();
+    text(career.name, 60, 24, { size: 11, max: 96 });
+    text(`${L.ovr(career)} ${career.playPos} · Lv ${career.level} · Form ${career.form}`, 60, 37, { size: 9, color: C.muted, max: 164 });
+    text(money(career.money), 224, 24, { size: 10, color: '#8a6416', align: 'right' });
+    text('Energy', 60, 53, { size: 8, color: C.muted });
+    bar(96, 47, 126, 6, w.energy / maxE(), w.energy < 25 ? C.bad : w.energy < 50 ? C.gold : C.good);
     // Clock
     panel(436, 8, 196, 44, { fill: '#23352de6', stroke: 'transparent' });
-    text(`${dayName()} ${clock(w.hour)}`, 448, 30, { size: 17, weight: 800, color: C.chalk });
-    text(`Week ${Math.min(career.week, 10)} · ${world.city.name}`, 448, 45, { size: 10, color: '#f4f2e8cc', max: 142 });
+    text(`${dayName()} ${clock(w.hour)}`, 446, 30, { size: 16, color: C.chalk });
+    text(weatherGlyph(), 572, 30, { size: 16, color: weather() === 'sun' ? C.gold : '#cfe0ea' });
+    text(`${L.dateText(career)} · ${world.city.name}`, 446, 45, { size: 9, color: '#f4f2e8cc', max: 150 });
     A.flag(ctx, world.city.country, 600, 16, 24, 16);
-    drawMinimap(532, 60, 98, 67);
-    button('phone', 478, 60, 46, 44, '', { dark: true, radius: 10, onPress: openPhone });
-    phoneIcon(501, 78); text('Phone', 501, 100, { size: 8.5, weight: 700, color: C.chalk, align: 'center' });
+    drawMinimap(532, 60, 98, Math.round(98 * world.PH / world.PW));
+    const unread = PH.unread();
+    button('phone', 478, 60, 46, 44, '', { dark: true, radius: 8, onPress: openPhone });
+    phoneIcon(501, 78); text('Phone', 501, 100, { size: 8, color: C.chalk, align: 'center' });
+    if (unread || career.sp) { panel(512, 58, 14, 12, { fill: C.bad, stroke: 'transparent', radius: 6 }); text(unread + (career.sp ? 1 : 0) > 9 ? '9+' : unread || career.sp, 519, 67, { size: 8, color: '#fff', align: 'center' }); }
     // Objective
     const obj = objective();
-    ctx.font = font(11, 700);
-    const ow = Math.min(420, ctx.measureText(obj.text).width + 38);
-    panel(8, 68, ow, 22, { fill: '#23352dd9', stroke: 'transparent', radius: 11 });
-    ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(19, 79, 3.5, 0, Math.PI * 2); ctx.fill();
-    text(obj.text, 28, 83, { size: 11, weight: 700, color: C.chalk, max: ow - 30 });
+    const ow = Math.min(420, F.measure(obj.text, 10) + 36);
+    panel(8, 68, ow, 20, { fill: '#23352dd9', stroke: 'transparent', radius: 10 });
+    ctx.fillStyle = C.gold; ctx.fillRect(16, 75, 6, 6);
+    text(obj.text, 28, 82, { size: 10, color: C.chalk, max: ow - 30 });
     if (obj.target && !dialog) {
       const tx = obj.target.x - cam.x, ty = obj.target.y - 12 - cam.y;
       if (tx < 16 || tx > W - 16 || ty < 100 || ty > H - 16) {
         const cx = W / 2, cy = H / 2 + 20, a = Math.atan2(ty - cy, tx - cx);
         const ex = clamp(cx + Math.cos(a) * 400, 24, W - 24);
-        // Keep the arrow clear of the minimap, phone and A button.
-        const ey = clamp(cy + Math.sin(a) * 400, ex > 466 ? 142 : 104, ex > 540 ? 266 : H - 24);
-        ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+        const ey = clamp(cy + Math.sin(a) * 400, ex > 466 ? 152 : 104, ex > 540 ? 266 : H - 24);
+        ctx.save(); ctx.translate(Math.round(ex), Math.round(ey)); ctx.rotate(a);
         ctx.fillStyle = '#23352dcc'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -6); ctx.lineTo(-4, 6); ctx.fill();
         ctx.restore();
       } else if (!OG.reducedMotion.matches) {
-        ctx.fillStyle = C.gold; const bob = Math.sin(now * 5) * 2;
+        ctx.fillStyle = C.gold; const bob = Math.round(Math.sin(now * 5) * 2);
         ctx.beginPath(); ctx.moveTo(tx, ty - 26 + bob); ctx.lineTo(tx - 5, ty - 34 + bob); ctx.lineTo(tx + 5, ty - 34 + bob); ctx.fill();
       }
     }
+    if (pl.car) { panel(8, 92, 150, 18, { fill: '#23352dd9', stroke: 'transparent', radius: 9 }); text(`${pl.car.name} · ${Math.round(pl.speed / 4)} km/h`, 16, 104, { size: 9, color: C.chalk, max: 138 }); }
     if (dialog) { drawDialog(); return; }
     const t = nearest();
     const label = t ? promptLabel(t) : '';
     if (label !== promptKey) { promptKey = label; if (label) ui.announce(label + '. Press Space.'); }
     if (t) {
-      ctx.font = font(12, 700);
-      const pw = ctx.measureText(label).width + 64;
-      panel(W / 2 - pw / 2, 300, pw, 28, { fill: '#f8f7f2f2', stroke: 'transparent', radius: 14 });
-      panel(W / 2 - pw / 2 + 5, 304, 34, 20, { fill: C.ink, stroke: 'transparent', radius: 10 });
-      text(keyboardMode ? 'Space' : 'A', W / 2 - pw / 2 + 22, 318, { size: 10, weight: 800, color: C.paper, align: 'center' });
-      text(label, W / 2 - pw / 2 + 46, 319, { size: 12, weight: 700 });
+      const pw = F.measure(label, 11) + 64;
+      panel(W / 2 - pw / 2, 300, pw, 26, { fill: '#f8f7f2f2', stroke: 'transparent', radius: 13 });
+      panel(W / 2 - pw / 2 + 5, 304, 36, 18, { fill: C.ink, stroke: 'transparent', radius: 9 });
+      text(keyboardMode ? 'Space' : 'A', W / 2 - pw / 2 + 23, 317, { size: 9, color: C.paper, align: 'center' });
+      text(label, W / 2 - pw / 2 + 48, 317, { size: 11 });
     }
     button('act', 566, 280, 62, 62, 'A', { control: true, radius: 31, size: 24, disabled: !t, onPress: () => interact(nearest()) });
     if (joy) {
@@ -1151,87 +1154,61 @@
     panel(x, y, w, h, { fill: '#f8f7f2f7' });
     let tx = x + 16;
     if (d.portrait) {
-      ctx.save(); rr(x + 12, y + 12, 64, 74, 8); ctx.clip(); A.turf(ctx, x + 12, y + 12, 64, 74, 16); A.portrait(ctx, x + 12, y + 14, 4, d.portrait.look, d.portrait.kit, {}); ctx.restore();
+      ctx.save(); rr(x + 12, y + 12, 64, 74, 6); ctx.clip(); A.turf(ctx, x + 12, y + 12, 64, 74, 16); A.portrait(ctx, x + 12, y + 14, 4, d.portrait.look, d.portrait.kit, {}, undefined, d.portrait.outfit ? { top: d.portrait.outfit.top, hat: d.portrait.outfit.hat, glasses: d.portrait.outfit.glasses } : null); ctx.restore();
       tx = x + 88;
     }
-    text(d.title, tx, y + 28, { size: 15, weight: 800, max: w - (tx - x) - 16 });
-    wrap(d.text, tx, y + 48, w - (tx - x) - 20, 17, { size: 12.5, maxLines: 3 });
+    text(d.title, tx, y + 28, { size: 14, max: w - (tx - x) - 16 });
+    wrap(d.text, tx, y + 48, w - (tx - x) - 20, 14, { size: 11, maxLines: 3 });
     const n = d.options.length, bw = Math.min(190, (w - 32 - (n - 1) * 8) / n);
-    d.options.forEach((o, i) => button('dialog-' + i, x + w - 16 - (n - i) * bw - (n - 1 - i) * 8, y + h - 50, bw, 40, o.label, { primary: o.primary, sub: o.sub, disabled: o.disabled, size: 13, onPress: o.onPress }));
+    d.options.forEach((o, i) => button('dialog-' + i, x + w - 16 - (n - i) * bw - (n - 1 - i) * 8, y + h - 50, bw, 40, o.label, { primary: o.primary, sub: o.sub, disabled: o.disabled, size: 12, onPress: o.onPress }));
   }
-  function openPhone() { if (scr.name === 'world' && !dialog) go('phone', { focus: 'app-player' }); }
+  function openPhone() { if (scr.name === 'world' && !dialog) go('phone', { focus: null }); }
 
-  // ---------- Phone and its apps ----------
-  const APPS = [
-    ['player', 'Player', '#2f6b5e', () => go('player', { tab: 'stats' })],
-    ['skills', 'Skill trees', '#b8483a', () => go('trees', { tab: 'moves' })],
-    ['map', 'City map', '#2f5f8a', () => go('map')],
-    ['calendar', 'Calendar', '#d9a441', () => go('calendar')],
-    ['mentors', 'Mentors', '#5b3a6e', () => go('mentors', { page: 0 })],
-    ['league', 'League', '#3c7a4a', () => go('league')],
-    ['inbox', 'Inbox', '#e07b39', () => go('inbox', { page: 0 })],
-    ['help', 'How to play', '#7a7f86', () => go('help')],
-    ['quit', 'Save & quit', '#252921', () => { save(); go('title', { focus: 'continue' }); }]
-  ];
-  function appIcon(id, x, y) {
-    ctx.fillStyle = '#f8f7f2'; ctx.strokeStyle = '#f8f7f2'; ctx.lineWidth = 2;
-    if (id === 'player') { ctx.beginPath(); ctx.arc(x, y - 4, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x - 8, y + 3, 16, 7); }
-    if (id === 'skills') { ctx.beginPath(); ctx.moveTo(x - 7, y + 7); ctx.lineTo(x, y - 6); ctx.lineTo(x + 7, y + 7); ctx.stroke(); for (const [a, b] of [[x, y - 7], [x - 7, y + 7], [x + 7, y + 7]]) { ctx.beginPath(); ctx.arc(a, b, 3, 0, Math.PI * 2); ctx.fill(); } }
-    if (id === 'map') { ctx.beginPath(); ctx.arc(x, y - 3, 6, Math.PI, 0); ctx.lineTo(x, y + 9); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#2f5f8a'; ctx.beginPath(); ctx.arc(x, y - 3, 2.5, 0, Math.PI * 2); ctx.fill(); }
-    if (id === 'calendar') { ctx.strokeRect(x - 8, y - 7, 16, 15); ctx.fillRect(x - 8, y - 7, 16, 4); ctx.fillRect(x - 4, y + 1, 3, 3); ctx.fillRect(x + 2, y + 1, 3, 3); }
-    if (id === 'mentors') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 9; ctx.lineTo(x + Math.cos(a) * r, y + 1 + Math.sin(a) * r); } ctx.fill(); }
-    if (id === 'league') { ctx.fillRect(x - 8, y + 2, 4, 7); ctx.fillRect(x - 2, y - 5, 4, 14); ctx.fillRect(x + 4, y - 1, 4, 10); }
-    if (id === 'inbox') { ctx.strokeRect(x - 8, y - 5, 16, 12); ctx.beginPath(); ctx.moveTo(x - 8, y - 5); ctx.lineTo(x, y + 2); ctx.lineTo(x + 8, y - 5); ctx.stroke(); }
-    if (id === 'help') text('?', x, y + 7, { size: 18, weight: 900, color: '#f8f7f2', align: 'center' });
-    if (id === 'quit') { ctx.beginPath(); ctx.arc(x, y + 1, 7, -Math.PI * .3, Math.PI * 1.3); ctx.stroke(); ctx.fillRect(x - 1, y - 9, 2, 9); }
-  }
-  function drawPhone() {
-    WD.draw(ctx, world, cam, worldExtras(), wd().hour, text);
-    ctx.fillStyle = '#16201ccc'; ctx.fillRect(0, 0, W, H);
-    rr(196, 10, 248, 340, 24); ctx.fillStyle = '#1d2622'; ctx.fill();
-    rr(206, 28, 228, 306, 14); ctx.fillStyle = '#eef1ea'; ctx.fill();
-    ctx.fillStyle = '#1d2622'; rr(300, 16, 40, 6, 3); ctx.fill();
-    text(`${dayName()} ${clock(wd().hour)}`, 218, 46, { size: 11, weight: 800 });
-    text(world.city.name, 422, 46, { size: 10.5, color: C.muted, align: 'right', max: 120 });
-    APPS.forEach(([id, label, color, open], i) => {
-      const x = 218 + (i % 3) * 70, y = 58 + Math.floor(i / 3) * 84;
-      const badge = id === 'inbox' && career.offers.length ? career.offers.length : id === 'skills' && career.sp ? career.sp : 0;
-      button('app-' + id, x, y, 64, 78, '', { onPress: open, radius: 12 });
-      panel(x + 12, y + 8, 40, 40, { fill: color, stroke: 'transparent', radius: 11 });
-      appIcon(id, x + 32, y + 28);
-      text(label, x + 32, y + 66, { size: 10, weight: 700, align: 'center', max: 62 });
-      if (badge) { panel(x + 44, y + 2, 18, 16, { fill: C.bad, stroke: 'transparent', radius: 8 }); text(badge, x + 53, y + 14, { size: 10, weight: 800, color: '#fff', align: 'center' }); }
-    });
-    button('phone-close', 262, 306, 116, 24, 'Close', { size: 11, radius: 12, onPress: () => go('world') });
-  }
+  // ---------- Modules: phone, skill trees, shops ----------
+  const S = {
+    L, SH, A, C, ctx: () => ctx, text, wrapText: wrap, lines, measure: (s, size) => F.measure(s, size), panel, rr, button, bar, header, menuBg, medal, toast, notify,
+    go, scr: () => scr, focus: id => { focusId = id; }, focusId: () => focusId, keyboard: () => keyboardMode, now: () => now, announce: m => ui.announce(m),
+    career: () => career, world: () => world, cam: () => cam, pl: () => pl, save, clock, dayName, wd, weatherGlyph, weatherOn, myTeam, kitNow, nation, outfit, equippedAcc,
+    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay, drawWorldBehind, placeCar
+  };
+  const PH = StrikerPhone(S);
+  S.phone = PH;
+  const TV = StrikerTreeView(S);
+  const ST = StrikerStores(S);
+
   function drawMap() {
     menuBg();
-    header(`${world.city.name} · Map`, () => go('phone', { focus: 'app-map' }), `Taxi ${TAXI} cash · 15 min`);
-    drawMinimap(14, 50, 432, 296, true);
-    const sx = 432 / WD.PW, sy = 296 / WD.PH;
+    header(`${world.city.name} · Map`, () => scr.back === 'phone' ? go('phone', { focus: 'app-map' }) : go('world'), `Taxi ${money(TAXI)} · 15 min`);
+    const mw = 432, mh = Math.min(298, Math.round(432 * world.PH / world.PW)), mx = 14, my = 48 + Math.round((298 - mh) / 2);
+    const scale = Math.min(mw / world.PW, 298 / world.PH), w = Math.round(world.PW * scale), h = Math.round(world.PH * scale);
+    drawMinimap(mx, my, w, h, true);
+    void mh;
+    const sx = w / world.PW, sy = h / world.PH;
     const places = [...world.places];
-    const mentor = npcs.find(n => n.type === 'mentor');
-    if (mentor) places.unshift({ kind: 'mentor', label: `${L.MENTOR[mentor.id].nick} (mentor)`, x: mentor.x, y: mentor.y });
+    npcs.filter(n => n.type === 'mentor').forEach(n => places.unshift({ kind: 'mentor', label: `${L.MENTOR[n.id].name}`, x: n.x, y: n.y }));
     const q = questState();
     if (q.ball === 'search') places.unshift({ kind: 'ball', label: 'Lost ball', x: q.ballPos.x, y: q.ballPos.y });
     for (const p of places) {
       if (p.kind === 'mentor' || p.kind === 'ball') continue;
-      const px = 14 + p.x * sx, py = 50 + p.y * sy;
-      panel(px - 3, py - 3, 6, 6, { fill: C.ink, stroke: 'transparent', radius: 3 });
-      text(p.label, px + 5, py + 4, { size: 9.5, weight: 800, color: '#f8f7f2', shadow: '#23352d', max: 110 });
+      const px = mx + p.x * sx, py = my + p.y * sy;
+      ctx.fillStyle = C.ink; ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
     }
-    text('You', 14 + pl.x * sx + 7, 50 + pl.y * sy + 4, { size: 9.5, weight: 900, color: C.orange, shadow: '#23352d' });
-    text('Taxi to', 456, 62, { size: 12, weight: 800, color: C.muted });
-    const step = Math.min(21, 280 / Math.max(1, places.length));
-    places.forEach((p, i) => {
+    text('You', mx + pl.x * sx + 6, my + pl.y * sy + 4, { size: 9, color: C.orange, shadow: '#23352d' });
+    text('Taxi to', 456, 60, { size: 10, color: C.muted });
+    const per = 13, pages = Math.ceil(places.length / per), page = clamp(scr.page || 0, 0, pages - 1);
+    places.slice(page * per, page * per + per).forEach((p, i) => {
       const reason = blockReason(.25, 0, TAXI);
-      button('taxi-' + i, 456, 68 + i * step, 172, step - 2, p.label, { size: step < 19 ? 10 : 10.5, align: 'left', pad: 8, disabled: !!reason, radius: 6, onPress: () => taxi(p) });
+      button('taxi-' + (page * per + i), 456, 66 + i * 20, 172, 18, p.label, { size: 9, align: 'left', pad: 8, disabled: !!reason, radius: 5, onPress: () => taxi(p) });
     });
+    if (pages > 1) { button('page-prev', 456, 330, 84, 20, '◀', { size: 9, disabled: page === 0, onPress: () => { scr.page = page - 1; } }); button('page-next', 544, 330, 84, 20, '▶', { size: 9, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } }); }
   }
   function taxi(p) {
     const reason = blockReason(.25, 0, TAXI);
     if (reason) { toast(reason); return; }
-    spend(.25, 0, TAXI);
+    const cost = Math.round(TAXI * (1 - (L.effects(career).travelDiscount || 0)));
+    spend(.25, 0, cost);
+    L.logMoney(career, 'Taxi', -cost);
+    if (pl.car) { pl.car = null; career.life.carAt = null; placeCar(); }
     let x = p.x, y = p.y + 10;
     for (let i = 0; i < 40 && !WD.canStand(world, x, y); i++) { x += (i % 2 ? -1 : 1) * (i + 1) * 4; }
     pl.x = x; pl.y = y; pl.dir = 'down';
@@ -1239,43 +1216,45 @@
   }
   function drawCalendar() {
     menuBg();
-    const w = wd();
-    header('Calendar', () => go('phone', { focus: 'app-calendar' }), `Season ${career.season} · Week ${Math.min(career.week, 10)} of 10`);
+    const w = wd(), n = L.seasonLength(career);
+    header('Calendar', () => scr.back === 'phone' ? go('phone', { focus: 'app-calendar' }) : go('world'), `${L.dateText(career)} · week ${Math.min(career.week, n)} of ${n}`);
     const fx = L.fixture(career), intl = L.intlFixture(career);
     for (let d = 1; d <= 7; d++) {
       const x = 12 + (d - 1) * 88, today = d === w.day;
-      panel(x, 50, 82, 100, { fill: today ? C.tint : C.card, stroke: today ? C.accent : C.line });
-      text(L.DAYS[d - 1], x + 10, 70, { size: 13, weight: 800 });
-      if (today) text(clock(w.hour), x + 72, 70, { size: 10.5, weight: 700, color: C.accent, align: 'right' });
-      const lines = [];
-      if (d === 1) lines.push(['Payday', C.good]);
-      if (d <= 5) lines.push(['Training', C.muted]);
-      if (d === L.INTL_DAY && intl) lines.push([`Intl vs ${intl.them.short}`, C.orange]);
-      if (d === L.MATCH_DAY && fx) lines.push([`Match 15:00`, C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
-      if (d === 7) lines.push(['Rest day', C.muted]);
-      lines.forEach(([t, color], i) => text(t, x + 10, 90 + i * 15, { size: 10.5, weight: 700, color, max: 66 }));
+      panel(x, 48, 82, 100, { fill: today ? C.tint : C.card, stroke: today ? C.accent : C.line });
+      text(L.DAYS[d - 1], x + 8, 64, { size: 12 });
+      text(L.dateText(career, d).split(' ').slice(1).join(' '), x + 8, 76, { size: 8, color: C.muted });
+      text({ sun: '☀', cloud: '☁', rain: '☁' }[weatherOn(world.city.id, d)], x + 72, 66, { size: 10, color: C.muted, align: 'right' });
+      const list = [];
+      if (d === 1) list.push(['Payday', C.good]);
+      if (d <= 5) list.push(['Training', C.muted]);
+      if (d === L.INTL_DAY && intl) list.push([`Intl vs ${intl.them.short}`, C.orange]);
+      if (d === L.MATCH_DAY && fx) list.push(['Match 15:00', C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
+      if (d === 7) list.push(['Rest day', C.muted]);
+      list.forEach(([t, color], i) => text(t, x + 8, 94 + i * 13, { size: 9, color, max: 70 }));
     }
-    text('Season', 12, 172, { size: 12, weight: 800, color: C.muted });
+    text('Season', 12, 166, { size: 10, color: C.muted });
     const index = career.league.teams.findIndex(t => t.id === career.club);
+    const perRow = n > 10 ? Math.ceil(n / 2) : n, cw = Math.floor((616 - (perRow - 1) * 4) / perRow);
     career.league.fixtures.forEach((round, i) => {
-      const x = 12 + i * 62, pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
+      const x = 12 + (i % perRow) * (cw + 4), y = 172 + Math.floor(i / perRow) * 40, pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
       const opp = career.league.teams[home ? pair[1] : pair[0]];
       const res = career.league.results.find(r => r.week === i + 1 && (r.home === career.club || r.away === career.club));
       const current = i + 1 === career.week;
-      panel(x, 180, 56, 62, { fill: current ? C.tint : C.card, stroke: current ? C.accent : C.line });
-      text(`W${i + 1}`, x + 8, 196, { size: 10, weight: 800, color: C.muted });
-      text(`${home ? 'H' : 'A'} ${opp.short}`, x + 8, 213, { size: 11, weight: 700 });
-      if (res) { const a = home ? res.hg : res.ag, b = home ? res.ag : res.hg; text(`${a}–${b}`, x + 8, 232, { size: 13, weight: 900, color: a > b ? C.good : a < b ? C.bad : C.muted }); }
-      else if (current) text('next', x + 8, 232, { size: 11, weight: 800, color: C.orange });
+      panel(x, y, cw, 36, { fill: current ? C.tint : C.card, stroke: current ? C.accent : C.line, radius: 5 });
+      text(`W${i + 1} ${home ? 'H' : 'A'}`, x + 4, y + 12, { size: 8, color: C.muted });
+      text(opp.short, x + 4, y + 23, { size: 9, max: cw - 6 });
+      if (res) { const a = home ? res.hg : res.ag, b = home ? res.ag : res.hg; text(`${a}–${b}`, x + 4, y + 33, { size: 8, color: a > b ? C.good : a < b ? C.bad : C.muted }); }
+      else if (current) text('next', x + 4, y + 33, { size: 8, color: C.orange });
     });
     const pay = L.weeklyIncome(career);
-    panel(12, 252, 616, 98);
-    text('This week', 26, 274, { size: 13, weight: 800 });
-    text(`Wage ${pay.wage.toLocaleString('en-US')}${pay.sponsor ? ` + sponsors ${pay.sponsor}` : ''} every Monday · Win bonus ${Math.round(pay.wage * .25)}`, 26, 294, { size: 11.5, color: C.muted, max: 590 });
-    text('Form', 26, 318, { size: 11.5, weight: 700 }); bar(70, 310, 160, 8, career.form / 100, career.form >= 60 ? C.good : C.gold);
-    text(`${career.form}`, 238, 318, { size: 11.5, weight: 800 });
-    text('Energy', 290, 318, { size: 11.5, weight: 700 }); bar(342, 310, 160, 8, w.energy / 100, C.good); text(`${w.energy}`, 510, 318, { size: 11.5, weight: 800 });
-    text(`Be at your stadium in ${homeName()} by 15:00 on Saturday. Sleeping through match day means missing the game.`, 26, 340, { size: 10.5, color: C.muted, max: 590 });
+    panel(12, 258, 616, 94);
+    text('This week', 26, 276, { size: 12 });
+    text(`Wage ${money(pay.wage)}${pay.sponsor ? ` + sponsors ${money(pay.sponsor)}` : ''}${pay.rent ? ` − rent ${money(pay.rent)}` : ''} every Monday · win bonus ${money(Math.round(pay.wage * .25))}`, 26, 292, { size: 9, color: C.muted, max: 590 });
+    text('Form', 26, 314, { size: 10 }); bar(64, 307, 160, 7, career.form / 100, career.form >= 60 ? C.good : C.gold);
+    text(`${career.form}`, 232, 314, { size: 10 });
+    text('Energy', 290, 314, { size: 10 }); bar(336, 307, 160, 7, w.energy / maxE(), C.good); text(`${Math.round(w.energy)}/${maxE()}`, 504, 314, { size: 10 });
+    text(`Be at your stadium in ${homeName()} by 15:00 on Saturday. Internationals: weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
   }
 
   // ---------- Airport ----------
@@ -1289,12 +1268,14 @@
     [[114, -22], [122, -18], [132, -12], [142, -11], [150, -23], [153, -28], [148, -38], [138, -35], [130, -32], [115, -34]],
     [[-5, 50], [1, 51], [2, 53], [-2, 57], [-5, 58], [-3, 55], [-5, 54]]
   ];
+  const REGIONS = [['europe', 'Europe', c => c.lon > -20 && c.lon < 40 && c.lat > 35], ['americas', 'Americas', c => c.lon < -30], ['world', 'Africa & Asia', c => !(c.lon > -20 && c.lon < 40 && c.lat > 35) && c.lon >= -30]];
   function flightInfo(dest) {
     const w = wd(), f = L.flight(w.city, dest), arrive = w.hour + f.hours;
-    const cost = dest === w.home && career.money < f.cost ? 0 : f.cost;
+    const disc = 1 - (L.effects(career).travelDiscount || 0);
+    const cost = dest === w.home && career.money < f.cost ? 0 : Math.round(f.cost * disc);
     let reason = '';
     if (dest === w.city) reason = 'You are here';
-    else if (career.money < cost) reason = `Needs ${cost} cash`;
+    else if (career.money < cost) reason = `Needs ${money(cost)}`;
     else if (isMatchDay() && (dest !== w.home || arrive > L.KICKOFF - .5)) reason = 'Match day: only flights home that land by 14:30';
     return { ...f, cost, arrive, overnight: arrive > LATE, reason };
   }
@@ -1302,10 +1283,12 @@
     const info = flightInfo(dest), w = wd();
     if (info.reason) { toast(info.reason); return; }
     career.money -= info.cost;
+    if (info.cost) L.logMoney(career, `Flight to ${L.CITY[dest].name}`, -info.cost);
+    if (pl.car) { pl.car = null; career.life.carAt = null; }
     if (info.overnight) {
       const intl = intlToday();
       if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); }
-      w.day = w.day % 7 + 1; w.hour = 9; w.energy = Math.max(w.energy, 70); w.daily = {};
+      w.day = w.day % 7 + 1; w.hour = 9; w.energy = Math.max(w.energy, Math.round(maxE() * .7)); w.daily = {};
       if (w.day === 1) w.played = false;
     } else spend(info.hours, 10);
     enterCity(dest, 'airport');
@@ -1316,11 +1299,11 @@
   function drawAirport() {
     const w = wd();
     ctx.fillStyle = '#dfe9ec'; ctx.fillRect(0, 0, W, H);
-    header('Airport · Departures', () => go('world'), `${dayName()} ${clock(w.hour)} · ${career.money.toLocaleString('en-US')} cash`);
+    header('Airport · Departures', () => go('world'), `${dayName()} ${clock(w.hour)} · ${money(career.money)}`);
     const mx = 12, my = 48, mw = 400, mh = 228;
-    panel(mx, my, mw, mh, { fill: '#8fc1d8', stroke: 'transparent', radius: 8 });
+    panel(mx, my, mw, mh, { fill: '#8fc1d8', stroke: 'transparent', radius: 6 });
     const proj = (lon, lat) => [mx + (lon + 170) / 340 * mw, my + (75 - lat) / 135 * mh];
-    ctx.save(); rr(mx, my, mw, mh, 8); ctx.clip();
+    ctx.save(); rr(mx, my, mw, mh, 6); ctx.clip();
     ctx.fillStyle = '#d7dfc0'; ctx.strokeStyle = '#a9b58e'; ctx.lineWidth = 1;
     for (const shape of LAND) { ctx.beginPath(); shape.forEach(([lon, lat], i) => { const [x, y] = proj(lon, lat); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     const here = L.CITY[w.city], [hx, hy] = proj(here.lon, here.lat);
@@ -1330,117 +1313,75 @@
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + dx) / 2, Math.min(hy, dy) - 30, dx, dy); ctx.stroke(); ctx.setLineDash([]);
     }
     for (const c of L.CITIES) {
-      const [x, y] = proj(c.lon, c.lat), mentor = L.MENTORS.find(m => m.at === c.id);
+      const [x, y] = proj(c.lon, c.lat), mentor = L.MENTORS.some(m => m.at === c.id);
       ctx.fillStyle = c.id === w.city ? C.orange : c.id === scr.sel ? C.ink : mentor ? C.gold : '#f8f7f2';
-      ctx.beginPath(); ctx.arc(x, y, c.id === w.city || c.id === scr.sel ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#23352d'; ctx.lineWidth = 1; ctx.stroke();
+      const r = c.id === w.city || c.id === scr.sel ? 3 : 2;
+      ctx.fillRect(Math.round(x) - r, Math.round(y) - r, r * 2, r * 2);
     }
     ctx.restore();
-    text('Gold: a mentor lives there · Orange: you are here', mx + 8, my + mh - 8, { size: 9.5, weight: 700, color: '#23352d' });
-    L.CITIES.forEach((c, i) => {
-      const mentor = L.MENTORS.find(m => m.at === c.id);
-      button('city-' + c.id, 420 + (i % 2) * 105, 48 + Math.floor(i / 2) * 23, 101, 21, c.name.replace('Rio de Janeiro', 'Rio'), { size: 10.5, align: 'left', pad: 7, radius: 6, selected: scr.sel === c.id, right: c.id === w.home ? '⌂' : mentor ? '★' : '', rightColor: mentor ? '#a87b1c' : C.accent, onPress: () => { scr.sel = c.id; } });
+    text('Gold: mentor city · Orange: you are here', mx + 8, my + mh - 8, { size: 8, color: '#23352d' });
+    scr.region ||= 'europe';
+    REGIONS.forEach(([id, label], i) => button('region-' + id, 420 + i * 70, 46, 66, 20, label, { size: 8, selected: scr.region === id, onPress: () => { scr.region = id; scr.page = 0; } }));
+    const cities = L.CITIES.filter(REGIONS.find(r => r[0] === scr.region)[2]).sort((a, b) => (b.id === w.home) - (a.id === w.home) || L.MENTORS.some(m => m.at === b.id) - L.MENTORS.some(m => m.at === a.id) || a.name.localeCompare(b.name));
+    const per = 20, pages = Math.ceil(cities.length / per), page = clamp(scr.page || 0, 0, pages - 1);
+    cities.slice(page * per, page * per + per).forEach((c, i) => {
+      const mentor = L.MENTORS.some(m => m.at === c.id);
+      button('city-' + c.id, 420 + (i % 2) * 105, 70 + Math.floor(i / 2) * 20, 101, 18, c.name.replace('Rio de Janeiro', 'Rio'), { size: 9, align: 'left', pad: 6, radius: 5, selected: scr.sel === c.id, right: c.id === w.home ? '⌂' : mentor ? '★' : '', rightColor: mentor ? '#a87b1c' : C.accent, onPress: () => { scr.sel = c.id; } });
     });
+    if (pages > 1) { button('page-prev', 420, 272, 101, 16, '◀', { size: 8, disabled: page === 0, onPress: () => { scr.page = page - 1; } }); button('page-next', 525, 272, 101, 16, '▶', { size: 8, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } }); }
     panel(12, 282, 400, 70);
     if (scr.sel) {
-      const c = L.CITY[scr.sel], info = flightInfo(scr.sel), mentor = L.MENTORS.find(m => m.at === c.id);
+      const c = L.CITY[scr.sel], info = flightInfo(scr.sel), mentors = L.MENTORS.filter(m => m.at === c.id), clubs = L.clubsIn(c.id);
       A.flag(ctx, c.country, 24, 294, 30, 20);
-      text(c.name, 62, 308, { size: 15, weight: 800, max: 200 });
-      text(`${info.hours} h · ${info.km.toLocaleString('en-US')} km · ${info.cost ? info.cost + ' cash' : 'club pays'} · ${info.overnight ? `overnight, lands ${dayName(w.day % 7 + 1)} 09:00` : `lands ${clock(info.arrive)}`}`, 24, 328, { size: 11, color: C.muted, max: 270 });
-      text(mentor ? `Mentor: ${mentor.name} “${mentor.nick}”` : c.id === w.home ? 'Your home and your club' : 'No mentor lives here', 24, 344, { size: 11, weight: 700, color: mentor ? '#8a6416' : C.muted, max: 270 });
+      text(c.name, 62, 308, { size: 14, max: 200 });
+      text(`${info.hours} h · ${info.km.toLocaleString('en-GB')} km · ${info.cost ? money(info.cost) : 'club pays'} · ${info.overnight ? `overnight, lands ${dayName(w.day % 7 + 1)} 09:00` : `lands ${clock(info.arrive)}`}`, 24, 328, { size: 9, color: C.muted, max: 270 });
+      text(mentors.length ? `Mentors: ${mentors.map(m => m.name).join(', ')}` : clubs.length ? `Clubs: ${clubs.map(k => k.name).join(', ')}` : c.id === w.home ? 'Your home and your club' : 'No mentor lives here', 24, 344, { size: 9, color: mentors.length ? '#8a6416' : C.muted, max: 270 });
       button('fly', 300, 292, 102, 50, 'Fly', { primary: !info.reason, disabled: !!info.reason, sub: info.reason || 'Board now', onPress: () => fly(scr.sel) });
-    } else text('Choose a destination on the right or on the map.', 26, 322, { size: 12.5, color: C.muted });
+    } else text('Choose a destination on the right.', 26, 322, { size: 11, color: C.muted });
     const intl = intlToday();
-    if (intl) button('intl', 420, 282, 208, 70, 'National team camp', { primary: true, sub: `${intl.home.name} vs ${intl.them.name} · free`, onPress: () => startMatch(intl) });
-    else { panel(420, 282, 208, 70); wrap('Flights cost cash and time. Long flights land the next morning. Mentors only teach in person.', 432, 302, 186, 15, { size: 10.5, color: C.muted }); }
+    if (intl) button('intl', 420, 292, 208, 60, 'National team camp', { primary: true, sub: `${intl.home.name} vs ${intl.them.name} · free`, onPress: () => startMatch(intl) });
+    else { panel(420, 292, 208, 60); wrap('Flights cost money and time. Long flights land the next morning. Mentors only teach in person.', 430, 308, 190, 12, { size: 9, color: C.muted }); }
   }
 
-  // ---------- Shops, museum and help ----------
-  const FOOD = [['Espresso', 15, 8, 0], ['Sandwich', 30, 18, 0], ['Smoothie', 25, 22, 2], ['Pasta plate', 45, 30, 0]];
-  function drawShop() {
-    menuBg();
-    const kind = scr.kind, w = wd();
-    header(PLACE[kind], () => go('world'), `${dayName()} ${clock(w.hour)} · ${career.money.toLocaleString('en-US')} cash`);
-    if (kind === 'cafe') {
-      text('What can I get you?', 24, 74, { size: 16, weight: 800 });
-      FOOD.forEach(([name, energy, price, form], i) => {
-        const reason = career.money < price ? `Needs ${price} cash` : w.energy >= 100 ? 'Energy is full' : blockReason(.25);
-        button('food-' + i, 24 + (i % 2) * 300, 90 + Math.floor(i / 2) * 70, 290, 60, name, { align: 'left', sub: reason || `+${energy} energy${form ? ` · +${form} form` : ''} · ${price} cash · 15 min`, disabled: !!reason, onPress: () => {
-          career.money -= price; w.energy = Math.min(100, w.energy + energy); career.form = clamp(career.form + form, 0, 100); spend(.25); save(); OGAudio.play('eat'); toast(`${name}: energy ${w.energy}`);
-        } });
-      });
-      text(`Energy ${w.energy} / 100`, 24, 250, { size: 13, weight: 700 }); bar(24, 258, 300, 10, w.energy / 100, C.good);
-      text('Food tops up energy so you can fit in another lesson. Sleep restores it fully.', 24, 290, { size: 11.5, color: C.muted });
-    } else if (kind === 'boots') {
-      text('Your boots', 24, 70, { size: 14, weight: 800 });
-      A.BOOTS.forEach((color, i) => {
-        const owned = career.boots.includes(i), shopItem = BOOT_SHOP.find(b => b[0] === i), on = career.look.boots === i;
-        const x = 24 + (i % 5) * 120, y = 82 + Math.floor(i / 5) * 92;
-        const price = shopItem ? shopItem[2] : 0;
-        button('boot-' + i, x, y, 112, 84, '', { selected: on, disabled: !owned && career.money < price, onPress: () => {
-          if (!owned) { career.money -= price; career.boots.push(i); OGAudio.play('success'); }
-          career.look.boots = i; save();
-        } });
-        ctx.fillStyle = color; rr(x + 30, y + 14, 52, 22, 6); ctx.fill(); ctx.fillStyle = '#00000030'; ctx.fillRect(x + 30, y + 30, 52, 6);
-        ctx.fillStyle = '#f8f7f2'; for (let s = 0; s < 4; s++) ctx.fillRect(x + 40 + s * 9, y + 20, 5, 2);
-        text(shopItem ? shopItem[1] : ['Classic black', 'White', 'Orange', 'Blue', 'Lime'][i], x + 56, y + 56, { size: 11.5, weight: 800, align: 'center', max: 104 });
-        text(on ? 'Wearing' : owned ? 'Owned · tap to wear' : `${price} cash`, x + 56, y + 72, { size: 10, color: on ? C.accent : owned ? C.muted : C.orange, align: 'center' });
-      });
-      text('New colours are cosmetic. Earn cash from wages, win bonuses, sponsors and side jobs.', 24, 286, { size: 11.5, color: C.muted });
-    } else {
-      const dr = scr.draft;
-      ctx.save(); rr(24, 54, 180, 200, 10); ctx.clip(); A.turf(ctx, 24, 54, 180, 200, 20); A.portrait(ctx, 50, 66, 8, { ...career.look, hair: dr.hair, hairColor: dr.hairColor }, clubKit(), equippedAcc(), nation()); ctx.restore();
-      text('Style', 224, 80, { size: 13, weight: 800 });
-      button('hair-prev', 224, 90, 44, 34, '◀', { onPress: () => { dr.hair = (dr.hair + 6) % 7; } });
-      text(A.HAIR_NAMES[dr.hair], 324, 113, { size: 15, weight: 800, align: 'center' });
-      button('hair-next', 380, 90, 44, 34, '▶', { onPress: () => { dr.hair = (dr.hair + 1) % 7; } });
-      text('Colour', 224, 150, { size: 13, weight: 800 });
-      A.HAIR.forEach((color, i) => { button('hc-' + i, 224 + i * 50, 160, 44, 34, '', { selected: dr.hairColor === i, onPress: () => { dr.hairColor = i; } }); ctx.fillStyle = color; ctx.fillRect(233 + i * 50, 168, 26, 18); });
-      const changed = dr.hair !== career.look.hair || dr.hairColor !== career.look.hairColor;
-      const reason = !changed ? 'Pick a new look' : career.money < 60 ? 'Needs 60 cash' : blockReason(1);
-      button('cut', 224, 214, 200, 44, 'Get the cut', { primary: !reason, disabled: !!reason, sub: reason || '60 cash · 1 h', onPress: () => {
-        career.money -= 60; career.look.hair = dr.hair; career.look.hairColor = dr.hairColor; spend(1); save(); OGAudio.play('success'); go('world'); toast('Fresh cut!');
-      } });
-    }
-  }
+  // ---------- Museum and help ----------
   function drawMuseum() {
     menuBg();
     header('Football Museum', () => go('world'), world.city.name);
     panel(12, 50, 400, 300);
-    text('Your career', 26, 74, { size: 14, weight: 800 });
-    const cols = [['Season', 26], ['Club', 82], ['Apps', 266], ['G', 300], ['A', 330], ['Avg', 366], ['Pos', 398]];
-    cols.forEach(([label, x], i) => text(label, x, 96, { size: 10.5, weight: 800, color: C.muted, align: i > 1 ? 'right' : 'left' }));
-    const rows = career.history.slice(-9);
-    if (!rows.length) text('Your first season is still being written.', 26, 120, { size: 12, color: C.muted });
+    text('Your career', 26, 72, { size: 13 });
+    const cols = [['Season', 26], ['Club', 92], ['Apps', 276], ['G', 306], ['A', 334], ['Avg', 368], ['Pos', 400]];
+    cols.forEach(([label, x], i) => text(label, x, 92, { size: 9, color: C.muted, align: i > 1 ? 'right' : 'left' }));
+    const rows = career.history.slice(-12);
+    if (!rows.length) text('Your first season is still being written.', 26, 116, { size: 10, color: C.muted });
     rows.forEach((h, i) => {
-      const y = 116 + i * 22;
-      text(`S${h.season} · ${h.age}`, 26, y, { size: 11.5, weight: 700 });
-      text(h.club, 82, y, { size: 11.5, max: 150 });
-      [h.apps, h.goals, h.assists, h.avg || '–', ord(h.place)].forEach((v, k) => text(v, cols[k + 2][1], y, { size: 11.5, align: 'right', weight: k === 4 && h.place === 1 ? 800 : 400, color: k === 4 && h.place === 1 ? '#8a6416' : C.ink }));
+      const y = 110 + i * 18;
+      text(`${2025 + h.season} · ${h.age}`, 26, y, { size: 9 });
+      text(h.club, 92, y, { size: 9, max: 150 });
+      [h.apps, h.goals, h.assists, h.avg || '–', ord(h.place)].forEach((v, k) => text(v, cols[k + 2][1], y, { size: 9, align: 'right', color: k === 4 && h.place === 1 ? '#8a6416' : C.ink }));
     });
     panel(424, 50, 204, 300, { fill: '#f5ecd3' });
-    text('Trophy cabinet', 438, 74, { size: 14, weight: 800, color: '#8a6416' });
-    if (!career.trophies.length) wrap('Empty for now. Win a league to put your first trophy here.', 438, 96, 176, 16, { size: 11.5, color: C.muted });
-    career.trophies.slice(-6).forEach((t, i) => { medal(446, 96 + i * 24, 7, 3); text(t, 460, 100 + i * 24, { size: 11, weight: 700, max: 160 }); });
+    text('Trophy cabinet', 438, 72, { size: 13, color: '#8a6416' });
+    if (!career.trophies.length) wrap('Empty for now. Win a league to put your first trophy here.', 438, 94, 176, 13, { size: 10, color: C.muted });
+    career.trophies.slice(-8).forEach((t, i) => { medal(446, 94 + i * 20, 6, 3); text(t, 458, 98 + i * 20, { size: 9, max: 164 }); });
     const t = career.totals;
-    [['Appearances', t.apps], ['Goals', t.goals], ['Assists', t.assists], ['Star ratings', t.motm], ['Caps', career.intl.caps]].forEach(([label, value], i) => { text(label, 438, 256 + i * 18, { size: 11.5, color: C.muted }); text(value, 614, 256 + i * 18, { size: 12, weight: 800, align: 'right' }); });
+    [['Appearances', t.apps], ['Goals', t.goals], ['Assists', t.assists], ['Star ratings', t.motm], ['Caps', career.intl.caps], ['Followers', career.life.followers.toLocaleString('en-GB')]].forEach(([label, value], i) => { text(label, 438, 248 + i * 16, { size: 10, color: C.muted }); text(value, 614, 248 + i * 16, { size: 10, align: 'right' }); });
   }
   function drawHelp() {
     menuBg();
-    header('How to play', () => go('phone', { focus: 'app-help' }));
+    header('How to play', () => scr.back === 'phone' ? go('phone', { focus: 'app-help' }) : go('world'));
     const blocks = [
-      ['Move', 'Arrow keys or WASD; hold Shift to run. On touch, drag on the left of the screen. You can also click or tap a spot to walk there.'],
-      ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button.'],
-      ['Your week', 'Lessons, squad training and street games cost time and energy. Sleep at home (or a hotel) to start the next day. Every Saturday be at your stadium by 15:00. Wages arrive on Monday.'],
-      ['Getting better', 'Only mentor lessons raise stats. Mentors live in different cities: book flights at the airport. Levels give skill points for your trees.'],
-      ['Side jobs', 'Kids lose their balls, shop owners need deliveries, fans want autographs. They pay cash, XP and reputation.'],
-      ['Phone', 'Press M or Tab, or tap the phone: stats, skills, city map with taxis, calendar, mentors, league and offers.']
+      ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
+      ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
+      ['Your week', 'Lessons, training and street games cost time and energy. Sleep at home. Be at your stadium by 15:00 each Saturday. Wages arrive on Monday; rent and agent fees leave.'],
+      ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
+      ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
+      ['Phone', 'M or Tab: messages, Pitchgram, news, bank, wardrobe, garage, map, calendar, skills and more. Better phones from TechZone add apps.']
     ];
     blocks.forEach(([title, body], i) => {
-      const x = 12 + (i % 2) * 312, y = 50 + Math.floor(i / 2) * 100;
-      panel(x, y, 304, 94);
-      text(title, x + 14, y + 22, { size: 13, weight: 800, color: C.accent });
-      wrap(body, x + 14, y + 40, 278, 15, { size: 11.5, maxLines: 4 });
+      const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
+      panel(x, y, 304, 96);
+      text(title, x + 12, y + 20, { size: 12, color: C.accent });
+      wrap(body, x + 12, y + 38, 280, 12, { size: 10, maxLines: 5 });
     });
   }
 
@@ -1448,12 +1389,14 @@
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
   const SLOT = { ST: 9, LW: 8, RW: 10, CAM: 6, CM: 7, CDM: 5, LB: 1, RB: 4, CB: 2 };
   const FILLER = [
-    (m, us, them) => `${us.name} keep the ball patiently.`,
+    (m, us) => `${us.name} keep the ball patiently.`,
     (m, us, them) => `Half-chance for ${them.name}, straight at the keeper.`,
-    (m, us, them) => `The crowd gets behind ${us.name}.`,
+    (m, us) => `The crowd gets behind ${us.name}.`,
     (m, us, them) => `${them.name} press high and win a corner. Cleared.`,
     (m, us, them) => `A long spell of possession for ${m.stats.poss >= 50 ? us.name : them.name}.`,
-    (m, us, them) => 'Yellow card for a cynical foul in midfield.'
+    () => 'Yellow card for a cynical foul in midfield.',
+    () => 'VAR checks a penalty shout. Play on.',
+    (m, us, them) => `${them.short} swap their wingers around.`
   ];
   function lineup(plan) {
     const rng = L.seeded([...String(plan.us.id)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
@@ -1462,12 +1405,13 @@
     return FORMATION.map((_, i) => i === slot ? career.name.split(' ').pop() : names[i]);
   }
   function startMatch(fx) {
+    if (pl && pl.car) { pl.car = null; career.life.carAt = null; placeCar(); }
     const plan = L.planMatch(career, fx);
     const strength = L.teamStrength(career, fx.us);
     const poss = clamp(Math.round(50 + (strength - fx.them.rating) * 1.1 + (Math.random() - .5) * 8), 30, 70);
     const goals = side => plan.events.filter(e => e.type === 'goal' && e.side === side).length;
     const shotsUs = goals('us') + 4 + Math.round(Math.random() * 5 + (poss - 50) / 6), shotsThem = goals('them') + 4 + Math.round(Math.random() * 5 + (50 - poss) / 6);
-    match = { plan, fx, phase: 'pre', minute: 0, next: 0, score: [0, 0], log: [], out: { goals: 0, assists: 0, stops: 0, misses: 0 }, fast: false, holder: 9, side: 'us', ballX: 320, ballY: 160, swap: 0, flash: 0, filler: 3, half: false, stats: { poss, shots: [Math.max(1, shotsUs), Math.max(1, shotsThem)] }, names: lineup(plan) };
+    match = { plan, fx, phase: 'pre', minute: 0, next: 0, score: [0, 0], log: [], out: { goals: 0, assists: 0, stops: 0, misses: 0 }, fast: false, holder: 9, side: 'us', ballX: 320, ballY: 160, swap: 0, flash: 0, filler: 3, half: false, stats: { poss, shots: [Math.max(1, shotsUs), Math.max(1, shotsThem)] }, names: lineup(plan), crowd: Array.from({ length: 220 }, (_, i) => [i * 37 % 640, (i * 53) % 18, i % 5]) };
     go('match', { focus: 'kickoff' });
   }
   const kitUs = () => match.plan.intl ? country().kit : clubKit();
@@ -1518,7 +1462,7 @@
     pass: 'You find space in midfield. The striker is making a run.',
     cross: 'You are free on the wing. Runners are attacking the box.',
     tackle: 'Their winger is running straight at you!',
-    strength: 'A long ball forward — it is you against their big striker.'
+    strength: 'A long ball forward: it is you against their big striker.'
   };
   function momentDrill(type, bonus) {
     const m = match;
@@ -1568,6 +1512,7 @@
     const formBefore = career.form;
     m.result = L.finishMatch(career, m.plan, { ...m.out, for: m.score[0], against: m.score[1] });
     m.result.formChange = career.form - formBefore;
+    PH.onEvent('match', { rating: m.result.rating, goals: m.out.goals });
     save();
     focusId = 'ft-continue';
     ui.announce(`Full time. ${m.plan.us.name} ${m.score[0]}, ${m.plan.them.name} ${m.score[1]}. Your rating ${m.result.rating}.`);
@@ -1576,35 +1521,41 @@
     const m = match, w = wd();
     match = null;
     if (m.plan.intl) { w.hour = Math.max(w.hour, 21); save(); go('world'); toast('Back from international duty'); return; }
+    const before = career.money;
     const events = L.advanceWeek(career);
-    w.played = true; w.hour = Math.max(w.hour, 17.5); w.energy = clamp(w.energy - 30, 0, 100);
+    w.played = true; w.hour = Math.max(w.hour, 17.5); w.energy = clamp(w.energy - 30, 0, maxE());
+    PH.onEvent('payday', { net: career.money - before - (m.result.bonus || 0) });
+    if (events.includes('window')) PH.onEvent('offers', { count: career.offers.length });
     save();
     if (events.includes('season')) { go('season'); return; }
     go('world');
-    toast(events.includes('window') ? 'Transfer window open: check your phone inbox' : 'Rest up. The next match is next Saturday.');
+    toast(events.includes('window') ? 'Transfer window open: check your phone' : 'Rest up. The next match is next Saturday.');
   }
   function drawMatch() {
     const m = match, plan = m.plan, us = plan.us, them = plan.them;
     A.turf(ctx, 0, 0, W, H, 32, '#4f7d45', '#4a7641');
+    // Stands and crowd
+    ctx.fillStyle = '#3a4a42'; ctx.fillRect(0, 48, W, 14);
+    for (const [x, y, k] of m.crowd) { ctx.fillStyle = [us.colors[0], them.colors[0], '#f4f2e8', '#252921', us.colors[1]][k]; ctx.fillRect(x, 48 + y % 12 + (m.flash > 0 && !OG.reducedMotion.matches ? Math.round(Math.sin(now * 20 + x) * 1) : 0), 2, 2); }
     ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, 48);
     const crest = (side, x) => plan.intl ? A.flag(ctx, side.id, x, 12, 34, 22) : A.badge(ctx, x + 6, 6, 24, side.colors);
-    crest(us, 20); text(us.name, 62, 30, { size: 14, weight: 800, color: C.chalk, max: 170 });
-    crest(them, 586); text(them.name, 578, 30, { size: 14, weight: 800, color: C.chalk, align: 'right', max: 170 });
-    panel(262, 6, 116, 36, { fill: '#f8f7f2', stroke: 'transparent', radius: 8 });
-    text(`${m.score[0]} – ${m.score[1]}`, 320, 32, { size: 22, weight: 900, align: 'center' });
-    text(m.phase === 'pre' ? 'Kick-off' : m.phase === 'ft' ? 'Full time' : m.phase === 'ht' ? 'Half time' : `${Math.floor(m.minute)}'`, 320, 60, { size: 13, weight: 800, color: C.chalk, align: 'center' });
+    crest(us, 20); text(us.name, 62, 30, { size: 13, color: C.chalk, max: 180 });
+    crest(them, 586); text(them.name, 578, 30, { size: 13, color: C.chalk, align: 'right', max: 180 });
+    panel(262, 6, 116, 36, { fill: '#f8f7f2', stroke: 'transparent', radius: 6 });
+    text(`${m.score[0]} – ${m.score[1]}`, 320, 33, { size: 22, align: 'center' });
+    text(m.phase === 'pre' ? 'Kick-off' : m.phase === 'ft' ? 'Full time' : m.phase === 'ht' ? 'Half time' : `${Math.floor(m.minute)}'`, 320, 76, { size: 12, color: C.chalk, align: 'center' });
     if (m.phase !== 'pre') {
       const f = m.phase === 'ft' ? 1 : m.minute / 90;
       const shots = [Math.max(m.score[0], Math.round(m.stats.shots[0] * f)), Math.max(m.score[1], Math.round(m.stats.shots[1] * f))];
-      text(`Possession ${m.stats.poss}%`, 20, 60, { size: 10.5, weight: 700, color: C.chalk });
-      text(`Shots ${shots[0]}–${shots[1]}`, 620, 60, { size: 10.5, weight: 700, color: C.chalk, align: 'right' });
+      text(`Possession ${m.stats.poss}%`, 20, 76, { size: 9, color: C.chalk });
+      text(`Shots ${shots[0]}–${shots[1]}`, 620, 76, { size: 9, color: C.chalk, align: 'right' });
     }
     // Mini pitch
-    const px = 130, py = 66, pw = 380, ph = 170;
+    const px = 130, py = 82, pw = 380, ph = 156;
     ctx.strokeStyle = '#f4f2e8aa'; ctx.lineWidth = 2;
     ctx.strokeRect(px, py, pw, ph); ctx.beginPath(); ctx.moveTo(px + pw / 2, py); ctx.lineTo(px + pw / 2, py + ph); ctx.stroke();
-    ctx.beginPath(); ctx.arc(px + pw / 2, py + ph / 2, 24, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(px, py + ph / 2 - 40, 44, 80); ctx.strokeRect(px + pw - 44, py + ph / 2 - 40, 44, 80);
+    ctx.beginPath(); ctx.arc(px + pw / 2, py + ph / 2, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeRect(px, py + ph / 2 - 38, 42, 76); ctx.strokeRect(px + pw - 42, py + ph / 2 - 38, 42, 76);
     const t = OG.reducedMotion.matches ? 0 : now;
     const shiftUs = m.side === 'us' ? .06 : -.04, shiftThem = m.side === 'them' ? .06 : -.04;
     const spot = (f, i, mine) => {
@@ -1614,98 +1565,119 @@
     };
     const mySlot = SLOT[career.playPos];
     if (m.phase !== 'pre') FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, false); A.dot(ctx, x, y, i ? them.colors : ['#b9d24a', '#252921'], null, .8); });
-    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, true); A.dot(ctx, x, y, i ? kitUs() : ['#e07b39', '#252921'], i === mySlot ? career.look : null, .8, i === mySlot ? '#f4f2e8aa' : ''); if (m.phase === 'pre') text(m.names[i], x, y + 16, { size: 9.5, weight: i === mySlot ? 900 : 700, color: i === mySlot ? C.gold : C.chalk, align: 'center', shadow: '#23352d' }); });
+    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, true); A.dot(ctx, x, y, i ? kitUs() : ['#e07b39', '#252921'], i === mySlot ? career.look : null, .8, i === mySlot ? '#f4f2e8aa' : ''); if (m.phase === 'pre') text(m.names[i], x, y + 16, { size: 8, color: i === mySlot ? C.gold : C.chalk, align: 'center', shadow: '#23352d' }); });
     if (m.phase !== 'pre') {
       const [hx, hy] = spot(FORMATION[m.holder], m.holder, m.side === 'us');
       m.ballX += (hx - m.ballX) * .12; m.ballY += (hy + 4 - m.ballY) * .12;
       A.ball(ctx, m.ballX, m.ballY, 3);
     } else {
-      panel(px + pw / 2 + 20, py + 20, pw / 2 - 40, ph - 40, { fill: '#23352dcc', stroke: 'transparent' });
-      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · Week ${career.week}`, px + pw * .75, py + 46, { size: 12, weight: 800, color: C.gold, align: 'center' });
-      text(`You: ${plan.role}`, px + pw * .75, py + 68, { size: 12, weight: 700, color: C.chalk, align: 'center' });
-      text(`Team ${Math.round(L.teamStrength(career, us))} vs ${them.rating}`, px + pw * .75, py + 88, { size: 11.5, color: C.chalk, align: 'center' });
-      text(`Form ${career.form} · Energy ${wd().energy}`, px + pw * .75, py + 108, { size: 11.5, color: C.chalk, align: 'center' });
-      text(`${them.short} line up ${['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'][them.rating % 4]}`, px + pw * .75, py + 128, { size: 11, color: '#f4f2e8bb', align: 'center' });
+      panel(px + pw / 2 + 20, py + 16, pw / 2 - 40, ph - 32, { fill: '#23352dcc', stroke: 'transparent' });
+      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · Week ${career.week}`, px + pw * .75, py + 40, { size: 10, color: C.gold, align: 'center' });
+      text(`You: ${plan.role}`, px + pw * .75, py + 60, { size: 10, color: C.chalk, align: 'center' });
+      text(`Team ${Math.round(L.teamStrength(career, us))} vs ${them.rating}`, px + pw * .75, py + 78, { size: 10, color: C.chalk, align: 'center' });
+      text(`Form ${career.form} · Energy ${wd().energy}`, px + pw * .75, py + 96, { size: 10, color: C.chalk, align: 'center' });
+      text(`${them.short} line up ${['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'][them.rating % 4]}`, px + pw * .75, py + 114, { size: 9, color: '#f4f2e8bb', align: 'center' });
     }
-    if (m.flash > 0) text('GOAL!', 320, 160, { size: 40, weight: 900, color: C.gold, align: 'center' });
+    if (m.flash > 0) text('GOAL!', 320, 172, { size: 40, color: C.gold, align: 'center', shadow: '#23352d' });
     // Ticker
     panel(12, 246, 616, 64, { fill: '#f8f7f2f0' });
-    m.log.slice(0, 3).forEach((line, i) => text(line, 24, 266 + i * 17, { size: i ? 11.5 : 12.5, weight: i ? 400 : 700, color: i ? C.muted : C.ink, max: 590 }));
-    if (!m.log.length) text(plan.intl ? `International friendly · ${us.name} vs ${them.name}` : `Starting XI · you play ${career.playPos} · ${plan.role}`, 24, 266, { size: 12.5, weight: 700 });
+    m.log.slice(0, 3).forEach((line, i) => text(line, 24, 264 + i * 16, { size: i ? 9 : 11, color: i ? C.muted : C.ink, max: 590 }));
+    if (!m.log.length) text(plan.intl ? `International friendly · ${us.name} vs ${them.name}` : `Starting XI · you play ${career.playPos} · ${plan.role}`, 24, 264, { size: 11 });
     if (m.phase === 'pre') {
-      text(`${plan.role === 'Starter' ? 'You start. Expect three key moments.' : plan.role === 'Rotation' ? 'You come off the bench around the hour.' : 'You are on the bench. You may get one late chance.'}`, 24, 286, { size: 11.5, color: C.muted, max: 400 });
-      button('kickoff', 506, 318, 122, 36, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; matchLog(`1' Kick-off: ${us.name} vs ${them.name}.`); } });
+      text(`${plan.role === 'Starter' ? 'You start. Expect three key moments.' : plan.role === 'Rotation' ? 'You come off the bench around the hour.' : 'You are on the bench. You may get one late chance.'}`, 24, 284, { size: 10, color: C.muted, max: 400 });
+      button('kickoff', 506, 318, 122, 34, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; matchLog(`1' Kick-off: ${us.name} vs ${them.name}.`); } });
     } else if (m.phase === 'live') {
-      button('fast', 470, 318, 158, 36, m.fast ? 'Normal speed' : 'Skip ahead ▸▸', { onPress: () => { m.fast = !m.fast; } });
+      button('fast', 470, 318, 158, 34, m.fast ? 'Normal speed' : 'Skip ahead ▶▶', { onPress: () => { m.fast = !m.fast; } });
       const nextMoment = plan.events.slice(m.next).find(e => e.type === 'moment');
-      text(nextMoment ? 'Key moments come to you automatically.' : 'No more key moments this match.', 24, 340, { size: 11.5, color: C.chalk });
+      text(nextMoment ? 'Key moments come to you automatically.' : 'No more key moments this match.', 24, 338, { size: 10, color: C.chalk });
     } else if (m.phase === 'ht') {
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
       panel(120, 82, 400, 200);
-      text('Half time · team talk', 140, 112, { size: 17, weight: 800 });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${m.stats.poss}%`, 140, 134, { size: 12, color: C.muted, max: 360 });
-      wrap('The manager asks you to speak. How should the team play the second half?', 140, 158, 360, 17, { size: 12.5 });
-      [['tight', 'Stay compact', 'Fewer goals'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'More goals']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 13, primary: id === 'calm', onPress: () => teamTalk(id) }));
+      text('Half time · team talk', 140, 112, { size: 16 });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${m.stats.poss}%`, 140, 132, { size: 10, color: C.muted, max: 360 });
+      wrap('The manager asks you to speak. How should the team play the second half?', 140, 156, 360, 14, { size: 11 });
+      [['tight', 'Stay compact', 'Fewer goals'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'More goals']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 12, primary: id === 'calm', onPress: () => teamTalk(id) }));
     } else if (m.phase === 'moment') {
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
       panel(150, 96, 340, 170);
-      text(`${m.pending.minute}' · Key moment`, 170, 126, { size: 13, weight: 800, color: C.orange });
-      wrap(MOMENT_TEXT[m.pending.moment], 170, 150, 300, 20, { size: 16, weight: 700 });
+      text(`${m.pending.minute}' · Key moment`, 170, 124, { size: 12, color: C.orange });
+      wrap(MOMENT_TEXT[m.pending.moment], 170, 150, 300, 18, { size: 14 });
       button('moment-play', 330, 212, 140, 40, 'Play it', { primary: true, onPress: startMoment });
     } else if (m.phase === 'ft') {
       const r = m.result;
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
       panel(140, 62, 360, 286);
-      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 94, { size: 22, weight: 900, color: r.win ? C.good : r.draw ? C.ink : C.bad });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 116, { size: 12.5, weight: 700, max: 230 });
-      panel(400, 76, 84, 58, { fill: C.night, stroke: 'transparent', radius: 8 });
-      text(r.rating.toFixed(1), 442, 110, { size: 26, weight: 900, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
-      text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 126, { size: 10, color: C.chalk, align: 'center' });
-      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Stops', m.out.stops], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${r.bonus} cash` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
-        text(label, 160, 152 + i * 20, { size: 12.5, color: C.muted }); text(value, 380, 152 + i * 20, { size: 13, weight: 800, align: 'right' });
+      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 94, { size: 20, color: r.win ? C.good : r.draw ? C.ink : C.bad });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 114, { size: 10, max: 230 });
+      panel(400, 76, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
+      text(r.rating.toFixed(1), 442, 112, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
+      text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 128, { size: 9, color: C.chalk, align: 'center' });
+      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Stops', m.out.stops], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
+        text(label, 160, 152 + i * 20, { size: 11, color: C.muted }); text(value, 380, 152 + i * 20, { size: 11, align: 'right' });
       });
-      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill point${lv.points > 1 ? 's' : ''}`, 160, 284 + i * 16, { size: 12, weight: 800, color: C.orange }));
+      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 284 + i * 14, { size: 10, color: C.orange }));
       button('ft-continue', 356, 300, 130, 38, 'Continue', { primary: true, onPress: leaveMatch });
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: drawPhone, map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: drawShop, museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: drawTrees, player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch };
 
   // ---------- Rendering ----------
-  function render(context, width, height) {
-    if (!context) return;
-    ctx = context;
-    ctx.save();
-    ctx.scale(width / W, height / H);
+  function render() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     buttons = [];
     const freeRoam = scr.name === 'world' && !dialog;
     if (freeRoam) focusId = null;
-    try { (SCREENS[scr.name] || drawTitle)(); } catch (error) { ctx.restore(); throw error; }
+    ctx.save();
+    try { (SCREENS[scr.name] || drawTitle)(); } finally { ctx.restore(); }
     if (keyboardMode && !drillOwnsInput() && !freeRoam) {
       const usable = buttons.filter(b => !b.disabled && b.onPress);
       if (usable.length && !usable.some(b => b.id === focusId)) focusId = usable[0].id;
     }
-    if (toastMsg && toastMsg.t > 0) {
-      ctx.font = font(13, 700);
-      const w = Math.min(600, ctx.measureText(toastMsg.text).width + 28), ty = scr.name === 'world' ? 96 : H - 46;
-      panel(W / 2 - w / 2, ty, w, 32, { fill: C.ink, stroke: 'transparent', radius: 8 });
-      text(toastMsg.text, W / 2, ty + 21, { size: 13, weight: 700, color: C.paper, align: 'center', max: 580 });
+    if (banner && banner.t > 0 && career && ['world', 'shop', 'map', 'home'].includes(scr.name)) {
+      // Phone notifications slide in between the player card and the clock.
+      const bw = 196, bx = 236, by = 6 - Math.round(Math.max(0, (banner.t - 3.2) * 80));
+      const msg = lines(banner.text, bw - 34, 9);
+      panel(bx, by, bw, 36, { fill: '#f8f7f2f5', stroke: C.line, radius: 8 });
+      panel(bx + 6, by + 10, 16, 16, { fill: '#3c7a4a', stroke: 'transparent', radius: 4 });
+      ctx.fillStyle = '#f8f7f2'; ctx.fillRect(bx + 9, by + 14, 10, 6); ctx.fillRect(bx + 10, by + 20, 3, 2);
+      msg.slice(0, 2).forEach((line, i) => text(i === 1 && msg.length > 2 ? fit(line + '…', 9, bw - 34) : line, bx + 28, by + 15 + i * 11, { size: 9 }));
     }
-    ctx.restore();
-    placeNameInput(width / W);
+    if (toastMsg && toastMsg.t > 0) {
+      const w = Math.min(600, F.measure(toastMsg.text, 11) + 28), ty = scr.name === 'world' ? 116 : H - 44;
+      panel(W / 2 - w / 2, ty, w, 28, { fill: C.ink, stroke: 'transparent', radius: 7 });
+      text(toastMsg.text, W / 2, ty + 18, { size: 11, color: C.paper, align: 'center', max: 584 });
+    }
+    placeNameInput();
   }
+  const view = { draw: render };
   const nameInput = document.createElement('input');
   Object.assign(nameInput, { id: 'player-name', type: 'text', maxLength: 18, autocomplete: 'off', spellcheck: false, className: 'name-input', hidden: true });
   nameInput.setAttribute('aria-label', 'Player name');
   playArea.appendChild(nameInput);
   nameInput.addEventListener('input', () => { if (scr.draft) scr.draft.name = nameInput.value; });
   nameInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); canvas.focus({ preventScroll: true }); } });
-  function placeNameInput(scale) {
+  function placeNameInput() {
     const show = scr.name === 'create' && scr.step === 1 && !paused;
     if (nameInput.hidden === show) nameInput.hidden = !show;
     if (!show) { if (document.activeElement === nameInput) canvas.focus({ preventScroll: true }); return; }
+    const scale = canvas.clientWidth / W;
     Object.assign(nameInput.style, { left: canvas.offsetLeft + 24 * scale + 'px', top: canvas.offsetTop + 70 * scale + 'px', width: 300 * scale + 'px', height: 34 * scale + 'px', fontSize: Math.max(12, 15 * scale) + 'px' });
   }
+  // Show the 640×360 buffer at a whole-number scale when the page is not in focus mode.
+  function snapScale() {
+    const page = document.body;
+    page.style.removeProperty('--board-size');
+    if (page.classList.contains('is-focused')) return;
+    const natural = playArea.getBoundingClientRect().width;
+    const k = Math.floor((natural - 16) / W);
+    if (k >= 1) page.style.setProperty('--board-size', `${W * k + 16}px`);
+  }
+  let snapQueued = false;
+  const queueSnap = () => { if (snapQueued) return; snapQueued = true; requestAnimationFrame(() => { snapQueued = false; snapScale(); render(); }); };
+  window.addEventListener('resize', queueSnap);
+  new MutationObserver(queueSnap).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // ---------- Input ----------
   function press(b) {
@@ -1757,6 +1729,7 @@
   // Pointer capture is optional; some synthetic or cancelled pointers cannot be captured.
   const capture = id => { try { canvas.setPointerCapture(id); } catch { /* Keep handling the pointer without capture. */ } };
   const hit = p => { for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b; } return null; };
+  let panPointer = null, panMoved = 0, panStart = null;
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || paused) return;
     event.preventDefault();
@@ -1764,6 +1737,8 @@
     keyboardMode = false;
     const p = toGame(event), b = hit(p);
     if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
+    // On the skill-tree board a drag pans; a short tap still presses the node under it.
+    if (scr.name === 'trees' && TV.pointer('down', p)) { panPointer = event.pointerId; panMoved = 0; panStart = { p, b }; capture(event.pointerId); return; }
     if (b) { focusId = b.id; press(b); view.draw(); return; }
     if (roaming()) {
       if (event.pointerType !== 'mouse' && p.x < 300 && p.y > 96) { joy = { id: event.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y }; capture(event.pointerId); }
@@ -1776,20 +1751,27 @@
   });
   canvas.addEventListener('pointermove', event => {
     const p = toGame(event);
-    if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
+    if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : scr.name === 'trees' && scr.drag ? 'grabbing' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
     if (joy && joy.id === event.pointerId) { joy.x = p.x; joy.y = p.y; }
+    if (panPointer === event.pointerId) { panMoved = Math.max(panMoved, Math.hypot(p.x - panStart.p.x, p.y - panStart.p.y)); TV.pointer('move', p); }
     if (dragPointer === event.pointerId && scr.name === 'drill' && scr.drill.pointer) scr.drill.pointer('move', p.x, p.y);
   });
   function release(event) {
     const key = holdPointers.get(event.pointerId);
     if (key) { held[key] = false; holdPointers.delete(event.pointerId); }
     if (joy && joy.id === event.pointerId) joy = null;
+    if (panPointer === event.pointerId) {
+      panPointer = null; TV.pointer('up');
+      if (panMoved < 5 && panStart.b && event.type === 'pointerup') { focusId = panStart.b.id; press(panStart.b); }
+      panStart = null; view.draw();
+    }
     if (dragPointer === event.pointerId) { dragPointer = null; if (scr.name === 'drill' && scr.drill.pointer) scr.drill.pointer('up'); }
   }
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('pointerleave', () => { hoverId = null; });
+  canvas.addEventListener('wheel', event => { if (scr.name !== 'trees') return; event.preventDefault(); TV.wheel(event.shiftKey ? event.deltaY : event.deltaX, event.shiftKey ? 0 : event.deltaY); view.draw(); }, { passive: false });
   const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run' };
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings')) return;
@@ -1799,6 +1781,7 @@
       if (key === 'e') { keyboardMode = true; interact(nearest()); }
       if (key === 'm' || key === 'Tab') { event.preventDefault(); openPhone(); }
     } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
+    if (scr.name === 'trees' && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }
   });
   window.addEventListener('keyup', event => { const key = event.key.length === 1 ? event.key.toLowerCase() : event.key; if (HELD[key]) held[HELD[key]] = false; });
@@ -1814,7 +1797,7 @@
     if (paused) {
       cancelAnimationFrame(frameId); frameId = 0;
       ui.showOverlay('Paused', timedPlay() ? 'The clock is stopped.' : '', 'Resume', togglePause);
-      placeNameInput(1);
+      placeNameInput();
     } else { ui.hideOverlay(); wake(); }
   }
   // Restart replays the current training drill. The city, matches and menus have nothing to restart.
@@ -1830,12 +1813,13 @@
   }
   function update(dt) {
     if (toastMsg) toastMsg.t -= dt;
+    if (banner) banner.t -= dt;
     if (scr.name === 'drill') {
       scr.drill.update(dt, { held });
       if (scr.drill.phase === 'done') drillDone();
     } else if (scr.name === 'match' && match && match.phase === 'live') advanceMatch(dt);
     if (world && pl && (scr.name === 'world' || scr.name === 'phone')) {
-      WD.update(world, dt, pl);
+      WD.update(world, dt, { x: pl.x, y: pl.y, car: !!pl.car });
       if (scr.name === 'world') updatePlayer(dt);
       saveTimer -= dt;
       if (saveTimer <= 0) { saveTimer = 8; save(); }
@@ -1859,9 +1843,10 @@
   window.addEventListener('blur', () => { releaseAll(); if (!paused && timedPlay()) togglePause(); });
 
   career = load();
-  if (career && career.pendingSeason && career.week <= 10) delete career.pendingSeason;
+  if (career && career.pendingSeason && !seasonOver()) delete career.pendingSeason;
   syncStats();
   go('title', { focus: career ? 'continue' : 'new' });
+  snapScale();
   view.draw();
   wake();
 })();

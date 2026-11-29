@@ -1,6 +1,10 @@
-/* Football Striker rules and data. Pure functions with injectable randomness. */
+/* Football Striker rules and data. Pure functions with injectable randomness.
+   Player, club and league names are real; this is an unofficial fan game. */
 const StrikerLogic = (() => {
+  const node = typeof module !== 'undefined' && typeof require !== 'undefined';
+  const TR = node ? require('./trees.js') : StrikerTrees, SH = node ? require('./shop.js') : StrikerShop;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const DISCLAIMER = 'Unofficial fan game. Real player, club and league names are used for fun; dialogue is invented. Not affiliated with or endorsed by any player, club or league.';
   const MAINS = ['pace', 'shot', 'dribble', 'pass', 'defense'];
   const MAIN_LABEL = { pace: 'Pace', shot: 'Shot', dribble: 'Dribble', pass: 'Pass', defense: 'Defense' };
   const SUBS = {
@@ -18,118 +22,24 @@ const StrikerLogic = (() => {
     tackling: 'Tackling', footballIQ: 'Football IQ', strength: 'Strength'
   };
   const ALL_SUBS = MAINS.flatMap(main => SUBS[main]);
-
-  // Skill moves: combos use the four directions. Stars set cost, level and difficulty.
-  const MOVES = {
-    ballroll: { name: 'Ball Roll', stars: 1, combo: ['left', 'left'] },
-    dragback: { name: 'Drag Back', stars: 1, combo: ['down', 'up'] },
-    fakeshot: { name: 'Fake Shot', stars: 1, combo: ['right', 'left'] },
-    stepover: { name: 'Step Over', stars: 2, combo: ['up', 'right', 'up'] },
-    cruyff: { name: 'Cruyff Turn', stars: 2, combo: ['down', 'left', 'up'] },
-    shield: { name: 'Shield Turn', stars: 2, combo: ['down', 'down', 'right'] },
-    heelchop: { name: 'Heel Chop', stars: 2, combo: ['right', 'down', 'left'] },
-    roulette: { name: 'Roulette', stars: 3, combo: ['down', 'right', 'up', 'left'] },
-    croqueta: { name: 'La Croqueta', stars: 3, combo: ['left', 'right', 'left'] },
-    nutmeg: { name: 'Nutmeg', stars: 3, combo: ['up', 'down', 'up'] },
-    elastico: { name: 'Elastico', stars: 4, combo: ['right', 'down', 'left', 'up'] },
-    spin: { name: 'Spin Turn', stars: 4, combo: ['up', 'left', 'down', 'right'] },
-    rabona: { name: 'Rabona', stars: 4, combo: ['right', 'right', 'down', 'left'] },
-    rainbow: { name: 'Rainbow Flick', stars: 5, combo: ['down', 'up', 'up', 'down', 'up'] },
-    sombrero: { name: 'Sombrero Flick', stars: 5, combo: ['up', 'up', 'down', 'left', 'right'] }
-  };
-  const MOVE_COST = [0, 1, 1, 2, 2, 3];
-  const MOVE_LEVEL = [0, 1, 3, 5, 8, 12];
-
-  const PERKS = {
-    poacher: { name: 'Poacher', desc: 'Keepers react later to your shots.', fx: { keeperSlow: .12 } },
-    finesse: { name: 'Finesse', desc: 'Corner targets are 25% bigger.', fx: { targetSize: .25 } },
-    fox: { name: 'Fox in the Box', desc: 'One extra chance in every match.', fx: { extraMoment: 1 } },
-    speedster: { name: 'Speed Merchant', desc: 'Each sprint step carries 8% more.', fx: { tapPower: .08 } },
-    whip: { name: 'Whipped Cross', desc: 'The cross marker moves 15% slower.', fx: { crossSlow: .15 } },
-    cutinside: { name: 'Cut Inside', desc: 'Your aim sways 12% less.', fx: { aimSteady: .12 } },
-    playmaker: { name: 'Playmaker', desc: 'Defenders close passing lanes 15% slower.', fx: { passWindow: .15 } },
-    trivela: { name: 'Trivela', desc: 'The power meter moves 12% slower.', fx: { powerSlow: .12 } },
-    finalball: { name: 'Final Ball', desc: 'Teammates finish your chances more often.', fx: { assistChance: .1 } },
-    boxtobox: { name: 'Box-to-Box', desc: 'Tire 20% slower on endurance runs.', fx: { staminaDrain: -.2 } },
-    dictator: { name: 'Tempo Setter', desc: '+1.5 s on every pass clock.', fx: { passClock: 1.5 } },
-    rangefinder: { name: 'Range Finder', desc: 'Your aim sways 10% less.', fx: { aimSteady: .1 } },
-    anchor: { name: 'Anchor', desc: 'Tackle window 15% wider.', fx: { tackleWindow: .15 } },
-    reader: { name: 'Reader', desc: 'Spot fake touches much sooner.', fx: { iqReveal: .3 } },
-    destroyer: { name: 'Destroyer', desc: 'Stronger in shoulder duels.', fx: { strengthBoost: .15 } },
-    rock: { name: 'The Rock', desc: 'Much stronger in shoulder duels.', fx: { strengthBoost: .2 } },
-    lastditch: { name: 'Last-Ditch', desc: 'Tackle window 15% wider.', fx: { tackleWindow: .15 } },
-    organiser: { name: 'Organiser', desc: 'Your team plays 1.5 rating stronger.', fx: { teamBoost: 1.5 } },
-    overlap: { name: 'Overlap', desc: 'The cross marker moves 12% slower.', fx: { crossSlow: .12 } },
-    recovery: { name: 'Recovery Pace', desc: 'Each sprint step carries 8% more.', fx: { tapPower: .08 } },
-    lockdown: { name: 'Lockdown', desc: 'Tackle window 12% wider.', fx: { tackleWindow: .12 } }
-  };
-
-  const ACCESSORIES = {
-    headband: 'Headband', hairband: 'Alice Band', longSleeves: 'Long Sleeves', armSleeve: 'Arm Sleeve',
-    snood: 'Snood', sockTape: 'Sock Tape', gloves: 'Gloves', captainArmband: "Captain's Armband",
-    goldBoots: 'Gold Boots', nationalWristband: 'National Wristband', nationalBoots: 'National Boots'
-  };
+  const MOVES = TR.MOVES, MOVE_COST = TR.MOVE_COST, MOVE_LEVEL = TR.MOVE_LEVEL, ACCESSORIES = TR.ACCESSORIES, STYLES = TR.STYLES;
+  const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
 
   // weights: overall rating; profile: starting bonus per main stat; moments: match chances.
   const POSITIONS = {
-    ST: { name: 'Striker', line: 'Lead the line and finish chances.', x: .5, y: .13, group: 'ST',
-      profile: { pace: 6, shot: 12, dribble: 6, pass: -2, defense: -14 }, bias: { finishing: 4 },
-      weights: { pace: 2, shot: 4, dribble: 2.5, pass: 1, defense: .3 },
-      moves: ['ballroll', 'dragback', 'fakeshot', 'stepover', 'roulette', 'rabona', 'sombrero'], slots: 4,
-      learn: ['CAM', 'LW', 'RW'], moments: ['attack', 'attack', 'shot', 'longshot'] },
-    LW: { name: 'Left Winger', line: 'Beat full-backs and deliver.', x: .17, y: .24, group: 'W',
-      profile: { pace: 12, shot: 2, dribble: 10, pass: 2, defense: -14 }, bias: { acceleration: 3, flair: 2 },
-      weights: { pace: 3.5, shot: 2, dribble: 3.5, pass: 1.5, defense: .3 },
-      moves: ['ballroll', 'fakeshot', 'stepover', 'heelchop', 'elastico', 'spin', 'rainbow'], slots: 5,
-      learn: ['RW', 'ST', 'LB'], moments: ['attack', 'cross', 'attack', 'cross'] },
-    RW: { name: 'Right Winger', line: 'Beat full-backs and deliver.', x: .83, y: .24, group: 'W',
-      profile: { pace: 12, shot: 2, dribble: 10, pass: 2, defense: -14 }, bias: { acceleration: 3, flair: 2 },
-      weights: { pace: 3.5, shot: 2, dribble: 3.5, pass: 1.5, defense: .3 },
-      moves: ['ballroll', 'fakeshot', 'stepover', 'heelchop', 'elastico', 'spin', 'rainbow'], slots: 5,
-      learn: ['LW', 'ST', 'RB'], moments: ['attack', 'cross', 'attack', 'cross'] },
-    CAM: { name: 'Attacking Midfielder', line: 'Unlock defences between the lines.', x: .5, y: .32, group: 'CAM',
-      profile: { pace: 2, shot: 4, dribble: 8, pass: 10, defense: -10 }, bias: { vision: 4 },
-      weights: { pace: 1.5, shot: 2, dribble: 3, pass: 3.5, defense: .5 },
-      moves: ['ballroll', 'dragback', 'roulette', 'croqueta', 'nutmeg', 'elastico', 'rabona'], slots: 5,
-      learn: ['CM', 'ST', 'LW', 'RW'], moments: ['pass', 'attack', 'longshot', 'pass'] },
-    CM: { name: 'Central Midfielder', line: 'Run the game box to box.', x: .5, y: .5, group: 'CM',
-      profile: { pace: 0, shot: 0, dribble: 3, pass: 9, defense: 2 }, bias: { shortPass: 3, stamina: 2 },
-      weights: { pace: 1.5, shot: 1.5, dribble: 2, pass: 3.5, defense: 2 },
-      moves: ['ballroll', 'dragback', 'cruyff', 'croqueta', 'roulette'], slots: 3,
-      learn: ['CDM', 'CAM'], moments: ['pass', 'tackle', 'longshot', 'pass'] },
-    CDM: { name: 'Defensive Midfielder', line: 'Shield the back line and win it back.', x: .5, y: .64, group: 'CDM',
-      profile: { pace: -2, shot: -8, dribble: -2, pass: 5, defense: 11 }, bias: { footballIQ: 3, tackling: 2 },
-      weights: { pace: 1.2, shot: .5, dribble: 1.2, pass: 2.5, defense: 4 },
-      moves: ['dragback', 'cruyff', 'shield', 'croqueta'], slots: 2,
-      learn: ['CB', 'CM'], moments: ['tackle', 'pass', 'tackle', 'strength'] },
-    LB: { name: 'Left Back', line: 'Defend the flank, then overlap.', x: .14, y: .72, group: 'FB',
-      profile: { pace: 10, shot: -10, dribble: 0, pass: 3, defense: 7 }, bias: { stamina: 3, crossing: 2 },
-      weights: { pace: 3, shot: .3, dribble: 1.5, pass: 2, defense: 3.2 },
-      moves: ['ballroll', 'dragback', 'stepover', 'heelchop', 'cruyff'], slots: 3,
-      learn: ['CB', 'LW'], moments: ['tackle', 'cross', 'tackle', 'attack'] },
-    RB: { name: 'Right Back', line: 'Defend the flank, then overlap.', x: .86, y: .72, group: 'FB',
-      profile: { pace: 10, shot: -10, dribble: 0, pass: 3, defense: 7 }, bias: { stamina: 3, crossing: 2 },
-      weights: { pace: 3, shot: .3, dribble: 1.5, pass: 2, defense: 3.2 },
-      moves: ['ballroll', 'dragback', 'stepover', 'heelchop', 'cruyff'], slots: 3,
-      learn: ['CB', 'RW'], moments: ['tackle', 'cross', 'tackle', 'attack'] },
-    CB: { name: 'Centre-Back', line: 'Win duels and organise the defence.', x: .5, y: .8, group: 'CB',
-      profile: { pace: -2, shot: -14, dribble: -8, pass: -2, defense: 14 }, bias: { strength: 4, tackling: 2 },
-      weights: { pace: 1.5, shot: .2, dribble: .5, pass: 1.2, defense: 5 },
-      moves: ['dragback', 'cruyff', 'shield'], slots: 2,
-      learn: ['CDM', 'LB', 'RB'], moments: ['tackle', 'strength', 'tackle', 'pass'] }
+    ST: { name: 'Striker', line: 'Lead the line and finish chances.', x: .5, y: .13, group: 'ST', profile: { pace: 6, shot: 12, dribble: 6, pass: -2, defense: -14 }, bias: { finishing: 4 }, weights: { pace: 2, shot: 4, dribble: 2.5, pass: 1, defense: .3 }, learn: ['CAM', 'LW', 'RW'], moments: ['attack', 'attack', 'shot', 'longshot'] },
+    LW: { name: 'Left Winger', line: 'Beat full-backs and deliver.', x: .17, y: .24, group: 'W', profile: { pace: 12, shot: 2, dribble: 10, pass: 2, defense: -14 }, bias: { acceleration: 3, flair: 2 }, weights: { pace: 3.5, shot: 2, dribble: 3.5, pass: 1.5, defense: .3 }, learn: ['RW', 'ST', 'LB'], moments: ['attack', 'cross', 'attack', 'cross'] },
+    RW: { name: 'Right Winger', line: 'Beat full-backs and deliver.', x: .83, y: .24, group: 'W', profile: { pace: 12, shot: 2, dribble: 10, pass: 2, defense: -14 }, bias: { acceleration: 3, flair: 2 }, weights: { pace: 3.5, shot: 2, dribble: 3.5, pass: 1.5, defense: .3 }, learn: ['LW', 'ST', 'RB'], moments: ['attack', 'cross', 'attack', 'cross'] },
+    CAM: { name: 'Attacking Midfielder', line: 'Unlock defences between the lines.', x: .5, y: .32, group: 'CAM', profile: { pace: 2, shot: 4, dribble: 8, pass: 10, defense: -10 }, bias: { vision: 4 }, weights: { pace: 1.5, shot: 2, dribble: 3, pass: 3.5, defense: .5 }, learn: ['CM', 'ST', 'LW', 'RW'], moments: ['pass', 'attack', 'longshot', 'pass'] },
+    CM: { name: 'Central Midfielder', line: 'Run the game box to box.', x: .5, y: .5, group: 'CM', profile: { pace: 0, shot: 0, dribble: 3, pass: 9, defense: 2 }, bias: { shortPass: 3, stamina: 2 }, weights: { pace: 1.5, shot: 1.5, dribble: 2, pass: 3.5, defense: 2 }, learn: ['CDM', 'CAM'], moments: ['pass', 'tackle', 'longshot', 'pass'] },
+    CDM: { name: 'Defensive Midfielder', line: 'Shield the back line and win it back.', x: .5, y: .64, group: 'CDM', profile: { pace: -2, shot: -8, dribble: -2, pass: 5, defense: 11 }, bias: { footballIQ: 3, tackling: 2 }, weights: { pace: 1.2, shot: .5, dribble: 1.2, pass: 2.5, defense: 4 }, learn: ['CB', 'CM'], moments: ['tackle', 'pass', 'tackle', 'strength'] },
+    LB: { name: 'Left Back', line: 'Defend the flank, then overlap.', x: .14, y: .72, group: 'FB', profile: { pace: 10, shot: -10, dribble: 0, pass: 3, defense: 7 }, bias: { stamina: 3, crossing: 2 }, weights: { pace: 3, shot: .3, dribble: 1.5, pass: 2, defense: 3.2 }, learn: ['CB', 'LW'], moments: ['tackle', 'cross', 'tackle', 'attack'] },
+    RB: { name: 'Right Back', line: 'Defend the flank, then overlap.', x: .86, y: .72, group: 'FB', profile: { pace: 10, shot: -10, dribble: 0, pass: 3, defense: 7 }, bias: { stamina: 3, crossing: 2 }, weights: { pace: 3, shot: .3, dribble: 1.5, pass: 2, defense: 3.2 }, learn: ['CB', 'RW'], moments: ['tackle', 'cross', 'tackle', 'attack'] },
+    CB: { name: 'Centre-Back', line: 'Win duels and organise the defence.', x: .5, y: .8, group: 'CB', profile: { pace: -2, shot: -14, dribble: -8, pass: -2, defense: 14 }, bias: { strength: 4, tackling: 2 }, weights: { pace: 1.5, shot: .2, dribble: .5, pass: 1.2, defense: 5 }, learn: ['CDM', 'LB', 'RB'], moments: ['tackle', 'strength', 'tackle', 'pass'] }
   };
+  for (const [id, p] of Object.entries(POSITIONS)) { p.id = id; p.moves = TR.MOVE_POOL[p.group]; p.slots = TR.SLOTS[p.group]; }
   const POSITION_ORDER = ['ST', 'LW', 'RW', 'CAM', 'CM', 'CDM', 'LB', 'RB', 'CB'];
-  const GROUP_TREE = {
-    ST: { perks: ['poacher', 'finesse', 'fox'], gear: ['headband', 'goldBoots'] },
-    W: { perks: ['speedster', 'cutinside', 'whip'], gear: ['longSleeves', 'hairband'] },
-    CAM: { perks: ['playmaker', 'trivela', 'finalball'], gear: ['armSleeve', 'sockTape'] },
-    CM: { perks: ['boxtobox', 'dictator', 'rangefinder'], gear: ['snood', 'sockTape'] },
-    CDM: { perks: ['anchor', 'reader', 'destroyer'], gear: ['snood', 'gloves'] },
-    CB: { perks: ['rock', 'lastditch', 'organiser'], gear: ['headband', 'captainArmband'] },
-    FB: { perks: ['recovery', 'lockdown', 'overlap'], gear: ['sockTape', 'longSleeves'] }
-  };
 
-  // Countries: links are the leagues whose scouts know the country best.
   const COUNTRIES = [
     { id: 'ENG', name: 'England', region: 'europe', league: 'ENG', links: ['NED', 'USA'], trait: { strength: 4, crossing: 2 }, kit: ['#f4f2e8', '#26365e'], nat: 81, heritage: { name: 'Bulldog Spirit', desc: 'Stronger in duels and slower to tire.', fx: { strengthBoost: .1, staminaDrain: -.1 } } },
     { id: 'ESP', name: 'Spain', region: 'europe', league: 'ESP', links: ['POR', 'ITA'], trait: { shortPass: 4, ballControl: 2 }, kit: ['#b8483a', '#d9a441'], nat: 82, heritage: { name: 'Tiki-Taka Touch', desc: 'Defenders close passing lanes 15% slower.', fx: { passWindow: .15 } } },
@@ -151,33 +61,11 @@ const StrikerLogic = (() => {
     { id: 'KOR', name: 'South Korea', region: 'asia', league: null, links: ['GER', 'ENG', 'JPN'], trait: { stamina: 4, acceleration: 2 }, kit: ['#b8483a', '#252921'], nat: 75, cities: ['Seoul', 'Busan', 'Incheon', 'Daegu', 'Ulsan', 'Suwon'], heritage: { name: 'Engine', desc: 'Tire 20% slower and sprint a little harder.', fx: { staminaDrain: -.2, tapPower: .04 } } }
   ];
   const COUNTRY = Object.fromEntries(COUNTRIES.map(c => [c.id, c]));
+  const HOME_CITY = { ENG: 'london', ESP: 'madrid', FRA: 'paris', GER: 'munich', ITA: 'milan', POR: 'lisbon', NED: 'amsterdam', BEL: 'brussels', CRO: 'zagreb', BRA: 'rio', ARG: 'buenosaires', USA: 'newyork', MEX: 'mexicocity', NGA: 'lagos', SEN: 'dakar', MAR: 'casablanca', JPN: 'tokyo', KOR: 'seoul' };
+  // Flags for mentors from countries you cannot pick as a player.
+  const EXTRA_FLAGS = { CIV: { name: "Côte d'Ivoire", kit: ['#e07b39', '#f4f2e8'] }, NOR: { name: 'Norway', kit: ['#c8102e', '#f4f2e8'] }, EGY: { name: 'Egypt', kit: ['#c8102e', '#f4f2e8'] } };
 
-  const STYLES = {
-    possession: { name: 'Possession', a: { name: 'Tiki-Taka', desc: 'Defenders close passing lanes 15% slower.', fx: { passWindow: .15 } }, b: { name: 'Metronome', desc: '+1.5 s on every pass clock.', fx: { passClock: 1.5 } } },
-    press: { name: 'High Press', a: { name: 'Gegenpress', desc: 'Tackle window 12% wider.', fx: { tackleWindow: .12 } }, b: { name: 'Relentless', desc: 'Tire 20% slower on endurance runs.', fx: { staminaDrain: -.2 } } },
-    counter: { name: 'Counter-Attack', a: { name: 'Lightning Break', desc: 'Each sprint step carries 8% more.', fx: { tapPower: .08 } }, b: { name: 'Clinical Counter', desc: 'Keepers react later to your shots.', fx: { keeperSlow: .1 } } },
-    fortress: { name: 'Fortress', a: { name: 'Back-Line Drill', desc: 'Tackle window 10% wider.', fx: { tackleWindow: .1 } }, b: { name: 'Aerial Threat', desc: 'The cross marker moves 12% slower.', fx: { crossSlow: .12 } } },
-    flair: { name: 'Flair', a: { name: 'Joga Bonito', desc: 'Skill move windows 15% longer.', fx: { comboWindow: .15 } }, b: { name: 'Showtime', desc: '+10% XP from everything.', fx: { xpBoost: .1 } } },
-    direct: { name: 'Direct', a: { name: 'Route One', desc: 'The power meter moves 12% slower.', fx: { powerSlow: .12 } }, b: { name: 'Target Man', desc: 'Stronger in shoulder duels.', fx: { strengthBoost: .15 } } }
-  };
-
-  const L = (id, name, mod, region, clubs) => ({ id, name, mod, region, clubs: clubs.map(([n, short, tier, c1, c2, style], i) => ({ id: id + i, league: id, name: n, short, tier, colors: [c1, c2], style })) });
-  const LEAGUES = Object.fromEntries([
-    L('ENG', 'England · First Division', 3, 'europe', [['Thameside Lions', 'TSL', 5, '#b8483a', '#f4f2e8', 'possession'], ['Mersey Mariners', 'MER', 4, '#2f5f8a', '#f4f2e8', 'counter'], ['Northbridge City', 'NBC', 4, '#7fb3d5', '#23352d', 'press'], ['Kingsport Rovers', 'KPR', 3, '#3c6045', '#d9a441', 'direct'], ['Ashworth Town', 'ASH', 2, '#5b3a6e', '#d9a441', 'fortress'], ['Fenwick Albion', 'FEN', 1, '#d9a441', '#252921', 'direct']]),
-    L('ESP', 'Spain · Primera', 3, 'europe', [['Imperial Castilla', 'IMC', 5, '#f4f2e8', '#d9a441', 'flair'], ['Costa Brava CF', 'CBR', 4, '#2f5f8a', '#b8483a', 'possession'], ['Puerto Azul', 'PAZ', 3, '#4a8bc2', '#f4f2e8', 'counter'], ['Andalucía Toros', 'AND', 3, '#3c7a4a', '#f4f2e8', 'press'], ['Valle Verde', 'VVD', 2, '#6e8b3d', '#252921', 'fortress'], ['Sierra Norte', 'SNT', 1, '#8a4b2f', '#f4f2e8', 'direct']]),
-    L('ITA', 'Italy · Serie Prima', 2, 'europe', [['Milano Stella', 'MST', 5, '#252921', '#2f5f8a', 'fortress'], ['Roma Aurora', 'RAU', 4, '#8a2f3c', '#d9a441', 'counter'], ['Torino Granito', 'TGR', 3, '#6b2a2a', '#f4f2e8', 'fortress'], ['Laguna Venezia', 'LVE', 3, '#2f6b5e', '#d9a441', 'possession'], ['Sardegna Mare', 'SAR', 2, '#3f6377', '#f4f2e8', 'counter'], ['Adriatica Calcio', 'ADR', 1, '#4a8bc2', '#252921', 'direct']]),
-    L('GER', 'Germany · Erste Liga', 2, 'europe', [['Bavaria Kronen', 'BAV', 5, '#b8483a', '#2f5f8a', 'press'], ['Ruhr Kohle', 'RUH', 4, '#d9a441', '#252921', 'press'], ['Nordhafen SV', 'NHF', 3, '#2f5f8a', '#f4f2e8', 'direct'], ['Rheinbrücke FC', 'RHB', 3, '#b8483a', '#f4f2e8', 'counter'], ['Schwarzwald 09', 'SWZ', 2, '#3c6045', '#252921', 'fortress'], ['Elbtal FC', 'ELB', 1, '#7a7f86', '#f4f2e8', 'direct']]),
-    L('FRA', 'France · Division Une', 1, 'europe', [['Paris Étoile', 'PET', 5, '#26365e', '#b8483a', 'flair'], ["Côte d'Azur", 'CAZ', 4, '#4a8bc2', '#f4f2e8', 'counter'], ['Lyon Lumière', 'LYL', 3, '#f4f2e8', '#b8483a', 'possession'], ['Bretagne Atlantique', 'BRE', 3, '#252921', '#f4f2e8', 'press'], ['Alsace Cigognes', 'ALS', 2, '#b8483a', '#f4f2e8', 'fortress'], ['Provence Olive', 'PRO', 1, '#6e8b3d', '#d9a441', 'counter']]),
-    L('POR', 'Portugal · Liga Um', 0, 'europe', [['Lisboa Navegantes', 'LIS', 5, '#b8483a', '#f4f2e8', 'flair'], ['Porto Ribeira', 'RIB', 4, '#2f5f8a', '#f4f2e8', 'press'], ['Minho Verde', 'MIN', 3, '#3c7a4a', '#f4f2e8', 'counter'], ['Algarve Sol', 'ALG', 2, '#d9a441', '#2f5f8a', 'flair'], ['Douro Vinhas', 'DOU', 2, '#6b2a4a', '#f4f2e8', 'possession'], ['Madeira Ilha', 'MAD', 1, '#2f6b5e', '#d9a441', 'direct']]),
-    L('NED', 'Netherlands · Eredivisie', 0, 'europe', [['Amstel Kanaal', 'AMS', 5, '#b8483a', '#f4f2e8', 'possession'], ['Maas Haven', 'MAA', 4, '#f4f2e8', '#b8483a', 'press'], ['Polder Molens', 'PLD', 3, '#e07b39', '#252921', 'possession'], ['Utrecht Tulpen', 'UTU', 2, '#b8483a', '#d9a441', 'flair'], ['Friesland Noord', 'FRN', 2, '#2f5f8a', '#f4f2e8', 'fortress'], ['Zeeland Dijk', 'ZEE', 1, '#3f6377', '#d9a441', 'direct']]),
-    L('BRA', 'Brazil · Série Ouro', 0, 'samerica', [['Rio Atlântico', 'RIO', 5, '#d9a441', '#3c7a4a', 'flair'], ['Paulista Garoa', 'PAU', 4, '#252921', '#f4f2e8', 'press'], ['Bahia Coqueiros', 'BAH', 3, '#2f5f8a', '#b8483a', 'flair'], ['Minas Serra', 'MSE', 3, '#252921', '#d9a441', 'counter'], ['Rio Negro', 'RNA', 2, '#3c7a4a', '#f4f2e8', 'direct'], ['Pampa Gaúcho', 'PGA', 1, '#b8483a', '#2f5f8a', 'fortress']]),
-    L('USA', 'USA · National League', -3, 'namerica', [['Hudson Empire', 'HUD', 5, '#26365e', '#b8483a', 'possession'], ['Bay Bridge FC', 'BAY', 4, '#e07b39', '#252921', 'counter'], ['Lone Star SC', 'LSS', 3, '#8a2f3c', '#f4f2e8', 'direct'], ['Rocky Peaks', 'RCK', 3, '#5b3a6e', '#d9a441', 'press'], ['Great Lakes FC', 'GLK', 2, '#3f6377', '#f4f2e8', 'fortress'], ['Gulf Coast United', 'GCU', 1, '#4a8bc2', '#e07b39', 'flair']]),
-    L('JPN', 'Japan · J-Premier', -4, 'asia', [['Edo Thunder', 'EDO', 5, '#26365e', '#d9a441', 'press'], ['Kansai Phoenix', 'KAN', 4, '#b8483a', '#252921', 'counter'], ['Hokkaido Snow', 'HOK', 3, '#f4f2e8', '#3f6377', 'fortress'], ['Kyushu Volcano', 'KYU', 3, '#e07b39', '#252921', 'direct'], ['Shikoku Waves', 'SHI', 2, '#4a8bc2', '#f4f2e8', 'possession'], ['Tohoku Cedar', 'TOH', 1, '#3c6045', '#f4f2e8', 'counter']])
-  ].map(league => [league.id, league]));
-  const CLUBS = Object.fromEntries(Object.values(LEAGUES).flatMap(league => league.clubs).map(club => [club.id, club]));
-  const clubRating = club => 56 + club.tier * 5 + LEAGUES[club.league].mod;
-
-  // Cities you can walk around. Each league plays in its country's main city.
+  // Cities you can walk around: [id, name, country, lat, lon, water, trees, landmark, building style, size]
   const STYLE = {
     brick: { walls: ['#a8594a', '#b8705a', '#8f4f44', '#c9a88a', '#9c6b55'], roofs: ['#4f5560', '#5c4a44', '#3f454f'] },
     stone: { walls: ['#e2d3b6', '#d9c3a0', '#efe4cf', '#cdb89a', '#e8dcc6'], roofs: ['#b8603f', '#a8523a', '#c9764e'] },
@@ -185,30 +73,58 @@ const StrikerLogic = (() => {
     modern: { walls: ['#cfd6dc', '#b9c4cc', '#e6e9ec', '#a9b8c4', '#d8d2c8'], roofs: ['#5a6670', '#3f4a54', '#6b7a86'] }
   };
   const CITIES = [
-    ['london', 'London', 'ENG', 51.5, -.1, 'river', 'round', 'clock', 'brick'],
-    ['madrid', 'Madrid', 'ESP', 40.4, -3.7, 'none', 'round', 'arch', 'stone'],
-    ['barcelona', 'Barcelona', 'ESP', 41.4, 2.2, 'sea', 'palm', 'fountain', 'stone'],
-    ['milan', 'Milan', 'ITA', 45.5, 9.2, 'none', 'pine', 'arch', 'stone'],
-    ['munich', 'Munich', 'GER', 48.1, 11.6, 'river', 'pine', 'clock', 'stone'],
-    ['marseille', 'Marseille', 'FRA', 43.3, 5.4, 'sea', 'palm', 'statue', 'stone'],
-    ['lisbon', 'Lisbon', 'POR', 38.7, -9.1, 'sea', 'round', 'wheel', 'bright'],
-    ['amsterdam', 'Amsterdam', 'NED', 52.4, 4.9, 'river', 'round', 'wheel', 'brick'],
-    ['antwerp', 'Antwerp', 'BEL', 51.2, 4.4, 'river', 'round', 'clock', 'brick'],
-    ['zagreb', 'Zagreb', 'CRO', 45.8, 16, 'none', 'pine', 'statue', 'stone'],
-    ['rio', 'Rio de Janeiro', 'BRA', -22.9, -43.2, 'sea', 'palm', 'statue', 'bright'],
-    ['rosario', 'Rosario', 'ARG', -32.9, -60.6, 'river', 'round', 'statue', 'bright'],
-    ['newyork', 'New York', 'USA', 40.7, -74, 'river', 'round', 'statue', 'modern'],
-    ['guadalajara', 'Guadalajara', 'MEX', 20.7, -103.3, 'none', 'palm', 'fountain', 'bright'],
-    ['lagos', 'Lagos', 'NGA', 6.5, 3.4, 'sea', 'palm', 'fountain', 'bright'],
-    ['dakar', 'Dakar', 'SEN', 14.7, -17.4, 'sea', 'palm', 'statue', 'bright'],
-    ['casablanca', 'Casablanca', 'MAR', 33.6, -7.6, 'sea', 'palm', 'clock', 'bright'],
-    ['tokyo', 'Tokyo', 'JPN', 35.7, 139.7, 'river', 'blossom', 'pagoda', 'modern'],
-    ['seoul', 'Seoul', 'KOR', 37.6, 127, 'river', 'blossom', 'pagoda', 'modern']
-  ].map(([id, name, country, lat, lon, water, trees, landmark, style]) => ({ id, name, country, lat, lon, water, trees, landmark, style: STYLE[style], warm: Math.abs(lat) < 36 }));
+    ['london', 'London', 'ENG', 51.51, -.13, 'river', 'round', 'clock', 'brick', 'metro'], ['manchester', 'Manchester', 'ENG', 53.48, -2.24, 'river', 'round', 'statue', 'brick', 'city'],
+    ['liverpool', 'Liverpool', 'ENG', 53.41, -2.98, 'sea', 'round', 'wheel', 'brick', 'city'], ['newcastle', 'Newcastle', 'ENG', 54.98, -1.61, 'river', 'round', 'statue', 'stone', 'city'],
+    ['birmingham', 'Birmingham', 'ENG', 52.49, -1.89, 'none', 'round', 'clock', 'brick', 'city'],
+    ['madrid', 'Madrid', 'ESP', 40.42, -3.7, 'none', 'round', 'arch', 'stone', 'metro'], ['barcelona', 'Barcelona', 'ESP', 41.39, 2.17, 'sea', 'palm', 'fountain', 'stone', 'metro'],
+    ['bilbao', 'Bilbao', 'ESP', 43.26, -2.93, 'river', 'round', 'statue', 'stone', 'city'], ['sansebastian', 'San Sebastián', 'ESP', 43.32, -1.98, 'sea', 'round', 'statue', 'stone', 'town'],
+    ['villarreal', 'Villarreal', 'ESP', 39.94, -.1, 'none', 'palm', 'fountain', 'bright', 'town'], ['seville', 'Seville', 'ESP', 37.39, -5.98, 'river', 'palm', 'clock', 'bright', 'city'],
+    ['valencia', 'Valencia', 'ESP', 39.47, -.38, 'sea', 'palm', 'arch', 'stone', 'city'], ['girona', 'Girona', 'ESP', 41.98, 2.82, 'river', 'round', 'arch', 'stone', 'town'],
+    ['milan', 'Milan', 'ITA', 45.46, 9.19, 'none', 'pine', 'arch', 'stone', 'metro'], ['turin', 'Turin', 'ITA', 45.07, 7.69, 'river', 'pine', 'statue', 'stone', 'city'],
+    ['naples', 'Naples', 'ITA', 40.85, 14.27, 'sea', 'palm', 'statue', 'bright', 'city'], ['rome', 'Rome', 'ITA', 41.9, 12.5, 'river', 'pine', 'arch', 'stone', 'metro'],
+    ['bergamo', 'Bergamo', 'ITA', 45.7, 9.67, 'none', 'pine', 'clock', 'stone', 'town'], ['florence', 'Florence', 'ITA', 43.77, 11.26, 'river', 'pine', 'clock', 'stone', 'city'],
+    ['bologna', 'Bologna', 'ITA', 44.49, 11.34, 'none', 'pine', 'clock', 'brick', 'city'],
+    ['munich', 'Munich', 'GER', 48.14, 11.58, 'river', 'pine', 'clock', 'stone', 'metro'], ['leverkusen', 'Leverkusen', 'GER', 51.03, 6.98, 'river', 'round', 'statue', 'modern', 'town'],
+    ['dortmund', 'Dortmund', 'GER', 51.51, 7.47, 'none', 'round', 'statue', 'brick', 'city'], ['leipzig', 'Leipzig', 'GER', 51.34, 12.37, 'river', 'round', 'statue', 'stone', 'city'],
+    ['frankfurt', 'Frankfurt', 'GER', 50.11, 8.68, 'river', 'round', 'statue', 'modern', 'city'], ['stuttgart', 'Stuttgart', 'GER', 48.78, 9.18, 'none', 'pine', 'clock', 'stone', 'city'],
+    ['freiburg', 'Freiburg', 'GER', 47.99, 7.84, 'none', 'pine', 'clock', 'stone', 'town'], ['wolfsburg', 'Wolfsburg', 'GER', 52.42, 10.79, 'river', 'round', 'statue', 'modern', 'town'],
+    ['monchengladbach', 'Mönchengladbach', 'GER', 51.19, 6.44, 'none', 'round', 'fountain', 'brick', 'town'], ['bremen', 'Bremen', 'GER', 53.08, 8.8, 'river', 'round', 'statue', 'brick', 'city'],
+    ['paris', 'Paris', 'FRA', 48.86, 2.35, 'river', 'round', 'arch', 'stone', 'metro'], ['marseille', 'Marseille', 'FRA', 43.3, 5.37, 'sea', 'palm', 'statue', 'stone', 'city'],
+    ['monaco', 'Monaco', 'FRA', 43.74, 7.42, 'sea', 'palm', 'fountain', 'bright', 'town'], ['lille', 'Lille', 'FRA', 50.63, 3.06, 'none', 'round', 'clock', 'brick', 'city'],
+    ['lyon', 'Lyon', 'FRA', 45.76, 4.84, 'river', 'round', 'statue', 'stone', 'city'], ['nice', 'Nice', 'FRA', 43.7, 7.27, 'sea', 'palm', 'fountain', 'bright', 'city'],
+    ['lens', 'Lens', 'FRA', 50.43, 2.83, 'none', 'round', 'statue', 'brick', 'town'], ['rennes', 'Rennes', 'FRA', 48.11, -1.68, 'river', 'round', 'clock', 'stone', 'city'],
+    ['nantes', 'Nantes', 'FRA', 47.22, -1.55, 'river', 'round', 'statue', 'stone', 'city'], ['strasbourg', 'Strasbourg', 'FRA', 48.57, 7.75, 'river', 'round', 'clock', 'stone', 'city'],
+    ['lisbon', 'Lisbon', 'POR', 38.72, -9.14, 'sea', 'round', 'wheel', 'bright', 'metro'], ['porto', 'Porto', 'POR', 41.15, -8.61, 'river', 'round', 'clock', 'bright', 'city'],
+    ['braga', 'Braga', 'POR', 41.55, -8.42, 'none', 'round', 'statue', 'stone', 'town'], ['guimaraes', 'Guimarães', 'POR', 41.44, -8.3, 'none', 'round', 'statue', 'stone', 'town'],
+    ['famalicao', 'Famalicão', 'POR', 41.41, -8.52, 'none', 'round', 'fountain', 'bright', 'town'], ['viladoconde', 'Vila do Conde', 'POR', 41.35, -8.75, 'sea', 'palm', 'fountain', 'bright', 'town'],
+    ['barcelos', 'Barcelos', 'POR', 41.53, -8.62, 'river', 'round', 'statue', 'bright', 'town'], ['estoril', 'Estoril', 'POR', 38.71, -9.4, 'sea', 'palm', 'fountain', 'bright', 'town'],
+    ['amsterdam', 'Amsterdam', 'NED', 52.37, 4.9, 'river', 'round', 'wheel', 'brick', 'metro'], ['eindhoven', 'Eindhoven', 'NED', 51.44, 5.47, 'none', 'round', 'statue', 'modern', 'city'],
+    ['rotterdam', 'Rotterdam', 'NED', 51.92, 4.48, 'river', 'round', 'clock', 'modern', 'city'], ['alkmaar', 'Alkmaar', 'NED', 52.63, 4.75, 'river', 'round', 'clock', 'brick', 'town'],
+    ['enschede', 'Enschede', 'NED', 52.22, 6.89, 'none', 'round', 'statue', 'brick', 'town'], ['utrecht', 'Utrecht', 'NED', 52.09, 5.12, 'river', 'round', 'clock', 'brick', 'city'],
+    ['heerenveen', 'Heerenveen', 'NED', 52.96, 5.92, 'none', 'round', 'statue', 'brick', 'town'], ['nijmegen', 'Nijmegen', 'NED', 51.84, 5.85, 'river', 'round', 'statue', 'brick', 'town'],
+    ['deventer', 'Deventer', 'NED', 52.26, 6.16, 'river', 'round', 'clock', 'brick', 'town'],
+    ['brussels', 'Brussels', 'BEL', 50.85, 4.35, 'none', 'round', 'statue', 'brick', 'city'], ['zagreb', 'Zagreb', 'CRO', 45.81, 15.98, 'none', 'pine', 'statue', 'stone', 'city'],
+    ['rio', 'Rio de Janeiro', 'BRA', -22.91, -43.17, 'sea', 'palm', 'statue', 'bright', 'metro'], ['saopaulo', 'São Paulo', 'BRA', -23.55, -46.63, 'river', 'palm', 'clock', 'modern', 'metro'],
+    ['santos', 'Santos', 'BRA', -23.96, -46.33, 'sea', 'palm', 'fountain', 'bright', 'city'], ['belohorizonte', 'Belo Horizonte', 'BRA', -19.92, -43.94, 'none', 'palm', 'statue', 'bright', 'city'],
+    ['portoalegre', 'Porto Alegre', 'BRA', -30.03, -51.23, 'river', 'palm', 'fountain', 'bright', 'city'],
+    ['buenosaires', 'Buenos Aires', 'ARG', -34.6, -58.38, 'river', 'round', 'statue', 'bright', 'metro'], ['rosario', 'Rosario', 'ARG', -32.95, -60.65, 'river', 'round', 'statue', 'bright', 'city'],
+    ['newyork', 'New York', 'USA', 40.71, -74.01, 'river', 'round', 'statue', 'modern', 'metro'], ['miami', 'Miami', 'USA', 25.76, -80.19, 'sea', 'palm', 'fountain', 'modern', 'city'],
+    ['losangeles', 'Los Angeles', 'USA', 34.05, -118.24, 'sea', 'palm', 'wheel', 'modern', 'metro'], ['seattle', 'Seattle', 'USA', 47.61, -122.33, 'sea', 'pine', 'clock', 'modern', 'city'],
+    ['columbus', 'Columbus', 'USA', 39.96, -83, 'river', 'round', 'statue', 'modern', 'city'], ['atlanta', 'Atlanta', 'USA', 33.75, -84.39, 'none', 'round', 'wheel', 'modern', 'city'],
+    ['orlando', 'Orlando', 'USA', 28.54, -81.38, 'none', 'palm', 'wheel', 'modern', 'city'], ['cincinnati', 'Cincinnati', 'USA', 39.1, -84.51, 'river', 'round', 'statue', 'brick', 'city'],
+    ['mexicocity', 'Mexico City', 'MEX', 19.43, -99.13, 'none', 'palm', 'statue', 'bright', 'metro'], ['guadalajara', 'Guadalajara', 'MEX', 20.67, -103.35, 'none', 'palm', 'fountain', 'bright', 'city'],
+    ['lagos', 'Lagos', 'NGA', 6.52, 3.38, 'sea', 'palm', 'fountain', 'bright', 'metro'], ['dakar', 'Dakar', 'SEN', 14.72, -17.47, 'sea', 'palm', 'statue', 'bright', 'city'],
+    ['casablanca', 'Casablanca', 'MAR', 33.57, -7.59, 'sea', 'palm', 'clock', 'bright', 'city'],
+    ['tokyo', 'Tokyo', 'JPN', 35.68, 139.69, 'river', 'blossom', 'pagoda', 'modern', 'metro'], ['kobe', 'Kobe', 'JPN', 34.69, 135.2, 'sea', 'blossom', 'pagoda', 'modern', 'city'],
+    ['yokohama', 'Yokohama', 'JPN', 35.44, 139.64, 'sea', 'blossom', 'wheel', 'modern', 'city'], ['kawasaki', 'Kawasaki', 'JPN', 35.53, 139.7, 'river', 'blossom', 'pagoda', 'modern', 'city'],
+    ['kashima', 'Kashima', 'JPN', 35.97, 140.64, 'sea', 'pine', 'pagoda', 'modern', 'town'], ['saitama', 'Saitama', 'JPN', 35.86, 139.65, 'none', 'blossom', 'pagoda', 'modern', 'city'],
+    ['hiroshima', 'Hiroshima', 'JPN', 34.39, 132.46, 'river', 'blossom', 'pagoda', 'modern', 'city'], ['osaka', 'Osaka', 'JPN', 34.69, 135.5, 'river', 'blossom', 'pagoda', 'modern', 'metro'],
+    ['nagoya', 'Nagoya', 'JPN', 35.18, 136.91, 'none', 'blossom', 'pagoda', 'modern', 'city'],
+    ['seoul', 'Seoul', 'KOR', 37.57, 126.98, 'river', 'blossom', 'pagoda', 'modern', 'metro']
+  ].map(([id, name, country, lat, lon, water, trees, landmark, style, size]) => ({ id, name, country, lat, lon, water, trees, landmark, style: STYLE[style], styleName: style, size, warm: Math.abs(lat) < 36 }));
   const CITY = Object.fromEntries(CITIES.map(c => [c.id, c]));
-  const LEAGUE_CITY = { ENG: 'london', ESP: 'madrid', ITA: 'milan', GER: 'munich', FRA: 'marseille', POR: 'lisbon', NED: 'amsterdam', BRA: 'rio', USA: 'newyork', JPN: 'tokyo' };
-  const HOME_CITY = { ENG: 'london', ESP: 'madrid', FRA: 'marseille', GER: 'munich', ITA: 'milan', POR: 'lisbon', NED: 'amsterdam', BEL: 'antwerp', CRO: 'zagreb', BRA: 'rio', ARG: 'rosario', USA: 'newyork', MEX: 'guadalajara', NGA: 'lagos', SEN: 'dakar', MAR: 'casablanca', JPN: 'tokyo', KOR: 'seoul' };
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MATCH_DAY = 6, INTL_DAY = 3, KICKOFF = 15;
   function distanceKm(a, b) {
     const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
@@ -216,28 +132,74 @@ const StrikerLogic = (() => {
   }
   function flight(fromId, toId) {
     const km = distanceKm(CITY[fromId], CITY[toId]);
-    return { km: Math.round(km), hours: clamp(Math.round((1 + km / 750) * 2) / 2, 1.5, 14), cost: Math.round((60 + km * .045) / 10) * 10 };
+    return { km: Math.round(km), hours: clamp(Math.round((1 + km / 750) * 2) / 2, 1, 14), cost: Math.round((40 + km * .045) / 10) * 10 };
   }
   const HEIGHTS = { Short: { cm: 168, mods: { agility: 3, acceleration: 2, strength: -4 } }, Average: { cm: 180, mods: {} }, Tall: { cm: 192, mods: { strength: 4, agility: -2, acceleration: -1 } } };
-  const CELEBRATIONS = ['Knee slide', 'Backflip', 'Arms wide', 'Heart hands', 'Corner-flag dance', 'Calm shrug'];
+  const CELEBRATIONS = ['Knee slide', 'Backflip', 'Arms wide', 'Heart hands', 'Corner-flag dance', 'Calm shrug', 'Jump and spin', 'Point to the sky'];
 
-  // Mentors are original characters. Legends need a higher level unless they share your country.
+  // Real clubs: [name, short, city, tier, colour, colour, style]
+  const L = (id, name, country, mod, region, clubs) => ({ id, name, country, mod, region, clubs: clubs.map(([n, short, city, tier, c1, c2, style], i) => ({ id: id + i, league: id, name: n, short, city, tier, colors: [c1, c2], style })) });
+  const LEAGUES = Object.fromEntries([
+    L('ENG', 'Premier League', 'England', 3, 'europe', [['Manchester City', 'MCI', 'manchester', 5, '#6cabdd', '#f4f2e8', 'possession'], ['Liverpool', 'LIV', 'liverpool', 5, '#c8102e', '#f4f2e8', 'press'], ['Arsenal', 'ARS', 'london', 5, '#ef0107', '#f4f2e8', 'possession'], ['Chelsea', 'CHE', 'london', 4, '#034694', '#f4f2e8', 'possession'], ['Manchester United', 'MUN', 'manchester', 4, '#da291c', '#252921', 'counter'], ['Tottenham Hotspur', 'TOT', 'london', 4, '#f4f2e8', '#132257', 'press'], ['Newcastle United', 'NEW', 'newcastle', 4, '#252921', '#f4f2e8', 'press'], ['Aston Villa', 'AVL', 'birmingham', 3, '#670e36', '#95bfe5', 'counter'], ['West Ham United', 'WHU', 'london', 2, '#7a263a', '#1bb1e7', 'direct'], ['Everton', 'EVE', 'liverpool', 2, '#003399', '#f4f2e8', 'fortress']]),
+    L('ESP', 'LaLiga', 'Spain', 3, 'europe', [['Real Madrid', 'RMA', 'madrid', 5, '#f4f2e8', '#febe10', 'counter'], ['FC Barcelona', 'BAR', 'barcelona', 5, '#a50044', '#004d98', 'possession'], ['Atlético Madrid', 'ATM', 'madrid', 4, '#cb3524', '#f4f2e8', 'fortress'], ['Athletic Club', 'ATH', 'bilbao', 3, '#ee2523', '#f4f2e8', 'press'], ['Real Sociedad', 'RSO', 'sansebastian', 3, '#0067b1', '#f4f2e8', 'possession'], ['Villarreal', 'VIL', 'villarreal', 3, '#fde047', '#005187', 'possession'], ['Real Betis', 'BET', 'seville', 3, '#0bb363', '#f4f2e8', 'flair'], ['Sevilla', 'SEV', 'seville', 3, '#f4f2e8', '#d6001c', 'press'], ['Valencia', 'VAL', 'valencia', 2, '#f4f2e8', '#252921', 'counter'], ['Girona', 'GIR', 'girona', 2, '#cd2534', '#f4f2e8', 'possession']]),
+    L('ITA', 'Serie A', 'Italy', 2, 'europe', [['Inter', 'INT', 'milan', 5, '#0068a8', '#252921', 'counter'], ['Juventus', 'JUV', 'turin', 4, '#252921', '#f4f2e8', 'fortress'], ['AC Milan', 'MIL', 'milan', 4, '#fb090b', '#252921', 'counter'], ['Napoli', 'NAP', 'naples', 4, '#12a0d7', '#f4f2e8', 'possession'], ['Atalanta', 'ATA', 'bergamo', 4, '#1e71b8', '#252921', 'press'], ['Roma', 'ROM', 'rome', 3, '#8e1f2f', '#f0bc42', 'fortress'], ['Lazio', 'LAZ', 'rome', 3, '#87d8f7', '#f4f2e8', 'possession'], ['Fiorentina', 'FIO', 'florence', 3, '#482e92', '#f4f2e8', 'possession'], ['Bologna', 'BOL', 'bologna', 3, '#a21c26', '#1a2f48', 'press'], ['Torino', 'TOR', 'turin', 2, '#881f19', '#f4f2e8', 'fortress']]),
+    L('GER', 'Bundesliga', 'Germany', 2, 'europe', [['Bayern Munich', 'FCB', 'munich', 5, '#dc052d', '#f4f2e8', 'possession'], ['Bayer Leverkusen', 'B04', 'leverkusen', 4, '#e32221', '#252921', 'possession'], ['Borussia Dortmund', 'BVB', 'dortmund', 4, '#fde100', '#252921', 'counter'], ['RB Leipzig', 'RBL', 'leipzig', 4, '#f4f2e8', '#dd0741', 'press'], ['Eintracht Frankfurt', 'SGE', 'frankfurt', 3, '#252921', '#e1000f', 'counter'], ['VfB Stuttgart', 'VFB', 'stuttgart', 3, '#f4f2e8', '#e32219', 'press'], ['SC Freiburg', 'SCF', 'freiburg', 2, '#252921', '#e2001a', 'fortress'], ['VfL Wolfsburg', 'WOB', 'wolfsburg', 2, '#65b32e', '#f4f2e8', 'counter'], ['Borussia Mönchengladbach', 'BMG', 'monchengladbach', 2, '#f4f2e8', '#252921', 'counter'], ['Werder Bremen', 'SVW', 'bremen', 2, '#1d9053', '#f4f2e8', 'direct']]),
+    L('FRA', 'Ligue 1', 'France', 1, 'europe', [['Paris Saint-Germain', 'PSG', 'paris', 5, '#004170', '#da291c', 'possession'], ['Marseille', 'OM', 'marseille', 4, '#f4f2e8', '#2faee0', 'press'], ['Monaco', 'ASM', 'monaco', 4, '#e7182c', '#f4f2e8', 'counter'], ['Lille', 'LIL', 'lille', 3, '#e01e13', '#20325f', 'fortress'], ['Lyon', 'OL', 'lyon', 3, '#f4f2e8', '#da001a', 'flair'], ['Nice', 'NIC', 'nice', 3, '#252921', '#c8102e', 'fortress'], ['Lens', 'RCL', 'lens', 3, '#fbdd00', '#e2001a', 'press'], ['Rennes', 'REN', 'rennes', 2, '#e13327', '#252921', 'counter'], ['Nantes', 'NAN', 'nantes', 2, '#fcd405', '#00a650', 'direct'], ['Strasbourg', 'STR', 'strasbourg', 2, '#009fe3', '#f4f2e8', 'possession']]),
+    L('POR', 'Primeira Liga', 'Portugal', 0, 'europe', [['Benfica', 'SLB', 'lisbon', 4, '#e83030', '#f4f2e8', 'possession'], ['FC Porto', 'FCP', 'porto', 4, '#00428c', '#f4f2e8', 'press'], ['Sporting CP', 'SCP', 'lisbon', 4, '#008057', '#f4f2e8', 'flair'], ['Braga', 'SCB', 'braga', 3, '#e2001a', '#f4f2e8', 'counter'], ['Vitória de Guimarães', 'VSC', 'guimaraes', 2, '#f4f2e8', '#252921', 'direct'], ['Boavista', 'BOA', 'porto', 1, '#252921', '#f4f2e8', 'fortress'], ['Famalicão', 'FAM', 'famalicao', 1, '#1e3a8a', '#f4f2e8', 'counter'], ['Rio Ave', 'RAV', 'viladoconde', 1, '#007a3d', '#f4f2e8', 'direct'], ['Gil Vicente', 'GVI', 'barcelos', 1, '#e30613', '#003da5', 'fortress'], ['Estoril', 'EST', 'estoril', 1, '#ffe100', '#1f4e9a', 'possession']]),
+    L('NED', 'Eredivisie', 'Netherlands', 0, 'europe', [['PSV', 'PSV', 'eindhoven', 4, '#ed1c24', '#f4f2e8', 'possession'], ['Ajax', 'AJA', 'amsterdam', 4, '#f4f2e8', '#d2122e', 'possession'], ['Feyenoord', 'FEY', 'rotterdam', 4, '#e30613', '#f4f2e8', 'press'], ['AZ Alkmaar', 'AZ', 'alkmaar', 3, '#db0021', '#f4f2e8', 'counter'], ['FC Twente', 'TWE', 'enschede', 3, '#e2001a', '#f4f2e8', 'press'], ['FC Utrecht', 'UTR', 'utrecht', 2, '#f4f2e8', '#e30613', 'direct'], ['Heerenveen', 'HEE', 'heerenveen', 2, '#0055a5', '#f4f2e8', 'flair'], ['NEC Nijmegen', 'NEC', 'nijmegen', 1, '#c8102e', '#00a650', 'counter'], ['Sparta Rotterdam', 'SPA', 'rotterdam', 1, '#e2001a', '#f4f2e8', 'fortress'], ['Go Ahead Eagles', 'GAE', 'deventer', 1, '#e2001a', '#fde100', 'direct']]),
+    L('BRA', 'Brasileirão', 'Brazil', 0, 'samerica', [['Flamengo', 'FLA', 'rio', 4, '#c8102e', '#252921', 'flair'], ['Palmeiras', 'PAL', 'saopaulo', 4, '#006437', '#f4f2e8', 'press'], ['Botafogo', 'BOT', 'rio', 3, '#252921', '#f4f2e8', 'counter'], ['São Paulo', 'SAO', 'saopaulo', 3, '#f4f2e8', '#e30613', 'possession'], ['Fluminense', 'FLU', 'rio', 3, '#7a1f3d', '#00613c', 'possession'], ['Atlético Mineiro', 'CAM', 'belohorizonte', 3, '#252921', '#f4f2e8', 'direct'], ['Corinthians', 'COR', 'saopaulo', 3, '#f4f2e8', '#252921', 'fortress'], ['Internacional', 'SCI', 'portoalegre', 2, '#e30613', '#f4f2e8', 'counter'], ['Grêmio', 'GRE', 'portoalegre', 2, '#0d80bf', '#252921', 'direct'], ['Santos', 'SAN', 'santos', 2, '#f4f2e8', '#252921', 'flair']]),
+    L('USA', 'MLS', 'United States', -3, 'namerica', [['Inter Miami', 'MIA', 'miami', 3, '#f7b5cd', '#231f20', 'possession'], ['LAFC', 'LAFC', 'losangeles', 3, '#252921', '#c39e6d', 'counter'], ['LA Galaxy', 'LAG', 'losangeles', 3, '#00245d', '#ffd200', 'flair'], ['Columbus Crew', 'CLB', 'columbus', 2, '#fedd00', '#252921', 'possession'], ['Seattle Sounders', 'SEA', 'seattle', 2, '#5d9741', '#005595', 'press'], ['FC Cincinnati', 'CIN', 'cincinnati', 2, '#003087', '#fe5000', 'press'], ['New York City FC', 'NYC', 'newyork', 2, '#6cace4', '#041e42', 'possession'], ['Atlanta United', 'ATL', 'atlanta', 2, '#80000a', '#252921', 'counter'], ['Orlando City', 'ORL', 'orlando', 2, '#633492', '#f4f2e8', 'flair'], ['New York Red Bulls', 'RBNY', 'newyork', 1, '#f4f2e8', '#ed1e36', 'press']]),
+    L('JPN', 'J1 League', 'Japan', -4, 'asia', [['Vissel Kobe', 'KOB', 'kobe', 2, '#9b1b30', '#f4f2e8', 'press'], ['Yokohama F. Marinos', 'YFM', 'yokohama', 2, '#004098', '#f4f2e8', 'counter'], ['Kawasaki Frontale', 'KAW', 'kawasaki', 2, '#23b7e5', '#252921', 'possession'], ['Sanfrecce Hiroshima', 'HIR', 'hiroshima', 2, '#5c2d91', '#f4f2e8', 'press'], ['Kashima Antlers', 'KAS', 'kashima', 2, '#b71c1c', '#252921', 'fortress'], ['Urawa Red Diamonds', 'URA', 'saitama', 2, '#e60012', '#252921', 'direct'], ['Gamba Osaka', 'GAM', 'osaka', 1, '#0055a4', '#252921', 'possession'], ['Cerezo Osaka', 'CER', 'osaka', 1, '#e4007f', '#002d62', 'counter'], ['FC Tokyo', 'FCT', 'tokyo', 1, '#0b2a7f', '#e60012', 'flair'], ['Nagoya Grampus', 'NAG', 'nagoya', 1, '#d80c18', '#f2c94c', 'fortress']])
+  ].map(league => [league.id, league]));
+  const CLUBS = Object.fromEntries(Object.values(LEAGUES).flatMap(league => league.clubs).map(club => [club.id, club]));
+  const clubRating = club => 56 + club.tier * 5 + LEAGUES[club.league].mod;
+  const clubsIn = cityId => Object.values(CLUBS).filter(club => club.city === cityId);
+  // Youth academies for countries without a league here (real clubs' academies).
+  const ACADEMIES = {
+    BEL: [['Anderlecht', 'AND', '#4b2884', '#f4f2e8'], ['Club Brugge', 'CLU', '#0070c0', '#252921'], ['KRC Genk', 'GNK', '#1e40af', '#f4f2e8'], ['Standard Liège', 'STL', '#e30613', '#f4f2e8'], ['KAA Gent', 'GNT', '#0b3a87', '#f4f2e8'], ['Royal Antwerp', 'ANT', '#e30613', '#f2c94c']],
+    CRO: [['Dinamo Zagreb', 'DIN', '#0033a0', '#f4f2e8'], ['Hajduk Split', 'HAJ', '#f4f2e8', '#0033a0'], ['HNK Rijeka', 'RIJ', '#f4f2e8', '#00aeef'], ['NK Osijek', 'OSI', '#0051a5', '#f4f2e8'], ['Lokomotiva Zagreb', 'LOK', '#003da5', '#e30613'], ['HNK Gorica', 'GOR', '#e30613', '#252921']],
+    ARG: [['Boca Juniors', 'BOC', '#003da5', '#f2c94c'], ['River Plate', 'RIV', '#f4f2e8', '#e30613'], ['Racing Club', 'RAC', '#8fc1e3', '#f4f2e8'], ['Independiente', 'IND', '#e30613', '#f4f2e8'], ['San Lorenzo', 'SLO', '#0033a0', '#e30613'], ['Estudiantes', 'EDL', '#e30613', '#f4f2e8']],
+    MEX: [['Club América', 'AME', '#f2c94c', '#003da5'], ['Chivas', 'CHI', '#e30613', '#f4f2e8'], ['Cruz Azul', 'CRU', '#0033a0', '#f4f2e8'], ['Pumas UNAM', 'PUM', '#002b5c', '#c9a84c'], ['Monterrey', 'MTY', '#002b5c', '#f4f2e8'], ['Tigres UANL', 'TIG', '#f2c94c', '#003da5']],
+    NGA: [['Enyimba', 'ENY', '#003da5', '#f4f2e8'], ['Rangers International', 'RAN', '#e30613', '#f4f2e8'], ['Kano Pillars', 'KAN', '#f2c94c', '#3c7a4a'], ['Shooting Stars', 'SHO', '#0033a0', '#f4f2e8'], ['Rivers United', 'RIU', '#3c7a4a', '#f4f2e8'], ['Remo Stars', 'REM', '#e30613', '#f2c94c']],
+    SEN: [['ASC Jaraaf', 'JAR', '#3c7a4a', '#f4f2e8'], ['Génération Foot', 'GEF', '#f2c94c', '#252921'], ['Casa Sports', 'CAS', '#e30613', '#f4f2e8'], ['Teungueth FC', 'TFC', '#e07b39', '#252921'], ['AS Pikine', 'PIK', '#003da5', '#f4f2e8'], ['US Gorée', 'GOE', '#e30613', '#f2c94c']],
+    MAR: [['Wydad AC', 'WAC', '#e30613', '#f4f2e8'], ['Raja Casablanca', 'RCA', '#00a650', '#f4f2e8'], ['AS FAR', 'FAR', '#252921', '#e30613'], ['RS Berkane', 'RSB', '#e07b39', '#252921'], ['FUS Rabat', 'FUS', '#0033a0', '#f4f2e8'], ['Maghreb Fès', 'MAS', '#f2c94c', '#252921']],
+    KOR: [['FC Seoul', 'SEO', '#e30613', '#252921'], ['Ulsan HD', 'ULS', '#003da5', '#f2c94c'], ['Jeonbuk Hyundai Motors', 'JEO', '#00a650', '#f4f2e8'], ['Pohang Steelers', 'POH', '#e30613', '#252921'], ['Suwon Samsung Bluewings', 'SUW', '#003da5', '#f4f2e8'], ['Daegu FC', 'DAE', '#8fc1e3', '#f4f2e8']]
+  };
+
+  // Mentors are real legends and current stars. Their lines are invented coaching tips, never quotes.
+  const P = (id, name, kind, country, at, drill, stats, unlock, look, intro, extra = {}) => ({ id, name, kind, country, at, drill, stats, unlock, look: { boots: 0, ...look }, intro, ...extra });
   const MENTORS = [
-    { id: 'price', at: 'london', name: 'Danny Price', nick: 'Hawkeye', country: 'ENG', kind: 'Current star', city: 'London', drill: 'cross', stats: ['crossing', 'vision'], unlock: 1, look: { skin: 1, hair: 1, hairColor: 2 }, kit: ['#b8483a', '#f4f2e8'], intro: 'Crossing is geometry. Pick the runner, not the space.' },
-    { id: 'ruiz', at: 'madrid', name: 'Mateo Ruiz', nick: 'El Cohete', country: 'ARG', kind: 'Current star', city: 'Madrid', drill: 'long', stats: ['longShots', 'shotPower'], unlock: 1, look: { skin: 2, hair: 3, hairColor: 0 }, kit: ['#f4f2e8', '#d9a441'], intro: 'From thirty yards, the keeper is just a spectator. Strike it clean.' },
-    { id: 'takeda', at: 'tokyo', name: 'Ren Takeda', nick: 'Swift', country: 'JPN', kind: 'Current star', city: 'Tokyo', drill: 'slalom', variant: 'fast', stats: ['agility', 'acceleration'], unlock: 1, look: { skin: 0, hair: 4, hairColor: 0 }, kit: ['#26365e', '#d9a441'], intro: 'Quick feet, quicker decisions. Keep up if you can.' },
-    { id: 'brooks', at: 'newyork', name: 'Tyler Brooks', nick: 'The Motor', country: 'USA', kind: 'Current star', city: 'New York', drill: 'endurance', stats: ['stamina', 'sprintSpeed'], unlock: 1, look: { skin: 3, hair: 0, hairColor: 0 }, kit: ['#26365e', '#b8483a'], intro: 'Anyone can sprint once. Do it in the 90th minute.' },
-    { id: 'obi', at: 'lagos', name: 'Emeka Obi', nick: 'Lightning', country: 'NGA', kind: 'Legend', city: 'Lagos', drill: 'sprint', stats: ['acceleration', 'sprintSpeed'], unlock: 2, look: { skin: 4, hair: 5, hairColor: 0 }, kit: ['#3c7a4a', '#f4f2e8'], intro: 'The first three steps win the race. Left, right, left — no wasted feet.' },
-    { id: 'moreau', at: 'marseille', name: 'Yanis Moreau', nick: 'Silk', country: 'FRA', kind: 'Legend', city: 'Marseille', drill: 'slalom', stats: ['ballControl', 'agility'], unlock: 2, look: { skin: 3, hair: 2, hairColor: 0 }, kit: ['#26365e', '#f4f2e8'], intro: 'The ball is a friend. Keep it close and it never leaves you.' },
-    { id: 'almeida', at: 'lisbon', name: 'Rui Almeida', nick: 'Thunderfoot', country: 'POR', kind: 'Legend', city: 'Lisbon', drill: 'power', stats: ['shotPower', 'longShots'], unlock: 3, look: { skin: 1, hair: 1, hairColor: 0 }, kit: ['#8a2f3c', '#3c7a4a'], intro: 'Hit through the ball. Power without control is just noise.' },
-    { id: 'becker', at: 'munich', name: 'Lars Becker', nick: 'The Iceman', country: 'GER', kind: 'Legend', city: 'Munich', drill: 'finishing', stats: ['finishing', 'footballIQ'], unlock: 3, look: { skin: 0, hair: 1, hairColor: 3 }, kit: ['#f4f2e8', '#252921'], intro: 'Calm head, low corners. The net does the celebrating.' },
-    { id: 'dewit', at: 'amsterdam', name: 'Joost de Wit', nick: 'The Architect', country: 'NED', kind: 'Legend', city: 'Amsterdam', drill: 'pass', stats: ['vision', 'shortPass'], unlock: 4, look: { skin: 0, hair: 3, hairColor: 2 }, kit: ['#e07b39', '#252921'], intro: 'Find the lane before it opens. Then the pass plays itself.' },
-    { id: 'bassani', at: 'milan', name: 'Franco Bassani', nick: 'Il Muro', country: 'ITA', kind: 'Legend', city: 'Milan', drill: 'tackle', stats: ['tackling', 'strength'], unlock: 4, look: { skin: 1, hair: 0, hairColor: 5 }, kit: ['#2f5f8a', '#f4f2e8'], intro: 'Patience. Wait for the heavy touch, then take everything.' },
-    { id: 'ribeiro', at: 'rio', name: 'Dudu Ribeiro', nick: 'O Mágico', country: 'BRA', kind: 'Legend', city: 'Rio de Janeiro', drill: 'combo', stats: ['flair', 'agility'], unlock: 5, look: { skin: 3, hair: 6, hairColor: 0 }, kit: ['#d9a441', '#2f5f8a'], intro: 'Football is music. Feel the rhythm, then play the trick.' },
-    { id: 'han', at: 'seoul', name: 'Han Jae-won', nick: 'The Engine', country: 'KOR', kind: 'Legend', city: 'Seoul', drill: 'endurance', stats: ['stamina', 'strength'], unlock: 5, look: { skin: 0, hair: 1, hairColor: 0 }, kit: ['#b8483a', '#252921'], intro: 'Pace yourself. The race is won by the one who still has legs.' },
-    { id: 'diallo', at: 'dakar', name: 'Moussa Diallo', nick: 'The Tank', country: 'SEN', kind: 'Legend', city: 'Dakar', drill: 'strength', stats: ['strength', 'stamina'], unlock: 6, look: { skin: 5, hair: 0, hairColor: 0 }, kit: ['#f4f2e8', '#3c7a4a'], intro: 'Lower your shoulder, hold your ground — and never fall for a spin.' },
-    { id: 'arrieta', at: 'barcelona', name: 'Iñigo Arrieta', nick: 'El Profesor', country: 'ESP', kind: 'Legend', city: 'Barcelona', drill: 'quiz', stats: ['footballIQ', 'vision'], unlock: 6, look: { skin: 1, hair: 5, hairColor: 5 }, kit: ['#b8483a', '#d9a441'], intro: 'Legs fade. Understanding the game never does. Answer quickly.' }
+    P('henry', 'Thierry Henry', 'Legend', 'FRA', 'london', 'finishing', ['finishing', 'acceleration'], 3, { skin: 4, hair: 5, hairColor: 0, beard: 1 }, 'Attack the space early. Look at the keeper, then pick the corner he cannot reach.'),
+    P('drogba', 'Didier Drogba', 'Legend', 'CIV', 'london', 'strength', ['strength', 'finishing'], 4, { skin: 5, hair: 0, hairColor: 0, beard: 2 }, 'Use your body. Feel the defender first, then hold your ground.'),
+    P('beckham', 'David Beckham', 'Legend', 'ENG', 'manchester', 'cross', ['crossing', 'shotPower'], 2, { skin: 1, hair: 1, hairColor: 3, beard: 1 }, 'Strike across the ball. Pick out the runner before he arrives.'),
+    P('haaland', 'Erling Haaland', 'Current star', 'NOR', 'manchester', 'power', ['shotPower', 'strength'], 1, { skin: 0, hair: 6, hairColor: 3 }, 'Strong first touch, then hit it hard and low.'),
+    P('salah', 'Mohamed Salah', 'Current star', 'EGY', 'liverpool', 'sprint', ['acceleration', 'finishing'], 1, { skin: 3, hair: 2, hairColor: 0, beard: 2 }, 'Explode out of the first step. Speed wins you half a yard.'),
+    P('vandijk', 'Virgil van Dijk', 'Current star', 'NED', 'liverpool', 'tackle', ['tackling', 'strength'], 1, { skin: 3, hair: 1, hairColor: 0, beard: 2 }, 'Stay on your feet. Wait for the heavy touch, then take the ball.'),
+    P('kane', 'Harry Kane', 'Current star', 'ENG', 'munich', 'finishing', ['finishing', 'longShots'], 1, { skin: 0, hair: 1, hairColor: 1, beard: 1 }, 'Set your body early and pass the ball into the net.'),
+    P('robertocarlos', 'Roberto Carlos', 'Legend', 'BRA', 'madrid', 'power', ['shotPower', 'longShots'], 3, { skin: 3, hair: 5, hairColor: 0 }, 'Long run-up, laces through the ball. Trust the swerve.'),
+    P('xavi', 'Xavi Hernández', 'Legend', 'ESP', 'barcelona', 'quiz', ['footballIQ', 'vision'], 6, { skin: 1, hair: 1, hairColor: 1, beard: 1 }, 'Think before the ball arrives. The game is about space and time.'),
+    P('mbappe', 'Kylian Mbappé', 'Current star', 'FRA', 'paris', 'sprint', ['sprintSpeed', 'acceleration'], 1, { skin: 4, hair: 0, hairColor: 0 }, 'Short steps, then long strides. Accelerate through the line.'),
+    P('zidane', 'Zinedine Zidane', 'Legend', 'FRA', 'marseille', 'slalom', ['ballControl', 'vision'], 5, { skin: 1, hair: 5, hairColor: 0, beard: 1 }, 'Keep the ball close. Let it move with you, not away from you.'),
+    P('pirlo', 'Andrea Pirlo', 'Legend', 'ITA', 'turin', 'pass', ['vision', 'shortPass'], 4, { skin: 1, hair: 3, hairColor: 0, beard: 2 }, 'Lift your head. Find the pass nobody else sees.'),
+    P('maldini', 'Paolo Maldini', 'Legend', 'ITA', 'milan', 'tackle', ['tackling', 'footballIQ'], 4, { skin: 1, hair: 1, hairColor: 5 }, 'Read the attacker. Positioning first, tackle last.'),
+    P('totti', 'Francesco Totti', 'Legend', 'ITA', 'rome', 'long', ['longShots', 'vision'], 3, { skin: 1, hair: 1, hairColor: 1, beard: 1 }, 'Keeper off his line? That is your chance from distance.'),
+    P('ronaldo', 'Cristiano Ronaldo', 'Current star', 'POR', 'lisbon', 'long', ['longShots', 'shotPower'], 1, { skin: 2, hair: 1, hairColor: 0 }, 'Practise the strike every day. Power, with perfect technique.'),
+    P('bergkamp', 'Dennis Bergkamp', 'Legend', 'NED', 'amsterdam', 'pass', ['shortPass', 'ballControl'], 4, { skin: 0, hair: 1, hairColor: 5 }, 'Your first touch decides everything. Make it count.'),
+    P('debruyne', 'Kevin De Bruyne', 'Current star', 'BEL', 'brussels', 'cross', ['crossing', 'vision'], 1, { skin: 0, hair: 1, hairColor: 4, beard: 1 }, 'Whip it into the space between the keeper and the defenders.'),
+    P('modric', 'Luka Modrić', 'Current star', 'CRO', 'zagreb', 'endurance', ['stamina', 'vision'], 1, { skin: 0, hair: 3, hairColor: 3 }, 'Keep running, keep thinking. Stamina wins the second half.'),
+    P('ronaldinho', 'Ronaldinho', 'Legend', 'BRA', 'rio', 'combo', ['flair', 'agility'], 5, { skin: 4, hair: 3, hairColor: 0 }, 'Play with joy. A trick only works if you believe in it.', { acc: { headband: true } }),
+    P('messi', 'Lionel Messi', 'Current star', 'ARG', 'rosario', 'slalom', ['agility', 'ballControl'], 1, { skin: 1, hair: 1, hairColor: 1, beard: 2 }, 'Stay low, keep it close, change direction late.', { variant: 'fast' }),
+    P('pulisic', 'Christian Pulisic', 'Current star', 'USA', 'newyork', 'endurance', ['stamina', 'acceleration'], 1, { skin: 0, hair: 1, hairColor: 1 }, 'Keep your legs fresh. Pace yourself, then burst.'),
+    P('marquez', 'Rafael Márquez', 'Legend', 'MEX', 'guadalajara', 'strength', ['strength', 'tackling'], 2, { skin: 2, hair: 3, hairColor: 0, beard: 1 }, 'Win the duel with your timing and your shoulder.'),
+    P('okocha', 'Jay-Jay Okocha', 'Legend', 'NGA', 'lagos', 'combo', ['flair', 'ballControl'], 2, { skin: 5, hair: 0, hairColor: 0, beard: 1 }, 'Football is for fun. Dance with the ball.'),
+    P('mane', 'Sadio Mané', 'Current star', 'SEN', 'dakar', 'sprint', ['sprintSpeed', 'stamina'], 1, { skin: 5, hair: 0, hairColor: 0, beard: 1 }, 'Fast feet, fast mind. Run like the game depends on it.'),
+    P('hakimi', 'Achraf Hakimi', 'Current star', 'MAR', 'casablanca', 'endurance', ['stamina', 'crossing'], 1, { skin: 3, hair: 2, hairColor: 0, beard: 1 }, 'Up and down the wing all game. Your engine is your weapon.'),
+    P('mitoma', 'Kaoru Mitoma', 'Current star', 'JPN', 'tokyo', 'slalom', ['agility', 'acceleration'], 1, { skin: 0, hair: 1, hairColor: 0 }, "Lean, drop the shoulder, go. Study the defender's balance.", { variant: 'fast' }),
+    P('son', 'Son Heung-min', 'Current star', 'KOR', 'seoul', 'finishing', ['finishing', 'longShots'], 1, { skin: 0, hair: 1, hairColor: 0 }, 'Both feet. Strike from anywhere.')
   ];
+  const SHORT = { xavi: 'Xavi', vandijk: 'Van Dijk', robertocarlos: 'Roberto Carlos', son: 'Son', ronaldinho: 'Ronaldinho', okocha: 'Okocha' };
+  for (const m of MENTORS) { m.kit = COUNTRY_KIT(m.country); m.city = CITY[m.at].name; m.nick = SHORT[m.id] || m.name.split(' ').pop(); }
+  function COUNTRY_KIT(id) { const c = COUNTRIES.find(item => item.id === id); return c ? c.kit : EXTRA_FLAGS[id].kit; }
   const MENTOR = Object.fromEntries(MENTORS.map(m => [m.id, m]));
   const LESSON_LEVEL = [1, 3, 6, 10, 14];
   const LESSON_NAME = ['Basics', 'Sharpen', 'Under Pressure', 'Elite', 'Masterclass'];
@@ -287,22 +249,29 @@ const StrikerLogic = (() => {
   }
   const ovr = career => overall(career.stats, career.playPos);
   const norm = value => clamp((value - 40) / 59, 0, 1);
+  const freshSeason = () => ({ apps: 0, goals: 0, assists: 0, tackles: 0, ratingSum: 0 });
+  const freshWorld = home => ({ city: home, home, day: 1, hour: 8, energy: 100, x: null, y: null, dir: 'down', played: false, daily: {}, quests: {} });
+  const freshLife = () => ({
+    followers: 120, owned: {}, outfit: { top: 'tee-white', bottom: 'jeans-blue', shoes: 'sneaker-white', hat: null, glasses: null, chain: null, watch: null },
+    phone: 'basic', cars: [], carAt: null, homes: {}, savings: 0, agent: null, tx: [], posts: [], photos: [], threads: {}, news: [], wallpaper: 0, interview: 0, inCar: false
+  });
+  const homeCityFor = career => career.youth ? HOME_CITY[career.country] : CLUBS[career.club].city;
 
-  function newCareer({ name, country, position, look }) {
+  function newCareer({ name, country, position, look = {} }) {
     const c = COUNTRY[country], p = POSITIONS[position];
     const stats = {};
     const height = HEIGHTS[look.height] ? look.height : 'Average';
     for (const main of MAINS) for (const sub of SUBS[main]) stats[sub] = clamp(46 + p.profile[main] + (p.bias[sub] || 0) + (c.trait[sub] || 0) + (HEIGHTS[height].mods[sub] || 0), 25, 72);
     const home = HOME_CITY[country];
     const career = {
-      v: 2, name, country, position, playPos: position, look: { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats,
-      money: 600, form: 60, boots: [0, 1, 2, 3, 4], world: freshWorld(home),
-      level: 1, xp: 0, sp: 2, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
+      v: 3, name, country, position, playPos: position,
+      look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats,
+      money: 600, form: 60, boots: [0, 1, 2, 3, 4], world: freshWorld(home), life: freshLife(),
+      level: 1, xp: 0, sp: 3, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
       history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} }
     };
-    // Every career starts with the position's first one-star move, equipped.
     const first = p.moves.find(id => MOVES[id].stars === 1);
     career.unlocked['move:' + first] = true;
     career.equipped = [first];
@@ -311,12 +280,25 @@ const StrikerLogic = (() => {
     message(career, 'Welcome to the academy', `${career.league.teams[0].name} have handed you a youth contract. Train with mentors, play well, and the scouts will come.`);
     return career;
   }
-  const freshSeason = () => ({ apps: 0, goals: 0, assists: 0, tackles: 0, ratingSum: 0 });
-  const freshWorld = home => ({ city: home, home, day: 1, hour: 8, energy: 100, x: null, y: null, dir: 'down', played: false, daily: {}, quests: {} });
-  const homeCityFor = career => career.youth ? HOME_CITY[career.country] : LEAGUE_CITY[CLUBS[career.club].league];
   function message(career, title, body) {
     career.inbox.unshift({ title, body, when: `S${career.season} · W${career.week}` });
-    career.inbox.length = Math.min(career.inbox.length, 14);
+    career.inbox.length = Math.min(career.inbox.length, 20);
+  }
+
+  // ---------- Calendar ----------
+  const seasonLabel = season => `${2025 + season}/${String(2026 + season).slice(-2)}`;
+  const seasonLength = career => career.league ? career.league.fixtures.length : 10;
+  const intlWeeks = career => { const n = seasonLength(career); return [Math.round(n * .3), Math.round(n * .7)]; };
+  function dateFor(season, week, day) {
+    const year = 2025 + season;
+    const start = new Date(Date.UTC(year, 7, 1));
+    while (start.getUTCDay() !== 1) start.setUTCDate(start.getUTCDate() + 1);
+    start.setUTCDate(start.getUTCDate() + (week - 1) * 7 + (day - 1));
+    return { d: start.getUTCDate(), m: start.getUTCMonth(), y: start.getUTCFullYear() };
+  }
+  function dateText(career, day = career.world?.day || 1, week = career.week) {
+    const dt = dateFor(career.season, Math.min(week, seasonLength(career) + 1), day);
+    return `${DAYS[day - 1]} ${dt.d} ${MONTHS[dt.m]}`;
   }
 
   // ---------- Levels and XP ----------
@@ -324,72 +306,42 @@ const StrikerLogic = (() => {
   function addXP(career, amount) {
     const gained = [];
     career.xp += Math.round(amount * (1 + (effects(career).xpBoost || 0)));
-    while (career.level < 40 && career.xp >= xpNeeded(career.level)) {
+    while (career.level < 60 && career.xp >= xpNeeded(career.level)) {
       career.xp -= xpNeeded(career.level);
       career.level++;
-      const points = career.level % 5 === 0 ? 2 : 1;
+      const points = career.level % 5 === 0 ? 3 : 2;
       career.sp += points;
       gained.push({ level: career.level, points });
     }
-    if (career.level >= 40) career.xp = 0;
+    if (career.level >= 60) career.xp = 0;
     return gained;
   }
   const REP_TITLES = [[0, 'Unknown'], [50, 'Prospect'], [150, 'Rising Star'], [300, 'Established'], [500, 'Star'], [750, 'World Class'], [900, 'Icon']];
   const repTitle = rep => (REP_TITLES.filter(([min]) => rep >= min).pop() || REP_TITLES[0])[1];
 
   // ---------- Skill trees ----------
-  function positionNodes(career) {
-    const nodes = [];
-    const seen = new Set();
-    for (const pos of [career.position, ...career.learned]) {
-      for (const id of POSITIONS[pos].moves) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const move = MOVES[id];
-        nodes.push({ id: 'move:' + id, tab: 'moves', kind: 'move', move: id, name: move.name, stars: move.stars, via: pos, cost: MOVE_COST[move.stars], req: { level: MOVE_LEVEL[move.stars] }, desc: `${'★'.repeat(move.stars)} skill move${pos === career.position ? '' : ' · learned from ' + pos}. Input: ${move.combo.map(d => ARROW[d]).join(' ')}` });
-      }
-    }
-    const tree = GROUP_TREE[POSITIONS[career.position].group];
-    tree.perks.forEach((id, i) => nodes.push({ id: 'perk:' + id, tab: 'perks', kind: 'perk', perk: id, name: PERKS[id].name, desc: PERKS[id].desc, cost: i + 1, req: { level: [1, 4, 9][i], nodes: i ? ['perk:' + tree.perks[i - 1]] : [] }, col: i, row: 0 }));
-    tree.gear.forEach((id, i) => nodes.push({ id: 'acc:' + id, tab: 'perks', kind: 'acc', acc: id, name: ACCESSORIES[id], desc: 'Accessory for your kit. Toggle it in the Player locker.', cost: i + 1, req: { level: [2, 12][i], nodes: i ? ['acc:' + tree.gear[0]] : [] }, col: i, row: 1 }));
-    POSITIONS[career.position].learn.forEach(pos => {
-      const learned = career.learned.includes(pos);
-      nodes.push({ id: 'learn:' + pos, tab: 'allround', kind: 'learn', pos, name: 'Learn ' + pos, desc: `Play as ${POSITIONS[pos].name}. Opens its skill moves (${POSITIONS[pos].moves.filter(m => !POSITIONS[career.position].moves.includes(m)).map(m => MOVES[m].name).join(', ') || 'none new'}) and +1 move slot.`, cost: 3, req: { level: learned ? 0 : 6 + 5 * career.learned.length } });
-    });
-    return nodes;
+  function treeInfo(career) {
+    const club = career.youth ? null : CLUBS[career.club];
+    return {
+      group: POSITIONS[career.position].group, primary: career.position, learned: career.learned, pool: movePool(career),
+      positions: POSITION_ORDER.map(id => ({ id, name: POSITIONS[id].name, group: POSITIONS[id].group })).filter(p => career.learned.includes(p.id) || POSITIONS[career.position].learn.includes(p.id) || p.id === career.position),
+      learnable: POSITIONS[career.position].learn, country: COUNTRY[career.country], clubId: club?.id, clubStyle: club?.style, youth: career.youth
+    };
   }
-  function countryNodes(career) {
-    const c = COUNTRY[career.country];
-    return [
-      { id: 'ctry:colours', kind: 'acc', acc: 'nationalWristband', name: 'National Colours', desc: `${/^[AEIOU]/.test(c.name) ? 'An' : 'A'} ${c.name} wristband for your kit.`, cost: 1, req: { level: 1 }, col: 0, row: 0 },
-      { id: 'ctry:heritage', kind: 'perk', name: c.heritage.name, desc: c.heritage.desc, fx: c.heritage.fx, cost: 1, req: { level: 2 }, col: 0, row: 1 },
-      { id: 'ctry:boots', kind: 'acc', acc: 'nationalBoots', name: 'National Boots', desc: `Boots in ${c.name} colours.`, cost: 2, req: { level: 4, nodes: ['ctry:colours'] }, col: 1, row: 0 },
-      { id: 'ctry:callup', kind: 'callup', name: 'Call-Up', desc: `Join the ${c.name} squad. Two international matches each season, big reputation gains.`, cost: 2, req: { level: 6, ovr: 66, rep: 80, nodes: ['ctry:heritage'] }, col: 1, row: 1 },
-      { id: 'ctry:hero', kind: 'perk', name: 'National Hero', desc: '+10% XP and +0.2 match rating.', fx: { xpBoost: .1, ratingBoost: .2 }, cost: 3, req: { level: 12, ovr: 76, caps: 3, nodes: ['ctry:callup', 'ctry:boots'] }, col: 2, row: 0.5 }
-    ].map(node => ({ ...node, tab: 'country' }));
-  }
-  function clubNodes(career) {
-    if (career.youth) return [];
-    const club = CLUBS[career.club], style = STYLES[club.style], key = 'club:' + club.id + ':';
-    return [
-      { id: key + 'a', kind: 'perk', name: style.a.name, desc: style.a.desc, fx: style.a.fx, cost: 1, req: { level: 1 }, col: 0, row: 0 },
-      { id: key + 'fans', kind: 'perk', name: 'Fan Favourite', desc: '+25% reputation from matches.', fx: { repBoost: .25 }, cost: 1, req: { level: 1, apps: 2 }, col: 0, row: 1 },
-      { id: key + 'b', kind: 'perk', name: style.b.name, desc: style.b.desc, fx: style.b.fx, cost: 2, req: { level: 3, apps: 4, nodes: [key + 'a'] }, col: 1, row: 0 },
-      { id: key + 'captain', kind: 'acc', acc: 'captainArmband', name: 'Club Captain', desc: "Captain's armband and +1 team rating.", fx: { teamBoost: 1 }, cost: 2, req: { level: 5, apps: 10, nodes: [key + 'fans'] }, col: 1, row: 1 },
-      { id: key + 'icon', kind: 'perk', name: 'Club Icon', desc: '+1 skill move slot while you play here.', fx: { moveSlots: 1 }, cost: 3, req: { level: 8, apps: 18, nodes: [key + 'b', key + 'captain'] }, col: 2, row: 0.5 }
-    ].map(node => ({ ...node, tab: 'club' }));
-  }
-  const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
-  const allNodes = career => [...positionNodes(career), ...countryNodes(career), ...clubNodes(career)];
-
+  const trees = career => TR.build(treeInfo(career));
+  const allNodes = career => trees(career).nodes;
+  const knowsStars = (career, stars) => Object.keys(career.unlocked).some(id => id.startsWith('move:') && MOVES[id.slice(5)]?.stars >= stars);
   function lockReason(career, node) {
     if (career.unlocked[node.id]) return 'Unlocked';
+    if (node.restricted) return node.restricted;
     const req = node.req || {};
     if (req.level && career.level < req.level) return `Reach level ${req.level}`;
     if (req.ovr && ovr(career) < req.ovr) return `Reach ${req.ovr} overall`;
     if (req.rep && career.rep < req.rep) return `Reach ${req.rep} reputation`;
     if (req.apps && career.apps < req.apps) return `Play ${req.apps} matches for this club`;
     if (req.caps && career.intl.caps < req.caps) return `Win ${req.caps} international caps`;
+    if (req.learned && career.learned.length < req.learned) return `Learn ${req.learned} position${req.learned > 1 ? 's' : ''} first`;
+    if (req.anyMove && !knowsStars(career, req.anyMove)) return `Unlock a ${req.anyMove}★ move first`;
     const missing = (req.nodes || []).find(id => !career.unlocked[id]);
     if (missing) return 'Unlock the previous skill first';
     if (career.sp < node.cost) return `Needs ${node.cost} skill point${node.cost > 1 ? 's' : ''}`;
@@ -401,19 +353,17 @@ const StrikerLogic = (() => {
     career.sp -= node.cost;
     career.unlocked[node.id] = true;
     if (node.kind === 'learn') career.learned.push(node.pos);
-    if (node.kind === 'acc') career.acc[node.acc] = true;
-    if (node.kind === 'callup') { career.intl.called = true; message(career, 'International call-up', `You are in the ${COUNTRY[career.country].name} squad. Internationals are in weeks 3 and 7.`); }
+    if (node.acc) career.acc[node.acc] = true;
+    if (node.kind === 'callup') { career.intl.called = true; const [a, b] = intlWeeks(career); message(career, 'International call-up', `You are in the ${COUNTRY[career.country].name} squad. Internationals are on Wednesdays in weeks ${a} and ${b}.`); }
     if (node.kind === 'move' && career.equipped.length < moveSlots(career)) career.equipped.push(node.move);
     return true;
   }
   function effects(career) {
     const fx = {};
     const add = more => { for (const key in more) fx[key] = (fx[key] || 0) + more[key]; };
-    for (const node of allNodes(career)) {
-      if (!career.unlocked[node.id]) continue;
-      if (node.kind === 'perk' && node.perk) add(PERKS[node.perk].fx);
-      if (node.fx) add(node.fx);
-    }
+    for (const node of allNodes(career)) if (career.unlocked[node.id] && node.fx) add(node.fx);
+    if (career.life) for (const id of Object.keys(career.life.owned)) { const item = SH.ITEM[id]; if (item && item.fx && SH.isActive(career, item)) add(item.fx); }
+    if (career.life?.agent) add(SH.AGENTS[career.life.agent]?.fx || {});
     return fx;
   }
   const moveSlots = career => POSITIONS[career.position].slots + career.learned.length + (effects(career).moveSlots || 0);
@@ -432,10 +382,11 @@ const StrikerLogic = (() => {
   }
   function ownedAccessories(career) {
     const owned = new Set();
-    for (const node of allNodes(career)) if (node.kind === 'acc' && career.unlocked[node.id]) owned.add(node.acc);
+    for (const node of allNodes(career)) if (node.acc && career.unlocked[node.id]) owned.add(node.acc);
     return owned;
   }
   const playablePositions = career => [career.position, ...career.learned];
+  const maxEnergy = career => 100 + (effects(career).maxEnergy || 0) + SH.homeEnergy(career);
 
   // ---------- Mentors ----------
   function mentorUnlockLevel(career, mentor) { return mentor.country === career.country ? 1 : mentor.unlock; }
@@ -465,11 +416,12 @@ const StrikerLogic = (() => {
     raise(mentor.stats[0], p1 - p0);
     raise(mentor.stats[1], s1 - s0);
     const improved = best > previous;
+    let bonusSp = 0;
     if (improved) career.rep = Math.min(1000, career.rep + medal * 2);
-    // Full XP only when a medal improves, so replays cannot farm levels.
+    if (improved && best === 3) { career.sp += 1; bonusSp = 1; }
     const xp = improved ? 30 + 15 * tier + medal * 10 : 10;
     const levels = addXP(career, xp);
-    return { gains, levels, medal, improved, xp };
+    return { gains, levels, medal, improved, xp, bonusSp };
   }
 
   // ---------- Leagues ----------
@@ -488,22 +440,20 @@ const StrikerLogic = (() => {
   }
   const freshTable = teams => Object.fromEntries(teams.map(team => [team.id, { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
   function youthLeague(countryId) {
-    const c = COUNTRY[countryId];
+    const c = COUNTRY[countryId], home = HOME_CITY[countryId];
     let teams;
     if (c.league) {
       const clubs = LEAGUES[c.league].clubs;
-      const order = [3, 0, 1, 2, 4, 5];
-      teams = order.map((index, i) => ({ id: 'Y' + i, name: clubs[index].name + ' U18', short: clubs[index].short, colors: clubs[index].colors, rating: 48 + Math.round(clubs[index].tier * 1.6), parent: clubs[index].id }));
-    } else {
-      const palette = [[c.kit[0], c.kit[1]], ['#2f5f8a', '#f4f2e8'], ['#b8483a', '#252921'], ['#3c6045', '#d9a441'], ['#5b3a6e', '#f4f2e8'], ['#d9a441', '#252921']];
-      teams = c.cities.map((city, i) => ({ id: 'Y' + i, name: city + ' Academy', short: city.replace(/[^A-Za-zÀ-ÿ]/g, '').slice(0, 3).toUpperCase(), colors: palette[i], rating: [52, 55, 50, 53, 49, 51][i] }));
-    }
-    return { id: 'youth', name: `${c.name} · Youth League`, teams, table: freshTable(teams), fixtures: roundRobin(6), results: [] };
+      const academy = clubs.find(club => club.city === home) || clubs[0];
+      const others = clubs.filter(club => club !== academy).slice(0, 5);
+      teams = [academy, ...others].map((club, i) => ({ id: 'Y' + i, name: club.name + ' U18', short: club.short, colors: club.colors, rating: 48 + Math.round(club.tier * 1.6), parent: club.id }));
+    } else teams = ACADEMIES[countryId].map(([name, short, c1, c2], i) => ({ id: 'Y' + i, name: name + ' U18', short, colors: [c1, c2], rating: [54, 55, 52, 53, 50, 51][i] }));
+    return { id: 'youth', name: `${c.name} · U18 League`, teams, table: freshTable(teams), fixtures: roundRobin(6), results: [] };
   }
   function proLeague(leagueId) {
     const league = LEAGUES[leagueId];
-    const teams = league.clubs.map(club => ({ id: club.id, name: club.name, short: club.short, colors: club.colors, rating: clubRating(club) }));
-    return { id: leagueId, name: league.name, teams, table: freshTable(teams), fixtures: roundRobin(6), results: [] };
+    const teams = league.clubs.map(club => ({ id: club.id, name: club.name, short: club.short, colors: club.colors, rating: clubRating(club), city: club.city }));
+    return { id: leagueId, name: `${league.country} · ${league.name}`, teams, table: freshTable(teams), fixtures: roundRobin(teams.length), results: [] };
   }
   function poisson(lambda, rng) {
     const limit = Math.exp(-lambda);
@@ -519,7 +469,7 @@ const StrikerLogic = (() => {
   function record(league, homeId, awayId, hg, ag) {
     const h = league.table[homeId], a = league.table[awayId];
     h.p++; a.p++; h.gf += hg; h.ga += ag; a.gf += ag; a.ga += hg;
-    if (hg > ag) { h.w++; a.l++; h.pts += 3; } else if (hg < ag) { a.w++; h.l++; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
+    if (hg > ag) { h.w++; a.l++; h.pts += 3; } else if (hg < ag) { a.w++; h.l++; h.pts += 0; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
   }
   function standings(league) {
     return league.teams.map(team => ({ team, ...league.table[team.id] }))
@@ -535,10 +485,10 @@ const StrikerLogic = (() => {
     const home = league.teams[pair[0]], away = league.teams[pair[1]];
     return { home, away, isHome: pair[0] === index, us: pair[0] === index ? home : away, them: pair[0] === index ? away : home, round: career.week - 1 };
   }
-  function intlFixture(career, rng = Math.random) {
+  function intlFixture(career) {
     const c = COUNTRY[career.country];
     const key = career.season + ':' + career.week;
-    if (!career.intl.called || ![3, 7].includes(career.week) || career.intl.done[key]) return null;
+    if (!career.intl.called || !intlWeeks(career).includes(career.week) || career.intl.done[key]) return null;
     const others = COUNTRIES.filter(item => item.id !== c.id);
     const opp = others[Math.floor(seeded(career.season * 31 + career.week)() * others.length)];
     const mine = { id: c.id, name: c.name, short: c.id, colors: c.kit, rating: c.nat };
@@ -555,7 +505,6 @@ const StrikerLogic = (() => {
     const share = role === 'Starter' ? .3 : role === 'Rotation' ? .15 : .06;
     return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0) + formEdge(career) * .6;
   }
-  // Plan a match: background goals plus the player's key moments.
   function planMatch(career, fx, rng = Math.random) {
     const role = squadRole(career, fx.us.rating);
     const fxs = effects(career);
@@ -569,21 +518,20 @@ const StrikerLogic = (() => {
     for (let i = 0; i < theirs; i++) events.push({ minute: 1 + Math.floor(rng() * 90), side: 'them', type: 'goal' });
     const pool = POSITIONS[career.playPos].moments;
     const span = (88 - first) / count;
-    for (let i = 0; i < count; i++) {
-      events.push({ minute: Math.round(first + span * i + rng() * span * .8), side: 'me', type: 'moment', moment: pool[Math.floor(rng() * pool.length)] });
-    }
+    for (let i = 0; i < count; i++) events.push({ minute: Math.round(first + span * i + rng() * span * .8), side: 'me', type: 'moment', moment: pool[Math.floor(rng() * pool.length)] });
     events.sort((a, b) => a.minute - b.minute || (a.side === 'me' ? -1 : 1));
     return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, difficulty: clamp((them - us + 8) / 24, 0, 1) };
   }
-  // Rating from moment outcomes and the result.
-  function rateMatch(career, outcome) {
+  function rateMatch(career, outcome, plan) {
+    const fx = effects(career);
     let rating = 6 + (outcome.goals * 1.1) + (outcome.assists * .8) + (outcome.stops * .5) - (outcome.misses * .3);
     rating += outcome.for > outcome.against ? .3 : outcome.for < outcome.against ? -.3 : 0;
-    rating += effects(career).ratingBoost || 0;
+    rating += fx.ratingBoost || 0;
+    if (plan && plan.them.rating >= 78) rating += fx.bigGame || 0;
     return Math.round(clamp(rating, 3, 10) * 10) / 10;
   }
   function finishMatch(career, plan, outcome, rng = Math.random) {
-    const rating = rateMatch(career, outcome);
+    const rating = rateMatch(career, outcome, plan);
     const win = outcome.for > outcome.against, draw = outcome.for === outcome.against;
     const fxs = effects(career);
     const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0)) * (1 + (fxs.repBoost || 0))));
@@ -606,7 +554,10 @@ const StrikerLogic = (() => {
     if (rating >= 8.5) t.motm++;
     const bonus = win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
     career.money += bonus;
-    career.form = clamp(Math.round((career.form ?? 60) + (rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6)), 0, 100);
+    if (bonus) logMoney(career, `Win bonus vs ${plan.them.short}`, bonus);
+    const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
+    career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
+    if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
     return { rating, repGain, levels, win, draw, bonus };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
@@ -618,9 +569,21 @@ const StrikerLogic = (() => {
       league.results.push({ week: roundIndex + 1, home: home.id, away: away.id, hg, ag });
     }
   }
+  function logMoney(career, label, amount) {
+    if (!career.life) return;
+    career.life.tx.unshift({ label, amount, when: `S${career.season} W${career.week}` });
+    career.life.tx.length = Math.min(career.life.tx.length, 30);
+  }
   function weeklyIncome(career) {
-    const wage = career.youth ? 300 : Math.max(600, Math.round((clubRating(CLUBS[career.club]) - 50) * 140));
-    return { wage, sponsor: career.rep >= 150 ? Math.round(career.rep / 3) : 0 };
+    const fx = effects(career);
+    const base = career.youth ? 300 : Math.max(800, Math.round((clubRating(CLUBS[career.club]) - 50) ** 2 * 9));
+    const wage = Math.round(base * (1 + (fx.wageBoost || 0)));
+    const followers = career.life ? career.life.followers : 0;
+    const sponsor = career.rep >= 100 || followers >= 2000 ? Math.round((career.rep / 3 + followers / 300) * (1 + (fx.sponsorBoost || 0))) : 0;
+    const agentFee = career.life?.agent ? Math.round(wage * SH.AGENTS[career.life.agent].cut) : 0;
+    const interest = career.life ? Math.round(career.life.savings * .01) : 0;
+    const rent = career.life ? SH.weeklyRent(career) : 0;
+    return { wage, sponsor, agentFee, interest, rent };
   }
   // Sleeping through match day: the team plays without you.
   function missMatch(career, rng = Math.random) {
@@ -631,7 +594,7 @@ const StrikerLogic = (() => {
     career.league.results.push({ week: career.week, home: fx.home.id, away: fx.away.id, hg, ag });
     simulateOthers(career.league, career.week - 1, career.club, rng);
     career.rep = Math.max(0, career.rep - 8);
-    career.form = clamp((career.form ?? 60) - 15, 0, 100);
+    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
     message(career, 'You missed the match', `${fx.us.name} ${ours}–${theirs} ${fx.them.name} without you. The manager is not impressed.`);
     return { for: ours, against: theirs };
@@ -640,19 +603,27 @@ const StrikerLogic = (() => {
   function advanceWeek(career, rng = Math.random) {
     career.week++;
     career.sessions = 2;
-    const pay = weeklyIncome(career);
-    career.money = (career.money || 0) + pay.wage + pay.sponsor;
+    const pay = weeklyIncome(career), n = seasonLength(career);
+    const net = pay.wage + pay.sponsor + pay.interest - pay.agentFee - pay.rent;
+    career.money = (career.money || 0) + net;
+    logMoney(career, 'Wages', pay.wage);
+    if (pay.sponsor) logMoney(career, 'Sponsors', pay.sponsor);
+    if (pay.interest) logMoney(career, 'Savings interest', pay.interest);
+    if (pay.agentFee) logMoney(career, 'Agent fee', -pay.agentFee);
+    if (pay.rent) logMoney(career, 'Rent', -pay.rent);
     career.form = Math.round((career.form ?? 60) + (60 - (career.form ?? 60)) * .15);
+    if (career.life) career.life.followers += Math.round((career.rep * 1.2 + SH.styleScore(career) * 6) * (1 + (effects(career).followerBoost || 0)));
     if (career.world) career.world.played = false;
-    message(career, 'Payday', `+${pay.wage} wage${pay.sponsor ? ` and +${pay.sponsor} from sponsors` : ''}.`);
+    message(career, 'Payday', `+${pay.wage} wage${pay.sponsor ? `, +${pay.sponsor} sponsors` : ''}${pay.interest ? `, +${pay.interest} interest` : ''}${pay.agentFee ? `, −${pay.agentFee} agent` : ''}${pay.rent ? `, −${pay.rent} rent` : ''}.`);
     const events = [];
-    if (career.week === 6) {
+    const open = Math.floor(n / 2) + 1;
+    if (career.week === open) {
       const offers = transferOffers(career, rng, false);
       career.offers = offers.map(offer => ({ ...offer, window: 'mid' }));
-      if (offers.length) { message(career, 'Transfer window open', `${offers.length} club${offers.length > 1 ? 's have' : ' has'} made an offer. The window closes after week 7.`); events.push('window'); }
+      if (offers.length) { message(career, 'Transfer window open', `${offers.length} club${offers.length > 1 ? 's have' : ' has'} made an offer. The window closes after week ${open + 1}.`); events.push('window'); }
     }
-    if (career.week === 8) career.offers = career.offers.filter(offer => offer.window !== 'mid');
-    if (career.week > 10) events.push('season');
+    if (career.week === open + 2) career.offers = career.offers.filter(offer => offer.window !== 'mid');
+    if (career.week > n) events.push('season');
     return events;
   }
   function seasonSummary(career) {
@@ -664,7 +635,7 @@ const StrikerLogic = (() => {
   function endSeason(career, rng = Math.random) {
     const summary = seasonSummary(career);
     career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos });
-    if (summary.champion) career.trophies.push(`${career.league.name} ${career.season}`);
+    if (summary.champion) { career.trophies.push(`${career.league.name} ${seasonLabel(career.season)}`); career.sp += 3; }
     career.offers = transferOffers(career, rng, career.youth).map(offer => ({ ...offer, window: 'summer' }));
     return summary;
   }
@@ -672,19 +643,20 @@ const StrikerLogic = (() => {
   function transferOffers(career, rng = Math.random, guaranteed = false) {
     const rating = ovr(career), c = COUNTRY[career.country];
     const parent = career.youth ? career.league.teams.find(item => item.id === career.club)?.parent : null;
+    const agent = career.life?.agent ? SH.AGENTS[career.life.agent] : null;
     const rows = [];
     for (const league of Object.values(LEAGUES)) for (const club of league.clubs) {
       if (club.id === career.club) continue;
       const r = clubRating(club);
       let link = league.id === c.league ? 30 : c.links.includes(league.id) ? 18 : league.region === c.region ? 4 : -16;
-      if (link < 0) link += Math.min(16, career.rep / 40);
+      if (link < 0) link += Math.min(16, career.rep / 40 + (agent ? agent.reach : 0));
       const fit = rating - r;
-      if (fit < -9 || fit > 16) continue;
-      const score = 40 + link + fit * 2 + career.rep / 25 + (club.tier - 3) * 3 + (club.id === parent ? 30 : 0) + (rng() * 20 - 10);
+      if (fit < -9 - (agent ? 2 : 0) || fit > 16) continue;
+      const score = 40 + link + fit * 2 + career.rep / 25 + (club.tier - 3) * 3 + (club.id === parent ? 30 : 0) + (agent ? agent.reach : 0) + (rng() * 20 - 10);
       rows.push({ club: club.id, score, link });
     }
     rows.sort((a, b) => b.score - a.score);
-    let picked = rows.filter(row => row.score > 52).slice(0, 4);
+    let picked = rows.filter(row => row.score > 52).slice(0, agent ? 5 : 4);
     if (guaranteed && picked.length < 2) {
       const fallback = rows.length ? rows : Object.values(CLUBS).map(club => ({ club: club.id, score: -Math.abs(clubRating(club) - rating) + (club.league === c.league || c.links.includes(club.league) ? 40 : 0), link: 0 })).sort((a, b) => b.score - a.score);
       for (const row of fallback) { if (picked.length >= 2) break; if (!picked.includes(row)) picked.push(row); }
@@ -694,31 +666,22 @@ const StrikerLogic = (() => {
   const roleFor = (rating, clubRatingValue) => { const d = rating - clubRatingValue; return d >= -3 ? 'Starter' : d >= -8 ? 'Rotation' : 'Bench'; };
   function joinClub(career, clubId, rng = Math.random) {
     const old = career.youth ? null : CLUBS[career.club];
-    // Club skills stay with the club; their points come back.
-    if (old) {
-      for (const node of clubNodes(career)) if (career.unlocked[node.id]) { career.sp += node.cost; delete career.unlocked[node.id]; }
-    }
+    if (old) for (const node of allNodes(career)) if (node.tree === 'club' && career.unlocked[node.id]) { career.sp += node.cost; delete career.unlocked[node.id]; }
     const fromYouth = career.youth;
     career.youth = false;
     career.club = clubId;
     career.apps = 0;
     career.offers = [];
     const club = CLUBS[clubId];
-    const midSeason = career.week > 1 && career.week <= 10;
+    const midSeason = career.week > 1 && career.week <= seasonLength(career);
+    const weeksPlayed = career.week - 1;
     career.league = proLeague(club.league);
-    if (midSeason) for (let round = 0; round < career.week - 1; round++) simulateOthers(career.league, round, null, rng);
-    if (midSeason) {
-      // Our new club's earlier results stand; this season's personal stats carry over.
-    }
+    if (midSeason) { career.week = Math.min(career.week, career.league.fixtures.length); for (let round = 0; round < Math.min(weeksPlayed, career.league.fixtures.length); round++) simulateOthers(career.league, round, null, rng); }
     const owned = ownedAccessories(career);
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
-    if (career.world) {
-      career.world.home = LEAGUE_CITY[club.league];
-      career.world.city = career.world.home;
-      career.world.x = career.world.y = null;
-    }
-    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}. The club has moved you to ${CITY[LEAGUE_CITY[club.league]].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
+    if (career.world) { career.world.home = club.city; career.world.city = club.city; career.world.x = career.world.y = null; }
+    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}. You move to ${CITY[club.city].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
   }
   function startSeason(career) {
     career.season++;
@@ -728,30 +691,56 @@ const StrikerLogic = (() => {
     career.seasonStats = freshSeason();
     career.offers = [];
     career.league = career.youth ? youthLeague(career.country) : proLeague(CLUBS[career.club].league);
-    if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: 100, played: false, daily: {} });
+    if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: maxEnergy(career), played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
   }
   function seeded(seed) {
     let s = seed >>> 0 || 1;
     return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   }
+  // Older saves: give them the open world (v2), then real leagues and the new trees (v3).
+  function migrate(career) {
+    if (career.v === 1) {
+      career.v = 2;
+      career.money = 600; career.form = 60; career.boots = [0, 1, 2, 3, 4];
+      career.look = { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: CELEBRATIONS[0], ...career.look };
+      career.world = freshWorld(HOME_CITY[career.country]);
+    }
+    if (career.v === 2) {
+      career.v = 3;
+      career.life = freshLife();
+      career.look = { beard: 0, ...career.look };
+      const week = career.week;
+      if (career.youth) { career.league = youthLeague(career.country); career.club = career.league.teams[0].id; }
+      else {
+        if (!CLUBS[career.club]) return null;
+        career.league = proLeague(CLUBS[career.club].league);
+      }
+      career.week = Math.min(week, career.league.fixtures.length);
+      for (let round = 0; round < career.week - 1; round++) simulateOthers(career.league, round, null, seeded(round + 7));
+      const home = homeCityFor(career);
+      career.world = { ...freshWorld(home), day: career.world?.day || 1, hour: career.world?.hour || 8, energy: career.world?.energy ?? 100, played: !!career.world?.played };
+      // Skill points from nodes that no longer exist come back.
+      const valid = new Set(allNodes(career).map(n => n.id));
+      for (const id of Object.keys(career.unlocked)) if (!valid.has(id)) { delete career.unlocked[id]; career.sp += 1; }
+      career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]);
+    }
+    return career;
+  }
   function validate(data) {
     try {
-      const career = typeof data === 'string' ? JSON.parse(data) : data;
-      if (career && career.v === 1) {
-        // Version 1 saves predate the open world: give them a city, a wallet and form.
-        career.v = 2;
-        career.money = 600; career.form = 60; career.boots = [0, 1, 2, 3, 4];
-        career.look = { skin: 2, hair: 1, hairColor: 0, boots: 0, number: 9, foot: 'Right', height: 'Average', celebration: CELEBRATIONS[0], ...career.look };
-        career.world = freshWorld(career.youth ? HOME_CITY[career.country] : LEAGUE_CITY[CLUBS[career.club]?.league] || HOME_CITY[career.country]);
-      }
-      if (!career || career.v !== 2 || !COUNTRY[career.country] || !POSITIONS[career.position] || !career.league?.teams?.length) return null;
+      let career = typeof data === 'string' ? JSON.parse(data) : data;
+      if (!career || typeof career !== 'object') return null;
+      if (career.v === 1 || career.v === 2) career = migrate(career);
+      if (!career || career.v !== 3 || !COUNTRY[career.country] || !POSITIONS[career.position] || !career.league?.teams?.length) return null;
       for (const sub of ALL_SUBS) if (!Number.isFinite(career.stats?.[sub])) return null;
       for (const key of ['level', 'xp', 'sp', 'rep', 'week', 'season', 'age', 'apps', 'money', 'form']) if (!Number.isFinite(career[key])) return null;
       const w = career.world;
       if (!w || !CITY[w.city] || !CITY[w.home] || !Number.isFinite(w.day) || !Number.isFinite(w.hour) || !Number.isFinite(w.energy)) return null;
-      w.day = clamp(Math.round(w.day), 1, 7); w.hour = clamp(w.hour, 6, 30); w.energy = clamp(w.energy, 0, 100);
+      w.day = clamp(Math.round(w.day), 1, 7); w.hour = clamp(w.hour, 6, 30); w.energy = clamp(w.energy, 0, 200);
       w.daily ||= {}; w.quests ||= {};
+      if (!career.life || typeof career.life !== 'object') career.life = freshLife();
+      career.life = { ...freshLife(), ...career.life, outfit: { ...freshLife().outfit, ...(career.life.outfit || {}) } };
       if (!Array.isArray(career.boots)) career.boots = [0, 1, 2, 3, 4];
       if (!career.league.teams.some(item => item.id === career.club)) return null;
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
@@ -760,11 +749,12 @@ const StrikerLogic = (() => {
   }
 
   return {
-    clamp, MAINS, MAIN_LABEL, SUBS, LABEL, ALL_SUBS, MOVES, MOVE_COST, MOVE_LEVEL, PERKS, ACCESSORIES, POSITIONS, POSITION_ORDER,
-    GROUP_TREE, COUNTRIES, COUNTRY, LEAGUES, CITIES, CITY, LEAGUE_CITY, HOME_CITY, DAYS, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS,
-    distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
-    mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, repTitle, clubRating,
-    positionNodes, countryNodes, clubNodes, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
+    clamp, DISCLAIMER, MAINS, MAIN_LABEL, SUBS, LABEL, ALL_SUBS, MOVES, MOVE_COST, MOVE_LEVEL, ACCESSORIES, POSITIONS, POSITION_ORDER,
+    COUNTRIES, COUNTRY, EXTRA_FLAGS, LEAGUES, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
+    CITIES, CITY, HOME_CITY, DAYS, MONTHS, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
+    distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, freshLife, clubsIn, seasonLength, seasonLabel, intlWeeks, dateText, logMoney,
+    mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, repTitle, clubRating, maxEnergy,
+    trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
     roundRobin, youthLeague, proLeague, simScore, standings, team, fixture, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate

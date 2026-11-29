@@ -17,8 +17,7 @@ const StrikerDrills = (() => {
   function say(d, text, color = C.chalk, time = 1) { d.msg = { text, color, t: time }; }
   function drawMsg(ctx, G, d, y = 78) {
     if (!d.msg || d.msg.t <= 0) return;
-    ctx.font = `800 24px 'Trebuchet MS', 'Segoe UI', sans-serif`;
-    const w = ctx.measureText(d.msg.text).width + 32;
+    const w = StrikerFont.measure(d.msg.text, 24) + 32;
     ctx.fillStyle = '#23352dd9'; ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, y - 24, w, 36, 8); ctx.fill();
     G.text(d.msg.text, W / 2, y + 2, { size: 24, weight: 800, color: d.msg.color, align: 'center' });
   }
@@ -924,7 +923,7 @@ const StrikerDrills = (() => {
         ctx.strokeStyle = '#f4f2e830'; ctx.lineWidth = 2;
         ctx.strokeRect(470, 60, 150, 100); ctx.beginPath(); ctx.moveTo(545, 60); ctx.lineTo(545, 160); ctx.stroke();
         ctx.beginPath(); ctx.arc(545, 110, 18, 0, Math.PI * 2); ctx.stroke();
-        for (const [x, y] of [[500, 90], [510, 130], [590, 85], [575, 125]]) { ctx.fillStyle = '#f4f2e860'; ctx.fillText('x', x, y); }
+        for (const [x, y] of [[500, 90], [510, 130], [590, 85], [575, 125]]) G.text('x', x, y, { size: 13, color: '#f4f2e860' });
         hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `Question ${Math.min(this.i + 1, 5)} / 5 · ${this.pts} pts`);
         const item = picked[Math.min(this.i, picked.length - 1)];
         if (this.phase !== 'play' || !item) return;

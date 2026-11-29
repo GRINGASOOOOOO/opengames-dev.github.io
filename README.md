@@ -40,7 +40,7 @@ Then open <http://127.0.0.1:8080>.
 | Whac-A-Mole | Tap/click; keys 1–9; arrows to select and Space to hit | Three reaction windows; 30-second rounds |
 | Flap | Tap/click the board, Space / Enter / ↑ / W, gamepad A or D-pad up | Gap size and speed; slightly faster as you score |
 | Blocks | Arrows / WASD, X / Z rotate, Space drops; swipe to move, tap to rotate; on-screen buttons; gamepad | Starting level 1, 3, or 6; faster every 10 lines |
-| Football Striker | Walk with arrows / WASD (Shift runs), drag on the left or tap a spot on touch; Space / E / A button to talk and enter; M or Tab opens the phone; menus by tap or arrows + Space; drills show their own controls | Drill difficulty only; your career is kept |
+| Football Striker | Walk or drive with arrows / WASD (Shift runs), drag on the left or tap a spot on touch; Space / E / A button to talk, enter, and get in or out of your car; M or Tab opens the phone; skill trees pan by drag or wheel, Q / E switch trees; menus by tap or arrows + Space; drills show their own controls | Drill difficulty only; your career is kept |
 
 All games have immediate restart, difficulty selection, optional synthesized
 sound, and fullscreen. Escape closes settings or exits fullscreen first; during
@@ -105,8 +105,9 @@ memory/                  DOM cards and original SVG symbols
 whac-a-mole/             DOM holes and original SVG moles
 flap/                    Canvas game and pure flight/collision logic
 blocks/                  Tall canvas well and pure falling-block logic
-football-striker/        640×360 open-world career game: rules/data, pixel art, city
-                         generator and traffic (world.js), drills, screens
+football-striker/        True 640×360 open-world career game with real clubs and mentors
+                         (an unofficial fan game): rules/data, pixel font, skill trees,
+                         shops, phone, pixel art, city generator and traffic, drills
 tests/                   Logic and optional browser checks
 AGENTS.md                Coding-agent entry point and working conventions
 docs/GAME_DEVELOPMENT.md  New-game implementation and evaluation guide

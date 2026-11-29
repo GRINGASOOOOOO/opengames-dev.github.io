@@ -268,3 +268,69 @@ Chromium and Firefox integration, and `tests/input-browser.cjs` for Chromium's
 input and unavailable-API cases. `tests/focus-browser.cjs` covers responsive
 layout, fullscreen, the settings menu, and the fullscreen fallback. For physical playtesting, use the device and
 interaction checklist in section 20 of `PLAN.md`.
+
+## Football Striker real names, 640×360 pixels, trees, towns, shops, phone (2026-11-29, latest)
+
+Scope: D16. New files `font.js`, `trees.js`, `shop.js`, `phone.js`,
+`treeview.js`, `stores.js`; rewritten `logic.js` (real leagues, clubs, cities,
+mentors, save v3), `world.js` (three city sizes, traffic lights, weather),
+`game.js` (fixed 640×360 buffer, pixel font, driving, new screens) and art
+additions. The asset token moved to `2026-11-29.3` on every page; shared code
+did not change.
+
+Environment: Node 22.23, Playwright with Chromium (`SKIP_FIREFOX=1`; Firefox is
+not installed here), `python3 -m http.server`.
+
+Passed:
+
+- `node --test tests/logic.test.cjs`: 29 tests. Football Striker's set was
+  rewritten for v3 (12 tests): starting players for every country and position,
+  real academies (Arsenal U18, Anderlecht U18); 10 leagues × 10 real clubs in
+  their own countries' cities, 27 mentors with kits and coaching tips, the
+  fan-game notice, real calendar dates; 10- and 18-round double round robins;
+  lesson gains (own-country legends and current stars at level 1, foreign
+  legends later, a skill point for a first gold); eight trees with unique ids,
+  valid prerequisites, at least 110 nodes, star order for moves and energy
+  perks; position-restricted moves opening through All-Round; scouting by
+  country and club-skill refunds; wages, rent, savings interest, missed matches;
+  shops (worn clothes, gear bonuses, phone tiers, cars, restaurant menus by
+  country, rent gating for academy players, homes adding energy, bank, agents,
+  money formatting); upgrades from v1 and v2 saves with refunds.
+- `tests/browser.cjs` (Chromium): every page loads with one token; the Football
+  Striker buffer is 640×360 at every responsive size and shown at exactly
+  640×360 CSS px on a 1000 px wide page; a Senegalese striker starts at ASC
+  Jaraaf U18 in Dakar with welcome messages, walks, uses the touch joystick,
+  takes a taxi from the phone map, trains with Sadio Mané (energy 100 → 70,
+  08:00 → 10:15), pauses and restarts the drill, buys an espresso (−€2), opens
+  the skill trees from the phone, sleeps five nights in the home screen, plays
+  Saturday's match to full time and reloads the save. Other games still pass.
+- `tests/input-browser.cjs` (Chromium): passes.
+- `tests/focus-browser.cjs` (Chromium): all seven viewport sizes with native
+  fullscreen pass. It first hung at 320×568: a longer controls hint made the
+  settings panel taller than the screen, covering its own summary and the
+  fullscreen button. The hint was shortened back to five lines.
+- Keyboard on the skill trees: Q / E switch trees, arrows move between nodes
+  and the board follows, Space selects (and unlocks a selected node).
+- Scripted checks (not committed): every city generates with all 24 required
+  doors reachable (towns 111×98 tiles, London 163×99 with four stadiums);
+  screenshots of all eleven shop interiors and catalogues, bank, agency, TV
+  interview, home, wardrobe, airport with region tabs, museum, stadium dialog,
+  city map, calendar (18-week season), league table, phone home screen,
+  messages with replies, garage, skill trees (moves and role), night lighting,
+  driving out of the home driveway onto the road, and a season end that signs a
+  youth player to Flamengo and moves them to Rio de Janeiro. No page errors.
+  These found and fixed: a global name clash between scripts, a missing minus
+  glyph, the home car park having no driveway, overlapping shop tabs, oversized
+  car icons, a label over the home window and the season label (2026/26).
+- Headless Chromium at 1280×800, DPR 2: 60 frames per second running through
+  London at night; entering London takes about 0.4 s.
+
+Payload, uncompressed: Football Striker 521 KB of game files, 547 KB with shared
+runtime files, above D10's 500 KB target because of the real-world data and the
+new systems; all homepage and game runtime files: 652 KB.
+
+Not verified: human play (week pacing with shops and driving, readability of the
+5×7 font on phones), physical devices, Safari, Firefox, sound, the accuracy of
+every club colour and mentor likeness, and long careers across several
+transfers.
+

@@ -334,6 +334,80 @@ rejected and the game starts at the title screen.
 hold; pausing is still offered everywhere, while hidden pages auto-pause only
 drills and live matches because walking does not spend time.
 
+## D16 — Football Striker: real names, true 640×360 pixels, bigger trees, towns, shops and phone (added 2026-11-29, latest)
+
+**Decision:** At the user's request ("expand the skill trees by a lot", "use
+their real life names", "expand the towns", "improve the graphics, make the
+game 640 x 360 pixels", "improve the phone system", "make the shops more
+realistic with more options") Football Striker changes as follows. D14 and D15
+rules not mentioned here still hold.
+
+- **Real names.** The ten leagues hold real clubs (Premier League, LaLiga,
+  Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirão, MLS,
+  J1 League; ten clubs each) in their real home cities, with their colours and a
+  playing style. Countries without a league here start at real clubs' academies.
+  The 27 mentors are real legends and current stars (Henry, Drogba, Beckham,
+  Haaland, Salah, van Dijk, Kane, Roberto Carlos, Xavi, Mbappé, Zidane, Pirlo,
+  Maldini, Totti, Ronaldo, Bergkamp, De Bruyne, Modrić, Ronaldinho, Messi,
+  Pulisic, Márquez, Okocha, Mané, Hakimi, Mitoma, Son), each based in a fitting
+  city. To stay clear of impersonation and trademarks: their lines are short
+  generic coaching tips (never invented quotes), portraits are rough pixel
+  sketches, clubs get generic shield badges in their colours (no crests or
+  logos), brands in shops are invented, teammates stay fictional, and the
+  title screen, the last creation step and the phone's settings carry an
+  "unofficial fan game, not affiliated with or endorsed by any player, club or
+  league" notice. Because a public page with real names is the user's call, this
+  version is handed over as a file and the shared artifact link keeps the
+  fictional version until the user decides.
+- **True 640×360.** The canvas buffer is always 640×360 (`canvas.width/height`),
+  drawn with an original 5×7 pixel font (`font.js`, accents built from combining
+  marks, a per-colour glyph atlas) instead of system fonts. Outside focus mode
+  the page shows it at a whole-number scale (exactly 640×360 CSS px on desktop);
+  focus mode and small screens scale it fluidly. CSS `image-rendering:
+  pixelated` keeps edges crisp. This replaces `OG.canvasView` for this game only.
+- **Skill trees.** Eight trees (`trees.js`): Moves (37 skill moves in five
+  families, 1–5 stars, each star needing a lower-star move first; moves outside
+  your positions' pools stay restricted until learned through All-Round), Role
+  (three six-perk branches per position group plus kit), All-Round (learn
+  positions, then versatility perks), Physical, Mind, Fame, Country (heritage,
+  call-up, caps-gated international perks) and Club (style branches, club life;
+  refunded on transfer). Two skill points a level (three every fifth level, cap
+  60) and one for each first gold medal. A pannable board with drag, wheel,
+  arrows and Q/E, plus a requirements panel.
+- **Towns.** Cities come in three sizes (towns 4×3 blocks, cities 5×4, metros
+  6×4; up to 163×99 tiles), from 89 real cities. Each holds every club stadium
+  in it (shared grounds merged), a shopping street, market street, business and
+  media blocks, a car showroom, sports centre, park with landmark, market square,
+  residential blocks, rivers with bridges or a beach. Traffic lights control
+  cars, taxis and buses that queue; walkers wear random outfits and carry
+  umbrellas in rain; windows light up at night; daily weather per city.
+- **Shops and life.** `shop.js` holds catalogues and rules: Pro Sport (10 boots
+  with small bonuses, training gear, recovery), Atelier (tops, bottoms, shoes,
+  hats, eyewear worn in the world), Lumière (watches, chains, jewellery),
+  TechZone (phone tiers, audio, gadgets), AutoCity Motors (seven drivable cars),
+  Prime Estates (rent or buy homes for more energy), FreshMart, a restaurant
+  with the country's dishes, café, physio, barber (hair, colour, beard), bank
+  (savings at 1% a week), sports agency (three agents: wage and scouting reach
+  for a commission) and a TV studio (weekly interviews). Each has a drawn
+  interior, categories, item grid and detail panel. Gear and worn items feed the
+  same effect system as skill perks; style counts towards followers.
+- **Phone.** `phone.js`: a home screen with clock, status bar, wallpaper, app
+  pages, dock, badges and notification banners. Messages with reply choices
+  (manager, agent, mum, captain, sponsors), Pitchgram posts and followers, News,
+  Camera and Gallery, Bank, Garage, Contacts, Flights, Fitness, Weather, Scout
+  and Settings, plus the existing full-screen apps. Better phones add apps.
+- **Driving and home.** Your car waits at home and drives on roads, pavements
+  and car parks; traffic stops for it. Home is a room screen (sleep, nap, cook,
+  wardrobe, games) that changes with the home you rent or buy.
+
+**Persistence:** the save is `v: 3`, adding `life` (followers, owned items,
+outfit, phone, cars, homes, savings, agent, transactions, posts, photos,
+message threads). Versions 1 and 2 upgrade: leagues are rebuilt with real clubs,
+earlier rounds simulated, and points for skills that no longer exist refunded.
+
+**Reason:** The user's direct instructions; D10's size target is stretched by
+the data (see TESTING.md for the payload).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files
