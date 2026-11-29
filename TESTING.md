@@ -138,6 +138,70 @@ now also asserting one asset token across all pages; `input-browser.cjs`; and
 did not affect layout CSS). Cache behaviour itself is not automated; the token
 check guards the convention.
 
+## Football Striker (2026-11-29)
+
+Scope: a new career game (`football-striker/`), its homepage card and source
+links, a shared accent token in `shared/style.css`, and the asset token bump to
+`?v=2026-11-29` on every page. No shared JavaScript changed.
+
+Environment: Linux container; Node 22.23; Playwright 1.63 with its bundled
+Chromium 158, outside the repository. Served by `python3 -m http.server 8080`.
+Firefox was not installed in this environment, so every browser suite ran with
+`SKIP_FIREFOX=1`; **Firefox is untested for this change.**
+
+Passed:
+
+- `node --test tests/logic.test.cjs`: 23 tests (7 new). Starting players for all
+  18 countries × 9 positions (overall 45–60, one starting move, valid save);
+  double round-robin fixtures and a full simulated season with consistent
+  points and goal totals; lesson medals paying only the difference, stat cap 99,
+  and matches never changing stats; level-up skill points and tree gates;
+  position-restricted moves, slots, and learning a position; scouting from
+  home/linked leagues over 20 seeds each for Nigeria, Japan, and Brazil; club
+  skill refunds on transfer; malformed-save rejection.
+- `tests/browser.cjs` (Chromium, touch-enabled context): all seven games at
+  1280×900, 390×844, 320×568, 844×390 with no overflow, one asset token, a 16:9
+  Football Striker screen, and DPR-sized canvas buffers. Football Striker,
+  through real canvas clicks and keys: create a Nigerian striker with the name
+  field, check the saved career and stats panel, start a Nigerian legend's
+  sprint lesson (one session spent), keyboard sprinting, Escape pause freezing
+  the runner, R restarting without spending another session, finishing the
+  lesson for XP and medals, a match whose key moments run through their drills
+  to full time, week advance, and the career reloading. Direct `file://`
+  playback for all games. No console or page errors.
+- `tests/input-browser.cjs` (Chromium): all seven games stay playable when
+  storage, audio, and gamepad APIs throw; Football Striker reaches player
+  creation without storage.
+- `tests/focus-browser.cjs` (Chromium): all seven games at all seven viewports,
+  normal and native fullscreen, with no scroll, clipping, or controls over the
+  board; settings, Escape, pause preservation, and the fullscreen fallback.
+- Scripted playthrough (not committed) with forced results: all 14 mentors'
+  lessons, every match-moment type, skill-tree unlocks on all five tabs, all
+  player tabs, league, inbox, season review, and signing a first professional
+  contract; no page errors.
+- Simulated-player balance runs (not committed), 8 runs per drill at stat
+  52/tier 1 up to stat 85/tier 5, with human-like reaction delays. They found
+  and fixed an unbeatable goalkeeper, an unreachable endurance bronze, a tackle
+  window shorter than human reaction time, an unwinnable strength gold, and a
+  too-easy slalom. After tuning, tier 1 medals are reachable at starting
+  stats and higher tiers get harder.
+- Visual inspection of screenshots at 1100×700, iPhone 13 portrait and
+  landscape (normal and focused): title, all creation steps, hub, mentors,
+  mentor, every drill, results, trees, player tabs, league, match (pre, live,
+  moments), season review, and the homepage card.
+
+Payload, uncompressed: Football Striker 210 KB of game files, 236 KB with
+shared runtime files, within D10's 500 KB target. All homepage and game runtime
+files total 352 KB.
+
+Not verified: human playtesting of drill feel and season pacing, physical
+phones/tablets, Safari, Firefox, hardware gamepads (not claimed for this game),
+audible sound, and long multi-season careers beyond the scripted first
+transfer. On portrait phones the 640×360 screen is small (about 350 CSS px
+wide); the page asks players to turn sideways, and several canvas list buttons
+are 30–40 game units tall, which is under 44 CSS px unless the screen is shown
+at about 1.1× or larger (landscape fullscreen on most phones).
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

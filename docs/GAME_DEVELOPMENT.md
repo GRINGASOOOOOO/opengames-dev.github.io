@@ -15,6 +15,7 @@ adding a game. [README.md](../README.md) contains runnable setup commands;
 | Timed direct targets and pointer/keyboard actions | [Whac-A-Mole game](../whac-a-mole/game.js), [styles](../whac-a-mole/style.css) |
 | Real-time physics, one-button input, hover-until-first-action start | [Flap game](../flap/game.js), [pure logic](../flap/logic.js) |
 | Rectangular canvas, extra on-screen buttons, held vs. repeated input | [Blocks game](../blocks/game.js), [pure logic](../blocks/logic.js), [layout](../blocks/style.css) |
+| Fixed-resolution (640×360) canvas with in-canvas menus, keyboard focus, saved progress, several mini-games | [Football Striker game](../football-striker/game.js), [drills](../football-striker/drills.js), [rules and data](../football-striker/logic.js), [art](../football-striker/art.js) |
 
 Create a lowercase hyphenated directory with index.html and game.js. Add style.css
 only for game-specific drawing/layout and logic.js when useful for rule tests.
@@ -32,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-10-09`, on every page (homepage and source page included). When any
+`?v=2026-11-29`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -91,8 +92,9 @@ arrow navigation, following Memory/Mole. Decorative SVGs use aria-hidden=true.
 | `OG.canvasView(canvas, draw)` | Callback receives `(context, width, height)` in CSS pixels; square boards may use width alone. Resizes the backing buffer to the displayed box × DPR and observes layout; returned `.draw()` requests a redraw. Guard draw before game state is initialized. |
 | `OG.reducedMotion.matches` | Live media-query state for JS animation; suppress decorative interpolation/pulses when true. |
 
-Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`, and
-`opengames:<slug>:best:<difficulty>` where a best score exists. Helpers do not
+Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`,
+`opengames:<slug>:best:<difficulty>` where a best score exists, and
+`opengames:football-striker:career` (a validated JSON career, see D14). Helpers do not
 save game sessions. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
@@ -173,6 +175,7 @@ body[data-game]; do not accidentally alter another game's shell.
 | Whac-A-Mole accent / tint | #92542b / #f2e4ce |
 | Flap accent / tint | #3f6377 / #e1eaee |
 | Blocks accent / tint | #50557a / #e6e6ef |
+| Football Striker accent / tint | #2f6b5e / #dfece8 |
 | Main font stack | Trebuchet MS, Segoe UI, sans-serif |
 | Small editorial labels | Courier New, monospace; homepage/source only where appropriate |
 | Controls | 44px minimum target height; icon/D-pad buttons 44×44px |
@@ -212,7 +215,7 @@ requires extending layout checks rather than forcing the old square assumption.
 3. Add original art and any scoped styling; set board ratio and accent/tint.
    Keep targets comfortably tappable at the hardest difficulty on small phones.
 4. Add a whole-card link and lightweight SVG preview to ../index.html. Update
-   preview color, sequential number, collection count, and “Six”/“06” copy in
+   preview color, sequential number, collection count, and “Seven”/“07” copy in
    metadata or descriptions to match the actual collection. Do not add a loader
    or runtime registry just to populate a few cards.
 5. Add readable GitHub file links to ../source.html using the canonical repo's
@@ -220,7 +223,7 @@ requires extending layout checks rather than forcing the old square assumption.
    introduction, project map as needed, and any changed input claims.
 6. Extend the explicit game lists in tests/browser.cjs, tests/focus-browser.cjs,
    and the unavailable-API loop in tests/input-browser.cjs. Update the homepage
-   card-count assertion (currently 6). Inspect square-board assumptions, minimum
+   card-count assertion (currently 7). Inspect square-board assumptions, minimum
    board sizes, startup handling, and selectors instead of adding the slug blind.
    Add start-to-finish tests for the new mechanic and applicable input cases.
 7. Run the evaluation below, inspect visuals, record actual results/limitations

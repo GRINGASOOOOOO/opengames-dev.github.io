@@ -2,7 +2,7 @@
 
 **No ads. No accounts. No tracking. Just games.**
 
-Six small browser games, made with HTML, CSS, vanilla JavaScript, and original
+Seven small browser games, made with HTML, CSS, vanilla JavaScript, and original
 geometric artwork. The games are and will remain free, open source, ad-free,
 and playable without an account.
 
@@ -40,6 +40,7 @@ Then open <http://127.0.0.1:8080>.
 | Whac-A-Mole | Tap/click; keys 1–9; arrows to select and Space to hit | Three reaction windows; 30-second rounds |
 | Flap | Tap/click the board, Space / Enter / ↑ / W, gamepad A or D-pad up | Gap size and speed; slightly faster as you score |
 | Blocks | Arrows / WASD, X / Z rotate, Space drops; swipe to move, tap to rotate; on-screen buttons; gamepad | Starting level 1, 3, or 6; faster every 10 lines |
+| Football Striker | Tap/click on-screen buttons; arrows move between buttons, Space / Enter choose; each drill shows its own controls; 1–5 pick moves and answers | Drill difficulty only; your career is kept |
 
 All games have immediate restart, difficulty selection, optional synthesized
 sound, and fullscreen. Escape closes settings or exits fullscreen first; during
@@ -48,13 +49,15 @@ Labyrinth, Snake, and Blocks support a standard gamepad's D-pad or left stick, A
 start/resume/replay (Blocks: hard drop), and Start for pause. Flap uses A or
 D-pad up to flap. Press a gamepad button to let the
 browser detect it. Memory's Home/End keys select the first/last card.
+Football Striker is a longer career game: Restart replays the current training
+drill (never the career), and changing difficulty only changes drills.
 
 Games pause when the tab becomes hidden or an active game loses window focus.
 Resume explicitly to avoid losing a round on return. Sound starts off by default
 and can be enabled in the settings menu. Audio is never necessary to play.
 
-Only sound preference, selected difficulty, and per-difficulty best scores are
-stored locally. Storage and audio failures do not prevent play. There are no
+Only sound preference, selected difficulty, per-difficulty best scores, and the
+Football Striker career save are stored locally. Storage and audio failures do not prevent play. There are no
 cookies, analytics, external fonts, CDN assets, APIs, or runtime dependencies.
 
 ## Deploy to GitHub Pages
@@ -102,6 +105,7 @@ memory/                  DOM cards and original SVG symbols
 whac-a-mole/             DOM holes and original SVG moles
 flap/                    Canvas game and pure flight/collision logic
 blocks/                  Tall canvas well and pure falling-block logic
+football-striker/        640×360 career game: rules/data, pixel art, drills, screens
 tests/                   Logic and optional browser checks
 AGENTS.md                Coding-agent entry point and working conventions
 docs/GAME_DEVELOPMENT.md  New-game implementation and evaluation guide
@@ -111,7 +115,7 @@ PLAN.md                  Original product brief and quality standards
 ```
 
 Scripts use ordinary deferred script tags instead of JavaScript modules so that
-opening files directly works. The four canvas games have separate pure
+opening files directly works. The canvas games have separate pure
 logic files. Shared utilities handle actual cross-game behavior; there is no
 game engine. Maze generation uses randomized depth-first search. Snake uses a
 fixed simulation step, buffers up to two valid turns, and permits entering the
@@ -132,7 +136,10 @@ It checks connectivity, reciprocal walls, boundary walls, and tree structure for
 wall/body collisions, tail movement, and full-board victory; Flap's gravity,
 ceiling, crashes, single scoring, reachable gaps, and an autopilot clearing 50
 posts per difficulty; and Blocks' bags, rotation, kicks, gravity, lock delay,
-line clears, scoring, levels, and top-out.
+line clears, scoring, levels, and top-out; and Football Striker's starting
+players, round-robin seasons, lesson rewards, skill points and trees,
+position-restricted skill moves, country-based scouting, club refunds on
+transfer, and save validation.
 
 Browser checks are optional development tools, not app dependencies. With Node
 20+ and Playwright available outside the repository, start the preview server

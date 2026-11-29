@@ -225,6 +225,67 @@ serves files with a short cache lifetime, so visitors could hit the same mix
 after a deploy. A query token keeps the static, no-build approach (D06) and
 still works over `file://`.
 
+## D14 — Football Striker (added 2026-11-29)
+
+**Decision:** A football career game named **Football Striker**, on a 640×360
+(16:9) canvas as the user asked. The player creates a footballer (name, one of
+18 countries, one of nine outfield positions, skin, hair, boots, foot, number)
+and plays a youth season, then a professional career across ten fictional
+leagues of six clubs. The user's rules are kept literally:
+
+- **Stats grow only through mentor lessons.** Five main stats (Pace, Shot,
+  Dribble, Pass, Defense) average three sub-stats each (Acceleration, Sprint
+  Speed, Stamina; Shot Power, Finishing, Long Shots; Ball Control, Flair,
+  Agility; Vision, Short Passing, Crossing; Tackling, Football IQ, Strength).
+  Fourteen original mentors, current stars and legends, each teach two
+  sub-stats through five lessons. A lesson is a short drill (sprint, endurance
+  run, three shooting variants, skill-move combos, slalom, passing lanes,
+  crossing, tackling, strength duel, tactics quiz). Bronze/silver/gold give
+  rising gains; replaying pays only the difference to a better medal. Matches
+  give XP and reputation, never stats.
+- **Country decides who scouts you.** Every country has a home league or none
+  and two or three linked leagues. Offers weigh ability, reputation and that
+  link; reputation slowly opens other regions. Countries also give a small
+  starting trait and a heritage perk.
+- **Skill trees by position, country and club,** paid with skill points from
+  levels (one per level, two every fifth). Trees hold skill moves, perks and
+  accessories that show on the player's sprite. Club trees follow the club's
+  style and refund their points on transfer.
+- **Skill moves are position-restricted** with a slot limit per position.
+  Learning another position (the All-Round tree) opens that position's moves,
+  adds a slot, and lets you play there.
+
+Weekly loop: two training sessions, then a match with two to four interactive
+key moments chosen by position (take-ons into shots, shots, long shots, through
+balls, crosses, tackles, duels); everything else is simulated. Ten weeks per
+season; transfer windows at week 6–7 and season end. A call-up node adds two
+internationals per season.
+
+Original content only: mentors, clubs and leagues are fictional (real cities
+and countries, invented names) so the game neither impersonates real players
+nor copies club branding (D03). Text uses the collection's system font stack;
+art is canvas rectangles.
+
+**Shared-shell adaptations:** Difficulty is "Drill difficulty" and never resets
+the career. Restart and R replay the current training drill without spending
+another session; in menus and matches they only announce that nothing restarts.
+Pause works on every screen; hidden pages and lost focus pause drills and live
+matches. The board is 16:9 (`--board-ratio: 1.7778`). There is no D-pad; drills
+draw their own 44+ CSS-pixel-tall controls inside the canvas where space allows.
+Menus are canvas buttons with arrow-key spatial focus, Space/Enter, hover, and
+touch. The name field is a real `<input>` placed over the canvas. Portrait
+phones show a "turn sideways" hint, since a 640×360 screen is small there.
+
+**Persistence (extends D08):** the career is saved after every action under
+`opengames:football-striker:career` (JSON, `v: 1`), validated on load; an
+invalid or unavailable save simply starts at the title screen. New careers ask
+for confirmation in the canvas before replacing a save.
+
+**Reason:** The user asked for this game and its rules directly; their request
+supersedes D01's short-session guidance for this one title. Balance targets
+were checked with simulated players (see TESTING.md): a new player can medal at
+lesson 1, and top-tier golds need both skill and trained stats.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

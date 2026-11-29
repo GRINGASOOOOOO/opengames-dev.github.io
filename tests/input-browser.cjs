@@ -146,7 +146,7 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
     });
     const restrictedPage = await restricted.newPage();
     restrictedPage.on('pageerror', error => errors.push(error.message));
-    for(const game of ['labyrinth','snake','memory','whac-a-mole','flap','blocks']) {
+    for(const game of ['labyrinth','snake','memory','whac-a-mole','flap','blocks','football-striker']) {
       await restrictedPage.goto(base + game + '/');
       await restrictedPage.locator('#settings summary').click();
       await restrictedPage.locator('#sound').click();
@@ -155,6 +155,10 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
       if(game === 'memory') {
         await restrictedPage.locator('.memory-card').first().click();
         assert.equal(await restrictedPage.locator('.revealed').count(),1);
+      } else if(game === 'football-striker') {
+        const box = await restrictedPage.locator('#board').boundingBox();
+        await restrictedPage.mouse.click(box.x + box.width / 2, box.y + box.height * 239 / 360);
+        await restrictedPage.locator('#player-name').waitFor();
       } else if(game !== 'labyrinth') {
         if (await restrictedPage.locator('#overlay').isVisible()) await restrictedPage.locator('#overlay-action').click();
         assert.equal(await restrictedPage.locator('#overlay').isVisible(),false);

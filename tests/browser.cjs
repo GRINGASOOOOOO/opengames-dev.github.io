@@ -4,7 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium, firefox } = require('playwright');
 const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
-const games = ['labyrinth', 'snake', 'memory', 'whac-a-mole', 'flap', 'blocks'];
+const games = ['labyrinth', 'snake', 'memory', 'whac-a-mole', 'flap', 'blocks', 'football-striker'];
 const errors = [];
 let assetToken;
 
@@ -39,11 +39,12 @@ async function run(browser, label, touch = false) {
       assert(tokens.length && tokens.every(token => token && token === tokens[0]), `${label} ${game}: unversioned or mixed asset URLs ${tokens}`);
       assetToken ||= tokens[0];
       assert.equal(tokens[0], assetToken, `${label} ${game}: asset version differs from other pages`);
-      if (!game) { assert.equal(await page.locator('.game-card').count(), 6); continue; }
+      if (!game) { assert.equal(await page.locator('.game-card').count(), 7); continue; }
       const box = await page.locator('#board').boundingBox();
       // Blocks' tall well is limited by height in short landscape views.
       assert(Math.max(box.width, box.height) >= 180 && box.width <= 1000, `${label} ${game}: invalid board ${box.width}`);
       if (game === 'blocks') assert(Math.abs(box.width * 2 - box.height) < 3, `${label} blocks: well is not 1:2`);
+      else if (game === 'football-striker') assert(Math.abs(box.width / box.height - 16 / 9) < .02, `${label} football-striker: screen is not 16:9`);
       else if (game !== 'memory') assert(Math.abs(box.width - box.height) < 2, `${label} ${game}: nonsquare board`);
       assert(box.y + box.height <= viewport.height + 1, `${label} ${game}: board below viewport at ${viewport.width}×${viewport.height}`);
       await press(page, '[data-difficulty="easy"]');
@@ -51,7 +52,7 @@ async function run(browser, label, touch = false) {
       await press(page, '#sound');
       assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true');
       await press(page, '#sound');
-      if (game === 'labyrinth' || game === 'snake' || game === 'flap' || game === 'blocks') {
+      if (game === 'labyrinth' || game === 'snake' || game === 'flap' || game === 'blocks' || game === 'football-striker') {
         assert(await page.locator('#board').evaluate(canvas => Math.abs(canvas.width - canvas.getBoundingClientRect().width * devicePixelRatio) < 2 && Math.abs(canvas.height - canvas.getBoundingClientRect().height * devicePixelRatio) < 2));
       }
     }
@@ -287,6 +288,82 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.evaluate(() => window.testBlocks.grid.flat().filter(Boolean).length), 13);
   assert.match(await page.locator('#next').getAttribute('aria-label'), /^Next piece: [IOTSZJL]$/);
   console.log(`${label}: Blocks rotation, held-key guard, movement, line clear, pause, top-out, and replay passed`);
+
+  // Football Striker: create a player, train with a mentor, pause/restart a drill, play a match, and reload the save.
+  await visit(page, 'football-striker');
+  await page.evaluate(() => localStorage.removeItem('opengames:football-striker:career'));
+  await visit(page, 'football-striker');
+  await page.evaluate(() => { const create = StrikerDrills.create; StrikerDrills.create = (...args) => (window.testDrill = create(...args)); });
+  const fsBox = await page.locator('#board').boundingBox();
+  const fsTap = async (x, y) => { await page.mouse.click(fsBox.x + x / 640 * fsBox.width, fsBox.y + y / 360 * fsBox.height); await page.clock.runFor(60); };
+  const fsKey = async key => { await page.clock.runFor(400); await page.keyboard.press(key); await page.clock.runFor(60); };
+  const fsSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-striker:career')));
+  const announced = () => page.locator('#announcement').textContent();
+  await fsTap(320, 239);
+  assert.equal(await page.locator('#player-name').isVisible(), true);
+  await page.locator('#player-name').fill('Test Striker');
+  await fsTap(171, 264); // Nigeria
+  await fsTap(569, 331);
+  await fsTap(119, 89); // Striker
+  await fsTap(569, 331); await fsTap(569, 331); await fsTap(569, 331);
+  assert.equal(await page.locator('#player-name').isVisible(), false);
+  let fs = await fsSave();
+  assert.equal(fs.name, 'Test Striker'); assert.equal(fs.country, 'NGA'); assert.equal(fs.position, 'ST');
+  const startOvr = Number(await page.locator('#ovr').textContent());
+  assert(startOvr >= 45 && startOvr <= 60, `start overall ${startOvr}`);
+  assert.equal(await page.locator('#week').textContent(), '1/10');
+  // A Nigerian player meets the Nigerian sprint legend at level 1.
+  await fsTap(306, 201); await fsTap(86, 226); await fsTap(444, 74);
+  assert.equal(await page.evaluate(() => window.testDrill.title), 'Sprint duel');
+  await fsKey('Space');
+  assert.equal(await page.evaluate(() => window.testDrill.phase), 'play');
+  assert.equal((await fsSave()).sessions, 1);
+  await page.clock.runFor(2600);
+  for (let i = 0; i < 10; i++) { await page.keyboard.press(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.clock.runFor(125); }
+  const ran = await page.evaluate(() => window.testDrill.x);
+  assert(ran > 0, 'sprinting moves the runner');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#overlay-title').textContent(), 'Paused');
+  await page.clock.runFor(3000);
+  assert.equal(await page.evaluate(() => window.testDrill.x), ran, 'paused drills stay still');
+  await press(page, '#overlay-action');
+  await page.keyboard.press('r');
+  assert.equal(await page.evaluate(() => window.testDrill.phase), 'intro', 'R restarts the drill');
+  await fsKey('Space');
+  assert.equal((await fsSave()).sessions, 1, 'restarting does not use another session');
+  await page.clock.runFor(2600);
+  for (let i = 0; i < 140 && await page.evaluate(() => window.testDrill.phase === 'play'); i++) { await page.keyboard.press(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.clock.runFor(110); }
+  await page.clock.runFor(2000);
+  fs = await fsSave();
+  assert.equal(fs.medals.obi.length, 5);
+  assert(fs.xp > 0 || fs.level > 1, 'lessons give XP');
+  await fsKey('Space'); // Done
+  await fsTap(45, 20); await fsTap(45, 20);
+  // Match day: every key moment is resolved through its drill.
+  await fsTap(562, 137); await fsTap(567, 336);
+  for (let i = 0; i < 80 && !(await announced()).startsWith('Full time'); i++) {
+    if ((await announced()).includes('Key moment')) {
+      await fsKey('Space');
+      for (let k = 0; k < 3 && await page.evaluate(() => window.testDrill?.phase === 'intro'); k++) {
+        await fsKey('Space');
+        await page.evaluate(() => { const d = window.testDrill; d.result = { success: true, bonus: {}, summary: 'test' }; d.ending = .01; });
+        await page.clock.runFor(200);
+      }
+    } else await page.clock.runFor(1000);
+  }
+  assert.match(await announced(), /^Full time/);
+  await fsKey('Space');
+  assert.equal(await page.locator('#week').textContent(), '2/10');
+  fs = await fsSave();
+  assert.equal(fs.seasonStats.apps, 1);
+  assert(fs.seasonStats.goals + fs.seasonStats.assists + fs.seasonStats.tackles >= 1, 'forced moments count');
+  await page.reload();
+  await page.clock.runFor(100);
+  assert.equal(await page.locator('#ovr').textContent(), String(fs.stats ? Number(await page.locator('#ovr').textContent()) : '–'));
+  assert.notEqual(await page.locator('#ovr').textContent(), '–', 'the saved career loads');
+  await fsTap(320, 227);
+  assert.equal(await page.locator('#week').textContent(), '2/10');
+  console.log(`${label}: Football Striker creation, lesson, pause/restart, match moments, and saved career passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

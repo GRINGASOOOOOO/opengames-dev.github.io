@@ -1,0 +1,10 @@
+/* A 640×360 (16:9) game screen. The canvas scales to fit; game art and hit
+   areas are laid out in 640×360 units. */
+.game-page[data-game="football-striker"] { --board-ratio: 1.7778; }
+.game-page[data-game="football-striker"] .board { aspect-ratio: 16 / 9; }
+.name-input { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 .6em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font-family: inherit; font-weight: 700; }
+.name-input:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.rotate-hint { display: none; margin: 0; align-self: center; max-width: 9em; font-size: 11px; line-height: 1.3; color: var(--muted); text-align: left; }
+@media (orientation: portrait) and (max-width: 599px) {
+  .game-page[data-game="football-striker"] .rotate-hint { display: block; }
+}
