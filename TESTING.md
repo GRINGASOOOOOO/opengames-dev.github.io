@@ -334,3 +334,47 @@ Not verified: human play (week pacing with shops and driving, readability of the
 every club colour and mentor likeness, and long careers across several
 transfers.
 
+## Football Striker freer week and playable matches (2026-11-30)
+
+Scope: D17. New `matchplay.js`; `game.js` match, calendar, training and input
+changes; tests and docs. Asset token `2026-11-30.1` on every page. Shared code
+did not change.
+
+Environment: as above (Chromium only; Firefox not installed).
+
+Passed:
+
+- `node --test tests/logic.test.cjs`: 29 tests (rules unchanged).
+- `tests/focus-browser.cjs` and `tests/input-browser.cjs` (Chromium): pass.
+- `tests/browser.cjs` (Chromium): the Football Striker flow now kicks off a
+  playable match, checks that the arrow keys move your player across the pitch
+  and (when you start and take the kick-off) that holding and releasing K
+  shoots, then uses "Sim to FT", continues to week 2 with the match and a
+  rating recorded, and reloads. Everything else still passes.
+- Scripted checks (not committed): screenshots of the pre-match panel, live
+  play (joystick, PASS/TACKLE/CALL, SHOOT/SPRINT, skill-move column, radar,
+  scoreboard, commentary line), charging a shot, a skill move, a bench player
+  coming on at 75' with the earlier score simulated, the result panel, and the
+  Match button taking you from the city into a match. Two squad training
+  sessions in a row on a Sunday evening: the second is allowed with smaller
+  rewards, and finishing it after midnight rolls the clock to Monday 01:00
+  with the unplayed Sunday match recorded as missed. No page errors.
+- Headless balance simulation (not committed): 12 whole matches per case with
+  a simple bot steering your player (chase the ball, run at goal, shoot from
+  about 170 units) and all other players on the AI. Equal teams: 1.75–1.00
+  goals on average, 1.33 by your player; ten points weaker: 0.42–0.83;
+  ten points stronger: 3.58–0.17. Shots about 8–21 a side. Earlier tunings
+  found the human far faster than the AI (8 goals a game), opposing keepers
+  saving almost everything and teammates feeding only you; speeds, tackling,
+  keeper reach and passing preferences were adjusted.
+
+Payload, uncompressed: Football Striker 548 KB of game files, 574 KB with shared
+runtime files (over D10's 500 KB target, as noted in D16).
+
+Not verified: how matches feel to a human on a phone (two-thumb play, button
+sizes at small scales), Firefox, Safari, physical devices, international
+matches played through to the end, and the AI across very different team
+ratings beyond the cases above. Gamepad and D-pad directions move your player
+in matches (each repeat holds the direction briefly), but this was not checked
+with a real controller.
+

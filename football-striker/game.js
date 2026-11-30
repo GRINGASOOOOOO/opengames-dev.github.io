@@ -1,5 +1,5 @@
 (() => {
-  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, C = A.C;
+  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, MT = StrikerMatch, C = A.C;
   // The game draws into a fixed 640×360 pixel buffer; CSS scales it with crisp pixels.
   const W = 640, H = 360;
   const SAVE_KEY = 'football-striker:career';
@@ -14,7 +14,7 @@
   // Open-world state: the generated city, the player (on foot or driving), camera, people to talk to, and the open dialog.
   let world = null, pl = null, npcs = [], dialog = null, joy = null, moveTarget = null, saveTimer = 0, promptKey = '';
   const cam = { x: 0, y: 0 };
-  const held = { left: false, right: false, up: false, down: false, run: false };
+  const held = { left: false, right: false, up: false, down: false, run: false, shoot: false };
   const holdPointers = new Map();
   let dragPointer = null;
   const ui = OG.createUI({ restart, togglePause });
@@ -28,7 +28,7 @@
   const money = SH.money;
   // What activities cost. Hours pass only when you do something; walking and driving are free.
   const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25] };
-  const TAXI = 20, HOTEL = 90, LATE = 23;
+  const TAXI = 20, HOTEL = 90;
   const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
 
   // ---------- Saving ----------
@@ -186,7 +186,9 @@
   const clock = h => { const mins = Math.round(h * 60); return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`; };
   const dayName = d => L.DAYS[(d ?? wd().day) - 1];
   const seasonOver = () => career.week > L.seasonLength(career);
-  const isMatchDay = () => wd().day === L.MATCH_DAY && !wd().played && !seasonOver();
+  // The week's match can be played any time on Saturday or Sunday.
+  const isMatchDay = () => wd().day >= L.MATCH_DAY && !wd().played && !seasonOver();
+  const lastChance = () => isMatchDay() && wd().day === 7;
   const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
   const homeName = () => L.CITY[wd().home].name;
   const maxE = () => L.maxEnergy(career);
@@ -196,8 +198,6 @@
     const w = wd();
     if (cost && career.money < cost) return `Needs ${money(cost)}`;
     if (energy && w.energy < energyCost(energy)) return `Needs ${energyCost(energy)} energy`;
-    if (w.hour + hours > LATE) return 'Too late today';
-    if (isMatchDay() && w.hour + hours > L.KICKOFF) return 'Match at 15:00';
     return '';
   }
   function spend(hours, energy = 0, cost = 0) {
@@ -205,6 +205,25 @@
     w.hour = Math.round((w.hour + hours) * 4) / 4;
     w.energy = clamp(w.energy - energyCost(energy), 0, maxE());
     career.money -= cost;
+    // No curfew: the clock simply runs on past midnight into the next day.
+    while (w.hour >= 24) { w.hour -= 24; nextDay(); }
+  }
+  // Moves the calendar on one day. Leaving Sunday without playing the match
+  // means the team played without you; leaving Wednesday skips international duty.
+  function nextDay() {
+    const w = wd();
+    if (lastChance()) {
+      const missed = L.missMatch(career);
+      const events = L.advanceWeek(career);
+      w.played = true;
+      if (missed) { toast(`The team played without you (${missed.for}–${missed.against}).`); PH.onEvent('payday', { net: L.weeklyIncome(career).wage }); }
+      if (events.includes('season')) { w.day = 7; return 'season'; }
+    }
+    const intl = intlToday();
+    if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
+    w.day = w.day % 7 + 1; w.daily = {};
+    if (w.day === 1) w.played = false;
+    return '';
   }
   const costText = (hours, energy, cost) => [hours ? `${hours} h` : '', energy ? `${energyCost(energy)} energy` : '', cost ? money(cost) : ''].filter(Boolean).join(' · ');
   function weatherOn(cityId, day, week = career.week) {
@@ -216,24 +235,18 @@
   const weatherGlyph = () => ({ sun: '☀', cloud: '☁', rain: '☁' })[weather()];
   function sleep(kind) {
     const w = wd();
-    let missed = null;
-    if (isMatchDay()) {
-      missed = L.missMatch(career);
-      const events = L.advanceWeek(career);
-      w.played = true;
-      if (events.includes('season')) w.day = 7;
-    }
-    const intl = intlToday();
-    if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
-    w.day = w.day % 7 + 1; w.hour = 8; w.energy = kind === 'bench' ? Math.round(maxE() * .6) : kind === 'hotel' ? maxE() : maxE(); w.daily = {};
-    if (w.day === 1) w.played = false;
+    const weekBefore = career.week, missing = lastChance();
+    // Going to bed after midnight still wakes you the same morning.
+    if (w.hour >= 8) nextDay();
+    w.hour = 8; w.energy = kind === 'bench' ? Math.round(maxE() * .6) : maxE();
+    const missed = missing && career.week !== weekBefore;
     dialog = null;
     if (pl) pl.car = null;
     save();
     if (seasonOver()) { go('season'); return; }
     go('world');
     PH.onEvent('morning');
-    toast(missed ? `You slept through the match (${missed.for}–${missed.against}). ${dayName()} morning.` : `${dayName()} ${L.dateText(career)} · energy ${w.energy}`);
+    toast(missed ? `The team played without you on Sunday. ${dayName()} morning.` : `${dayName()} ${L.dateText(career)} · energy ${w.energy}`);
   }
 
   // ---------- Screens ----------
@@ -505,7 +518,6 @@
       go('result', { lesson: scr.lesson, result: d.result, outcome, before, focus: 'done' });
       ui.announce(`${['No medal', 'Bronze', 'Silver', 'Gold'][d.result.medal]}. ${d.result.summary}.`);
     } else if (scr.side) sideStep(d.result);
-    else momentStep(d.result);
   }
   function drawResult() {
     menuBg();
@@ -901,38 +913,37 @@
       case 'exitcar': exitCar(); return;
       case 'mycar': enterCar(); return;
       case 'mentor': go('mentor', { id: t.npc.id, focus: 'lesson-' + (openLessonFor(t.npc.id) || 1) }); return;
-      case 'home': go('home', { focus: isMatchDay() ? 'home-leave' : 'home-sleep' }); return;
+      case 'home': go('home', { focus: lastChance() ? 'home-leave' : 'home-sleep' }); return;
       case 'bank': go('bank'); return;
       case 'agency': go('agency'); return;
       case 'tv': go('tv'); return;
       case 'hotel': {
         const broke = career.money < HOTEL;
-        openDialog({ title: 'Hotel', text: atHome ? 'A comfortable room, though your own bed is free.' : `A room for the night costs ${money(HOTEL)}. ${isMatchDay() ? 'Careful: it is match day.' : ''}`, options: [
+        openDialog({ title: 'Hotel', text: atHome ? 'A comfortable room, though your own bed is free.' : `A room for the night costs ${money(HOTEL)}. ${lastChance() ? 'Careful: your match is today.' : ''}`, options: [
           { label: 'Book a room', sub: broke ? `Needs ${money(HOTEL)}` : `${money(HOTEL)} · full energy`, primary: !broke, disabled: broke, onPress: () => { career.money -= HOTEL; L.logMoney(career, 'Hotel', -HOTEL); sleep('hotel'); } },
           ...(broke ? [{ label: 'Lobby sofa', sub: 'Free · 60% energy', onPress: () => sleep('bench') }] : []), leave()] }); return;
       }
       case 'stadium': {
         const fx = L.fixture(career), mine = t.spot.club.mine;
-        if (mine && atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}, kick-off 15:00. The squad is in the dressing room.` : `Away at ${fx.them.name}. The team bus leaves from here and gets you there for 15:00.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
-        else if (mine && atHome) openDialog({ title: t.spot.label, text: fx ? `Next match: Saturday 15:00, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Report here on match day.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, { label: 'Club shop', sub: 'Shirts and scarves', onPress: () => { dialog = null; go('shop', { kind: 'sport', cat: 'training' }); } }, leave()] });
+        if (mine && atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}. Kick off whenever you are ready.` : `Away at ${fx.them.name}. The team bus leaves whenever you are ready.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
+        else if (mine && atHome) openDialog({ title: t.spot.label, text: fx ? `Next match: the weekend, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Play it any time on Saturday or Sunday.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, { label: 'Club shop', sub: 'Shirts and scarves', onPress: () => { dialog = null; go('shop', { kind: 'sport', cat: 'training' }); } }, leave()] });
         else openDialog({ title: t.spot.label, text: t.spot.club.id === 'nat' ? 'The national stadium. Internationals are played in places like this.' : `${t.spot.label} play here. Your own club plays in ${homeName()}.`, options: [leave()] });
         return;
       }
       case 'training': {
         let textLine, options = [leave()];
         if (!atHome) textLine = `A local club trains here. Your club trains in ${homeName()}.`;
-        else if (w.day > 5) textLine = 'No squad training at the weekend.';
-        else if (w.daily.training) textLine = 'You already trained with the squad today. The manager noticed.';
         else {
-          const reason = blockReason(...COST.training);
-          textLine = `Squad training. Impress the manager to raise your form (now ${career.form}). Better form helps you start matches.`;
+          // Squad training is open every day, as often as your energy allows.
+          const reason = blockReason(...COST.training), done = w.daily.trainCount || 0;
+          textLine = done ? `Session ${done + 1} today. Extra sessions still help, a little less each time (form ${career.form}).` : `Squad training. Impress the manager to raise your form (now ${career.form}). Better form helps you start matches.`;
           options = [{ label: 'Train with the squad', sub: reason || costText(...COST.training), primary: !reason, disabled: !!reason, onPress: () => startSide('training') }, leave()];
         }
         openDialog({ title: 'Training ground', text: textLine, options }); return;
       }
       case 'gym': {
-        const reason = w.daily.gym ? 'Done today' : blockReason(...COST.gym);
-        openDialog({ title: 'Gym', text: 'Weights, bikes and a recovery pool. A session keeps you sharp: +4 form.', options: [{ label: 'Work out', sub: reason || costText(...COST.gym), primary: !reason, disabled: !!reason, onPress: () => { spend(...COST.gym); w.daily.gym = true; career.form = clamp(career.form + 4, 0, 100); const lv = L.addXP(career, 10); save(); dialog = null; toast(`Good session. Form ${career.form} · +10 XP${lv.length ? ` · Level ${career.level}!` : ''}`); } }, leave()] }); return;
+        const reason = blockReason(...COST.gym), first = !w.daily.gym;
+        openDialog({ title: 'Gym', text: `Weights, bikes and a recovery pool. A session keeps you sharp: +${first ? 4 : 2} form.`, options: [{ label: 'Work out', sub: reason || costText(...COST.gym), primary: !reason, disabled: !!reason, onPress: () => { spend(...COST.gym); w.daily.gym = (w.daily.gym || 0) + 1; career.form = clamp(career.form + (first ? 4 : 2), 0, 100); const xp = first ? 10 : 5, lv = L.addXP(career, xp); save(); dialog = null; toast(`Good session. Form ${career.form} · +${xp} XP${lv.length ? ` · Level ${career.level}!` : ''}`); } }, leave()] }); return;
       }
       case 'museum': go('museum'); return;
       case 'airport': go('airport', { sel: w.city === w.home ? null : w.home, region: L.CITY[w.city].country && ['BRA', 'ARG', 'USA', 'MEX'].includes(L.CITY[w.city].country) ? 'americas' : ['NGA', 'SEN', 'MAR', 'JPN', 'KOR'].includes(L.CITY[w.city].country) ? 'world' : 'europe' }); return;
@@ -943,7 +954,6 @@
         openDialog({ title: 'Fan', text: career.rep >= 150 ? `"${first}! Sign my shirt, please!" You sign it and pose for a photo. +1 reputation` : `"Are you in the academy? I'll remember your name!" You sign a scrap of paper. +1 reputation`, options: [leave('Bye')] }); return;
       }
       case 'pickup': {
-        if (w.daily.pickup) { openDialog({ title: 'Street football', text: '"Good game earlier! Come back tomorrow."', options: [leave('Bye')] }); return; }
         const reason = blockReason(...COST.pickup);
         openDialog({ title: 'Street football', text: '"We need one more! Beat our last defender and score, if you can."', options: [{ label: 'Play', sub: reason || costText(...COST.pickup), primary: !reason, disabled: !!reason, onPress: () => startSide('pickup') }, leave('Not now')] }); return;
       }
@@ -992,16 +1002,17 @@
     const ok = !!result.success;
     let title, body;
     if (s.kind === 'training') {
-      w.daily.training = true;
-      const gain = Math.round((ok ? 8 : 3) * (1 + (L.effects(career).formGain || 0)));
+      // The first session of the day counts most; later ones still help.
+      const n = w.daily.trainCount = (w.daily.trainCount || 0) + 1, k = n === 1 ? 1 : n === 2 ? .6 : .4;
+      const gain = Math.max(1, Math.round((ok ? 8 : 3) * k * (1 + (L.effects(career).formGain || 0))));
       career.form = clamp(career.form + gain, 0, 100);
-      const lv = L.addXP(career, ok ? 25 : 10);
+      const xp = Math.round((ok ? 25 : 10) * k), lv = L.addXP(career, xp);
       title = ok ? 'The manager is impressed' : 'Solid session';
-      body = `Form ${career.form} · +${ok ? 25 : 10} XP${lv.length ? ` · Level ${career.level}!` : ''}. Good form helps you start on Saturday.`;
+      body = `Form ${career.form} (+${gain}) · +${xp} XP${lv.length ? ` · Level ${career.level}!` : ''}. Train again whenever you like.`;
     } else {
-      w.daily.pickup = true;
-      career.rep = Math.min(1000, career.rep + (ok ? 2 : 0));
-      const lv = L.addXP(career, ok ? 20 : 8);
+      const n = w.daily.pickup = (w.daily.pickup || 0) + 1;
+      career.rep = Math.min(1000, career.rep + (ok && n === 1 ? 2 : 0));
+      const lv = L.addXP(career, ok ? (n === 1 ? 20 : 10) : 5);
       title = ok ? 'Golazo in the park!' : 'The kids win this time';
       body = `${ok ? 'The kids cheer. +2 reputation · ' : ''}+${ok ? 20 : 8} XP${lv.length ? ` · Level ${career.level}!` : ''}`;
     }
@@ -1013,10 +1024,9 @@
     const w = wd(), atHome = world.city.id === w.home;
     const gate = myGate(), airport = world.spawn.airport;
     if (seasonOver()) return { text: 'Season over: open your phone' };
-    if (isMatchDay()) return atHome ? { text: 'Match day! Be at your stadium by 15:00', target: gate } : { text: `Match day! Fly home to ${homeName()} before 15:00`, target: airport };
-    if (intlToday()) return { text: 'International duty today: go to the airport', target: airport };
-    if (w.hour >= LATE - .5 || w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
-    if (!atHome && w.day >= 5) return { text: `Fly home to ${homeName()} before Saturday`, target: airport };
+    if (isMatchDay()) return { text: lastChance() ? 'Match today: press Match when you are ready' : 'Match weekend: play it today or tomorrow (Match button)', target: atHome ? gate : null };
+    if (intlToday()) return { text: 'International duty today: press Match to join the squad' };
+    if (w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
     const q = questState();
     if (q.delivery === 'carrying') return { text: `Deliver the boots to the ${PLACE[q.target]}`, target: world.spots.find(s => s.kind === q.target) };
     if (q.ball === 'found') return { text: 'Return the ball to the kid in the park', target: npcs.find(n => n.type === 'kidquest') };
@@ -1025,7 +1035,7 @@
     if (mentor && wd().energy >= energyCost(COST.lesson[1])) return { text: `Train with ${L.MENTOR[mentor.id].name} at the ${mentor.place}`, target: mentor };
     if (career.sp > 0) return { text: `${career.sp} skill point${career.sp > 1 ? 's' : ''} to spend: open your phone` };
     if (PH.unread()) return { text: `${PH.unread()} unread message${PH.unread() > 1 ? 's' : ''} on your phone` };
-    if (atHome && w.day <= 5 && !w.daily.training) return { text: 'Train with the squad at the training ground', target: world.spots.find(s => s.kind === 'training') };
+    if (atHome && !w.daily.trainCount) return { text: 'Train with the squad at the training ground', target: world.spots.find(s => s.kind === 'training') };
     return { text: 'Explore, shop, or fly to meet more mentors', target: airport };
   }
   function marker(x, y, color, label) {
@@ -1109,6 +1119,10 @@
     button('phone', 478, 60, 46, 44, '', { dark: true, radius: 8, onPress: openPhone });
     phoneIcon(501, 78); text('Phone', 501, 100, { size: 8, color: C.chalk, align: 'center' });
     if (unread || career.sp) { panel(512, 58, 14, 12, { fill: C.bad, stroke: 'transparent', radius: 6 }); text(unread + (career.sp ? 1 : 0) > 9 ? '9+' : unread || career.sp, 519, 67, { size: 8, color: '#fff', align: 'center' }); }
+    if ((isMatchDay() || intlToday()) && !dialog) {
+      button('play-match', 478, 108, 46, 30, 'Match', { size: 9, primary: true, radius: 7, sub: intlToday() ? 'country' : 'play', onPress: playMatchNow });
+      ctx.fillStyle = C.gold; if (!OG.reducedMotion.matches && Math.floor(now * 2) % 2) ctx.fillRect(518, 106, 6, 6);
+    }
     // Objective
     const obj = objective();
     const ow = Math.min(420, F.measure(obj.text, 10) + 36);
@@ -1169,8 +1183,9 @@
     L, SH, A, C, ctx: () => ctx, text, wrapText: wrap, lines, measure: (s, size) => F.measure(s, size), panel, rr, button, bar, header, menuBg, medal, toast, notify,
     go, scr: () => scr, focus: id => { focusId = id; }, focusId: () => focusId, keyboard: () => keyboardMode, now: () => now, announce: m => ui.announce(m),
     career: () => career, world: () => world, cam: () => cam, pl: () => pl, save, clock, dayName, wd, weatherGlyph, weatherOn, myTeam, kitNow, nation, outfit, equippedAcc,
-    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay, drawWorldBehind, placeCar
+    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay: lastChance, drawWorldBehind, placeCar
   };
+  MT.init(S);
   const PH = StrikerPhone(S);
   S.phone = PH;
   const TV = StrikerTreeView(S);
@@ -1227,10 +1242,10 @@
       text({ sun: '☀', cloud: '☁', rain: '☁' }[weatherOn(world.city.id, d)], x + 72, 66, { size: 10, color: C.muted, align: 'right' });
       const list = [];
       if (d === 1) list.push(['Payday', C.good]);
-      if (d <= 5) list.push(['Training', C.muted]);
+      list.push(['Training', C.muted]);
       if (d === L.INTL_DAY && intl) list.push([`Intl vs ${intl.them.short}`, C.orange]);
-      if (d === L.MATCH_DAY && fx) list.push(['Match 15:00', C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
-      if (d === 7) list.push(['Rest day', C.muted]);
+      if (d === L.MATCH_DAY && fx) list.push(['Match day', C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
+      if (d === 7) list.push([fx && !w.played ? 'or play today' : 'Rest day', C.muted]);
       list.forEach(([t, color], i) => text(t, x + 8, 94 + i * 13, { size: 9, color, max: 70 }));
     }
     text('Season', 12, 166, { size: 10, color: C.muted });
@@ -1254,7 +1269,7 @@
     text('Form', 26, 314, { size: 10 }); bar(64, 307, 160, 7, career.form / 100, career.form >= 60 ? C.good : C.gold);
     text(`${career.form}`, 232, 314, { size: 10 });
     text('Energy', 290, 314, { size: 10 }); bar(336, 307, 160, 7, w.energy / maxE(), C.good); text(`${Math.round(w.energy)}/${maxE()}`, 504, 314, { size: 10 });
-    text(`Be at your stadium in ${homeName()} by 15:00 on Saturday. Internationals: weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
+    text(`Play the match any time on Saturday or Sunday (Match button). Internationals: Wednesdays of weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
   }
 
   // ---------- Airport ----------
@@ -1276,8 +1291,7 @@
     let reason = '';
     if (dest === w.city) reason = 'You are here';
     else if (career.money < cost) reason = `Needs ${money(cost)}`;
-    else if (isMatchDay() && (dest !== w.home || arrive > L.KICKOFF - .5)) reason = 'Match day: only flights home that land by 14:30';
-    return { ...f, cost, arrive, overnight: arrive > LATE, reason };
+    return { ...f, cost, arrive, overnight: arrive >= 24, reason };
   }
   function fly(dest) {
     const info = flightInfo(dest), w = wd();
@@ -1285,14 +1299,10 @@
     career.money -= info.cost;
     if (info.cost) L.logMoney(career, `Flight to ${L.CITY[dest].name}`, -info.cost);
     if (pl.car) { pl.car = null; career.life.carAt = null; }
-    if (info.overnight) {
-      const intl = intlToday();
-      if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); }
-      w.day = w.day % 7 + 1; w.hour = 9; w.energy = Math.max(w.energy, Math.round(maxE() * .7)); w.daily = {};
-      if (w.day === 1) w.played = false;
-    } else spend(info.hours, 10);
+    spend(info.hours, 10);
     enterCity(dest, 'airport');
     save();
+    if (seasonOver()) { go('season'); return; }
     go('world');
     toast(`Landed in ${world.city.name} · ${dayName()} ${clock(w.hour)}${info.cost === 0 ? ' · the club paid' : ''}`);
   }
@@ -1334,7 +1344,7 @@
       const c = L.CITY[scr.sel], info = flightInfo(scr.sel), mentors = L.MENTORS.filter(m => m.at === c.id), clubs = L.clubsIn(c.id);
       A.flag(ctx, c.country, 24, 294, 30, 20);
       text(c.name, 62, 308, { size: 14, max: 200 });
-      text(`${info.hours} h · ${info.km.toLocaleString('en-GB')} km · ${info.cost ? money(info.cost) : 'club pays'} · ${info.overnight ? `overnight, lands ${dayName(w.day % 7 + 1)} 09:00` : `lands ${clock(info.arrive)}`}`, 24, 328, { size: 9, color: C.muted, max: 270 });
+      text(`${info.hours} h · ${info.km.toLocaleString('en-GB')} km · ${info.cost ? money(info.cost) : 'club pays'} · ${info.overnight ? `lands ${dayName(w.day % 7 + 1)} ${clock(info.arrive - 24)}` : `lands ${clock(info.arrive)}`}`, 24, 328, { size: 9, color: C.muted, max: 270 });
       text(mentors.length ? `Mentors: ${mentors.map(m => m.name).join(', ')}` : clubs.length ? `Clubs: ${clubs.map(k => k.name).join(', ')}` : c.id === w.home ? 'Your home and your club' : 'No mentor lives here', 24, 344, { size: 9, color: mentors.length ? '#8a6416' : C.muted, max: 270 });
       button('fly', 300, 292, 102, 50, 'Fly', { primary: !info.reason, disabled: !!info.reason, sub: info.reason || 'Board now', onPress: () => fly(scr.sel) });
     } else text('Choose a destination on the right.', 26, 322, { size: 11, color: C.muted });
@@ -1372,10 +1382,10 @@
     const blocks = [
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
-      ['Your week', 'Lessons, training and street games cost time and energy. Sleep at home. Be at your stadium by 15:00 each Saturday. Wages arrive on Monday; rent and agent fees leave.'],
+      ['Your week', 'Do things in any order: lessons, squad training (as often as your energy allows), street games, shops. There is no curfew. Play the match any time on Saturday or Sunday with the Match button. Wages arrive with it.'],
       ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
-      ['Phone', 'M or Tab: messages, Pitchgram, news, bank, wardrobe, garage, map, calendar, skills and more. Better phones from TechZone add apps.']
+      ['Matches', 'You control your player: joystick or arrows to move, PASS (Space) passes, calls for the ball or tackles, hold SHOOT (K) to power a shot, skill moves (1–5) beat defenders. Phone: M or Tab.']
     ];
     blocks.forEach(([title, body], i) => {
       const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
@@ -1385,128 +1395,34 @@
     });
   }
 
-  // ---------- Match day ----------
-  const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
-  const SLOT = { ST: 9, LW: 8, RW: 10, CAM: 6, CM: 7, CDM: 5, LB: 1, RB: 4, CB: 2 };
-  const FILLER = [
-    (m, us) => `${us.name} keep the ball patiently.`,
-    (m, us, them) => `Half-chance for ${them.name}, straight at the keeper.`,
-    (m, us) => `The crowd gets behind ${us.name}.`,
-    (m, us, them) => `${them.name} press high and win a corner. Cleared.`,
-    (m, us, them) => `A long spell of possession for ${m.stats.poss >= 50 ? us.name : them.name}.`,
-    () => 'Yellow card for a cynical foul in midfield.',
-    () => 'VAR checks a penalty shout. Play on.',
-    (m, us, them) => `${them.short} swap their wingers around.`
-  ];
-  function lineup(plan) {
-    const rng = L.seeded([...String(plan.us.id)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
-    const names = L.TEAMMATES.slice().sort(() => rng() - .5);
-    const slot = SLOT[career.playPos];
-    return FORMATION.map((_, i) => i === slot ? career.name.split(' ').pop() : names[i]);
-  }
+  // ---------- Match day: a playable match (matchplay.js) ----------
+  let mjoy = null, padDir = null;
+  const kitUs = () => match.plan.intl ? country().kit : clubKit();
   function startMatch(fx) {
     if (pl && pl.car) { pl.car = null; career.life.carAt = null; placeCar(); }
+    dialog = null;
     const plan = L.planMatch(career, fx);
-    const strength = L.teamStrength(career, fx.us);
-    const poss = clamp(Math.round(50 + (strength - fx.them.rating) * 1.1 + (Math.random() - .5) * 8), 30, 70);
-    const goals = side => plan.events.filter(e => e.type === 'goal' && e.side === side).length;
-    const shotsUs = goals('us') + 4 + Math.round(Math.random() * 5 + (poss - 50) / 6), shotsThem = goals('them') + 4 + Math.round(Math.random() * 5 + (50 - poss) / 6);
-    match = { plan, fx, phase: 'pre', minute: 0, next: 0, score: [0, 0], log: [], out: { goals: 0, assists: 0, stops: 0, misses: 0 }, fast: false, holder: 9, side: 'us', ballX: 320, ballY: 160, swap: 0, flash: 0, filler: 3, half: false, stats: { poss, shots: [Math.max(1, shotsUs), Math.max(1, shotsThem)] }, names: lineup(plan), crowd: Array.from({ length: 220 }, (_, i) => [i * 37 % 640, (i * 53) % 18, i % 5]) };
+    match = MT.create({ plan, career, kitUs: fx.intl ? country().kit : clubKit(), difficulty: ui.difficulty, nation: nation() });
     go('match', { focus: 'kickoff' });
   }
-  const kitUs = () => match.plan.intl ? country().kit : clubKit();
-  function matchLog(line) { match.log.unshift(line); match.log.length = Math.min(match.log.length, 4); ui.announce(line); }
-  function advanceMatch(dt) {
-    const m = match;
-    const before = m.minute;
-    m.minute = Math.min(90, m.minute + dt * (m.fast ? 16 : 4));
-    m.flash = Math.max(0, m.flash - dt);
-    m.swap -= dt;
-    if (m.swap <= 0) {
-      m.swap = .7;
-      if (Math.random() < (m.side === 'us' ? .3 : .3 * m.stats.poss / 50)) m.side = m.side === 'us' ? 'them' : 'us';
-      m.holder = 1 + Math.floor(Math.random() * 10);
-    }
-    while (m.next < m.plan.events.length && m.plan.events[m.next].minute <= m.minute) {
-      const ev = m.plan.events[m.next++];
-      if (ev.type === 'goal') {
-        if (ev.side === 'us') { m.score[0]++; matchLog(`${ev.minute}' GOAL! ${ev.scorer} scores for ${m.plan.us.name}.`); }
-        else { m.score[1]++; matchLog(`${ev.minute}' ${m.plan.them.name} score.`); }
-        m.flash = 1.2; m.side = ev.side === 'us' ? 'us' : 'them';
-        OGAudio.play(ev.side === 'us' ? 'success' : 'failure');
-      } else { m.phase = 'moment'; m.pending = ev; m.fast = false; focusId = 'moment-play'; ui.announce(`${ev.minute} minutes. Key moment.`); return; }
-    }
-    m.filler -= dt * (m.fast ? 4 : 1);
-    if (m.filler <= 0) { m.filler = 3 + Math.random() * 2.5; if (m.minute > 2 && m.minute < 88) matchLog(`${Math.floor(m.minute)}' ${pick(FILLER)(m, m.plan.us, m.plan.them)}`); }
-    if (!m.half && before < 45 && m.minute >= 45) { m.minute = 45; m.half = true; m.phase = 'ht'; m.fast = false; focusId = 'talk-calm'; ui.announce(`Half time. ${m.score[0]} to ${m.score[1]}.`); return; }
-    if (m.minute >= 90) { m.phase = 'ft'; finishMatch(); }
+  // The Match button: the club takes you to the stadium (and flies you home) whenever you are ready.
+  function playMatchNow() {
+    const intl = intlToday();
+    if (intl) { startMatch(intl); return; }
+    if (!isMatchDay()) return;
+    if (world.city.id !== wd().home) { enterCity(wd().home, 'home'); toast('The club flew you home'); }
+    const gate = myGate();
+    if (gate) { pl.x = gate.x; pl.y = gate.y + 12; snapCamera(); }
+    startMatch(L.fixture(career));
   }
-  // The half-time talk changes how the second half plays out.
-  function teamTalk(choice) {
-    const m = match, rng = Math.random;
-    m.plan.events = m.plan.events.filter((e, i) => i < m.next || !(e.type === 'goal' && e.minute > 45));
-    let [a, b] = L.simScore(L.teamStrength(career, m.plan.us), m.plan.them.rating, rng, .36);
-    if (choice === 'attack') { if (rng() < .45) a++; if (rng() < .35) b++; }
-    if (choice === 'tight') { if (a && rng() < .2) a--; if (b && rng() < .5) b--; }
-    for (let i = 0; i < a; i++) m.plan.events.push({ minute: 46 + Math.floor(rng() * 44), side: 'us', type: 'goal', scorer: pick(L.TEAMMATES) });
-    for (let i = 0; i < b; i++) m.plan.events.push({ minute: 46 + Math.floor(rng() * 44), side: 'them', type: 'goal' });
-    const done = m.plan.events.slice(0, m.next), rest = m.plan.events.slice(m.next).sort((x, y) => x.minute - y.minute || (x.side === 'me' ? -1 : 1));
-    m.plan.events = [...done, ...rest];
-    m.phase = 'live';
-    matchLog(`46' Second half. ${choice === 'attack' ? 'You urged the team to go for it.' : choice === 'tight' ? 'You told the team to stay compact.' : 'You kept everyone calm.'}`);
+  function matchInput() {
+    let x = (held.right ? 1 : 0) - (held.left ? 1 : 0), y = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+    if (padDir && padDir.until > now && !x && !y) [x, y] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[padDir.dir];
+    if (mjoy) ({ x, y } = MT.stickFrom(mjoy));
+    else { const len = Math.hypot(x, y); if (len) { x /= len; y /= len; } }
+    return { x, y, sprint: held.run, shoot: held.shoot };
   }
-  const MOMENT_TEXT = {
-    attack: 'You pick the ball up 25 yards out with one defender to beat.',
-    shot: 'A loose ball drops to you in the box!',
-    longshot: 'The ball sits up for you 30 yards out…',
-    pass: 'You find space in midfield. The striker is making a run.',
-    cross: 'You are free on the wing. Runners are attacking the box.',
-    tackle: 'Their winger is running straight at you!',
-    strength: 'A long ball forward: it is you against their big striker.'
-  };
-  function momentDrill(type, bonus) {
-    const m = match;
-    const cfg = drillConfig({ mode: 'moment', d: m.plan.difficulty, kit: kitUs(), oppKit: m.plan.them.colors, bonus, mentor: { name: '', nick: '' } });
-    if (type === 'takeon') cfg.moves = career.equipped.filter(id => L.movePool(career).has(id)).map(moveObj);
-    if (type === 'cross') cfg.side = ['RW', 'RB'].includes(career.playPos) ? 'right' : 'left';
-    return D.create(type, cfg);
-  }
-  function startMoment() {
-    const ev = match.pending;
-    const seq = ev.moment === 'attack' ? ['takeon', 'shot'] : [ev.moment];
-    match.moment = { ev, seq, step: 0, move: null };
-    go('drill', { drill: momentDrill(seq[0]), context: `${ev.minute}' · ${MOMENT_TEXT[ev.moment]}`, focus: 'start' });
-  }
-  function momentStep(result) {
-    const mo = match.moment, type = mo.seq[mo.step];
-    if (type === 'takeon' && result.success) {
-      mo.step++; mo.move = result.move;
-      go('drill', { drill: momentDrill('shot', result.bonus), context: `${mo.ev.minute}' · ${result.move ? 'Your ' + result.move + ' leaves them behind.' : 'You are through!'} Now finish it.`, focus: 'start' });
-      return;
-    }
-    const m = match, out = m.out, min = mo.ev.minute, fxs = L.effects(career);
-    const mate = pick(L.TEAMMATES);
-    const done = line => { matchLog(line); m.phase = 'live'; m.moment = null; go('match'); };
-    const ev = mo.ev.moment;
-    if (ev === 'attack' || ev === 'shot' || ev === 'longshot') {
-      if (result.success) { out.goals++; m.score[0]++; m.flash = 1.2; return done(`${min}' GOAL! ${ev === 'longshot' ? 'What a strike from distance' : mo.move ? `A ${mo.move}, then a cool finish` : 'You finish it off'}. ${career.look.celebration || 'Knee slide'}!`); }
-      out.misses++;
-      return done(type === 'takeon' ? `${min}' Dispossessed trying to beat your marker.` : `${min}' Chance gone, no goal.`);
-    }
-    if (ev === 'pass' || ev === 'cross') {
-      if (result.success) {
-        if (Math.random() < .72 + (fxs.assistChance || 0)) { out.assists++; m.score[0]++; m.flash = 1.2; return done(`${min}' ASSIST! Your ${ev === 'pass' ? 'through ball' : 'cross'} sets up ${mate}. GOAL!`); }
-        return done(`${min}' Great ${ev === 'pass' ? 'pass' : 'delivery'}, but ${mate} cannot finish.`);
-      }
-      if (result.safe) return done(`${min}' You keep it simple and recycle possession.`);
-      out.misses++;
-      return done(`${min}' Your ${ev === 'pass' ? 'pass is cut out' : 'cross is cleared'}.`);
-    }
-    if (result.success) { out.stops++; return done(`${min}' ${ev === 'strength' ? 'You bully the striker off the ball' : 'Perfectly timed tackle'}. Danger over.`); }
-    out.misses++;
-    if (Math.random() < .45) { m.score[1]++; m.flash = 1.2; return done(`${min}' Beaten, and ${m.plan.them.name} score.`); }
-    return done(`${min}' Beaten, but they waste the chance.`);
-  }
+  const matchLive = () => scr.name === 'match' && match && match.phase === 'live' && !paused;
   function finishMatch() {
     const m = match;
     const formBefore = career.form;
@@ -1519,104 +1435,63 @@
   }
   function leaveMatch() {
     const m = match, w = wd();
-    match = null;
-    if (m.plan.intl) { w.hour = Math.max(w.hour, 21); save(); go('world'); toast('Back from international duty'); return; }
+    match = null; mjoy = null;
+    if (m.plan.intl) { spend(3); save(); go('world'); toast('Back from international duty'); return; }
     const before = career.money;
     const events = L.advanceWeek(career);
-    w.played = true; w.hour = Math.max(w.hour, 17.5); w.energy = clamp(w.energy - 30, 0, maxE());
+    w.played = true; spend(2); w.energy = clamp(w.energy - 30, 0, maxE());
     PH.onEvent('payday', { net: career.money - before - (m.result.bonus || 0) });
     if (events.includes('window')) PH.onEvent('offers', { count: career.offers.length });
     save();
     if (events.includes('season')) { go('season'); return; }
     go('world');
-    toast(events.includes('window') ? 'Transfer window open: check your phone' : 'Rest up. The next match is next Saturday.');
+    toast(events.includes('window') ? 'Transfer window open: check your phone' : 'Rest up. Next match next weekend.');
   }
   function drawMatch() {
-    const m = match, plan = m.plan, us = plan.us, them = plan.them;
-    A.turf(ctx, 0, 0, W, H, 32, '#4f7d45', '#4a7641');
-    // Stands and crowd
-    ctx.fillStyle = '#3a4a42'; ctx.fillRect(0, 48, W, 14);
-    for (const [x, y, k] of m.crowd) { ctx.fillStyle = [us.colors[0], them.colors[0], '#f4f2e8', '#252921', us.colors[1]][k]; ctx.fillRect(x, 48 + y % 12 + (m.flash > 0 && !OG.reducedMotion.matches ? Math.round(Math.sin(now * 20 + x) * 1) : 0), 2, 2); }
-    ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, 48);
-    const crest = (side, x) => plan.intl ? A.flag(ctx, side.id, x, 12, 34, 22) : A.badge(ctx, x + 6, 6, 24, side.colors);
-    crest(us, 20); text(us.name, 62, 30, { size: 13, color: C.chalk, max: 180 });
-    crest(them, 586); text(them.name, 578, 30, { size: 13, color: C.chalk, align: 'right', max: 180 });
-    panel(262, 6, 116, 36, { fill: '#f8f7f2', stroke: 'transparent', radius: 6 });
-    text(`${m.score[0]} – ${m.score[1]}`, 320, 33, { size: 22, align: 'center' });
-    text(m.phase === 'pre' ? 'Kick-off' : m.phase === 'ft' ? 'Full time' : m.phase === 'ht' ? 'Half time' : `${Math.floor(m.minute)}'`, 320, 76, { size: 12, color: C.chalk, align: 'center' });
-    if (m.phase !== 'pre') {
-      const f = m.phase === 'ft' ? 1 : m.minute / 90;
-      const shots = [Math.max(m.score[0], Math.round(m.stats.shots[0] * f)), Math.max(m.score[1], Math.round(m.stats.shots[1] * f))];
-      text(`Possession ${m.stats.poss}%`, 20, 76, { size: 9, color: C.chalk });
-      text(`Shots ${shots[0]}–${shots[1]}`, 620, 76, { size: 9, color: C.chalk, align: 'right' });
-    }
-    // Mini pitch
-    const px = 130, py = 82, pw = 380, ph = 156;
-    ctx.strokeStyle = '#f4f2e8aa'; ctx.lineWidth = 2;
-    ctx.strokeRect(px, py, pw, ph); ctx.beginPath(); ctx.moveTo(px + pw / 2, py); ctx.lineTo(px + pw / 2, py + ph); ctx.stroke();
-    ctx.beginPath(); ctx.arc(px + pw / 2, py + ph / 2, 22, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(px, py + ph / 2 - 38, 42, 76); ctx.strokeRect(px + pw - 42, py + ph / 2 - 38, 42, 76);
-    const t = OG.reducedMotion.matches ? 0 : now;
-    const shiftUs = m.side === 'us' ? .06 : -.04, shiftThem = m.side === 'them' ? .06 : -.04;
-    const spot = (f, i, mine) => {
-      const along = i === 0 ? f[0] : f[0] * .9 + (m.phase === 'pre' ? -.02 : mine ? shiftUs : shiftThem);
-      const x = mine ? px + along * pw * (m.phase === 'pre' ? .5 : 1) : px + (1 - along) * pw, y = py + (mine ? f[1] : 1 - f[1]) * ph;
-      return [x + Math.sin(t * 1.3 + i) * 3, y + Math.cos(t * 1.1 + i * 2) * 3];
-    };
-    const mySlot = SLOT[career.playPos];
-    if (m.phase !== 'pre') FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, false); A.dot(ctx, x, y, i ? them.colors : ['#b9d24a', '#252921'], null, .8); });
-    FORMATION.forEach((f, i) => { const [x, y] = spot(f, i, true); A.dot(ctx, x, y, i ? kitUs() : ['#e07b39', '#252921'], i === mySlot ? career.look : null, .8, i === mySlot ? '#f4f2e8aa' : ''); if (m.phase === 'pre') text(m.names[i], x, y + 16, { size: 8, color: i === mySlot ? C.gold : C.chalk, align: 'center', shadow: '#23352d' }); });
-    if (m.phase !== 'pre') {
-      const [hx, hy] = spot(FORMATION[m.holder], m.holder, m.side === 'us');
-      m.ballX += (hx - m.ballX) * .12; m.ballY += (hy + 4 - m.ballY) * .12;
-      A.ball(ctx, m.ballX, m.ballY, 3);
-    } else {
-      panel(px + pw / 2 + 20, py + 16, pw / 2 - 40, ph - 32, { fill: '#23352dcc', stroke: 'transparent' });
-      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · Week ${career.week}`, px + pw * .75, py + 40, { size: 10, color: C.gold, align: 'center' });
-      text(`You: ${plan.role}`, px + pw * .75, py + 60, { size: 10, color: C.chalk, align: 'center' });
-      text(`Team ${Math.round(L.teamStrength(career, us))} vs ${them.rating}`, px + pw * .75, py + 78, { size: 10, color: C.chalk, align: 'center' });
-      text(`Form ${career.form} · Energy ${wd().energy}`, px + pw * .75, py + 96, { size: 10, color: C.chalk, align: 'center' });
-      text(`${them.short} line up ${['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'][them.rating % 4]}`, px + pw * .75, py + 114, { size: 9, color: '#f4f2e8bb', align: 'center' });
-    }
-    if (m.flash > 0) text('GOAL!', 320, 172, { size: 40, color: C.gold, align: 'center', shadow: '#23352d' });
-    // Ticker
-    panel(12, 246, 616, 64, { fill: '#f8f7f2f0' });
-    m.log.slice(0, 3).forEach((line, i) => text(line, 24, 264 + i * 16, { size: i ? 9 : 11, color: i ? C.muted : C.ink, max: 590 }));
-    if (!m.log.length) text(plan.intl ? `International friendly · ${us.name} vs ${them.name}` : `Starting XI · you play ${career.playPos} · ${plan.role}`, 24, 264, { size: 11 });
+    const m = match;
+    MT.draw(m, { stick: mjoy ? MT.stickFrom(mjoy) : matchInput(), keys: keyboardMode, moves: career.equipped.filter(id => L.movePool(career).has(id)), overlay: matchOverlay });
+  }
+  function matchOverlay(m) {
+    const plan = m.plan, us = plan.us, them = plan.them;
+    if (m.phase === 'live') { button('m-sim', 556, 6, 78, 18, 'Sim to FT ▶▶', { size: 8, dark: true, radius: 5, onPress: () => { MT.simulateRest(m); finishMatch(); } }); return; }
     if (m.phase === 'pre') {
-      text(`${plan.role === 'Starter' ? 'You start. Expect three key moments.' : plan.role === 'Rotation' ? 'You come off the bench around the hour.' : 'You are on the bench. You may get one late chance.'}`, 24, 284, { size: 10, color: C.muted, max: 400 });
-      button('kickoff', 506, 318, 122, 34, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; matchLog(`1' Kick-off: ${us.name} vs ${them.name}.`); } });
-    } else if (m.phase === 'live') {
-      button('fast', 470, 318, 158, 34, m.fast ? 'Normal speed' : 'Skip ahead ▶▶', { onPress: () => { m.fast = !m.fast; } });
-      const nextMoment = plan.events.slice(m.next).find(e => e.type === 'moment');
-      text(nextMoment ? 'Key moments come to you automatically.' : 'No more key moments this match.', 24, 338, { size: 10, color: C.chalk });
+      ctx.fillStyle = '#23352d88'; ctx.fillRect(0, 0, W, H);
+      panel(150, 56, 340, 260);
+      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · week ${career.week}`, 170, 80, { size: 11, color: C.orange });
+      text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
+      text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
+      const lines = [
+        'Move: joystick (bottom left), arrows or WASD. Shift or SPRINT runs.',
+        'PASS (Space or J): passes in the direction you aim. Without the ball it calls for it or tackles.',
+        'SHOOT (hold K): hold to power up, aim up or down while you let go.',
+        'Skill moves (right, or keys 1–5): beat the defender in front of you.'
+      ];
+      let y = 140;
+      for (const l of lines) y = wrap(l, 170, y, 300, 12, { size: 9 }) + 4;
+      button('m-simall', 170, 270, 120, 34, 'Simulate', { sub: 'Skip the match', onPress: () => { m.phase = 'live'; MT.simulateRest(m); finishMatch(); } });
+      button('kickoff', 350, 270, 120, 34, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; focusId = null; canvas.focus({ preventScroll: true }); } });
     } else if (m.phase === 'ht') {
-      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
+      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
       panel(120, 82, 400, 200);
       text('Half time · team talk', 140, 112, { size: 16 });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${m.stats.poss}%`, 140, 132, { size: 10, color: C.muted, max: 360 });
+      const total = m.poss[0] + m.poss[1];
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${Math.round(m.poss[0] / total * 100)}% · shots ${m.shots[0]}–${m.shots[1]}`, 140, 132, { size: 9, color: C.muted, max: 360 });
       wrap('The manager asks you to speak. How should the team play the second half?', 140, 156, 360, 14, { size: 11 });
-      [['tight', 'Stay compact', 'Fewer goals'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'More goals']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 12, primary: id === 'calm', onPress: () => teamTalk(id) }));
-    } else if (m.phase === 'moment') {
-      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
-      panel(150, 96, 340, 170);
-      text(`${m.pending.minute}' · Key moment`, 170, 124, { size: 12, color: C.orange });
-      wrap(MOMENT_TEXT[m.pending.moment], 170, 150, 300, 18, { size: 14 });
-      button('moment-play', 330, 212, 140, 40, 'Play it', { primary: true, onPress: startMoment });
-    } else if (m.phase === 'ft') {
-      const r = m.result;
-      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 48, W, H - 48);
-      panel(140, 62, 360, 286);
-      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 94, { size: 20, color: r.win ? C.good : r.draw ? C.ink : C.bad });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 114, { size: 10, max: 230 });
-      panel(400, 76, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
-      text(r.rating.toFixed(1), 442, 112, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
-      text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 128, { size: 9, color: C.chalk, align: 'center' });
-      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Stops', m.out.stops], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
-        text(label, 160, 152 + i * 20, { size: 11, color: C.muted }); text(value, 380, 152 + i * 20, { size: 11, align: 'right' });
+      [['tight', 'Stay compact', 'Defend deeper'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'Push higher']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 12, primary: id === 'calm', onPress: () => { MT.teamTalk(m, id); focusId = null; } }));
+    } else if (m.phase === 'ft' && m.result) {
+      const r = m.result, total = m.poss[0] + m.poss[1];
+      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
+      panel(140, 54, 360, 294);
+      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 86, { size: 20, color: r.win ? C.good : r.draw ? C.ink : C.bad });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 106, { size: 10, max: 230 });
+      panel(400, 68, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
+      text(r.rating.toFixed(1), 442, 104, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
+      text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 120, { size: 9, color: C.chalk, align: 'center' });
+      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
+        text(label, 160, 140 + i * 17, { size: 10, color: C.muted }); text(value, 380, 140 + i * 17, { size: 10, align: 'right' });
       });
-      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 284 + i * 14, { size: 10, color: C.orange }));
-      button('ft-continue', 356, 300, 130, 38, 'Continue', { primary: true, onPress: leaveMatch });
+      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 286 + i * 14, { size: 10, color: C.orange }));
+      button('ft-continue', 356, 302, 130, 36, 'Continue', { primary: true, onPress: leaveMatch });
     }
   }
 
@@ -1627,7 +1502,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     buttons = [];
-    const freeRoam = scr.name === 'world' && !dialog;
+    const freeRoam = (scr.name === 'world' && !dialog) || matchLive();
     if (freeRoam) focusId = null;
     ctx.save();
     try { (SCREENS[scr.name] || drawTitle)(); } finally { ctx.restore(); }
@@ -1708,6 +1583,8 @@
   function onDirection(dir) {
     if (paused) return;
     keyboardMode = true;
+    // Gamepad and D-pad directions arrive as repeats; hold each one briefly.
+    if (matchLive()) { padDir = { dir, until: now + .2 }; return; }
     if (drillOwnsInput()) scr.drill.dir(dir);
     else if (!roaming()) moveFocus(dir);
     view.draw();
@@ -1715,8 +1592,9 @@
   function onAction() {
     if (paused) { togglePause(); return; }
     // A held or doubled key should not also confirm the next screen.
-    if (performance.now() - changedAt < 300 && !drillOwnsInput()) return;
+    if (performance.now() - changedAt < 300 && !drillOwnsInput() && !matchLive()) return;
     keyboardMode = true;
+    if (matchLive()) { MT.action(match); return; }
     if (drillOwnsInput()) scr.drill.act();
     else if (roaming()) interact(nearest());
     else press(buttons.find(b => b.id === focusId));
@@ -1737,6 +1615,7 @@
     keyboardMode = false;
     const p = toGame(event), b = hit(p);
     if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
+    if (matchLive() && !b && MT.inJoystick(p)) { mjoy = { id: event.pointerId, x: p.x, y: p.y }; capture(event.pointerId); return; }
     // On the skill-tree board a drag pans; a short tap still presses the node under it.
     if (scr.name === 'trees' && TV.pointer('down', p)) { panPointer = event.pointerId; panMoved = 0; panStart = { p, b }; capture(event.pointerId); return; }
     if (b) { focusId = b.id; press(b); view.draw(); return; }
@@ -1753,6 +1632,7 @@
     const p = toGame(event);
     if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : scr.name === 'trees' && scr.drag ? 'grabbing' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
     if (joy && joy.id === event.pointerId) { joy.x = p.x; joy.y = p.y; }
+    if (mjoy && mjoy.id === event.pointerId) { mjoy.x = p.x; mjoy.y = p.y; }
     if (panPointer === event.pointerId) { panMoved = Math.max(panMoved, Math.hypot(p.x - panStart.p.x, p.y - panStart.p.y)); TV.pointer('move', p); }
     if (dragPointer === event.pointerId && scr.name === 'drill' && scr.drill.pointer) scr.drill.pointer('move', p.x, p.y);
   });
@@ -1760,6 +1640,7 @@
     const key = holdPointers.get(event.pointerId);
     if (key) { held[key] = false; holdPointers.delete(event.pointerId); }
     if (joy && joy.id === event.pointerId) joy = null;
+    if (mjoy && mjoy.id === event.pointerId) mjoy = null;
     if (panPointer === event.pointerId) {
       panPointer = null; TV.pointer('up');
       if (panMoved < 5 && panStart.b && event.type === 'pointerup') { focusId = panStart.b.id; press(panStart.b); }
@@ -1772,7 +1653,7 @@
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('pointerleave', () => { hoverId = null; });
   canvas.addEventListener('wheel', event => { if (scr.name !== 'trees') return; event.preventDefault(); TV.wheel(event.shiftKey ? event.deltaY : event.deltaX, event.shiftKey ? 0 : event.deltaY); view.draw(); }, { passive: false });
-  const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run' };
+  const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run', k: 'shoot', x: 'shoot' };
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -1781,15 +1662,19 @@
       if (key === 'e') { keyboardMode = true; interact(nearest()); }
       if (key === 'm' || key === 'Tab') { event.preventDefault(); openPhone(); }
     } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
+    if (matchLive() && !event.repeat) {
+      if (key === 'j') MT.action(match);
+      if (/^[1-9]$/.test(key)) { const moves = career.equipped.filter(id => L.movePool(career).has(id)); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) MT.skill(match, id); }
+    }
     if (scr.name === 'trees' && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }
   });
-  window.addEventListener('keyup', event => { const key = event.key.length === 1 ? event.key.toLowerCase() : event.key; if (HELD[key]) held[HELD[key]] = false; });
-  const releaseAll = () => { for (const k in held) held[k] = false; holdPointers.clear(); joy = null; };
+  window.addEventListener('keyup', event => { const key = event.key.length === 1 ? event.key.toLowerCase() : event.key; if (HELD[key]) { held[HELD[key]] = false; padDir = null; } });
+  const releaseAll = () => { for (const k in held) held[k] = false; holdPointers.clear(); joy = null; mjoy = null; };
   OGInput.bind({ surface: canvas, direction: onDirection, action: onAction, pause: togglePause, restart: () => restart(true), swipe: false });
 
   // ---------- Lifecycle ----------
-  const timedPlay = () => (scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.ending == null) || (scr.name === 'match' && match?.phase === 'live');
+  const timedPlay = () => (scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.ending == null) || (scr.name === 'match' && ['live', 'goal', 'restart'].includes(match?.phase));
   function togglePause() {
     paused = !paused;
     ui.setPaused(paused);
@@ -1817,7 +1702,12 @@
     if (scr.name === 'drill') {
       scr.drill.update(dt, { held });
       if (scr.drill.phase === 'done') drillDone();
-    } else if (scr.name === 'match' && match && match.phase === 'live') advanceMatch(dt);
+    } else if (scr.name === 'match' && match) {
+      const ev = MT.update(match, dt, matchInput());
+      if (ev === 'ht') focusId = 'talk-calm';
+      if (ev === 'ft') finishMatch();
+    }
+    if (career && seasonOver() && scr.name === 'world' && !dialog) go('season');
     if (world && pl && (scr.name === 'world' || scr.name === 'phone')) {
       WD.update(world, dt, { x: pl.x, y: pl.y, car: !!pl.car });
       if (scr.name === 'world') updatePlayer(dt);

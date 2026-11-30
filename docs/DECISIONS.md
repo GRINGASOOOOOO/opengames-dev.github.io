@@ -408,6 +408,46 @@ earlier rounds simulated, and points for skills that no longer exist refunded.
 **Reason:** The user's direct instructions; D10's size target is stretched by
 the data (see TESTING.md for the payload).
 
+## D17 — Football Striker: a freer week and playable matches (added 2026-11-30)
+
+**Decision:** At the user's request ("make the game more free… doesn't have to
+be so planned", "train with the team more frequently instead of 1 per day",
+and, marked very important, "make the matches actually playable" with a hand
+drawn layout) the following changes supersede the matching parts of D15:
+
+- **No curfew.** Activities never stop at 23:00; the clock runs past midnight
+  into the next day (energy is only restored by sleep, food or treatments).
+  Flights can be taken any time, including on match days.
+- **Match weekend.** The week's match can be played any time on Saturday or
+  Sunday. A Match button on the city screen (and on international Wednesdays)
+  takes you to the stadium, flying you home first when needed. Only letting
+  Sunday end without playing means the team plays without you.
+- **Training as often as you like.** Squad training is open every day and can
+  be repeated while energy lasts; the first session of a day gives full form
+  and XP, the second 60%, later ones 40%. The gym and street football also
+  repeat, with smaller rewards after the first.
+- **Playable matches** (`matchplay.js`), laid out as in the user's sketch: a
+  scrolling top-down pitch (halfway line, centre circle, boxes, nets, advertising
+  boards), all 22 players, a fixed joystick bottom left with four arrows, PASS
+  and SHOOT buttons on the right and a Skill moves column at the right edge.
+  You control your own player only: PASS passes towards where you aim (or calls
+  for the ball, or tackles), SHOOT is held to charge power and aimed up or down,
+  and equipped skill moves beat nearby defenders for a moment (success from
+  dribbling stats, fewer for higher stars). Teammates, opponents and keepers run
+  on a small AI (formation shape that follows the ball, chasing, pressing,
+  passing lanes, shooting range, keepers that dive and rush out). Stats, skill
+  perks, gear and team ratings feed speed, passing, finishing, tackling and
+  keeper reach. Throw-ins, corners and goal kicks restart play; there are no
+  fouls or offside. Halves last 2.5 minutes; the half-time team talk changes the
+  team's shape. Players on the bench come on at 60' or 75' with the earlier
+  score simulated. "Sim to FT" and "Simulate" skip the rest. Your goals,
+  assists, tackles and mistakes feed the existing match rating and career.
+  Keyboard: arrows/WASD move, Shift sprints, Space or J passes, hold K shoots,
+  1–5 use skill moves. This replaces D15's commentary with key-moment drills.
+
+**Balance:** checked with a headless simulation of whole matches against equal,
+weaker and stronger teams (see TESTING.md).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

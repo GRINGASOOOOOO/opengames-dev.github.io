@@ -300,6 +300,7 @@ async function run(browser, label, touch = false) {
   await page.evaluate(() => {
     const create = StrikerDrills.create; StrikerDrills.create = (...args) => (window.testDrill = create(...args));
     const generate = StrikerWorld.generate; StrikerWorld.generate = (...args) => (window.testWorld = generate(...args));
+    const match = StrikerMatch.create; StrikerMatch.create = (...args) => (window.testMatch = match(...args));
   });
   const fsBox = await page.locator('#board').boundingBox();
   const fsTap = async (x, y) => { await page.mouse.click(fsBox.x + x / 640 * fsBox.width, fsBox.y + y / 360 * fsBox.height); await page.clock.runFor(60); };
@@ -406,35 +407,36 @@ async function run(browser, label, touch = false) {
   assert.equal(fs.world.day, 6, 'five nights later it is Saturday');
   assert.equal(fs.world.energy, 100);
   assert.match(await page.evaluate(() => document.querySelector('#announcement').textContent), /Sat|morning/);
-  // Match day: report to the stadium and play every key moment.
+  // Match day: report to the stadium and play the match yourself.
   await fsTaxi('stadium');
   await fsKey('Space'); await fsKey('Space'); // stadium → Play the match
   await fsKey('Space'); // Kick off
-  for (let i = 0; i < 100 && !(await announced()).startsWith('Full time'); i++) {
-    const said = await announced();
-    if (said.startsWith('Half time')) await fsKey('Space');
-    else if (said.includes('Key moment')) {
-      await fsKey('Space');
-      for (let k = 0; k < 3 && await page.evaluate(() => window.testDrill?.phase === 'intro'); k++) {
-        await fsKey('Space');
-        await page.evaluate(() => { const d = window.testDrill; d.result = { success: true, bonus: {}, summary: 'test' }; d.ending = .01; });
-        await page.clock.runFor(200);
-      }
-    } else await page.clock.runFor(1000);
+  const live = () => page.evaluate(() => { const m = window.testMatch; return { phase: m.phase, x: m.me.x, has: m.ball.owner === m.me, shots: m.shots[0], role: m.plan.role }; });
+  let state = await live();
+  assert.equal(state.phase, 'live', 'kick-off starts a playable match');
+  if (state.role === 'Starter') assert(state.has, 'a starting striker takes the kick-off');
+  const pitchX = state.x;
+  await page.keyboard.down('ArrowRight'); await page.clock.runFor(700); await page.keyboard.up('ArrowRight');
+  state = await live();
+  assert(state.x > pitchX + 40, `arrow keys move your player on the pitch (${pitchX} → ${state.x})`);
+  if (state.has) {
+    await page.keyboard.down('k'); await page.clock.runFor(500); await page.keyboard.up('k'); await page.clock.runFor(100);
+    assert.equal((await live()).shots, state.shots + 1, 'holding and releasing K shoots');
   }
+  await fsTap(595, 15); // Sim to full time
   assert.match(await announced(), /^Full time/);
   await fsKey('Space');
   assert.equal(await page.locator('#week').textContent(), '2/10');
   fs = await fsSave();
   assert.equal(fs.seasonStats.apps, 1);
   assert.equal(fs.world.played, true);
-  assert(fs.seasonStats.goals + fs.seasonStats.assists + fs.seasonStats.tackles >= 1, 'forced moments count');
+  assert(fs.seasonStats.ratingSum > 0, 'the match gave you a rating');
   await page.reload();
   await page.clock.runFor(100);
   assert.notEqual(await page.locator('#ovr').textContent(), '–', 'the saved career loads');
   await fsTap(320, 227);
   assert.equal(await page.locator('#week').textContent(), '2/10');
-  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, match day, and saved career passed`);
+  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, playable match, and saved career passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

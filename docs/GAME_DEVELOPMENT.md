@@ -15,7 +15,7 @@ adding a game. [README.md](../README.md) contains runnable setup commands;
 | Timed direct targets and pointer/keyboard actions | [Whac-A-Mole game](../whac-a-mole/game.js), [styles](../whac-a-mole/style.css) |
 | Real-time physics, one-button input, hover-until-first-action start | [Flap game](../flap/game.js), [pure logic](../flap/logic.js) |
 | Rectangular canvas, extra on-screen buttons, held vs. repeated input | [Blocks game](../blocks/game.js), [pure logic](../blocks/logic.js), [layout](../blocks/style.css) |
-| True 640×360 pixel buffer with a bitmap font, in-canvas menus and keyboard focus, saved progress, several mini-games, a scrolling tile world, pannable skill trees, shops and an in-game phone | [Football Striker game](../football-striker/game.js), [world](../football-striker/world.js), [drills](../football-striker/drills.js), [rules and data](../football-striker/logic.js), [art](../football-striker/art.js) |
+| True 640×360 pixel buffer with a bitmap font, in-canvas menus and keyboard focus, saved progress, several mini-games, a scrolling tile world, pannable skill trees, shops, an in-game phone and a playable top-down match with AI and multi-touch controls | [Football Striker game](../football-striker/game.js), [world](../football-striker/world.js), [drills](../football-striker/drills.js), [rules and data](../football-striker/logic.js), [art](../football-striker/art.js) |
 
 Create a lowercase hyphenated directory with index.html and game.js. Add style.css
 only for game-specific drawing/layout and logic.js when useful for rule tests.
@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-11-29.3`, on every page (homepage and source page included). When any
+`?v=2026-11-30.1`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
