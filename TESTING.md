@@ -378,3 +378,43 @@ ratings beyond the cases above. Gamepad and D-pad directions move your player
 in matches (each repeat holds the direction briefly), but this was not checked
 with a real controller.
 
+## Football Striker passing and save codes (2026-12-01)
+
+Changes: passing rework in `matchplay.js` (ringed pass target, lead passes,
+through balls, lofted passes, receivers meeting the ball, defenders reading
+passes, one-twos, pass counts in the rating and result screen); Save code
+screen, backups and close-time saving in `game.js`, a phone Settings entry,
+styles, tests and docs. Asset token `2026-12-01.1` on every page.
+
+- `node --test tests/logic.test.cjs`: 29 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all checks passed with no
+  console errors. The Football Striker flow now also gives your player the
+  ball, checks a teammate is ringed, presses Space and checks the pass goes to
+  that teammate; opens Save code on the title screen and checks the code; then
+  clears the save, pastes the code into a fresh game and checks the career
+  (name, week 2, one appearance) comes back.
+- Scripted checks (not committed), Chromium: the code copies to the clipboard
+  in full (1.7 KB for a new career); a nonsense code is refused; loading over
+  another career asks first, then keeps the replaced one, which "Bring back"
+  restores; an unreadable save (`{"v":99}`) is kept aside and the title says
+  so; with `localStorage` throwing, the title warns and a pasted code still
+  loads the career for the session. Screenshots of the Save code screen at
+  1280×800 and 844×390 (touch), and of the pass ring, through-ball marker and
+  LOB label in a live match.
+- Headless simulation (not committed), 60 matches per case, with a "sensible
+  player" bot (carries the ball at goal, passes to the ringed teammate when
+  closed down, shoots in range, finds space and calls for the ball):
+  - Before (previous engine): equal teams 1.27–0.53; ten points weaker
+    0.40–1.17; ten points stronger 1.88–0.25.
+  - After: equal 1.57–1.15; weaker 0.48–1.63; stronger 1.72–0.45. Your passes
+    complete about 85–90% (a passing-only bot: about 50% before, 88–92% after;
+    teammates' passes to you lose about 9%, down from 39% in an early version
+    of the rework). Ground and through passes about 90–95%; lofted passes
+    reach their target almost always once the receiver can chest them down.
+  - Opponents still score somewhat more than before against stronger teams.
+
+Not verified: how passing and the ring feel to a human on a phone, copying a
+save code inside the Claude app's file viewer (its storage and clipboard rules
+are unknown here), Safari and Firefox (no Firefox in this environment),
+physical devices, and downloads in sandboxed views (the Save as file button
+says to use Copy code if nothing downloads).

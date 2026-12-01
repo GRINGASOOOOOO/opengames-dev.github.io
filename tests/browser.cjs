@@ -423,6 +423,16 @@ async function run(browser, label, touch = false) {
     await page.keyboard.down('k'); await page.clock.runFor(500); await page.keyboard.up('k'); await page.clock.runFor(100);
     assert.equal((await live()).shots, state.shots + 1, 'holding and releasing K shoots');
   }
+  // PASS goes to the ringed teammate the preview shows.
+  await page.evaluate(() => { const m = window.testMatch; m.ball.owner = m.me; m.ball.lastTeam = 0; m.aim = { x: 1, y: 0 }; });
+  await page.clock.runFor(50);
+  const preview = await page.evaluate(() => { const m = window.testMatch; return { target: m.passPlan ? m.players.indexOf(m.passPlan.t) : -1, passes: m.out.passes }; });
+  assert(preview.target >= 0, 'with the ball, a teammate is ringed as the pass target');
+  await page.keyboard.press('Space');
+  const played = await page.evaluate(() => { const m = window.testMatch; return { passes: m.out.passes, to: m.players.indexOf(m.ball.intended) }; });
+  assert.equal(played.passes, preview.passes + 1, 'Space plays the pass');
+  assert.equal(played.to, preview.target, 'the pass goes to the ringed teammate');
+  await page.clock.runFor(50);
   await fsTap(595, 15); // Sim to full time
   assert.match(await announced(), /^Full time/);
   await fsKey('Space');
@@ -434,9 +444,29 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(100);
   assert.notEqual(await page.locator('#ovr').textContent(), '–', 'the saved career loads');
+  // Save code: the title's Save code screen shows a code for this career.
+  await fsTap(578, 23);
+  assert.equal(await page.locator('.save-panel').isVisible(), true, 'Save code shows the code box');
+  await page.waitForFunction(() => document.querySelector('.save-code').value.includes('FS'));
+  const saveCode = await page.locator('.save-code').inputValue();
+  assert.match(saveCode, /^Football Striker save · Test Striker/);
+  await fsTap(43, 20); // Back
+  assert.equal(await page.locator('.save-panel').isVisible(), false);
   await fsTap(320, 227);
   assert.equal(await page.locator('#week').textContent(), '2/10');
-  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, playable match, and saved career passed`);
+  // A new version or device: no save, paste the code, load it.
+  await visit(page, '');
+  await page.evaluate(() => localStorage.removeItem('opengames:football-striker:career'));
+  await visit(page, 'football-striker');
+  assert.equal(await page.locator('#ovr').textContent(), '–');
+  await fsTap(578, 23);
+  await page.locator('.save-code').fill(saveCode);
+  await page.locator('[data-act=load]').click();
+  await page.waitForFunction(() => document.querySelector('#week').textContent === '2/10');
+  fs = await fsSave();
+  assert.equal(fs.name, 'Test Striker', 'a pasted save code brings the career back');
+  assert.equal(fs.seasonStats.apps, 1);
+  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, playable match with passing, saved career, and save code passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

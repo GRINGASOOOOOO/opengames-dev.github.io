@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-11-30.1`, on every page (homepage and source page included). When any
+`?v=2026-12-01.1`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -95,7 +95,14 @@ arrow navigation, following Memory/Mole. Decorative SVGs use aria-hidden=true.
 Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`,
 `opengames:<slug>:best:<difficulty>` where a best score exists, and
 `opengames:football-striker:career` (a validated JSON career, version 3 with
-upgrade paths from versions 1 and 2; see D14–D16). Helpers do not
+upgrade paths from versions 1 and 2; see D14–D16), plus
+`opengames:football-striker:career-backup` (the career last replaced by a new
+career or a loaded save code) and `opengames:football-striker:career-unreadable`
+(a save this version could not read, kept untouched; see D18). Football
+Striker's save codes are its career JSON, deflate-compressed where the browser
+has `CompressionStream` and base64-encoded, after a `FSZ1:` (or plain `FS1:`)
+marker; decoding accepts either, with or without the title line, or raw save
+JSON, and always goes through `StrikerLogic.validate`. Helpers do not
 save game sessions. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 

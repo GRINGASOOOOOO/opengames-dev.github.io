@@ -448,6 +448,37 @@ drawn layout) the following changes supersede the matching parts of D15:
 **Balance:** checked with a headless simulation of whole matches against equal,
 weaker and stronger teams (see TESTING.md).
 
+## D18 — Football Striker: better passing and save codes (added 2026-12-01)
+
+**Decision:** At the user's request ("make the passing better" and "save my
+game when it updates"):
+
+- **Passing.** PASS goes to the teammate ringed on the pitch: the one best
+  matching the direction you aim, weighed by how open they are, how far, and
+  whether the lane is clear; with nobody that way, the best lay-off in any
+  direction (never a blind ball into space). The pass is played to where the
+  receiver will be (leading a runner), as a through ball into a forward's run
+  when there is grass in front of them, or lofted when a defender blocks the
+  lane near you (a dashed ring and LOB / THROUGH labels say which). Ground
+  passes are weighted to arrive with a little pace; receivers run to meet the
+  ball and take a dropping lofted pass on the chest; your own run bends to meet
+  a pass to you. Defenders read passes (the nearest steps into the path, the
+  marker contests the receiver); a firm pass is cut out with odds per second
+  in reach, not per frame. Pass and run on for a one-two; your passes count
+  towards the match rating and show on the result screen. Opposing AI shoots a
+  little less eagerly and your keeper has slightly more reach, so better
+  passing all round does not change match balance much (see TESTING.md).
+- **Saves across updates.** The career already saved itself and upgraded old
+  versions; it now also saves when the page closes. A Save code screen (title
+  screen top right, or phone → Settings) shows the whole career as a text code
+  to copy or save as a file, and loads a pasted code or opened file into any
+  copy or version of the game, on any device: the way to carry a career
+  between separate downloaded files or browsers whose storage differs.
+  Loading over a career asks first; the replaced career (and the one a new
+  career replaces) is kept and can be brought back. A save this version cannot
+  read is kept aside, never overwritten, and the title screen says so. If the
+  browser view blocks storage, the title screen and phone say to use Save code.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

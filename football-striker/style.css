@@ -4,6 +4,16 @@
 .game-page[data-game="football-striker"] .board { aspect-ratio: 16 / 9; image-rendering: crisp-edges; image-rendering: pixelated; }
 .name-input { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 .6em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font-family: inherit; font-weight: 700; }
 .name-input:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.save-panel { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; gap: .5em; font-family: inherit; }
+.save-panel[hidden] { display: none; }
+.save-code { flex: 1; min-height: 0; box-sizing: border-box; margin: 0; padding: .5em .6em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font: inherit; font-size: .85em; line-height: 1.3; resize: none; word-break: break-all; }
+.save-actions { display: flex; flex-wrap: wrap; gap: .4em; }
+.save-actions button { flex: 1 1 auto; min-height: 2.4em; padding: .3em .8em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.save-actions button.primary { background: var(--accent); color: #fffdf7; }
+.save-actions button:disabled { opacity: .45; cursor: default; }
+.save-actions button[hidden] { display: none; }
+.save-code:focus-visible, .save-actions button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.save-status { margin: 0; min-height: 1.3em; color: var(--ink); font-weight: 700; font-size: .9em; }
 .rotate-hint { display: none; margin: 0; align-self: center; max-width: 9em; font-size: 11px; line-height: 1.3; color: var(--muted); text-align: left; }
 @media (orientation: portrait) and (max-width: 599px) {
   .game-page[data-game="football-striker"] .rotate-hint { display: block; }

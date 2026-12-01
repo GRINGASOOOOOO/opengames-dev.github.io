@@ -3,6 +3,8 @@
   // The game draws into a fixed 640×360 pixel buffer; CSS scales it with crisp pixels.
   const W = 640, H = 360;
   const SAVE_KEY = 'football-striker:career';
+  // The career you replaced last (new career or loaded code), and any save this version could not read: never thrown away.
+  const BACKUP_KEY = 'football-striker:career-backup', KEPT_KEY = 'football-striker:career-unreadable';
   const clamp = L.clamp;
   const canvas = document.getElementById('board');
   canvas.width = W; canvas.height = H;
@@ -39,6 +41,36 @@
     syncStats();
   }
   function load() { return L.validate(OG.storage.get(SAVE_KEY, '')); }
+  // Some browser views (private windows, embedded previews) refuse to store anything.
+  const storageOK = (() => {
+    try { const k = 'opengames:football-striker:probe'; localStorage.setItem(k, '1'); const ok = localStorage.getItem(k) === '1'; localStorage.removeItem(k); return ok; } catch { return false; }
+  })();
+  let unreadable = false;
+  function keepBackup() { const raw = OG.storage.get(SAVE_KEY, ''); if (raw && L.validate(raw)) OG.storage.set(BACKUP_KEY, raw); }
+
+  // ---------- Save codes: move a career to a new version of the game or another device ----------
+  const CODE = 'FS1:', CODE_Z = 'FSZ1:';
+  const toB64 = bytes => { let out = ''; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(out); };
+  const fromB64 = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
+  const squeeze = (bytes, Stream) => new Response(new Blob([bytes]).stream().pipeThrough(new Stream('deflate-raw'))).arrayBuffer().then(b => new Uint8Array(b));
+  async function encodeSave(c) {
+    const bytes = new TextEncoder().encode(JSON.stringify(c));
+    let body = CODE + toB64(bytes);
+    if (typeof CompressionStream === 'function') { try { body = CODE_Z + toB64(await squeeze(bytes, CompressionStream)); } catch { /* plain code instead */ } }
+    return `Football Striker save · ${c.name} · ${c.playPos} · ${L.ovr(c)} OVR · season ${L.seasonLabel(c.season)} week ${c.week}\n${body}`;
+  }
+  // Accepts a save code (with or without its title line) or a raw save.
+  async function decodeSave(text) {
+    const t = String(text || '').trim();
+    if (t.startsWith('{')) return L.validate(t);
+    const flat = t.replace(/\s+/g, ''), z = flat.indexOf(CODE_Z), plain = flat.indexOf(CODE);
+    if (z >= 0) {
+      if (typeof DecompressionStream !== 'function') throw new Error('old browser');
+      return L.validate(new TextDecoder().decode(await squeeze(fromB64(flat.slice(z + CODE_Z.length)), DecompressionStream)));
+    }
+    if (plain >= 0) return L.validate(new TextDecoder().decode(fromB64(flat.slice(plain + CODE.length))));
+    return null;
+  }
   function syncStats() {
     statOvr.textContent = career ? String(L.ovr(career)) : '–';
     statLevel.textContent = career ? String(career.level) : '–';
@@ -257,7 +289,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe' }[name];
+    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -276,9 +308,11 @@
     text('STRIKER', 320, 154, { size: 72, color: C.gold, align: 'center' });
     text('Build a player. Explore the world. Learn from legends.', 320, 180, { size: 13, color: C.chalk, align: 'center' });
     text('Unofficial fan game · real names used for fun · not endorsed by any player, club or league', 320, 352, { size: 9, color: '#f4f2e8aa', align: 'center' });
+    const warn = !storageOK ? 'This browser view cannot keep saves. Use Save code to keep your career.' : unreadable ? 'This version could not open your old save. It is kept safe on this device.' : '';
+    if (warn && !scr.confirm) { panel(110, 336 - 22, 420, 18, { fill: '#23352de6', stroke: 'transparent', radius: 6 }); text(warn, 320, 327, { size: 9, color: C.gold, align: 'center', max: 410 }); }
     if (scr.confirm) {
       panel(170, 200, 300, 120, { fill: '#f8f7f2f5' });
-      wrap('Start a new career? Your current career will be replaced.', 190, 228, 260, 16, { size: 12 });
+      wrap('Start a new career? Your current career is replaced (Save code can bring it back).', 190, 228, 260, 16, { size: 12 });
       button('cancel', 190, 268, 120, 38, 'Keep career', { onPress: () => { scr.confirm = false; focusId = 'continue'; } });
       button('replace', 330, 268, 120, 38, 'Replace', { primary: true, onPress: startCreate });
       return;
@@ -288,6 +322,7 @@
       button('continue', 220, 202, 200, 50, 'Continue career', { primary: true, sub: `${saved.name} · ${saved.playPos} · ${L.ovr(saved)} OVR`, onPress: continueCareer });
       button('new', 220, 260, 200, 38, 'New career', { onPress: () => { scr.confirm = true; focusId = 'cancel'; } });
     } else button('new', 220, 214, 200, 50, 'New career', { primary: true, sub: 'Create your player', onPress: startCreate });
+    button('savecode', 526, 10, 104, 26, 'Save code', { size: 11, dark: true, onPress: () => openSaveCode('title') });
   }
   function continueCareer() {
     if (seasonOver()) { go('season'); return; }
@@ -409,6 +444,7 @@
   }
   function beginCareer() {
     const dr = scr.draft;
+    keepBackup();
     career = L.newCareer({ ...dr, name: dr.name.trim().slice(0, 18) || 'Player' });
     enterCity(wd().home, 'home');
     save();
@@ -1183,7 +1219,7 @@
     L, SH, A, C, ctx: () => ctx, text, wrapText: wrap, lines, measure: (s, size) => F.measure(s, size), panel, rr, button, bar, header, menuBg, medal, toast, notify,
     go, scr: () => scr, focus: id => { focusId = id; }, focusId: () => focusId, keyboard: () => keyboardMode, now: () => now, announce: m => ui.announce(m),
     career: () => career, world: () => world, cam: () => cam, pl: () => pl, save, clock, dayName, wd, weatherGlyph, weatherOn, myTeam, kitNow, nation, outfit, equippedAcc,
-    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay: lastChance, drawWorldBehind, placeCar
+    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay: lastChance, drawWorldBehind, placeCar, openSaveCode: from => openSaveCode(from), storageOK
   };
   MT.init(S);
   const PH = StrikerPhone(S);
@@ -1385,7 +1421,7 @@
       ['Your week', 'Do things in any order: lessons, squad training (as often as your energy allows), street games, shops. There is no curfew. Play the match any time on Saturday or Sunday with the Match button. Wages arrive with it.'],
       ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
-      ['Matches', 'You control your player: joystick or arrows to move, PASS (Space) passes, calls for the ball or tackles, hold SHOOT (K) to power a shot, skill moves (1–5) beat defenders. Phone: M or Tab.']
+      ['Matches', 'You control your player: joystick or arrows to move, PASS (Space) passes to the ringed teammate (aim to pick another; through balls and lobs happen on their own), calls for the ball or tackles, hold SHOOT (K) to power a shot, skill moves (1–5) beat defenders. Phone: M or Tab.']
     ];
     blocks.forEach(([title, body], i) => {
       const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
@@ -1462,7 +1498,7 @@
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
       const lines = [
         'Move: joystick (bottom left), arrows or WASD. Shift or SPRINT runs.',
-        'PASS (Space or J): passes in the direction you aim. Without the ball it calls for it or tackles.',
+        'PASS (Space or J): goes to the ringed teammate; aim to pick another. Pass and run on for a one-two.',
         'SHOOT (hold K): hold to power up, aim up or down while you let go.',
         'Skill moves (right, or keys 1–5): beat the defender in front of you.'
       ];
@@ -1487,7 +1523,7 @@
       panel(400, 68, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
       text(r.rating.toFixed(1), 442, 104, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
       text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 120, { size: 9, color: C.chalk, align: 'center' });
-      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
+      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Your passes', m.out.passes ? `${m.out.passDone}/${m.out.passes}` : '–'], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
         text(label, 160, 140 + i * 17, { size: 10, color: C.muted }); text(value, 380, 140 + i * 17, { size: 10, align: 'right' });
       });
       r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 286 + i * 14, { size: 10, color: C.orange }));
@@ -1495,7 +1531,7 @@
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {
@@ -1525,8 +1561,104 @@
       text(toastMsg.text, W / 2, ty + 18, { size: 11, color: C.paper, align: 'center', max: 584 });
     }
     placeNameInput();
+    placeSavePanel();
   }
   const view = { draw: render };
+
+  // ---------- Save code screen: canvas header and text, real DOM box and buttons (copy, paste and files need them) ----------
+  const savePanel = document.createElement('div');
+  savePanel.className = 'save-panel'; savePanel.hidden = true;
+  savePanel.innerHTML = '<textarea class="save-code" spellcheck="false" autocomplete="off" aria-label="Save code" placeholder="Paste a save code here, then tap Load code"></textarea>'
+    + '<div class="save-actions"><button type="button" data-act="copy">Copy code</button><button type="button" data-act="load" class="primary">Load code</button>'
+    + '<button type="button" data-act="file">Save as file</button><button type="button" data-act="open">Open file</button><button type="button" data-act="undo" hidden>Bring back replaced career</button></div>'
+    + '<p class="save-status" role="status" aria-live="polite"></p><input type="file" accept=".txt,.json,text/plain,application/json" hidden>';
+  playArea.appendChild(savePanel);
+  const codeBox = savePanel.querySelector('textarea'), saveStatus = savePanel.querySelector('.save-status'), fileInput = savePanel.querySelector('input[type=file]');
+  const act = name => savePanel.querySelector(`[data-act=${name}]`);
+  function openSaveCode(from) {
+    if (career && world) save();
+    go('savecode', { back: from, code: '', pending: null });
+    codeBox.value = ''; saveStatus.textContent = career ? 'Making your code…' : 'No career on this device yet. Paste a code to load one.';
+    act('copy').disabled = act('file').disabled = !career;
+    const backup = L.validate(OG.storage.get(BACKUP_KEY, ''));
+    act('undo').hidden = !backup; act('undo').textContent = backup ? `Bring back ${backup.name}` : '';
+    if (career) encodeSave(career).then(code => { if (scr.name !== 'savecode') return; scr.code = code; codeBox.value = code; saveStatus.textContent = `Code ready for ${career.name}. Copy it and keep it safe.`; });
+  }
+  function leaveSaveCode() {
+    if (scr.back === 'phone' && career && world) { go('phone', { focus: null }); PH.open?.('settings'); }
+    else go('title', { focus: 'savecode' });
+  }
+  async function copyCode() {
+    if (!scr.code) return;
+    codeBox.value = scr.code;
+    let ok = false;
+    try { await navigator.clipboard.writeText(scr.code); ok = true; } catch { /* fall back to the selection */ }
+    if (!ok) { codeBox.focus(); codeBox.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+    saveStatus.textContent = ok ? 'Copied! Paste it somewhere safe, like your Notes app.' : 'Select all the text in the box and copy it.';
+  }
+  function useCareer(next, note) {
+    keepBackup();
+    career = next; world = null; pl = null; match = null; dialog = null;
+    if (career.pendingSeason && !seasonOver()) delete career.pendingSeason;
+    OG.storage.set(SAVE_KEY, JSON.stringify(career));
+    unreadable = false;
+    syncStats();
+    go('title', { focus: 'continue' });
+    toast(note);
+  }
+  async function loadCode(text) {
+    let next = null;
+    try { next = await decodeSave(text); }
+    catch (error) { saveStatus.textContent = error && error.message === 'old browser' ? 'This browser is too old to open that code. Try another browser.' : 'That code did not work. Check you copied all of it.'; return; }
+    if (scr.name !== 'savecode') return;
+    if (!next) { saveStatus.textContent = text.trim() && text !== scr.code ? 'That code did not work. Check you copied all of it.' : 'Paste a save code into the box first.'; return; }
+    if (career && scr.pending !== text) {
+      scr.pending = text;
+      saveStatus.textContent = `This replaces ${career.name} with ${next.name} (${next.playPos}, ${L.ovr(next)} OVR). Tap Load code again to confirm.`;
+      return;
+    }
+    useCareer(next, `Career loaded: ${next.name}`);
+  }
+  savePanel.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || scr.name !== 'savecode') return;
+    const name = button.dataset.act;
+    if (name === 'copy') copyCode();
+    else if (name === 'load') loadCode(codeBox.value);
+    else if (name === 'open') fileInput.click();
+    else if (name === 'undo') { const backup = L.validate(OG.storage.get(BACKUP_KEY, '')); if (backup) useCareer(backup, `Career restored: ${backup.name}`); }
+    else if (name === 'file' && scr.code) {
+      try {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([scr.code], { type: 'text/plain' }));
+        link.download = `football-striker-${career.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+        saveStatus.textContent = 'Save file made. If nothing downloaded, use Copy code instead.';
+      } catch { saveStatus.textContent = 'Files are blocked here. Use Copy code instead.'; }
+    }
+  });
+  codeBox.addEventListener('input', () => { scr.pending = null; });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    try { const text = await file.text(); codeBox.value = text; scr.pending = null; loadCode(text); }
+    catch { saveStatus.textContent = 'That file could not be read.'; }
+  });
+  function drawSaveCode() {
+    menuBg();
+    header('Save code', leaveSaveCode, storageOK ? 'Saves itself on this device too' : 'This view cannot save: keep a code');
+    wrap('Your save code holds your whole career. Copy it and keep it somewhere safe, like your Notes app. When you get a new version of the game or play on another device, open Save code there, paste the code into the box and tap Load code.', 24, 62, 592, 14, { size: 11 });
+  }
+  function placeSavePanel() {
+    const show = scr.name === 'savecode' && !paused;
+    if (savePanel.hidden === show) savePanel.hidden = !show;
+    if (!show) { if (savePanel.contains(document.activeElement)) canvas.focus({ preventScroll: true }); return; }
+    const scale = canvas.clientWidth / W;
+    Object.assign(savePanel.style, { left: canvas.offsetLeft + 24 * scale + 'px', top: canvas.offsetTop + 118 * scale + 'px', width: 592 * scale + 'px', height: 230 * scale + 'px', fontSize: Math.max(11, 12 * scale) + 'px' });
+  }
+
   const nameInput = document.createElement('input');
   Object.assign(nameInput, { id: 'player-name', type: 'text', maxLength: 18, autocomplete: 'off', spellcheck: false, className: 'name-input', hidden: true });
   nameInput.setAttribute('aria-label', 'Player name');
@@ -1655,7 +1787,7 @@
   canvas.addEventListener('wheel', event => { if (scr.name !== 'trees') return; event.preventDefault(); TV.wheel(event.shiftKey ? event.deltaY : event.deltaX, event.shiftKey ? 0 : event.deltaY); view.draw(); }, { passive: false });
   const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run', k: 'shoot', x: 'shoot' };
   window.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings, .save-panel')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (HELD[key]) held[HELD[key]] = true;
     if (roaming() && !paused && !event.repeat) {
@@ -1731,8 +1863,13 @@
     else wake();
   });
   window.addEventListener('blur', () => { releaseAll(); if (!paused && timedPlay()) togglePause(); });
+  window.addEventListener('pagehide', () => { if (career) save(); });
 
   career = load();
+  {
+    const raw = OG.storage.get(SAVE_KEY, '');
+    if (raw && !career) { unreadable = true; if (!OG.storage.get(KEPT_KEY, '')) OG.storage.set(KEPT_KEY, raw); }
+  }
   if (career && career.pendingSeason && !seasonOver()) delete career.pendingSeason;
   syncStats();
   go('title', { focus: career ? 'continue' : 'new' });

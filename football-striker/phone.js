@@ -435,8 +435,10 @@ const StrikerPhone = S => {
     S.text(`${SH.PHONES[l.phone].name}`, SX + 10, SY + 154, { size: 10, color: inner() });
     S.text(tier() < 3 ? 'Upgrade at TechZone for more apps.' : 'Top of the range.', SX + 10, SY + 168, { size: 9, color: mute() });
     S.text(`${APPS.filter(a => a[3] <= tier()).length} of ${APPS.length} apps installed`, SX + 10, SY + 181, { size: 9, color: mute() });
-    S.button('quit', SX + 10, SY + 200, SW - 20, 28, 'Save & quit to title', { size: 10, radius: 7, onPress: () => { S.save(); S.go('title', { focus: 'continue' }); } });
-    S.wrapText(L.DISCLAIMER, SX + 10, SY + 246, SW - 20, 10, { size: 8, color: mute() });
+    S.button('savecode', SX + 10, SY + 196, SW - 20, 26, 'Save code (back up or move)', { size: 10, radius: 7, onPress: () => S.openSaveCode('phone') });
+    S.button('quit', SX + 10, SY + 228, SW - 20, 26, 'Save & quit to title', { size: 10, radius: 7, onPress: () => { S.save(); S.go('title', { focus: 'continue' }); } });
+    if (!S.storageOK) S.text('This view cannot keep saves: use Save code.', SX + 10, SY + 266, { size: 8, color: C.bad || '#b8483a', max: SW - 20 });
+    S.wrapText(L.DISCLAIMER, SX + 10, SY + 280, SW - 20, 10, { size: 8, color: mute(), maxLines: 3 });
   }
   const IN_APP = { messages: drawMessages, contacts: drawContacts, bank: drawBank, garage: drawGarage, social: drawSocial, news: drawNews, camera: drawCamera, gallery: drawGallery, flights: drawFlights, fitness: drawFitness, weather: drawWeather, scout: drawScout, settings: drawSettings };
 

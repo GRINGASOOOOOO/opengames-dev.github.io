@@ -525,6 +525,8 @@ const StrikerLogic = (() => {
   function rateMatch(career, outcome, plan) {
     const fx = effects(career);
     let rating = 6 + (outcome.goals * 1.1) + (outcome.assists * .8) + (outcome.stops * .5) - (outcome.misses * .3);
+    // Passing counts a little: completed passes help, giving the ball away hurts twice as much.
+    if (outcome.passes) rating += clamp((outcome.passDone - (outcome.passes - outcome.passDone) * 2) * .04, -.6, .6);
     rating += outcome.for > outcome.against ? .3 : outcome.for < outcome.against ? -.3 : 0;
     rating += fx.ratingBoost || 0;
     if (plan && plan.them.rating >= 78) rating += fx.bigGame || 0;
