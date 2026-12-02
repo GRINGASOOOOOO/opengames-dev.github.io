@@ -95,7 +95,12 @@ arrow navigation, following Memory/Mole. Decorative SVGs use aria-hidden=true.
 Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`, and
 `opengames:<slug>:best:<difficulty>` where a best score exists, plus
 `opengames:football-cards:save` (a versioned JSON club; see D14). Helpers do not
-save game sessions. Choose a unique slug and document any new persisted key,
+save game sessions. A game that saves progress must upgrade older save
+versions rather than discard them. Football Cards also dispatches
+`football-cards:saved` (detail: the save as JSON text) and
+`football-cards:ready` (once it listens), and accepts
+`football-cards:remote-save` (detail: a save object or null) so a hosting page
+can keep a synced copy; nothing in the repository listens for or sends them. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
 Settings/fullscreen lifecycle is owned by createUI. Do not add competing

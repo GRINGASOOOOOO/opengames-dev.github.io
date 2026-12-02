@@ -411,3 +411,45 @@ test('Football opponents, offers, and rewards scale with strength and difficulty
   assert(Football.matchReward(80, 'win', 'normal') > Football.matchReward(80, 'draw', 'normal'));
   assert(Football.matchReward(80, 'loss', 'normal', 2) > 0);
 });
+
+test('Football evolution adds a point per level, can lift a card into the next rarity, and needs XP', () => {
+  const brito = Football.cards.find(card => card.name === 'Brito');
+  assert.equal(Football.evolved(brito, 0), brito);
+  const full = Football.evolved(brito, Football.maxEvo);
+  assert.equal(full.ovr, brito.ovr + 3);
+  assert.equal(full.evo, 3);
+  assert.equal(full.baseRarity, brito.rarity);
+  assert.deepEqual(full.stats, brito.stats.map(value => Math.min(99, value + 3)));
+  const edge = Football.cards.find(card => card.ovr === 81);
+  assert.equal(edge.rarity, 'common');
+  assert.equal(Football.evolved(edge, 1).rarity, 'rare');
+  assert.equal(Football.person(Football.evolved(edge, 2)), Football.person(edge));
+  assert.equal(Football.evolved(Football.cards.find(card => card.ovr === 97), 3).ovr, 99);
+  const step = Football.nextEvo(brito, 0, 2);
+  assert.deepEqual(step, { level: 1, xpNeeded: 3, cost: 30, ready: false });
+  assert.equal(Football.nextEvo(brito, 0, 3).ready, true);
+  assert.equal(Football.nextEvo(Football.evolved(edge, 1), 1, 8).cost, Football.evoCosts.common[1], 'costs follow the original rarity');
+  assert.equal(Football.nextEvo(brito, Football.maxEvo, 999), null);
+  for (const rarity of ['common', 'rare', 'epic', 'legend']) {
+    const value = Football.essence[rarity];
+    assert(value.craft > value.dissolve && value.dissolve > value.duplicate);
+  }
+  assert(Football.essence.legend.craft > Football.essence.epic.craft && Football.essence.epic.craft > Football.essence.rare.craft);
+});
+
+test('Football match XP rewards playing, winning, goals, and assists', () => {
+  const rng = seeded(21);
+  for (let i = 0; i < 40; i++) {
+    const team = formation => ({ lineup: Football.bestXI(Football.cards, formation, { target: 82, rng }), formation });
+    const match = Football.simulate(Football.createMatch(team('4-3-3'), team('4-4-2')), rng);
+    const won = match.score[0] > match.score[1];
+    const expected = Array(11).fill(won ? 2 : 1);
+    for (const event of match.events) {
+      if (event.side !== 'home' || event.type !== 'goal') continue;
+      expected[event.player] += 2;
+      if (event.assist != null) expected[event.assist] += 1;
+    }
+    assert.deepEqual(Football.matchXP(match), expected);
+  }
+  assert(Football.matchEssence.win > Football.matchEssence.draw && Football.matchEssence.draw > Football.matchEssence.loss);
+});

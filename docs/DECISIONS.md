@@ -267,10 +267,19 @@ football players that depend on the team, era, and nation.”
   abandons a live match and draws new opponents. Result overlays use
   “Win 2–1” / “Draw” / “Loss” with the opponent and coins.
 - **Persistence (exception to D08).** `opengames:football-cards:save` holds a
-  versioned JSON club: coins, owned card ids, formation, XI, finished sets, and
-  record. It is validated on load (unknown ids, duplicate people, and bad
+  versioned JSON club: coins, essence, owned card ids, formation, XI, paid set
+  bonuses, record, per-card XP and evolution levels, and `savedAt`. Version 2
+  added the crafting and evolution fields; a version 1 save is upgraded in
+  place, so an update never resets a club, and any future format change must
+  do the same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays
-  normally for the session when storage is unavailable. A new club gets 1,000
+  normally for the session when storage is unavailable. Every save is also
+  announced as a `football-cards:saved` window event, and a host page may offer
+  a copy it keeps elsewhere through `football-cards:remote-save`; the copy with
+  the newer `savedAt` wins. The repository's pages never use these events, so
+  the collection stays network-free; the hosted claude.ai copy uses them to
+  keep the club in a private per-viewer store (user request: “save my progress
+  when it updates”). A new club gets 1,000
   coins and a starter XI of common cards. “Reset club” in settings needs a second
   tap within four seconds, because unlike Restart (D01) it destroys collected
   progress.
@@ -280,6 +289,20 @@ football players that depend on the team, era, and nation.”
   horizontal with controls in a side column. Slot positions are normalised to
   the pitch so 44px slots never overlap at the tested sizes; 320×568 and
   568×320 need a short internal scroll instead.
+- **Crafting and evolution (user request, 2026-12-02).** A Lab tab adds
+  essence (✦), earned from duplicates (10 / 25 / 60 / 150 by rarity), from
+  dissolving spare cards (15 / 40 / 100 / 300), and from matches (10 win,
+  5 draw, 2 loss). Crafting makes any missing card for 60 / 160 / 400 / 1,200;
+  missing album cards show their price and open a Craft button. Dissolving
+  needs a second tap, never touches players in the XI or evolved cards, and
+  keeps at least 11 cards; a set bonus is paid once even if a set is broken and
+  completed again. Evolution: each starter earns XP per match (1 for playing,
+  1 for a win, 2 per goal, 1 per assist). Three levels at 3, 8, and 15 XP each
+  add 1 to the rating and every stat for 30–480 essence by rarity. An evolved
+  card can cross into the next rarity's look, carries an EVO badge with stars,
+  and at level 3 gets a prismatic frame; its essence values stay those of its
+  original rarity. Evolved ratings count everywhere in your own club (OVR,
+  chemistry, matches); opponents use base cards.
 - **Card and squad look (user review, 2026-12-02).** The user asked for a better
   squad and “cooler” cards, so the first pastel, era-coloured cards were
   replaced. A card's material now comes from its rarity: stone (Common), ice

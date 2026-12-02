@@ -404,7 +404,69 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(5000);
   assert.equal(await page.locator('#fc-reset').textContent(), 'Reset club', 'reset needs a second tap within four seconds');
   await press(page, '#settings summary');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, and reset passed`);
+  // A save from before crafting upgrades in place, keeping coins, cards, and record.
+  await page.evaluate(() => {
+    const starter = FootballLogic.starterXI(FootballLogic.seeded(3));
+    localStorage.setItem('opengames:football-cards:save', JSON.stringify({ v: 1, coins: 2345, owned: [...starter.lineup.map(card => card.id), 'bra-70s-zico', 'ita-00s-pirlo'], formation: '4-3-3', xi: starter.lineup.map(card => card.id), sets: [], record: { w: 2, d: 0, l: 1 }, packs: 3 }));
+  });
+  await page.reload();
+  await page.clock.runFor(40);
+  let lab = await club();
+  assert.equal(lab.v, 2);
+  assert.equal(lab.coins, 2345);
+  assert.equal(lab.owned.length, 13);
+  assert.deepEqual(lab.record, { w: 2, d: 0, l: 1 });
+  assert.equal(lab.essence, 0);
+  // Lab: evolve a player with enough XP, craft a missing card, dissolve a spare with two taps.
+  await page.evaluate(() => {
+    const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
+    save.essence = 500; save.xp = { [save.xi[9]]: 3 }; save.savedAt = Date.now();
+    localStorage.setItem(key, JSON.stringify(save));
+  });
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="lab"]');
+  const striker = (await club()).xi[9];
+  await press(page, `[data-action="evolve"][data-value="${striker}"]`);
+  lab = await club();
+  assert.equal(lab.evo[striker], 1);
+  assert.equal(lab.essence, 470);
+  assert.match(await page.locator(`[data-key="lab-card-${striker}"]`).getAttribute('aria-label'), /evolution 1 of 3$/);
+  await press(page, '[data-action="lab-mode"][data-value="craft"]');
+  await press(page, '[data-action="lab-nation"][data-value="BRA"]');
+  await press(page, '[data-action="lab-era"][data-value="70s"]');
+  await press(page, '[data-action="craft"][data-value="bra-70s-everaldo"]');
+  lab = await club();
+  assert(lab.owned.includes('bra-70s-everaldo'));
+  assert.equal(lab.essence, 410);
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Everaldo');
+  await page.keyboard.press('Escape');
+  await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
+  await press(page, '[data-action="dissolve"][data-value="bra-70s-zico"]');
+  assert((await club()).owned.includes('bra-70s-zico'), 'one tap only arms a dissolve');
+  await press(page, '[data-action="dissolve"][data-value="bra-70s-zico"]');
+  lab = await club();
+  assert(!lab.owned.includes('bra-70s-zico'));
+  assert.equal(lab.essence, 510);
+  // Matches pay essence and give every starter XP.
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="0"]');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /\+\d+ essence/);
+  lab = await club();
+  assert(lab.essence > 510);
+  assert(lab.xi.filter(Boolean).every(id => lab.xp[id] >= 1));
+  await press(page, '#overlay-action');
+  // A host page's newer copy replaces the club; an older copy is ignored.
+  const offer = delta => page.evaluate(delta => {
+    const save = JSON.parse(localStorage.getItem('opengames:football-cards:save'));
+    window.dispatchEvent(new CustomEvent('football-cards:remote-save', { detail: { ...save, coins: 4242 + delta, savedAt: save.savedAt + delta } }));
+    return JSON.parse(localStorage.getItem('opengames:football-cards:save')).coins;
+  }, delta);
+  assert.notEqual(await offer(-1000), 3242);
+  assert.equal(await offer(1000), 5242);
+  assert.equal(await page.locator('#coins').textContent(), '5,242');
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrade, Lab crafting/dissolving/evolution, match XP, and remote restore passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

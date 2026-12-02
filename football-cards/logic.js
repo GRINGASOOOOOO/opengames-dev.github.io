@@ -355,11 +355,51 @@ const FootballLogic = (() => {
     return { formation, lineup };
   }
 
+  // Crafting. Essence comes from duplicates, dissolved cards, and matches, and
+  // crafts any missing card. Values follow the card's original rarity.
+  const essence = {
+    common: { duplicate: 10, dissolve: 15, craft: 60 },
+    rare: { duplicate: 25, dissolve: 40, craft: 160 },
+    epic: { duplicate: 60, dissolve: 100, craft: 400 },
+    legend: { duplicate: 150, dissolve: 300, craft: 1200 }
+  };
+  const matchEssence = { win: 10, draw: 5, loss: 2 };
+
+  // Evolution. Players earn XP by playing; each of three levels adds 1 to the
+  // rating and every stat, and costs essence. A card that crosses a rarity
+  // threshold takes on the new rarity's look; its value stays its original rarity's.
+  const evoSteps = [3, 8, 15];
+  const evoCosts = { common: [30, 60, 120], rare: [50, 100, 200], epic: [80, 160, 320], legend: [120, 240, 480] };
+  const maxEvo = evoSteps.length;
+  function evolved(card, level) {
+    if (!level) return card;
+    const ovr = Math.min(99, card.ovr + level);
+    return { ...card, ovr, evo: level, baseRarity: card.rarity, rarity: rarityOf(ovr).id, stats: card.stats.map(value => Math.min(99, value + level)) };
+  }
+  // What the next level needs: XP to reach and essence to pay. Null when maxed.
+  function nextEvo(card, level, xp) {
+    if (level >= maxEvo) return null;
+    const base = byId[card.id] || card;
+    return { level: level + 1, xpNeeded: evoSteps[level], cost: evoCosts[base.rarity][level], ready: xp >= evoSteps[level] };
+  }
+  // XP for each home slot: 1 for playing, 1 for a win, 2 per goal, 1 per assist.
+  function matchXP(match) {
+    const won = match.score[0] > match.score[1];
+    const xp = match.home.lineup.map(card => card ? 1 + (won ? 1 : 0) : 0);
+    for (const event of match.events) {
+      if (event.side !== 'home' || event.type !== 'goal') continue;
+      xp[event.player] += 2;
+      if (event.assist != null) xp[event.assist] += 1;
+    }
+    return xp;
+  }
+
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, formations,
-    statNames, difficultyBoost, setBonus, setKeys,
+    statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, evoSteps, evoCosts, maxEvo,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, fit, fitMultiplier,
-    chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded
+    chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
+    evolved, nextEvo, matchXP
   };
 })();
 if (typeof module !== 'undefined') module.exports = FootballLogic;

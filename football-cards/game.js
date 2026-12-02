@@ -4,7 +4,8 @@
   const board = $('board');
   const pauseButton = $('pause'), restartButton = $('restart'), resetButton = $('fc-reset');
   const saveKey = 'football-cards:save';
-  const tabs = [['packs', 'Packs'], ['squad', 'Squad'], ['album', 'Album'], ['match', 'Match']];
+  const tabs = [['packs', 'Packs'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Match']];
+  const gemIcon = '✦';
   const tierIds = Object.keys(L.packs);
   const formationNames = Object.keys(L.formations);
   const homeColor = '#bd411c', awayColor = '#24425c';
@@ -93,16 +94,16 @@
     return `<span class="fc-shirt" aria-hidden="true"><i style="background:${fills[pattern] || c1}"></i></span>`;
   }
   const nationName = code => L.nations[code][0];
-  const cardLabel = card => `${card.name}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}`;
+  const cardLabel = card => `${card.name}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}${card.evo ? `, evolution ${card.evo} of ${L.maxEvo}` : ''}`;
   // A card's material comes from its rarity; its era adds a pattern, a
   // watermark, and a badge. The glow behind the shirt takes the kit colour.
   function cardFace(card, extra = '') {
     const kit = L.kitOf(card), names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield;
     const size = card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : '';
-    return `<span class="fc-card era-${card.era} rarity-${card.rarity} ${extra}" style="--kit:#${kit.split(' ')[1]}" aria-hidden="true"><span class="fc-card-face">
+    return `<span class="fc-card era-${card.era} rarity-${card.rarity}${card.evo ? ` evo-${card.evo}` : ''} ${extra}" style="--kit:#${kit.split(' ')[1]}" aria-hidden="true"><span class="fc-card-face">
       <span class="fc-card-pattern"></span><span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
       <span class="fc-card-side"><span class="fc-card-ovr">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}<span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span></span>
-      <span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
+      ${card.evo ? `<span class="fc-card-evo">EVO ${'★'.repeat(card.evo)}</span>` : ''}<span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
       <span class="fc-card-stats">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
       <span class="fc-card-glare"></span>
     </span></span>`;
@@ -117,17 +118,23 @@
   }
 
   // ---- Saved club: coins, collection, XI, finished sets, and record ----
+  // Saves are versioned. Version 1 (before crafting) is upgraded in place, so
+  // an update never resets a club. `savedAt` decides which copy is newer when
+  // a host page keeps one elsewhere.
   function freshSave() {
     const { formation, lineup } = L.starterXI(Math.random);
-    return { v: 1, coins: 1000, owned: lineup.map(card => card.id), formation, xi: lineup.map(card => card.id), sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0 };
+    return { v: 2, savedAt: 0, coins: 1000, essence: 0, owned: lineup.map(card => card.id), formation, xi: lineup.map(card => card.id), sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0, xp: {}, evo: {} };
   }
   function load() {
     let raw = null;
     try { raw = JSON.parse(OG.storage.get(saveKey, 'null')); } catch { raw = null; }
-    if (!raw || typeof raw !== 'object' || raw.v !== 1 || !Array.isArray(raw.owned)) return freshSave();
+    return normalize(raw) || freshSave();
+  }
+  function normalize(raw) {
+    if (!raw || typeof raw !== 'object' || ![1, 2].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
-    if (!ownedIds.length) return freshSave();
+    if (!ownedIds.length) return null;
     const ownedSet = new Set(ownedIds), people = new Set();
     const xi = Array.from({ length: 11 }, (_, i) => {
       const id = Array.isArray(raw.xi) ? raw.xi[i] : null;
@@ -135,19 +142,41 @@
       people.add(L.person(L.byId[id]));
       return id;
     });
+    const perCard = (value, max) => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
+      .filter(([id, n]) => ownedSet.has(id) && Number.isInteger(n) && n > 0).map(([id, n]) => [id, Math.min(n, max)]));
     return {
-      v: 1, coins: count(raw.coins), owned: ownedIds, formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi,
+      v: 2, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      coins: count(raw.coins), essence: count(raw.essence), owned: ownedIds, formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
-      record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l) }, packs: count(raw.packs)
+      record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l) }, packs: count(raw.packs),
+      xp: perCard(raw.xp, 9999), evo: perCard(raw.evo, L.maxEvo)
     };
   }
-  const persist = () => OG.storage.set(saveKey, JSON.stringify(save));
+  // Every save is also announced, so a host page can keep a copy elsewhere.
+  function persist(touch = true) {
+    if (touch) save.savedAt = Date.now();
+    const text = JSON.stringify(save);
+    OG.storage.set(saveKey, text);
+    window.dispatchEvent(new CustomEvent('football-cards:saved', { detail: text }));
+  }
   let save = load(), owned = new Set(save.owned);
-  const lineup = () => save.xi.map(id => id ? L.byId[id] : null);
+  // Evolved cards are derived from the base card and cached so each keeps one identity.
+  const evoCache = new Map();
+  function cardOf(id) {
+    const base = L.byId[id], level = save.evo[id] || 0;
+    if (!level) return base;
+    const key = id + ':' + level;
+    if (!evoCache.has(key)) evoCache.set(key, L.evolved(base, level));
+    return evoCache.get(key);
+  }
+  const evoInfo = id => { const level = save.evo[id] || 0, xp = save.xp[id] || 0; return { level, xp, next: L.nextEvo(L.byId[id], level, xp) }; };
+  const stars = level => '★'.repeat(level) + '<i>★</i>'.repeat(L.maxEvo - level);
+  const lineup = () => save.xi.map(id => id ? cardOf(id) : null);
   const myRating = () => L.rate(lineup(), save.formation);
 
   let view = 'packs', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null;
+  let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null;
   let lastDifficulty, matchSpeed = 1;
   const ui = OG.createUI({ restart, togglePause });
   lastDifficulty = ui.difficulty;
@@ -198,11 +227,12 @@
     const { results, revealed, completed } = opening;
     if (revealed.size < results.length) return `<button type="button" class="primary" data-action="reveal-all" data-key="reveal-all">Reveal all</button>`;
     const coins = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.value), 0);
+    const gained = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.essence), 0);
     const fresh = results.filter(result => result.isNew).length;
     const pack = L.packs[opening.tier];
     const again = !opening.free && save.coins >= pack.cost && L.canOpen(opening.tier, opening.filter);
     const sets = completed.map(key => { const [region, era] = key.split('-'); return `<p class="fc-set-done">Set complete: ${esc(L.regionName(region))} ${L.eraLabel(era)} · +${L.setBonus}</p>`; }).join('');
-    return `<p class="fc-opening-sum">${fresh} new${coins ? ` · duplicates +${coins} coins` : ''}</p>${sets}
+    return `<p class="fc-opening-sum">${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
       <div class="fc-opening-buttons"><button type="button" class="primary" data-action="opening-done" data-key="opening-done">Done</button>
       ${opening.free ? '' : `<button type="button" data-action="open-again" data-key="open-again" ${again ? '' : 'disabled'}>Again · ${pack.cost}</button>`}</div>`;
   }
@@ -220,7 +250,7 @@
       const style = `--x:${x};--y:${y}`, card = cards[i];
       if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-token-empty" aria-hidden="true">+</span><span class="fc-token-plate" aria-hidden="true"><b>${pos}</b></span></button>`;
       const level = L.fit(card.pos, pos), chem = rating.per[i];
-      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}">
+      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}${card.evo ? ' is-evolved' : ''}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}">
         <span class="fc-token-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span><span class="fc-token-ovr" aria-hidden="true">${card.ovr}</span>${flag(card.nation, 'fc-token-flag')}
         <span class="fc-token-plate" aria-hidden="true"><b>${esc(shortName(card))}</b><span><em>${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</em><span class="fc-chem">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span></span></span>
       </button>`;
@@ -242,19 +272,20 @@
     if (albumSet) return albumSetView();
     const header = `<span></span>${L.eras.map(era => `<span class="fc-album-era">${L.eraLabel(era)}</span>`).join('')}`;
     const rows = L.regions.map(region => `<span class="fc-album-region">${regionIcon(region)}<span>${region === 'WLD' ? 'World' : region}</span></span>` + L.eras.map(era => {
-      const list = L.setCards(region, era), have = list.filter(card => owned.has(card.id)).length, done = save.sets.includes(L.setKey(region, era));
+      const list = L.setCards(region, era), have = list.filter(card => owned.has(card.id)).length, done = have === list.length;
       return `<button type="button" class="fc-cell ${done ? 'is-done' : ''}" style="--fill:${Math.round(have / list.length * 100)}%" data-action="album-set" data-value="${region}-${era}" data-key="cell-${region}-${era}" aria-label="${esc(L.regionName(region))} ${era}: ${have} of ${list.length}${done ? ', complete' : ''}"><b>${done ? '✓' : have}</b><span>/${list.length}</span></button>`;
     }).join('')).join('');
-    return `<div class="fc-album"><p class="fc-album-sum"><b>${owned.size}</b> / ${L.cards.length} cards · <b>${save.sets.length}</b> / ${L.setKeys.length} sets</p><div class="fc-album-grid">${header}${rows}</div></div>`;
+    const complete = L.setKeys.filter(key => { const [region, era] = key.split('-'); return L.setCards(region, era).every(card => owned.has(card.id)); }).length;
+    return `<div class="fc-album"><p class="fc-album-sum"><b>${owned.size}</b> / ${L.cards.length} cards · <b>${complete}</b> / ${L.setKeys.length} sets</p><div class="fc-album-grid">${header}${rows}</div></div>`;
   }
   function albumSetView() {
     const [region, era] = albumSet, list = L.setCards(region, era).sort((a, b) => b.ovr - a.ovr);
-    const have = list.filter(card => owned.has(card.id)).length, done = save.sets.includes(L.setKey(region, era));
+    const have = list.filter(card => owned.has(card.id)).length, done = have === list.length, paid = save.sets.includes(L.setKey(region, era));
     const cards = list.map(card => owned.has(card.id)
-      ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
-      : `<div class="fc-missing" role="img" aria-label="Missing: ${esc(card.name)}, ${card.pos}"><span class="fc-missing-shirt" aria-hidden="true">${shirt('s d6d3c8 d6d3c8')}<b>?</b></span><span class="fc-missing-pos">${card.pos}</span><span class="fc-missing-name">${esc(card.name)}</span></div>`).join('');
+      ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(cardOf(card.id)))}">${cardFace(cardOf(card.id))}</button>`
+      : `<button type="button" class="fc-missing" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="Missing: ${esc(card.name)}, ${card.pos}. Craft for ${L.essence[card.rarity].craft} essence"><span class="fc-missing-shirt" aria-hidden="true">${shirt('s d6d3c8 d6d3c8')}<b>?</b></span><span class="fc-missing-pos" aria-hidden="true">${card.pos}</span><span class="fc-missing-name" aria-hidden="true">${esc(card.name)}</span><span class="fc-missing-cost" aria-hidden="true">${gemIcon} ${L.essence[card.rarity].craft}</span></button>`).join('');
     return `<div class="fc-set">
-      <div class="fc-set-head"><button type="button" data-action="album-back" data-key="album-back">← Album</button><p><b>${regionIcon(region)} ${esc(L.regionName(region))} ${L.eraLabel(era)}</b><span>${have} / ${list.length}${done ? ' · Complete' : ` · Complete for +${L.setBonus}`}</span></p>
+      <div class="fc-set-head"><button type="button" data-action="album-back" data-key="album-back">← Album</button><p><b>${regionIcon(region)} ${esc(L.regionName(region))} ${L.eraLabel(era)}</b><span>${have} / ${list.length}${done ? ' · Complete' : paid ? '' : ` · Complete for +${L.setBonus}`}</span></p>
       <button type="button" data-action="pack-for" data-value="${region}-${era}" data-key="pack-for">Packs</button></div>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -282,12 +313,12 @@
   }
   function pickerSheet() {
     const pos = L.formations[save.formation][picker.slot][0], cards = lineup();
-    let list = save.owned.map(id => L.byId[id]);
+    let list = save.owned.map(cardOf);
     if (picker.fitsOnly) list = list.filter(card => L.fit(card.pos, pos) !== 'off');
     list.sort((a, b) => b.ovr * L.fitMultiplier(b.pos, pos) - a.ovr * L.fitMultiplier(a.pos, pos) || b.ovr - a.ovr);
     const shown = list.slice(0, 150);
     const rows = shown.map(card => {
-      const at = cards.indexOf(card), level = L.fit(card.pos, pos);
+      const at = save.xi.indexOf(card.id), level = L.fit(card.pos, pos);
       const clash = at < 0 && cards.some((other, j) => other && j !== picker.slot && L.person(other) === L.person(card));
       const tag = at === picker.slot ? 'Current' : at >= 0 ? 'In XI · swap' : clash ? 'Already in XI' : level === 'exact' ? '' : level === 'near' ? 'Nearby' : 'Out of position';
       return `<button type="button" class="fc-row" data-action="assign" data-value="${card.id}" data-key="row-${card.id}" ${clash || at === picker.slot ? 'disabled' : ''} aria-label="${esc(cardLabel(card))}${tag ? ', ' + tag : ''}">
@@ -301,13 +332,128 @@
       <div class="fc-sheet-body">${rows || '<p class="fc-empty">No players for this position yet. Open packs to find some.</p>'}${list.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${list.length}.</p>` : ''}</div>`;
   }
   function detailSheet() {
-    const card = L.byId[detail], names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield;
-    const inXI = save.xi.includes(card.id);
+    const base = L.byId[detail], have = owned.has(detail), card = have ? cardOf(detail) : base;
+    const names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield, inXI = save.xi.includes(card.id);
+    let actionsHTML;
+    if (!have) {
+      const cost = L.essence[base.rarity].craft;
+      actionsHTML = `<div class="fc-detail-actions"><p class="fc-note">Not in your collection yet. You have ${gemIcon} ${save.essence.toLocaleString('en')} essence.</p>
+        <button type="button" class="primary" data-action="craft" data-value="${card.id}" data-key="craft" ${save.essence >= cost ? '' : 'disabled'}>Craft · ${gemIcon} ${cost}</button></div>`;
+    } else {
+      const { level, xp, next } = evoInfo(card.id);
+      const evolveHTML = next ? `<span class="fc-xp" aria-hidden="true"><i style="width:${Math.min(100, xp / next.xpNeeded * 100).toFixed(0)}%"></i></span>
+        <button type="button" data-action="evolve" data-value="${card.id}" data-key="evolve" ${next.ready && save.essence >= next.cost ? '' : 'disabled'}>Evolve to ${Math.min(99, card.ovr + 1)} · ${gemIcon} ${next.cost}</button>
+        <p class="fc-note">${next.ready ? (save.essence >= next.cost ? 'Ready to evolve.' : `${next.cost - save.essence} more essence needed.`) : `${next.xpNeeded - xp} more XP from matches.`}</p>` : '';
+      const dissolveHTML = inXI || level ? `<p class="fc-note">${inXI ? 'Players in your XI cannot be dissolved.' : 'Evolved cards cannot be dissolved.'}</p>`
+        : `<button type="button" class="fc-dissolve" data-action="dissolve" data-value="${card.id}" data-key="dissolve" ${owned.size <= 11 ? 'disabled' : ''}>Dissolve · +${L.essence[base.rarity].dissolve} ${gemIcon}</button>`;
+      actionsHTML = `<div class="fc-detail-actions"><div class="fc-evo"><p><b>Evolution</b> <span class="fc-stars" aria-label="Level ${level} of ${L.maxEvo}">${stars(level)}</span><span>${next ? `XP ${Math.min(xp, next.xpNeeded)} / ${next.xpNeeded}` : 'Fully evolved'}</span></p>${evolveHTML}</div>${dissolveHTML}</div>`;
+    }
     return `<div class="fc-sheet-head"><b id="fc-sheet-title">${esc(card.name)}</b><button type="button" data-action="close" data-key="close">Close</button></div>
-      <div class="fc-sheet-body fc-detail">${cardFace(card, 'is-big')}
+      <div class="fc-sheet-body fc-detail">${cardFace(card, `is-big${have ? '' : ' is-ghost'}${flash === card.id ? ' is-flash' : ''}`)}
         <div class="fc-detail-info"><dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl>
-        <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p></div>
+        <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p>${actionsHTML}</div>
       </div>`;
+  }
+
+  // ---- Lab: evolve players, craft missing cards, dissolve spares ----
+  function labRow(card, action, text, bar = '') {
+    return `<div class="fc-lab-row"><button type="button" class="fc-lab-card" data-action="card" data-value="${card.id}" data-key="lab-card-${card.id}" aria-label="${esc(cardLabel(card))}">
+      <span class="fc-row-ovr rarity-${card.rarity}" aria-hidden="true">${card.ovr}<i>${L.rarityInfo[card.rarity].gem}</i></span><span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
+      <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${text}</span>${bar}</span></button>${action}</div>`;
+  }
+  function labView() {
+    const modes = [['evolve', 'Evolve'], ['craft', 'Craft'], ['dissolve', 'Dissolve']].map(([id, label]) => `<button type="button" data-action="lab-mode" data-value="${id}" data-key="lab-mode-${id}" aria-pressed="${labMode === id}">${label}</button>`).join('');
+    const body = labMode === 'evolve' ? evolveList() : labMode === 'craft' ? craftList() : dissolveList();
+    return `<div class="fc-lab"><div class="fc-lab-head"><p class="fc-essence"><span aria-hidden="true">${gemIcon}</span><b>${save.essence.toLocaleString('en')}</b> essence</p><div class="fc-seg" role="group" aria-label="Lab">${modes}</div></div>${body}</div>`;
+  }
+  function evolveList() {
+    const inXI = new Set(save.xi.filter(Boolean));
+    const list = save.owned.filter(id => inXI.has(id) || save.xp[id] || save.evo[id]).map(id => ({ id, card: cardOf(id), ...evoInfo(id) }));
+    list.sort((a, b) => Boolean(b.next?.ready) - Boolean(a.next?.ready) || inXI.has(b.id) - inXI.has(a.id) || b.xp - a.xp || b.card.ovr - a.card.ovr);
+    const rows = list.map(({ id, card, level, xp, next }) => {
+      const text = `<span class="fc-stars">${stars(level)}</span> ${next ? `XP ${Math.min(xp, next.xpNeeded)}/${next.xpNeeded}` : 'Fully evolved'}${inXI.has(id) ? ' · XI' : ''}`;
+      const bar = next ? `<span class="fc-xp"><i style="width:${Math.min(100, xp / next.xpNeeded * 100).toFixed(0)}%"></i></span>` : '';
+      const action = next
+        ? `<button type="button" class="fc-lab-action${next.ready ? ' is-ready' : ''}" data-action="evolve" data-value="${id}" data-key="evolve-${id}" ${next.ready && save.essence >= next.cost ? '' : 'disabled'} aria-label="Evolve ${esc(card.name)} for ${next.cost} essence${next.ready ? '' : `, needs ${next.xpNeeded} XP`}">Evolve<small>${gemIcon} ${next.cost}</small></button>`
+        : '<span class="fc-lab-tag">Max</span>';
+      return labRow(card, action, text, bar);
+    }).join('');
+    return `<p class="fc-lab-note">Players earn XP in matches: 1 for playing, 1 for a win, 2 per goal, 1 per assist. Each level adds 1 to every rating.</p><div class="fc-lab-list">${rows}</div>`;
+  }
+  function craftList() {
+    const eraChips = ['ANY', ...L.eras].map(era => chip('lab-era', era, era === 'ANY' ? 'Any' : L.eraLabel(era), labFilter.era === era, era === 'ANY' ? 'Any era' : era)).join('');
+    const nationChips = ['ANY', ...L.regions].map(code => chip('lab-nation', code, regionIcon(code) + `<span>${code === 'ANY' ? 'Any' : code === 'WLD' ? 'World' : code}</span>`, labFilter.nation === code, L.regionName(code))).join('');
+    const missing = L.pool(labFilter).filter(card => !owned.has(card.id)).sort((a, b) => b.ovr - a.ovr), shown = missing.slice(0, 60);
+    const rows = shown.map(card => {
+      const cost = L.essence[card.rarity].craft;
+      return labRow(card, `<button type="button" class="fc-lab-action" data-action="craft" data-value="${card.id}" data-key="craft-${card.id}" ${save.essence >= cost ? '' : 'disabled'} aria-label="Craft ${esc(card.name)} for ${cost} essence">Craft<small>${gemIcon} ${cost}</small></button>`,
+        `${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}`);
+    }).join('');
+    return `<div class="fc-filter"><span class="fc-filter-label" id="fc-lab-era-label">Era</span><div class="fc-chips" role="group" aria-labelledby="fc-lab-era-label">${eraChips}</div></div>
+      <div class="fc-filter"><span class="fc-filter-label" id="fc-lab-nation-label">Nation</span><div class="fc-chips" role="group" aria-labelledby="fc-lab-nation-label">${nationChips}</div></div>
+      <div class="fc-lab-list">${rows || '<p class="fc-empty">You have every card in this selection.</p>'}</div>
+      ${missing.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${missing.length} missing cards. Pick an era or a nation to see more.</p>` : ''}`;
+  }
+  function dissolveList() {
+    const inXI = new Set(save.xi.filter(Boolean));
+    const spares = save.owned.filter(id => !inXI.has(id)).map(cardOf).sort((a, b) => a.ovr - b.ovr || a.name.localeCompare(b.name));
+    const commons = spares.filter(card => !card.evo && L.byId[card.id].rarity === 'common');
+    const bulk = commons.length > 1 && owned.size - commons.length >= 11
+      ? `<button type="button" class="fc-bulk" data-action="dissolve-commons" data-key="dissolve-commons">Dissolve all ${commons.length} spare Commons · +${commons.length * L.essence.common.dissolve} ${gemIcon}</button>` : '';
+    const rows = spares.map(card => labRow(card, card.evo ? '<span class="fc-lab-tag">Evolved</span>'
+      : `<button type="button" class="fc-lab-action" data-action="dissolve" data-value="${card.id}" data-key="dissolve-${card.id}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Dissolve ${esc(card.name)} for ${L.essence[L.byId[card.id].rarity].dissolve} essence">Dissolve<small>+${L.essence[L.byId[card.id].rarity].dissolve} ${gemIcon}</small></button>`,
+      `${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}`)).join('');
+    return `<p class="fc-lab-note">Dissolving removes a card from your album for essence. Players in your XI and evolved cards are kept.</p>${bulk}
+      <div class="fc-lab-list">${rows || '<p class="fc-empty">No spare cards. Everyone you own is in your XI.</p>'}</div>`;
+  }
+  // Destructive Lab actions need a second tap within four seconds.
+  function confirmFirst(el, key, run) {
+    if (armed === key) { clearTimeout(armTimer); armed = null; run(); return; }
+    clearTimeout(armTimer);
+    armed = key;
+    el.textContent = 'Tap again to confirm';
+    el.classList.add('is-armed');
+    armTimer = setTimeout(() => { armed = null; render(); }, 4000);
+  }
+  function dissolve(ids) {
+    const keep = ids.filter(id => owned.has(id) && !save.xi.includes(id) && !save.evo[id]);
+    if (!keep.length || owned.size - keep.length < 11) return;
+    const gained = keep.reduce((sum, id) => sum + L.essence[L.byId[id].rarity].dissolve, 0);
+    keep.forEach(id => { owned.delete(id); delete save.xp[id]; });
+    save.owned = save.owned.filter(id => owned.has(id));
+    save.essence += gained;
+    if (keep.includes(detail)) detail = null;
+    persist();
+    OGAudio.play('move');
+    render(labMode === 'dissolve' && view === 'lab' ? 'lab-mode-dissolve' : null);
+    ui.announce(`${keep.length === 1 ? L.byId[keep[0]].name : `${keep.length} cards`} dissolved. +${gained} essence.`);
+  }
+  function craft(id) {
+    const base = L.byId[id];
+    if (!base || owned.has(id) || save.essence < L.essence[base.rarity].craft) return;
+    save.essence -= L.essence[base.rarity].craft;
+    owned.add(id);
+    save.owned.push(id);
+    const completed = checkSets();
+    persist();
+    detail = id;
+    flash = id;
+    OGAudio.play('success');
+    render('close');
+    ui.announce(`${base.name} crafted.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}`);
+  }
+  function evolve(id) {
+    const { next } = evoInfo(id);
+    if (!owned.has(id) || !next?.ready || save.essence < next.cost) return;
+    save.essence -= next.cost;
+    save.evo[id] = next.level;
+    offerList = null;
+    persist();
+    flash = id;
+    OGAudio.play('success');
+    render(detail === id ? 'evolve' : `evolve-${id}`);
+    const card = cardOf(id);
+    ui.announce(`${card.name} evolved to ${card.ovr}, level ${next.level} of ${L.maxEvo}.`);
   }
 
   // ---- Rendering and focus ----
@@ -323,7 +469,7 @@
     if (live && !target?.closest('#fc-live')) return liveEl.querySelector('button')?.focus({ preventScroll: true });
     (target || board).focus({ preventScroll: true });
   }
-  const renderers = { packs: packsView, squad: squadView, album: albumView, match: matchView };
+  const renderers = { packs: packsView, squad: squadView, album: albumView, lab: labView, match: matchView };
   function render(key = focusKey()) {
     tabList.hidden = viewEl.hidden = Boolean(live);
     liveEl.hidden = !live;
@@ -347,6 +493,7 @@
     updateStats();
     updateControls();
     restoreFocus(key);
+    flash = null;
   }
   function updateStats() {
     const rating = myRating();
@@ -383,9 +530,9 @@
     if (!drawn.length) return;
     if (!free) save.coins -= pack.cost;
     const results = drawn.map(card => {
-      const isNew = !owned.has(card.id), value = L.rarityInfo[card.rarity].value;
-      if (isNew) { owned.add(card.id); save.owned.push(card.id); } else save.coins += value;
-      return { card, isNew, value };
+      const isNew = !owned.has(card.id), value = L.rarityInfo[card.rarity].value, essence = L.essence[card.rarity].duplicate;
+      if (isNew) { owned.add(card.id); save.owned.push(card.id); } else { save.coins += value; save.essence += essence; }
+      return { card, isNew, value, essence };
     });
     save.packs++;
     const completed = checkSets();
@@ -463,7 +610,7 @@
     render(`formation-${name}`);
   }
   function autoPick() {
-    save.xi = L.bestXI(save.owned.map(id => L.byId[id]), save.formation).map(card => card ? card.id : null);
+    save.xi = L.bestXI(save.owned.map(cardOf), save.formation).map(card => card ? card.id : null);
     offerList = null;
     persist();
     OGAudio.play('move');
@@ -491,7 +638,7 @@
     const mine = { name: 'You', lineup: lineup(), formation: save.formation };
     const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[ui.difficulty] || 0 };
     live = {
-      opponent, difficulty: ui.difficulty, match: L.createMatch(mine, theirs), rng: Math.random, clock: 0, speed: matchSpeed,
+      opponent, ids: save.xi.slice(), difficulty: ui.difficulty, match: L.createMatch(mine, theirs), rng: Math.random, clock: 0, speed: matchSpeed,
       phase: 'flow', paused: false, done: false, shown: [0, 0], possession: 'home', carrier: null, ball: { u: .5, v: .5 },
       path: null, push: { home: 0, away: 0 }, flash: null, half: false, time: 0, wait: 0, then: null, frame: 0, last: 0
     };
@@ -673,11 +820,20 @@
     const coins = L.matchReward(opponent.ovr, outcome, live.difficulty, goals);
     save.coins += coins;
     save.record[outcome[0]]++;
+    const xp = L.matchXP(live.match), gained = L.matchEssence[outcome];
+    let ready = 0;
+    live.ids.forEach((id, slot) => {
+      if (!id || !owned.has(id)) return;
+      const before = evoInfo(id).next?.ready;
+      save.xp[id] = Math.min(9999, (save.xp[id] || 0) + xp[slot]);
+      if (!before && evoInfo(id).next?.ready) ready++;
+    });
+    save.essence += gained;
     persist();
     updateStats();
     live.reward = opponent.kind === 'classic' && outcome === 'win' ? { nation: opponent.key[0], era: opponent.key[1] } : null;
     const title = { win: 'Win', draw: 'Draw', loss: 'Loss' }[outcome] + ` ${goals}–${against}`;
-    const message = `${opponent.name} · +${coins} coins` + (live.reward ? ` · ${packTitle(live.reward)} Premium pack` : '');
+    const message = `${opponent.name} · +${coins} coins · +${gained} essence` + (ready ? ` · ${ready} ready to evolve` : '') + (live.reward ? ` · ${packTitle(live.reward)} Premium pack` : '');
     setCommentary(`Full time. ${scoreText()}.`);
     OGAudio.play(outcome === 'win' ? 'success' : outcome === 'loss' ? 'failure' : 'flip');
     updateControls();
@@ -818,7 +974,17 @@
     shuffle: () => { offerList = null; render('shuffle'); },
     mentality: el => { if (!live || live.done) return; live.match.mentality = Number(el.dataset.value); updateLiveButtons(); },
     speed: () => { if (!live) return; live.speed = matchSpeed = live.speed === 4 ? 1 : live.speed * 2; updateLiveButtons(); },
-    skip
+    skip,
+    'lab-mode': el => { labMode = el.dataset.value; render(`lab-mode-${labMode}`); },
+    'lab-era': el => { labFilter.era = el.dataset.value; render(); },
+    'lab-nation': el => { labFilter.nation = el.dataset.value; render(); },
+    evolve: el => evolve(el.dataset.value),
+    craft: el => craft(el.dataset.value),
+    dissolve: el => confirmFirst(el, 'dissolve-' + el.dataset.value, () => dissolve([el.dataset.value])),
+    'dissolve-commons': el => confirmFirst(el, 'commons', () => {
+      const inXI = new Set(save.xi.filter(Boolean));
+      dissolve(save.owned.filter(id => !inXI.has(id) && !save.evo[id] && L.byId[id].rarity === 'common'));
+    })
   };
   board.addEventListener('click', event => {
     const target = event.target.closest('[data-action]');
@@ -869,6 +1035,7 @@
     stopLive();
     save = freshSave();
     owned = new Set(save.owned);
+    evoCache.clear();
     opening = picker = detail = albumSet = offerList = null;
     view = 'squad';
     persist();
@@ -878,6 +1045,23 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && live && !live.paused && !live.done) togglePause(); });
   window.addEventListener('blur', () => { if (live && !live.paused && !live.done) togglePause(); });
   OGInput.bind({ surface: board, pause: escape, restart, swipe: false });
-  persist();
+  // A host page that keeps a copy of the club elsewhere offers it here once it
+  // has loaded (detail: the stored save, or null). The newer copy wins.
+  window.addEventListener('football-cards:remote-save', event => {
+    const remote = normalize(event.detail);
+    if (remote && remote.savedAt > save.savedAt) {
+      if (live) return;
+      save = remote;
+      owned = new Set(save.owned);
+      evoCache.clear();
+      opening = picker = detail = albumSet = offerList = null;
+      persist(false);
+      render(null);
+      ui.announce('Your saved club has been restored.');
+    } else if (!remote || save.savedAt > remote.savedAt) persist(false);
+  });
+  persist(false);
   render(null);
+  // Tells a host page the game is listening for a remote copy.
+  window.dispatchEvent(new Event('football-cards:ready'));
 })();

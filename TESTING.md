@@ -232,6 +232,38 @@ Payload: Football Cards is now 183 KB uncompressed including shared files
 Not verified: the tilt effect with a real mouse (only rendered states were
 inspected), Firefox, Safari, and physical devices.
 
+### Football Cards crafting, evolution, and save upgrades (2026-12-02, later)
+
+Scope: save version 2 with in-place upgrade from version 1, `savedAt`, the
+saved/remote-save events, essence, the Lab tab (evolve, craft, dissolve),
+match XP and essence, crafting from album gaps, and evolved card looks.
+
+Passed (Chromium only, as above):
+
+- `node --test tests/logic.test.cjs`: 24 tests (2 new: evolution levels,
+  rarity crossing, costs and essence ordering; match XP against 40 simulated
+  matches).
+- `tests/browser.cjs`, twice in a row. New checks: a version 1 save keeps its
+  coins, cards, and record and gains empty essence/XP/evolution fields; a
+  player with 3 XP evolves for 30 essence and is labelled level 1 of 3; a
+  missing Brazil ’70s card is crafted for 60; a dissolve needs two taps and
+  pays 100 for an Epic; a skipped match pays essence and gives every starter
+  XP; an older remote copy is ignored and a newer one replaces the club.
+- `tests/input-browser.cjs`, `tests/focus-browser.cjs` (all seven viewports,
+  now with five tabs), and the squad overlap check.
+- Screenshots at 390×844, 320×568, and 1440×900 of the Lab's three modes, the
+  evolution panel, a crafted card, album gaps with prices, evolved cards in the
+  squad, and a result with essence. They showed Lab rows overflowing on a
+  320px-wide phone and filled and empty stars looking alike; both were fixed.
+
+- The hosted claude.ai copy's sync bridge (not in this repository) against a
+  fake viewer store: a newer stored club replaces an empty local one, later
+  play is written back, and an empty store receives the local club. After
+  publishing, the page's private per-viewer document was present in the store.
+
+Not verified: syncing between two real devices, Firefox, Safari, and physical
+devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

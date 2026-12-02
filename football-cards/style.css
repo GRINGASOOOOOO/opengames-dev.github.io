@@ -8,8 +8,8 @@
 
 .fc-board { container: fcboard / size; position: relative; display: flex; flex-direction: column; overflow: hidden; background: #fbf9f4; border-radius: 6px; font-size: 13px; touch-action: manipulation; }
 .fc-board button { min-height: 44px; }
-.fc-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); background: #fffdf8; }
-.fc-tabs button { border: 0; border-radius: 0; font-size: 13px; padding: 8px 4px; color: var(--muted); }
+.fc-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); background: #fffdf8; }
+.fc-tabs button { border: 0; border-radius: 0; font-size: 13px; padding: 8px 2px; color: var(--muted); }
 .fc-tabs button[aria-selected="true"] { color: var(--fc-accent); box-shadow: inset 0 -3px var(--fc-accent); }
 .fc-view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px; overscroll-behavior: contain; }
 .fc-note, .fc-empty { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
@@ -69,6 +69,10 @@
 .fc-card-stats b { font-size: 8.6cqw; font-weight: 900; letter-spacing: 0; color: var(--ink2); }
 .fc-card-glare { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff59, transparent 48%); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .fc-card.is-tilting .fc-card-glare { opacity: 1; }
+/* Evolution: a prismatic EVO badge with one star per level; a fully evolved card gets a prismatic frame. */
+.fc-card-evo { position: absolute; left: 50%; top: 66.5cqw; z-index: 1; transform: translateX(-50%); padding: .6cqw 2.6cqw; border-radius: 3cqw; background: linear-gradient(90deg, #ff8ad8, #8ad8ff, #b8ff8a, #ffe08a); color: #1b1a16; font-size: 5.6cqw; font-weight: 900; letter-spacing: .4cqw; white-space: nowrap; box-shadow: 0 .6cqw 1.6cqw #0006; }
+.fc-card.evo-3 { background: conic-gradient(from 30deg, #ff8ad8, #8ad8ff, #b8ff8a, #ffe08a, #ff8ad8); }
+.fc-player.is-evolved .fc-token-ovr::after { content: '★'; margin-left: 1px; font-size: .55em; vertical-align: .55em; color: #9fe7ff; }
 
 /* Packs */
 .fc-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -214,6 +218,37 @@
 .fc-stats dt { font-size: 10px; color: var(--muted); }
 .fc-stats dd { margin: 2px 0 0; font-size: 18px; font-weight: 800; }
 .fc-detail-info p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.fc-detail .fc-card.is-ghost { filter: grayscale(.9) opacity(.55); }
+.fc-detail .fc-card.is-flash { animation: fc-flash 1.3s ease-out; }
+@keyframes fc-flash { 0% { filter: brightness(2.2) drop-shadow(0 0 0 #ffe08a00); } 35% { filter: brightness(1.35) drop-shadow(0 0 22px #ffe08a); } 100% { filter: drop-shadow(0 10px 18px #2529213d); } }
+.fc-detail-actions { display: grid; gap: 8px; margin-top: 12px; }
+.fc-detail-actions .fc-note { margin: 0; line-height: 1.4; }
+.fc-evo { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: #efeee7; }
+.fc-detail-info .fc-evo p { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.fc-evo p > span:last-child { margin-left: auto; color: var(--muted); font-size: 12px; }
+.fc-board .fc-stars { color: #c48b16; letter-spacing: 1px; }
+.fc-board .fc-stars i { font-style: normal; color: #25292133; }
+.fc-xp { display: block; height: 6px; border-radius: 3px; background: #25292118; overflow: hidden; }
+.fc-xp i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8ad8ff, #b88ae0); }
+.fc-board .is-armed { background: #b8321f; border-color: #b8321f; color: #fff; }
+
+/* Lab */
+.fc-lab { display: flex; flex-direction: column; gap: 8px; }
+.fc-lab-head { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.fc-essence { margin: 0; display: flex; align-items: baseline; gap: 5px; font-size: 12px; color: var(--muted); }
+.fc-essence span { color: #8a5bd0; font-size: 16px; }
+.fc-essence b { font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fc-lab-head .fc-seg { flex: 1 1 200px; }
+.fc-lab-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.fc-lab-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.fc-lab-row { display: flex; align-items: center; gap: 6px; }
+.fc-lab-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; text-align: left; font-weight: 400; }
+.fc-lab-card .fc-xp { margin-top: 3px; }
+.fc-lab-action { flex: 0 0 auto; min-width: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 8px; font-size: 12px; line-height: 1.1; }
+.fc-lab-action small { font-size: 11px; font-weight: 400; opacity: .8; }
+.fc-lab-action.is-ready:not(:disabled) { background: #2f7d46; border-color: #2f7d46; color: #fff; }
+.fc-lab-tag { flex: 0 0 78px; text-align: center; font-size: 11px; color: var(--muted); }
+.fc-bulk { width: 100%; font-size: 12px; }
 
 /* Album */
 .fc-album-sum { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
@@ -239,6 +274,9 @@
 .fc-missing-shirt .fc-shirt { width: 100%; filter: none; }
 .fc-missing-shirt b { position: absolute; top: 34%; font-size: 20px; color: #b9b6aa; }
 .fc-missing-pos { font-size: 10px; font-weight: 800; letter-spacing: 1px; }
+.fc-missing-cost { font-size: 10px; font-weight: 800; color: #7b4d8c; }
+button.fc-missing { border: 0; border-radius: 0; min-height: 0; font: inherit; cursor: pointer; }
+button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 0 6px, #ddd9ce 6px 12px); }
 .fc-missing-name { font-size: 11px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 
 /* Match list */
@@ -325,6 +363,9 @@
   .fc-tier { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
   .fc-cell span { display: none; }
   .fc-offer-badge { display: none; }
+  .fc-lab-card .fc-row-kit { display: none; }
+  .fc-lab-card { gap: 8px; padding-inline: 6px; }
+  .fc-lab-action, .fc-lab-tag { min-width: 66px; flex-basis: auto; padding-inline: 6px; }
 }
 @container fcboard (max-height: 260px) {
   .fc-tabs button { min-height: 36px; padding-block: 4px; }
