@@ -545,6 +545,25 @@ The single-file build is the only build step and is not needed for the site.
 Save codes stay for moving a career anywhere else; the claude.ai page hides
 "Save as file" because its viewer blocks downloads.
 
+## D21 — Football Striker: a dribbling course for the dribbling lessons (added 2026-12-02)
+
+**Decision:** At the user's request ("make the dribbling training better"),
+the dribbling lessons (Zidane's "Silk dribbling course"; Messi's and Mitoma's
+"Quick-feet course") replace the cone-gate slalom from D14 with a scrolling
+course you steer up the pitch. Its sections: cone gates; poles to weave round
+on the arrowed side (ball and body both); tight lanes that bend in an S, where
+the ball must stay between the cones; and defenders who step across to block
+the ball and tackle it when it is in reach. You steer with ←/→ (or drag, or
+the pads), sprint with ↑/Shift/SPRINT and slow down with ↓/SLOW: sprinting
+is quicker with longer, looser touches (wider wobble, easier tackles), slowing
+gives close control and sharper turns. Changing direction sharply in front of
+a defender can wrong-foot him. Ball Control sets how close and how steady the
+ball stays, gate and lane widths; Agility sets turning and the cut; Acceleration
+sets pace; tier raises defender speed, narrows gates and lanes and tightens the
+weave. Points: gate 1, pole 1, lane 3, defender 2, up to 6 for beating par
+time; medals at 50/70/86% of the maximum. The quick-feet course has more
+poles and defenders, the silk course more gates and lanes.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

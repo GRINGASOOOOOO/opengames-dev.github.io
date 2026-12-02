@@ -483,3 +483,28 @@ Not verified: the real claude.ai storage (the account copy only exists once the
 user opens the page; the stand-in follows the documented calls), the Claude
 mobile app, other people viewing the page (only the owner, or people at
 Contributor or above, can write), and Safari and Firefox.
+
+## Football Striker dribbling course (2026-12-02, latest)
+
+Changes: the dribbling lesson drill (`slalom` in `drills.js`), one new Node
+test, docs. Asset token `2026-12-02.3`. The claude.ai page was updated.
+
+- `node --test tests/logic.test.cjs`: 33 passed. New: on three seeded
+  courses a careful run (steering round poles and through lanes, cutting
+  past defenders) earns silver or better and beats sprinting straight up
+  the middle by more than five points.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors.
+- Scripted check (not committed), Chromium: Mitoma's first lesson from the
+  Tokyo mentor through the intro card to a finished course and its result
+  (gates, poles, lanes, defenders, time), with screenshots of the poles with
+  their arrows, a beaten defender and the pads. No page errors.
+- Headless simulation (not committed), 60 runs per case, with a keyboard-like
+  bot (holds left or right until roughly lined up, aiming a few pixels off):
+  lesson 1 mostly silver or gold (score 0.82–0.84), lesson 3 mostly silver,
+  lesson 5 bronze or silver at stats 0.5 and silver at 0.8. A bot that steers
+  precisely gets more golds; lanes and the tight weave on lesson 5 are the
+  hardest parts.
+
+Not verified: how the course feels by hand on a phone (thumb pads), Safari,
+Firefox and physical devices.

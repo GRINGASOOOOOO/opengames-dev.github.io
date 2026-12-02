@@ -688,3 +688,35 @@ test('Match dribbling: the ball turns with you, and sprinting knocks it further 
   for (let i = 0; i < 40; i++) Match.update(m, 1 / 60, { x: .71, y: .71, sprint: true });
   assert.ok(m.me.off > jog + 2, `sprinting knocks the ball further ahead (${jog.toFixed(1)} → ${m.me.off.toFixed(1)})`);
 });
+
+test('Dribbling course: steering round the poles and lanes and cutting past defenders beats sprinting straight up the middle', () => {
+  const { Drills } = strikerSandbox();
+  const real = Math.random;
+  for (const seed of [3, 11, 29]) {
+    const runCourse = careful => {
+      Math.random = seeded(seed);
+      const d = Drills.create('slalom', { d: 0, tier: 1, s: stats(.6), fx: {}, mentor: { nick: '' }, look: {}, kit: ['#000', '#fff'] });
+      d.begin();
+      let cut = 0;
+      for (let frame = 0; frame < 3000 && d.phase === 'play'; frame++) {
+        const b = d.ball(), held = {};
+        const next = d.items.find(it => !it.done && (it.type === 'lane' ? it.d2 : it.d) > b.d - 2);
+        if (!careful) held.up = true;
+        else if (next) {
+          if (next.type === 'gate') d.target = next.c;
+          else if (next.type === 'pole') { d.target = next.x + next.side * 16; held.down = true; }
+          else if (next.type === 'lane') { const k = Math.max(next.d, Math.min(next.d2, b.d + 20)); d.target = next.c + next.bend * Math.sin(Math.max(0, Math.min(1, (k - next.d) / (next.d2 - next.d))) * Math.PI * 1.5); held.down = true; }
+          else if (next.type === 'def') { const ahead = next.d - b.d; if (ahead < 55 && !cut) cut = 1; d.target = cut ? (cut++ < 11 ? d.x - 80 : next.x + 40) : next.x - 30; }
+          if (next.type !== 'def') cut = 0;
+        }
+        d.update(1 / 60, { held });
+      }
+      return d;
+    };
+    let careful, reckless;
+    try { careful = runCourse(true); reckless = runCourse(false); } finally { Math.random = real; }
+    assert.ok(careful.result && reckless.result, 'both runs finish the course');
+    assert.ok(careful.result.medal >= 2, `a careful run earns silver or better (${careful.result.summary}; ${careful.result.detail})`);
+    assert.ok(careful.points > reckless.points + 5, `careful ${careful.points} vs reckless ${reckless.points} (seed ${seed})`);
+  }
+});
