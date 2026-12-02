@@ -272,16 +272,76 @@ football players that depend on the team, era, and nation.”
   model plays 90 one-minute steps; the canvas shows both formations, passes,
   the ball carrier's name, and goals, with Defend / Balanced / Attack and 1×,
   2×, 4× speed. Tuned so even sides average about 1.4 goals each and a side
-  6 OVR stronger wins about 70%.
+  6 OVR stronger wins about 70%. Since the Play update (below), friendlies are
+  one of three Play modes and the tab is labelled Play.
+- **Play: cups, penalties, and special events (user request, 2026-12-02).**
+  The user asked to “add special events, better the graphics and add a
+  tournament mode”. The Match tab became Play, with Friendlies, Cups, and
+  Events, so the board keeps five tabs.
+  - *Cups.* Four cups with original names (no real tournament branding):
+    Challenge Cup (seven different Select and All-Star sides near your
+    level, entry 200), Era Cup (seven classic nations from an era the player
+    picks, 300), Nations Trophy (seven classic nations at the era closest to
+    your level, 400), and Legends Cup (the seven strongest classic sides, 800,
+    needs XI OVR 85). Eight sides play two groups of four (3 points a win, 1 a
+    draw; points, goal difference, goals, then draw order), the top two reach
+    crossed semi-finals, then a final. The other fixtures of a round are
+    simulated when the club plays its own; a club that goes out sees the rest
+    played at once, so every cup has a champion. Prizes: champion, finalist,
+    and semi-finalist coins (1,000 / 400 / 200 up to 3,000 / 1,200 / 600) and
+    the champion's pack (Premium, or Legend for the Legends Cup); every cup
+    match also pays the normal match rewards, and a won cup adds a trophy to
+    the cabinet. The cup keeps the difficulty it was entered at. A match that
+    is not finished (reload, Restart, difficulty change) is simply replayed,
+    as in friendlies. Withdrawing needs a second tap and refunds nothing.
+  - *Penalties.* A knockout match level after 90 minutes goes to a shootout:
+    five kicks each, home first, then sudden death; the best finishers kick
+    first. The player picks Left, Centre, or Right for the club's kicks and
+    the keeper's dive for the opponent's; the computer guesses 40 / 20 / 40.
+    A wrong guess is almost always a goal; a right side guess saves about 55%
+    (keeper rating against finishing); a keeper staying put stops most centre
+    kicks; off-target kicks are 2–16% by finishing. About 80% of kicks score.
+    Auto plays the rest. A shootout win counts as a win for rewards.
+  - *Special events.* Six events (Golden Boot, Golden Gloves, Wonderkids,
+    Derby Day, Captains, Hall of Fame), each with eight boosted special cards
+    (+2 to +6, capped at 99) in its own finish and ribbon, three objectives,
+    and a challenge match. Hall of Fame takes the eight best players; the
+    other events skip players already used, so each brings different people
+    (Wonderkids are early-career versions, so they may overlap). Objectives
+    count in every match, cup, evolution, and completed set; each completed
+    objective pays one of the event's cards (300 coins if none are left).
+    All three unlock the challenge against a side built around the event's
+    cards; winning it pays the headline card (the best one) and 1,000 coins.
+    An event pack (1,200 coins) gives one missing non-headline card. Nothing
+    is timed: all events stay open, in line with D01's no artificial waiting.
+    Event cards use their base card's nation, era, and club for chemistry,
+    count as the same person in the XI, never appear in packs, album sets,
+    or crafting, and cannot be dissolved or evolved. The album has a Special
+    events row with one page per event.
+  - *Look.* The live match became a floodlit stadium: dark stands with a
+    generated crowd, a mown pitch, players in their side's kit colours (main
+    and trim; the away side switches to its second colour or a neutral one
+    when the colours clash), a ball trail, a scorer banner, and confetti for
+    the club's goals; a TV-style score bug with kit badges; a goal timeline;
+    and a full-time report (score, scorers, possession, shots, on target, and
+    player of the match as a card). The shootout is drawn from behind the
+    spot with a diving keeper and kick markers. Friendlies show as fixture
+    cards with both kits. Cups have original trophy drawings and a cabinet.
+    Reduced motion turns confetti, rays, and kick animations off.
 - **Shell adaptation.** Pause and Restart apply to a live match (pause,
   replay from kick-off) and are disabled otherwise. A difficulty change
   abandons a live match and draws new opponents. Result overlays use
-  “Win 2–1” / “Draw” / “Loss” with the opponent and coins.
+  “Win 2–1” / “Draw” / “Loss” with the opponent and coins (“Win 1–1 · 4–3
+  pens” after a shootout). At full time the overlay is restyled as a compact
+  bar at the bottom of the board, so the match report above it stays
+  visible; the pause overlay is unchanged.
 - **Persistence (exception to D08).** `opengames:football-cards:save` holds a
   versioned JSON club: coins, essence, owned card ids, formation, XI, paid set
   bonuses, record, per-card XP, and `savedAt`. Version 2 added the crafting
   fields; version 3 replaced +1 evolution levels with career evolution and
-  refunds the essence spent on levels. Older saves are upgraded in place, so
+  refunds the essence spent on levels; version 4 added the cup in progress
+  (rivals stored as card ids, so it survives a reload; a cup that fails
+  validation is dropped), trophies, and event progress. Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays

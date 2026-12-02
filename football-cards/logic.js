@@ -379,6 +379,7 @@ const FootballLogic = (() => {
   Object.values(careers).forEach(list => list.sort((a, b) => a.year - b.year || a.ovr - b.ovr));
   const careerOf = card => careers[person(card)];
   function evolutionOf(card) {
+    if (card.special) return null;
     const list = careerOf(card), from = list.indexOf(byId[card.id]);
     const target = list.slice(from + 1).find(next => next.ovr > card.ovr);
     if (!target) return null;
@@ -396,12 +397,268 @@ const FootballLogic = (() => {
     return xp;
   }
 
+  // ---- Penalty shootouts ----
+  // Aim and dive are -1 (left), 0 (centre), or 1 (right) from the kicker's view.
+  // A keeper who guesses the side saves a little over half; one who stays put saves
+  // most centre kicks. Off-target kicks get rarer with better finishing.
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  function penaltyKick(shooter, keeper, aim, dive, rng = Math.random) {
+    const finish = shooter && shooter.pos !== 'GK' ? shooter.stats[1] : 50;
+    const reach = keeper && keeper.pos === 'GK' ? keeper.ovr : 45;
+    if (rng() < (aim === 0 ? .03 : clamp(.09 - (finish - 75) * .003, .02, .16))) return 'miss';
+    if (aim === dive) return rng() < (aim === 0 ? .82 : clamp(.58 + (reach - finish) * .012, .35, .8)) ? 'save' : 'goal';
+    return rng() < .03 ? 'save' : 'goal';
+  }
+  const guess = rng => weighted([[-1, 4], [0, 2], [1, 4]], rng);
+  // Five kicks each (home first), then sudden death. Best finishers go first.
+  function createShootout(home, away) {
+    const order = team => team.lineup.map((card, slot) => [slot, card]).filter(([, card]) => card && card.pos !== 'GK')
+      .sort((a, b) => b[1].stats[1] - a[1].stats[1]).map(([slot]) => slot);
+    const keeper = team => formations[team.formation].findIndex(([pos]) => pos === 'GK');
+    return { teams: { home, away }, order: { home: order(home), away: order(away) }, keeper: { home: keeper(home), away: keeper(away) }, kicks: [], score: [0, 0], taken: [0, 0], done: false, winner: null };
+  }
+  function nextKick(shootout) {
+    const side = shootout.taken[0] <= shootout.taken[1] ? 'home' : 'away', other = side === 'home' ? 'away' : 'home', index = side === 'home' ? 0 : 1;
+    const order = shootout.order[side], slot = order[shootout.taken[index] % order.length];
+    return { side, slot, shooter: shootout.teams[side].lineup[slot], keeper: shootout.teams[other].lineup[shootout.keeper[other]] };
+  }
+  function takeKick(shootout, aim, dive, rng = Math.random) {
+    if (shootout.done) return null;
+    const { side, slot, shooter, keeper } = nextKick(shootout), index = side === 'home' ? 0 : 1;
+    const result = penaltyKick(shooter, keeper, aim, dive, rng);
+    const kick = { side, slot, aim, dive, result };
+    shootout.kicks.push(kick);
+    shootout.taken[index]++;
+    if (result === 'goal') shootout.score[index]++;
+    const [h, a] = shootout.score, [th, ta] = shootout.taken;
+    const decided = Math.max(th, ta) <= 5 ? h + (5 - th) < a || a + (5 - ta) < h : th === ta && h !== a;
+    if (decided) { shootout.done = true; shootout.winner = h > a ? 'home' : 'away'; }
+    return kick;
+  }
+  function autoShootout(home, away, rng = Math.random) {
+    const shootout = createShootout(home, away);
+    while (!shootout.done) takeKick(shootout, guess(rng), guess(rng), rng);
+    return shootout;
+  }
+
+  // ---- Cups: eight sides, two groups of four, then semi-finals and a final ----
+  // Every cup has an entry fee in coins and pays by how far the club gets.
+  const cups = {
+    challenge: { name: 'Challenge Cup', entry: 200, prizes: { champion: 1000, final: 400, semi: 200, group: 0 }, pack: 'premium', blurb: 'Select and All-Star sides close to your level.' },
+    era: { name: 'Era Cup', entry: 300, prizes: { champion: 1200, final: 500, semi: 250, group: 0 }, pack: 'premium', blurb: 'Seven classic nations from one era.' },
+    nations: { name: 'Nations Trophy', entry: 400, prizes: { champion: 1500, final: 600, semi: 300, group: 0 }, pack: 'premium', blurb: 'Classic national sides from every era, near your level.' },
+    legends: { name: 'Legends Cup', entry: 800, minOvr: 85, prizes: { champion: 3000, final: 1200, semi: 600, group: 0 }, pack: 'legend', blurb: 'The seven greatest classic sides. Needs an XI of OVR 85.' }
+  };
+  const cupIds = Object.keys(cups);
+  const shuffle = (list, rng) => { const copy = [...list]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; };
+  // A quick strength estimate for a classic side: its best eleven ratings.
+  function classicStrength(nation, era) {
+    const top = setCards(nation, era).map(card => card.ovr).sort((a, b) => b - a).slice(0, 11);
+    return top.reduce((sum, value) => sum + value, 0) / Math.max(1, top.length);
+  }
+  const cupTeam = team => ({ name: team.name, kind: team.kind, key: team.key, formation: team.formation, ids: team.lineup.map(card => card ? card.id : null), ovr: team.ovr });
+  function drawCup(id, myOvr, options = {}, rng = Math.random) {
+    const difficulty = options.difficulty || 'normal', target = clamp(myOvr + (difficultyShift[difficulty] ?? 0), 72, 92);
+    let rivals;
+    if (id === 'challenge') {
+      // Seven different Select and All-Star sides, from a little weaker to a little stronger.
+      const keys = shuffle([...regions.map(key => ['nation', key]), ...eras.map(key => ['era', key])], rng).slice(0, 7);
+      rivals = [-4, -3, -2, -1, 0, 1, 2].map((delta, i) => opponent(keys[i][0], keys[i][1], clamp(target + delta, 72, 92), rng));
+    } else if (id === 'era') {
+      rivals = shuffle(featured, rng).slice(0, 7).map(nation => opponent('classic', [nation, options.era], null, rng));
+    } else if (id === 'nations') {
+      rivals = shuffle(featured, rng).slice(0, 7).map(nation => {
+        const nearest = [...eras].sort((a, b) => Math.abs(classicStrength(nation, a) - target) - Math.abs(classicStrength(nation, b) - target));
+        return opponent('classic', [nation, nearest[rng() < .7 ? 0 : 1]], null, rng);
+      });
+    } else {
+      const best = featured.map(nation => [nation, [...eras].sort((a, b) => classicStrength(nation, b) - classicStrength(nation, a))[0]]);
+      best.sort((a, b) => classicStrength(...b) - classicStrength(...a));
+      rivals = best.slice(0, 7).map(key => opponent('classic', key, null, rng));
+    }
+    const teams = [{ name: 'You', me: true }, ...shuffle(rivals, rng).map(cupTeam)];
+    return { id, era: id === 'era' ? options.era : null, difficulty, teams, round: 0, results: [] };
+  }
+  const cupStages = ['Group 1', 'Group 2', 'Group 3', 'Semi-final', 'Final'];
+  const groupRounds = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+  const winnerOf = result => result.score[0] > result.score[1] || (result.score[0] === result.score[1] && result.pens?.[0] > result.pens?.[1]) ? result.a : result.b;
+  const resultOf = (cup, round, a, b) => cup.results.find(result => result.round === round && result.a === a && result.b === b);
+  // Group table: points, goal difference, goals scored, then the draw order.
+  function standings(cup, group) {
+    const rows = [0, 1, 2, 3].map(i => ({ team: group * 4 + i, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+    const row = team => rows.find(entry => entry.team === team);
+    for (const result of cup.results) {
+      if (result.round > 2 || !row(result.a)) continue;
+      const [x, y] = result.score, home = row(result.a), away = row(result.b);
+      home.p++; away.p++; home.gf += x; home.ga += y; away.gf += y; away.ga += x;
+      if (x > y) { home.w++; away.l++; home.pts += 3; } else if (x < y) { away.w++; home.l++; away.pts += 3; } else { home.d++; away.d++; home.pts++; away.pts++; }
+    }
+    return rows.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.team - b.team);
+  }
+  function cupFixtures(cup, round = cup.round) {
+    if (round < 3) return [0, 4].flatMap(offset => groupRounds[round].map(([a, b]) => [a + offset, b + offset]));
+    if (round === 3) {
+      const one = standings(cup, 0), two = standings(cup, 1);
+      return [[one[0].team, two[1].team], [two[0].team, one[1].team]];
+    }
+    if (round === 4) {
+      const semis = cupFixtures(cup, 3).map(([a, b]) => resultOf(cup, 3, a, b));
+      return semis.every(Boolean) ? [[winnerOf(semis[0]), winnerOf(semis[1])]] : [];
+    }
+    return [];
+  }
+  // The club's next fixture in the current round, if it is still in the cup.
+  function cupNext(cup) {
+    if (cup.round > 4) return null;
+    const fixture = cupFixtures(cup).find(pair => pair.includes(0));
+    if (!fixture || resultOf(cup, cup.round, ...fixture)) return null;
+    return { round: cup.round, a: fixture[0], b: fixture[1], rival: fixture[0] === 0 ? fixture[1] : fixture[0], knockout: cup.round >= 3 };
+  }
+  function cupSide(cup, index) {
+    const team = cup.teams[index];
+    return { name: team.name, kind: team.kind, key: team.key, formation: team.formation, lineup: team.ids.map(id => id ? byId[id] : null), ovr: team.ovr };
+  }
+  // Records the club's result (its goals first, as seen by the club).
+  function cupRecord(cup, mine, theirs, pens = null) {
+    const next = cupNext(cup);
+    if (!next) return null;
+    const home = next.a === 0;
+    const result = { round: next.round, a: next.a, b: next.b, score: home ? [mine, theirs] : [theirs, mine], pens: pens ? (home ? pens : [pens[1], pens[0]]) : null };
+    cup.results.push(result);
+    return result;
+  }
+  function cupSimulate(cup, round, a, b, rng) {
+    const home = cupSide(cup, a), away = cupSide(cup, b), match = simulate(createMatch(home, away), rng);
+    const result = { round, a, b, score: [...match.score], pens: null };
+    if (round >= 3 && match.score[0] === match.score[1]) result.pens = [...autoShootout(home, away, rng).score];
+    cup.results.push(result);
+  }
+  // Plays the rest of the round, then moves on. A club that is knocked out
+  // sees the remaining rounds played at once, so every cup has a champion.
+  function cupAdvance(cup, rng = Math.random) {
+    while (cup.round <= 4) {
+      for (const [a, b] of cupFixtures(cup)) if (a !== 0 && b !== 0 && !resultOf(cup, cup.round, a, b)) cupSimulate(cup, cup.round, a, b, rng);
+      if (cupFixtures(cup).some(([a, b]) => !resultOf(cup, cup.round, a, b))) return cup;
+      cup.round++;
+      if (cupNext(cup)) return cup;
+    }
+    return cup;
+  }
+  function cupChampion(cup) {
+    const final = cup.round > 4 && cupFixtures(cup, 4)[0];
+    return final ? winnerOf(resultOf(cup, 4, ...final)) : null;
+  }
+  // How far the club got: champion, final, semi, or group.
+  function cupPlacing(cup) {
+    if (cup.round <= 4 && cupNext(cup)) return null;
+    if (cupChampion(cup) === 0) return 'champion';
+    if (cup.results.some(result => result.round === 4 && (result.a === 0 || result.b === 0))) return 'final';
+    if (cup.results.some(result => result.round === 3 && (result.a === 0 || result.b === 0))) return 'semi';
+    return 'group';
+  }
+
+  // ---- Special events ----
+  // Each event has boosted special versions of real cards in its own finish,
+  // three objectives that count during normal play, and a challenge match.
+  // An objective pays one event card; beating the challenge pays the headline
+  // card (the best one) and coins. Nothing is timed: all events stay open.
+  const won = s => s.type === 'match' && s.win;
+  const events = [
+    { id: 'boot', name: 'Golden Boot', boost: 3, blurb: 'The deadliest finishers, sharper than ever.',
+      select: free => bestOf(card => free(card) && card.pos === 'ST' && card.ovr >= 88).slice(0, 8),
+      objectives: [{ text: 'Score 12 goals', goal: 12, count: s => s.type === 'match' ? s.gf : 0 },
+        { text: 'Win by three goals or more', goal: 1, count: s => won(s) && s.gf - s.ga >= 3 ? 1 : 0 },
+        { text: 'One player scores a hat-trick', goal: 1, count: s => s.type === 'match' && s.hatTrick ? 1 : 0 }] },
+    { id: 'gloves', name: 'Golden Gloves', boost: 3, blurb: 'Keepers who turned shots into saves.',
+      select: free => bestOf(card => free(card) && card.pos === 'GK' && card.ovr >= 86).slice(0, 8),
+      objectives: [{ text: 'Keep 3 clean sheets', goal: 3, count: s => s.type === 'match' && s.ga === 0 ? 1 : 0 },
+        { text: 'Win a match 1–0', goal: 1, count: s => won(s) && s.gf === 1 && s.ga === 0 ? 1 : 0 },
+        { text: 'Win a penalty shootout', goal: 1, count: s => s.type === 'match' && s.shootout === 'won' ? 1 : 0 }] },
+    { id: 'kids', name: 'Wonderkids', boost: 6, blurb: 'Future greats at the start of their careers.',
+      select: () => Object.values(careers).filter(list => list.length > 1 && list[0].ovr <= 84 && Math.max(...list.map(card => card.ovr)) >= 90)
+        .sort((a, b) => Math.max(...b.map(card => card.ovr)) - Math.max(...a.map(card => card.ovr)) || a[0].name.localeCompare(b[0].name)).slice(0, 8).map(list => list[0]),
+      objectives: [{ text: 'Play 5 matches', goal: 5, count: s => s.type === 'match' ? 1 : 0 },
+        { text: 'Evolve a player', goal: 1, count: s => s.type === 'evolve' ? 1 : 0 },
+        { text: 'Win with three ’20s players in your XI', goal: 1, count: s => won(s) && (s.eras['20s'] || 0) >= 3 ? 1 : 0 }] },
+    { id: 'derby', name: 'Derby Day', boost: 2, blurb: 'Brazil against Argentina, the fiercest rivalry.',
+      select: free => ['BRA', 'ARG'].flatMap(nation => bestOf(card => free(card) && card.nation === nation && card.ovr >= 86).slice(0, 4)),
+      objectives: [{ text: 'Beat a Classic side', goal: 1, count: s => won(s) && s.kind === 'classic' ? 1 : 0 },
+        { text: 'Win with five players from one nation', goal: 1, count: s => won(s) && s.topNation >= 5 ? 1 : 0 },
+        { text: 'Win 3 matches', goal: 3, count: s => won(s) ? 1 : 0 }] },
+    { id: 'captains', name: 'Captains', boost: 2, blurb: 'Leaders who held their teams together.',
+      select: free => bestOf(card => free(card) && ['CB', 'DM', 'CM'].includes(card.pos) && card.ovr >= 90).slice(0, 8),
+      objectives: [{ text: 'Keep 2 clean sheets', goal: 2, count: s => s.type === 'match' && s.ga === 0 ? 1 : 0 },
+        { text: 'Win on Hard', goal: 1, count: s => won(s) && s.difficulty === 'hard' ? 1 : 0 },
+        { text: 'Win with 30 chemistry or more', goal: 1, count: s => won(s) && s.chem >= 30 ? 1 : 0 }] },
+    { id: 'fame', name: 'Hall of Fame', boost: 2, blurb: 'The greatest of all time, at their very best.',
+      select: () => bestOf(card => card.ovr >= 94).slice(0, 8),
+      objectives: [{ text: 'Win a cup', goal: 1, count: s => s.type === 'cup' && s.placing === 'champion' ? 1 : 0 },
+        { text: 'Complete an album set', goal: 1, count: s => s.type === 'set' ? 1 : 0 },
+        { text: 'Win 10 matches', goal: 10, count: s => won(s) ? 1 : 0 }] }
+  ];
+  // The best version of each matching player, highest rated first.
+  function bestOf(rule) {
+    const best = {};
+    for (const card of cards) if (rule(card) && (!best[person(card)] || card.ovr > best[person(card)].ovr)) best[person(card)] = card;
+    return Object.values(best).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
+  }
+  const eventById = Object.fromEntries(events.map(event => [event.id, event]));
+  // Hall of Fame picks first; the other events skip its players (and each
+  // other's), so every event brings different people. Wonderkids are early
+  // versions, so they may share a player with another event.
+  const specials = [], eventCards = {}, used = new Set();
+  for (const id of ['fame', 'boot', 'gloves', 'captains', 'derby', 'kids']) {
+    const event = eventById[id], picked = event.select(card => !used.has(person(card)));
+    if (id !== 'kids') picked.forEach(card => used.add(person(card)));
+    eventCards[event.id] = picked.map(base => {
+      const ovr = Math.min(99, base.ovr + event.boost);
+      const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(99, value + event.boost)) };
+      byId[card.id] = card;
+      specials.push(card);
+      return card;
+    }).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
+  }
+  // Adds a summary (a match, an evolution, a finished cup, or a finished set)
+  // to every event's objectives; returns the objectives it completes.
+  function applyObjectives(progress, summary) {
+    const done = [];
+    for (const event of events) {
+      const state = progress[event.id] ||= { p: [0, 0, 0], won: false };
+      event.objectives.forEach((objective, i) => {
+        if (state.p[i] >= objective.goal) return;
+        state.p[i] = Math.min(objective.goal, state.p[i] + objective.count(summary));
+        if (state.p[i] >= objective.goal) done.push({ event: event.id, index: i });
+      });
+    }
+    return done;
+  }
+  const eventReady = (progress, id) => eventById[id].objectives.every((objective, i) => (progress[id]?.p[i] || 0) >= objective.goal);
+  // The challenge side mixes the event's cards into a side above the club's level.
+  function eventOpponent(id, myOvr, rng = Math.random) {
+    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 94);
+    const candidates = eventCards[id].concat(cards.filter(card => Math.abs(card.ovr - target) <= 4));
+    const lineup = bestXI(candidates, formation, { target, rng, bias: card => card.special ? -120 : 0 });
+    return { kind: 'event', key: id, name: `${eventById[id].name} XI`, formation, lineup, ovr: rate(lineup, formation).ovr };
+  }
+  function matchSummary(match, extra = {}) {
+    const [gf, ga] = match.score, scored = {}, nationCount = {}, eraCount = {};
+    for (const event of match.events) if (event.side === 'home' && event.type === 'goal') scored[event.player] = (scored[event.player] || 0) + 1;
+    for (const card of match.home.lineup) if (card) { nationCount[card.nation] = (nationCount[card.nation] || 0) + 1; eraCount[card.era] = (eraCount[card.era] || 0) + 1; }
+    return {
+      type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: Object.values(scored).some(goals => goals >= 3),
+      chem: match.home.rating.chem, topNation: Math.max(0, ...Object.values(nationCount)), eras: eraCount, ...extra
+    };
+  }
+
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, formations,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
-    careerOf, evolutionOf, matchXP, eraYear
+    careerOf, evolutionOf, matchXP, eraYear,
+    penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
+    cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
+    events, eventById, eventCards, specials, applyObjectives, eventReady, eventOpponent, matchSummary
   };
 })();
 if (typeof module !== 'undefined') module.exports = FootballLogic;

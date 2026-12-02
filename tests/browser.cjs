@@ -412,7 +412,9 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   let lab = await club();
-  assert.equal(lab.v, 3);
+  assert.equal(lab.v, 4);
+  assert.equal(lab.cup, null);
+  assert.deepEqual(lab.trophies, {});
   assert.equal(lab.coins, 2345);
   assert.equal(lab.owned.length, 13);
   assert.deepEqual(lab.record, { w: 2, d: 0, l: 1 });
@@ -483,7 +485,127 @@ async function run(browser, label, touch = false) {
   assert.notEqual(await offer(-1000), 3242);
   assert.equal(await offer(1000), 5242);
   assert.equal(await page.locator('#coins').textContent(), '5,242');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, and remote restore passed`);
+  // Rewards (event cards and packs) are revealed after a match; this clears them.
+  const clearRewards = async () => {
+    for (let i = 0; i < 8 && await page.locator('.fc-opening').count(); i++) {
+      if (await page.locator('[data-action="reveal-all"]').count()) await press(page, '[data-action="reveal-all"]');
+      await press(page, '[data-action="opening-done"]');
+    }
+  };
+  const edit = change => page.evaluate(change => {
+    const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
+    new Function('save', 'L', change)(save, FootballLogic);
+    save.savedAt = Date.now() + 60000;
+    localStorage.setItem(key, JSON.stringify(save));
+  }, change);
+  // Cups: the entry fee, group matches and tables, penalties in a knockout, and withdrawing.
+  await edit('save.coins = 5000;');
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="match"]');
+  assert.equal(await page.locator('[data-action="tab"][data-value="match"]').textContent(), 'Play');
+  await press(page, '[data-action="play-mode"][data-value="cups"]');
+  assert.equal(await page.locator('.fc-cup-card').count(), 4);
+  await press(page, '[data-action="cup-enter"][data-value="challenge"]');
+  let cupClub = await club();
+  assert.equal(cupClub.coins, 4800);
+  assert.equal(cupClub.cup.id, 'challenge');
+  assert.equal(cupClub.cup.teams.length, 8);
+  assert.equal(await page.locator('.fc-table').count(), 2);
+  await press(page, '[data-action="cup-play"]');
+  assert.match(await page.locator('#fc-stage').textContent(), /^Challenge Cup · Group 1/);
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Next: Group 2/);
+  assert.equal(await page.locator('#fc-report').isVisible(), true, 'full time shows the match report');
+  assert.equal(await page.locator('#overlay').evaluate(el => el.classList.contains('fc-overlay-bar')), true);
+  cupClub = await club();
+  assert.equal(cupClub.cup.results.length, 4, 'the whole first round of group matches is played');
+  assert.equal(cupClub.cup.round, 1);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  assert.equal(await page.locator('#overlay').evaluate(el => el.classList.contains('fc-overlay-bar')), false);
+  // A semi-final that ends level goes to penalties: the club aims, and Auto finishes it.
+  await edit(`const cup = L.drawCup('nations', 86, {}, L.seeded(9));
+    for (let round = 0; round < 3; round++) { L.cupRecord(cup, 3, 0); L.cupAdvance(cup, L.seeded(round)); }
+    save.cup = cup;`);
+  await page.reload();
+  await page.clock.runFor(40);
+  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [1, 1]; return match; }; });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="cups"]');
+  assert.match(await page.locator('[data-key="cup-play"]').getAttribute('aria-label'), /^Play Semi-final/);
+  await press(page, '[data-action="cup-play"]');
+  await press(page, '[data-action="skip"]');
+  assert.equal(await page.locator('#fc-shoot-controls').isVisible(), true, 'a knockout draw goes to penalties');
+  assert.equal(await page.locator('#fc-play-controls').isVisible(), false);
+  assert.match(await page.locator('#fc-clock').textContent(), /^Pens 0–0$/);
+  assert.match(await page.locator('#fc-shoot-group').getAttribute('aria-label'), /^Aim .+'s penalty$/);
+  await press(page, '[data-action="kick"][data-value="1"]');
+  await page.clock.runFor(2500);
+  assert.match(await page.locator('#fc-shoot-group').getAttribute('aria-label'), /^Dive to stop /);
+  await press(page, '[data-action="auto-pens"]');
+  assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Loss) 1–1 · \d+–\d+ pens$/);
+  cupClub = await club();
+  const semi = cupClub.cup.results.find(result => result.round === 3 && (result.a === 0 || result.b === 0));
+  assert(semi.pens && semi.pens[0] !== semi.pens[1]);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await page.reload();
+  await page.clock.runFor(40);
+  if ((await club()).cup?.round <= 4) {
+    await press(page, '[data-action="tab"][data-value="match"]');
+    await press(page, '[data-action="play-mode"][data-value="cups"]');
+    await press(page, '[data-action="cup-withdraw"]');
+    assert((await club()).cup, 'one tap only arms withdrawing');
+    await press(page, '[data-action="cup-withdraw"]');
+    assert.equal((await club()).cup, null);
+  }
+  // Events: objectives, an event pack, the challenge, and the event album.
+  await edit('save.coins = 5000; save.events = { boot: { p: [12, 1, 0], won: false } };');
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  assert.equal(await page.locator('.fc-event-tile').count(), 6);
+  await press(page, '[data-action="event-open"][data-value="boot"]');
+  assert.equal(await page.locator('.fc-objectives li').count(), 3);
+  assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
+  assert.equal(await page.locator('[data-action="event-play"]').isDisabled(), true, 'the challenge needs all three objectives');
+  await press(page, '[data-action="event-pack"]');
+  cupClub = await club();
+  assert.equal(cupClub.coins, 3800);
+  assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, 1);
+  assert.equal(await page.locator('.fc-flip').count(), 1);
+  await clearRewards();
+  assert.equal(await page.locator('[data-action="event-pack"]').count(), 1, 'an event pack returns to the event');
+  await edit("save.events.boot.p = [12, 1, 1];");
+  await page.reload();
+  await page.clock.runFor(40);
+  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [3, 0]; return match; }; });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  await press(page, '[data-action="event-open"][data-value="boot"]');
+  await press(page, '[data-action="event-play"]');
+  assert.match(await page.locator('#fc-stage').textContent(), /^Golden Boot challenge$/);
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Golden Boot complete/);
+  cupClub = await club();
+  const headline = await page.evaluate(() => FootballLogic.eventCards.boot[0].id);
+  assert.equal(cupClub.events.boot.won, true);
+  assert(cupClub.owned.includes(headline));
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await press(page, '[data-action="tab"][data-value="album"]');
+  assert.match(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), /^Golden Boot event cards: 2 of 8$/);
+  await press(page, '[data-key="cell-EV-boot"]');
+  await press(page, `[data-key="card-${headline}"]`);
+  assert.equal(await page.locator('[data-action="dissolve"]').count(), 0, 'event cards cannot be dissolved');
+  assert.equal(await page.locator('[data-action="evolve"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await press(page, '[data-action="tab"][data-value="lab"]');
+  await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
+  assert.equal(await page.locator('[data-action="dissolve"][data-value^="ev-"]').count(), 0);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, and event cards passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

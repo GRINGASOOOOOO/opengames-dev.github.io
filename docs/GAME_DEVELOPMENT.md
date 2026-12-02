@@ -85,6 +85,11 @@ arrow navigation, following Memory/Mole. Decorative SVGs use aria-hidden=true.
 | `togglePause()` callback | Game owns the paused state; ignore where inapplicable (e.g. completed game). Always synchronize changes with `ui.setPaused(paused)`. |
 | `ui.showOverlay(title, message, label, callback, focus = true)` | Makes board inert, displays result/pause/start, announces it, and normally focuses its action. Pass false for initial Ready states when appropriate. |
 | `ui.hideOverlay()` | Hides overlay, clears board inertness, and restores board/target focus if focus was on the overlay. |
+
+A game may restyle the overlay for one state with its own class, as long as
+the title, message, and action stay visible and the class is removed before the
+overlay is reused. Football Cards adds `fc-overlay-bar` at full time so the
+result sits in a bar under the visible match report; pausing removes it.
 | `ui.setPaused(value)` | Updates the helper's pause state and button text/aria-pressed. Does not pause simulation by itself. Settings restoration depends on this state being accurate. |
 | `ui.announce(message)` | Updates the polite status region. Use meaningful state changes, not frame-by-frame announcements. |
 | `OG.storage.get(key, fallback)` / `.set(key, value)` | Adds `opengames:` prefix. Get returns stored string or fallback; set stringifies. Handles denied storage. Validate numeric values in the game. |

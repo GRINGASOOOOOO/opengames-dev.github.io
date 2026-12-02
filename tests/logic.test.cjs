@@ -456,3 +456,140 @@ test('Football match XP rewards playing, winning, goals, and assists', () => {
   }
   assert(Football.matchEssence.win > Football.matchEssence.draw && Football.matchEssence.draw > Football.matchEssence.loss);
 });
+
+test('Football penalties: a right guess often saves, five kicks each then sudden death', () => {
+  const rng = seeded(31);
+  const shooter = Football.byId['bra-10s-neymar'], keeper = Football.byId['ger-10s-neuer'];
+  const rate = (aim, dive) => { let goals = 0; for (let i = 0; i < 4000; i++) goals += Football.penaltyKick(shooter, keeper, aim, dive, rng) === 'goal'; return goals / 4000; };
+  assert(rate(1, -1) > .9, 'the wrong way is almost always a goal');
+  assert(rate(1, 1) < .6, 'the right way saves often');
+  assert(rate(0, 0) < .25, 'a keeper who stays put stops most centre kicks');
+  const team = (from, formation) => ({ lineup: Football.bestXI(Football.pool({ nation: from }), formation), formation });
+  let kicks = 0, goals = 0;
+  for (let i = 0; i < 300; i++) {
+    const shootout = Football.autoShootout(team('BRA', '4-3-3'), team('ITA', '4-4-2'), rng);
+    assert(shootout.done && ['home', 'away'].includes(shootout.winner));
+    assert.notEqual(shootout.score[0], shootout.score[1]);
+    const [h, a] = shootout.taken;
+    assert(h === a || h === a + 1, 'home kicks first and sides alternate');
+    if (h > 5) assert.equal(h, a, 'sudden death ends after a pair of kicks');
+    assert(shootout.kicks.every(kick => kick.side === 'away' || shootout.teams.home.lineup[kick.slot].pos !== 'GK'));
+    kicks += shootout.kicks.length;
+    goals += shootout.score[0] + shootout.score[1];
+  }
+  assert(goals / kicks > .7 && goals / kicks < .86, `conversion ${goals / kicks}`);
+  // Three misses in a row against three goals ends it after six kicks.
+  const scripted = Football.createShootout(team('BRA', '4-3-3'), team('ARG', '4-3-3'));
+  const always = value => () => value;
+  for (let i = 0; i < 3; i++) { Football.takeKick(scripted, 1, 1, always(0)); Football.takeKick(scripted, 1, -1, always(.99)); }
+  assert.deepEqual(scripted.score, [0, 3]);
+  assert.equal(scripted.done, true);
+  assert.equal(scripted.winner, 'away');
+});
+
+test('Football cups: eight sides, round-robin groups, semi-finals, a final, and a champion', () => {
+  const rng = seeded(41);
+  for (const id of Football.cupIds) {
+    const cup = Football.drawCup(id, 84, { era: '80s', difficulty: 'normal' }, rng);
+    assert.equal(cup.teams.length, 8);
+    assert.equal(cup.teams[0].me, true);
+    assert.equal(new Set(cup.teams.slice(1).map(team => team.name)).size, 7, `${id} has seven different rivals`);
+    for (const team of cup.teams.slice(1)) {
+      assert.equal(team.ids.filter(Boolean).length, 11);
+      assert.equal(new Set(team.ids.map(cardId => Football.person(Football.byId[cardId]))).size, 11);
+    }
+    if (id === 'era') assert(cup.teams.slice(1).every(team => team.key[1] === '80s'));
+    if (id === 'legends') assert(cup.teams.slice(1).every(team => team.kind === 'classic'));
+    // Each group plays every pairing once.
+    const pairs = [0, 1, 2].flatMap(round => Football.cupFixtures(cup, round)).map(pair => pair.join('-'));
+    assert.equal(new Set(pairs).size, 12);
+    for (let team = 0; team < 8; team++) assert.equal(pairs.filter(pair => pair.split('-').map(Number).includes(team)).length, 3);
+  }
+  // A club that wins everything is champion; the bracket follows the tables.
+  const cup = Football.drawCup('challenge', 84, {}, rng);
+  let played = 0;
+  while (Football.cupNext(cup)) {
+    const next = Football.cupNext(cup);
+    assert.equal(next.knockout, next.round >= 3);
+    Football.cupRecord(cup, next.round === 4 ? 1 : 3, next.round === 4 ? 1 : 0, next.round === 4 ? [5, 4] : null);
+    Football.cupAdvance(cup, rng);
+    played++;
+  }
+  assert.equal(played, 5);
+  assert.equal(cup.round, 5);
+  assert.equal(Football.cupPlacing(cup), 'champion');
+  assert.equal(Football.cupChampion(cup), 0);
+  assert.equal(Football.standings(cup, 0)[0].team, 0);
+  assert.equal(Football.standings(cup, 0)[0].pts, 9);
+  assert.equal(cup.results.length, 15, 'twelve group matches, two semi-finals, one final');
+  assert(cup.results.filter(result => result.round >= 3).every(result => result.score[0] !== result.score[1] || result.pens));
+  // A club that loses every group match is out, and the rest of the cup is played at once.
+  const out = Football.drawCup('nations', 84, {}, rng);
+  while (Football.cupNext(out)) { Football.cupRecord(out, 0, 2); Football.cupAdvance(out, rng); }
+  assert.equal(Football.cupPlacing(out), 'group');
+  assert.equal(out.round, 5);
+  assert.notEqual(Football.cupChampion(out), 0);
+  assert.equal(Football.standings(out, 0)[3].team, 0);
+  // Ties in points fall to goal difference, then goals scored.
+  const table = { teams: cup.teams, results: [{ round: 0, a: 0, b: 1, score: [1, 1] }, { round: 0, a: 2, b: 3, score: [3, 3] }] };
+  assert.deepEqual(Football.standings(table, 0).map(row => row.team), [2, 3, 0, 1]);
+});
+
+test('Football events: special cards, objectives that count during play, and challenge sides', () => {
+  assert.equal(Football.events.length, 6);
+  const people = {};
+  for (const event of Football.events) {
+    const list = Football.eventCards[event.id];
+    assert.equal(list.length, 8, event.id);
+    assert.equal(event.objectives.length, 3);
+    for (const card of list) {
+      const base = Football.byId[card.base];
+      assert.equal(card.special, event.id);
+      assert.equal(card.id, `ev-${event.id}-${base.id}`);
+      assert.equal(card.ovr, Math.min(99, base.ovr + event.boost));
+      assert.equal(Football.person(card), Football.person(base));
+      assert.equal(Football.byId[card.id], card);
+      assert.equal(Football.evolutionOf(card), null, 'event cards do not evolve');
+      if (event.id !== 'kids') { assert(!people[Football.person(card)], `${card.name} is in two events`); people[Football.person(card)] = event.id; }
+    }
+    assert(list.every((card, i) => !i || list[i - 1].ovr >= card.ovr), 'the headline card is the best');
+  }
+  assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
+  assert(Football.specials.length === 48);
+  // Objectives.
+  const progress = {};
+  const match = (gf, ga, extra = {}) => ({ type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: false, chem: 20, topNation: 2, eras: {}, kind: 'nation', difficulty: 'normal', ...extra });
+  let done = Football.applyObjectives(progress, match(1, 0));
+  assert(done.some(item => item.event === 'gloves' && item.index === 1), 'a 1–0 win');
+  assert.deepEqual(progress.gloves.p, [1, 1, 0]);
+  done = Football.applyObjectives(progress, match(4, 0, { hatTrick: true }));
+  assert(done.some(item => item.event === 'boot' && item.index === 1) && done.some(item => item.event === 'boot' && item.index === 2));
+  assert.deepEqual(progress.boot.p, [5, 1, 1]);
+  assert.equal(Football.applyObjectives(progress, match(4, 0, { hatTrick: true })).filter(item => item.event === 'boot').length, 0, 'an objective completes once');
+  Football.applyObjectives(progress, match(1, 1, { shootout: 'won' }));
+  assert.equal(progress.gloves.p[2], 1);
+  Football.applyObjectives(progress, { type: 'evolve' });
+  Football.applyObjectives(progress, { type: 'cup', placing: 'champion' });
+  Football.applyObjectives(progress, { type: 'set' });
+  assert.equal(progress.kids.p[1], 1);
+  assert.deepEqual(progress.fame.p.slice(0, 2), [1, 1]);
+  assert.equal(Football.eventReady(progress, 'boot'), false);
+  Football.applyObjectives(progress, match(7, 0));
+  assert.equal(Football.eventReady(progress, 'boot'), true);
+  // The challenge side mixes in the event's cards.
+  const rival = Football.eventOpponent('boot', 85, seeded(5));
+  assert.equal(rival.lineup.filter(Boolean).length, 11);
+  assert(rival.lineup.some(card => card.special === 'boot'));
+  assert(rival.ovr >= 86);
+  // Match summaries.
+  const rng = seeded(8);
+  for (let i = 0; i < 30; i++) {
+    const side = formation => ({ lineup: Football.bestXI(Football.pool({ nation: 'BRA' }), formation, { target: 84, rng }), formation });
+    const played = Football.simulate(Football.createMatch(side('4-3-3'), side('4-4-2')), rng);
+    const summary = Football.matchSummary(played, { kind: 'era', difficulty: 'hard' });
+    assert.equal(summary.gf, played.score[0]);
+    assert.equal(summary.topNation, 11);
+    const most = Math.max(0, ...Object.values(played.events.filter(e => e.side === 'home' && e.type === 'goal').reduce((tally, e) => ({ ...tally, [e.player]: (tally[e.player] || 0) + 1 }), {})));
+    assert.equal(summary.hatTrick, most >= 3);
+  }
+});

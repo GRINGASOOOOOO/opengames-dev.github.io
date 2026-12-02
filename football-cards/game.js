@@ -4,7 +4,7 @@
   const board = $('board');
   const pauseButton = $('pause'), restartButton = $('restart'), resetButton = $('fc-reset');
   const saveKey = 'football-cards:save';
-  const tabs = [['packs', 'Packs'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Match']];
+  const tabs = [['packs', 'Packs'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Play']];
   const gemIcon = '✦';
   const tierIds = Object.keys(L.packs);
   const formationNames = Object.keys(L.formations);
@@ -16,15 +16,23 @@
     <div class="fc-tabs" role="tablist" aria-label="Club">${tabs.map(([id, label]) => `<button type="button" role="tab" id="fc-tab-${id}" aria-controls="fc-view" data-action="tab" data-value="${id}" data-key="tab-${id}">${label}</button>`).join('')}</div>
     <div id="fc-view" class="fc-view" role="tabpanel"></div>
     <section id="fc-live" class="fc-live" aria-label="Live match" hidden>
-      <div class="fc-scoreline"><i class="fc-dot fc-home" aria-hidden="true"></i><span class="fc-side">You</span><b id="fc-score" class="fc-score">0–0</b><span id="fc-away" class="fc-side fc-away"></span><i class="fc-dot fc-away" aria-hidden="true"></i><span id="fc-clock" class="fc-clock">0′</span></div>
-      <canvas id="fc-pitch" class="fc-pitch" role="img" aria-label="Pitch with both teams and the ball"></canvas>
+      <div class="fc-scoreline"><span class="fc-bug-team"><span id="fc-home-kit" class="fc-bug-kit"></span><span class="fc-side">You</span></span><b id="fc-score" class="fc-score">0–0</b><span class="fc-bug-team fc-bug-away"><span id="fc-away" class="fc-side fc-away"></span><span id="fc-away-kit" class="fc-bug-kit"></span></span><span id="fc-clock" class="fc-clock">0′</span></div>
+      <p id="fc-stage" class="fc-stage" hidden></p>
+      <div class="fc-pitch-wrap"><canvas id="fc-pitch" class="fc-pitch" role="img" aria-label="Pitch with both teams and the ball"></canvas><div id="fc-report" class="fc-report" hidden></div></div>
+      <ol id="fc-timeline" class="fc-timeline" aria-label="Goals"></ol>
       <p id="fc-commentary" class="fc-commentary"></p>
-      <div class="fc-live-controls">
+      <div id="fc-play-controls" class="fc-live-controls">
         <div class="fc-seg" role="group" aria-label="Mentality">
           <button type="button" data-action="mentality" data-value="-1" data-key="ment--1">Defend</button><button type="button" data-action="mentality" data-value="0" data-key="ment-0">Balanced</button><button type="button" data-action="mentality" data-value="1" data-key="ment-1">Attack</button>
         </div>
         <button type="button" id="fc-speed" data-action="speed" data-key="speed">1×</button>
         <button type="button" data-action="skip" data-key="skip">Skip</button>
+      </div>
+      <div id="fc-shoot-controls" class="fc-live-controls" hidden>
+        <div class="fc-seg" role="group" id="fc-shoot-group" aria-label="Penalty">
+          <button type="button" data-action="kick" data-value="-1" data-key="kick--1">Left</button><button type="button" data-action="kick" data-value="0" data-key="kick-0">Centre</button><button type="button" data-action="kick" data-value="1" data-key="kick-1">Right</button>
+        </div>
+        <button type="button" data-action="auto-pens" data-key="auto-pens">Auto</button>
       </div>
     </section>
     <div id="fc-sheet" class="fc-sheet" role="dialog" hidden></div>`;
@@ -94,16 +102,55 @@
     return `<span class="fc-shirt" aria-hidden="true"><i style="background:${fills[pattern] || c1}"></i></span>`;
   }
   const nationName = code => L.nations[code][0];
-  const cardLabel = card => `${card.name}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}`;
+  const cardLabel = card => `${card.name}${card.special ? `, ${L.eventById[card.special].name} special` : ''}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}`;
+  // Event emblems (24 × 24, drawn in the current colour).
+  const eventPaths = {
+    boot: '<path d="M3 17.5c3.2 0 5.6-1.2 6.6-4.4L11 5h6.5l-.7 6.6c2.4.9 5 2.2 5.4 4.4v2.4H3z"/><path d="M5 20.5h2M10 20.5h2M15 20.5h2" stroke="currentColor" stroke-width="1.6"/>',
+    gloves: '<path d="M7 21v-9.5c-.9-.3-1.5-1.1-1.5-2.1V6.6a1.4 1.4 0 0 1 2.8 0v3.2h.6V4.2a1.4 1.4 0 0 1 2.8 0v5.6h.6V3.6a1.4 1.4 0 0 1 2.8 0v6.2h.6V5.4a1.4 1.4 0 0 1 2.8 0v8.4c0 4.2-2.2 7.2-5.6 7.2z"/>',
+    kids: '<path d="m12 2 2.6 6.2 6.7.5-5.1 4.4 1.6 6.5L12 16l-5.8 3.6 1.6-6.5-5.1-4.4 6.7-.5z"/>',
+    derby: '<path d="M12 2 4 5v6.5c0 5 3.4 8.8 8 10.5 4.6-1.7 8-5.5 8-10.5V5z" fill-opacity=".35"/><path d="M12 2v20c4.6-1.7 8-5.5 8-10.5V5z"/>',
+    captains: '<path d="M3 8h18v8H3z" fill-opacity=".35"/><path d="M15.4 9.6a3.4 3.4 0 1 0 0 4.8" fill="none" stroke="currentColor" stroke-width="2"/>',
+    fame: '<path d="m3 8 4.5 4 4.5-7 4.5 7L21 8l-2 11H5z"/><circle cx="12" cy="15" r="1.6" fill-opacity=".4"/>'
+  };
+  const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
+  // Original trophy drawings, one shape per cup.
+  function trophy(id, extra = '') {
+    const [hi, lo] = { challenge: ['#e6eaef', '#8e98a3'], era: ['#f1c48e', '#a5652a'], nations: ['#dff1ec', '#6f9e93'], legends: ['#ffe58f', '#b98518'] }[id];
+    const shapes = {
+      challenge: `<path d="M20 10h24v16c0 9-5.5 15-12 15s-12-6-12-15z" fill="${hi}"/><path d="M20 14h-7c0 9 4 13 9 13M44 14h7c0 9-4 13-9 13" fill="none" stroke="${lo}" stroke-width="3"/><path d="M28 40h8l2 10H26z" fill="${lo}"/>`,
+      era: `<path d="M22 6h20l-3 26c-.8 6-3.6 9-7 9s-6.2-3-7-9z" fill="${hi}"/><path d="${starPath(32, 18, 6)}" fill="${lo}"/><path d="M29 40h6l3 10H26z" fill="${lo}"/>`,
+      nations: `<circle cx="32" cy="22" r="15" fill="${hi}"/><path d="M17 22h30M32 7c-6 7-6 23 0 30M32 7c6 7 6 23 0 30" fill="none" stroke="${lo}" stroke-width="2"/><path d="M24 36c4 4 12 4 16 0l-3 14H27z" fill="${lo}"/>`,
+      legends: `<path d="M18 8h28v14c0 11-6.2 18-14 18s-14-7-14-18z" fill="${hi}"/><path d="M18 12H9c0 11 5 15 11 15M46 12h9c0 11-5 15-11 15" fill="none" stroke="${lo}" stroke-width="3.2"/><path d="m32 14 2.4 5 5.4.6-4 3.7 1.1 5.4-4.9-2.8-4.9 2.8 1.1-5.4-4-3.7 5.4-.6z" fill="${lo}"/><path d="M27 39h10l3 11H24z" fill="${lo}"/>`
+    };
+    return `<svg class="fc-trophy ${extra}" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="57" rx="17" ry="3.5" fill="#00000026"/>${shapes[id]}<rect x="21" y="49" width="22" height="7" rx="1.5" fill="#3a3326"/><path d="M24 9h3v14c0 5 2 9 4 11" fill="none" stroke="#ffffff8c" stroke-width="2" stroke-linecap="round"/></svg>`;
+  }
+  // A team's colours: its most common kit among the players (or its nation's).
+  function teamKit(team) {
+    if (team.kind === 'classic') return L.nations[team.key[0]][2];
+    if (team.kind === 'nation' && team.key !== 'WLD') return L.nations[team.key][2];
+    const tally = {};
+    for (const card of team.lineup) if (card) { const kit = L.kitOf(card); tally[kit] = (tally[kit] || 0) + 1 + card.ovr / 1000; }
+    return Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0] || 's 24425c fff';
+  }
+  const rgb = hex => { const v = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex; return [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16)); };
+  const near = (a, b) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 110; };
+  // Main and trim colours for both sides, kept apart so the teams never blur.
+  function matchColours(homeKit, awayKit) {
+    const [, h1, h2] = homeKit.split(' '), [, a1, a2] = awayKit.split(' ');
+    let away = [a1, a2];
+    if (near(h1, a1)) away = !near(h1, a2) ? [a2, a1] : near(h1, 'f4f1e8') ? ['24425c', 'fff'] : ['f4f1e8', '24425c'];
+    return { home: [h1, h2], away };
+  }
   // A card's material comes from its rarity; its era adds a pattern, a
   // watermark, and a badge. The glow behind the shirt takes the kit colour.
   function cardFace(card, extra = '') {
     const kit = L.kitOf(card), names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield;
     const size = card.name.length > 18 ? ' is-longest' : card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : '';
-    return `<span class="fc-card era-${card.era} rarity-${card.rarity} ${extra}" style="--kit:#${kit.split(' ')[1]}" aria-hidden="true"><span class="fc-card-face">
+    const special = card.special ? ` special special-${card.special}` : '';
+    return `<span class="fc-card era-${card.era} rarity-${card.rarity}${special} ${extra}" style="--kit:#${kit.split(' ')[1]}" aria-hidden="true"><span class="fc-card-face">
       <span class="fc-card-pattern"></span><span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
       <span class="fc-card-side"><span class="fc-card-ovr">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}<span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span></span>
-      <span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
+      ${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
       <span class="fc-card-stats">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
       <span class="fc-card-glare"></span>
     </span></span>`;
@@ -123,7 +170,7 @@
   // a host page keeps one elsewhere.
   function freshSave() {
     const { formation, lineup } = L.starterXI(Math.random);
-    return { v: 3, savedAt: 0, coins: 1000, essence: 0, owned: lineup.map(card => card.id), formation, xi: lineup.map(card => card.id), sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0, xp: {} };
+    return { v: 4, savedAt: 0, coins: 1000, essence: 0, owned: lineup.map(card => card.id), formation, xi: lineup.map(card => card.id), sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0, xp: {}, cup: null, trophies: {}, events: {} };
   }
   function load() {
     let raw = null;
@@ -131,7 +178,7 @@
     return normalize(raw) || freshSave();
   }
   function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3].includes(raw.v) || !Array.isArray(raw.owned)) return null;
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
     if (!ownedIds.length) return null;
@@ -153,12 +200,37 @@
         if (ownedSet.has(id) && Number.isInteger(level) && level > 0) refund += levelCosts[L.byId[id].rarity].slice(0, level).reduce((sum, cost) => sum + cost, 0);
       }
     }
+    // Version 4 added cups, trophies, and event progress; older saves start empty.
+    const events = {};
+    for (const event of L.events) {
+      const state = raw.events?.[event.id];
+      if (!state || typeof state !== 'object') continue;
+      events[event.id] = { p: event.objectives.map((objective, i) => Math.min(objective.goal, count(state.p?.[i]))), won: state.won === true };
+    }
+    const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
     return {
-      v: 3, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      v: 4, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
       coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l) }, packs: count(raw.packs),
-      xp: perCard(raw.xp, 9999)
+      xp: perCard(raw.xp, 9999), cup: validCup(raw.cup), trophies, events
+    };
+  }
+  // A saved cup is used only if every part of it checks out; otherwise it is dropped.
+  function validCup(cup) {
+    const int = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+    if (!cup || typeof cup !== 'object' || !L.cups[cup.id] || !int(cup.round, 0, 5) || !Array.isArray(cup.teams) || cup.teams.length !== 8 || !Array.isArray(cup.results)) return null;
+    if (cup.id === 'era' && !L.eras.includes(cup.era)) return null;
+    if (cup.teams[0]?.me !== true) return null;
+    const teamsOk = cup.teams.slice(1).every(team => team && typeof team.name === 'string' && L.formations[team.formation] && Number.isFinite(team.ovr)
+      && Array.isArray(team.ids) && team.ids.length === 11 && team.ids.every(id => id === null || (typeof id === 'string' && L.byId[id] && !L.byId[id].special)));
+    const pair = value => Array.isArray(value) && value.length === 2 && value.every(n => int(n, 0, 99));
+    const resultsOk = cup.results.every(result => result && int(result.round, 0, 4) && int(result.a, 0, 7) && int(result.b, 0, 7) && pair(result.score) && (result.pens == null || pair(result.pens)));
+    if (!teamsOk || !resultsOk) return null;
+    return {
+      id: cup.id, era: cup.id === 'era' ? cup.era : null, difficulty: ['easy', 'normal', 'hard'].includes(cup.difficulty) ? cup.difficulty : 'normal', round: cup.round,
+      teams: [{ name: 'You', me: true }, ...cup.teams.slice(1).map(team => ({ name: team.name, kind: team.kind, key: team.key, formation: team.formation, ids: [...team.ids], ovr: team.ovr }))],
+      results: cup.results.map(result => ({ round: result.round, a: result.a, b: result.b, score: [...result.score], pens: result.pens ? [...result.pens] : null }))
     };
   }
   // Every save is also announced, so a host page can keep a copy elsewhere.
@@ -183,6 +255,9 @@
   let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
+  let playMode = 'friendly', cupEra = '70s', eventOpen = null, rewardQueue = [], rewardReturn = null, progressNotes = [];
+  const takeNotes = () => { const text = progressNotes.length ? ' Objective complete: ' + progressNotes.join('; ') + '.' : ''; progressNotes = []; return text; };
+  const eventPackCost = 1200;
   const ui = OG.createUI({ restart, togglePause });
   lastDifficulty = ui.difficulty;
   const pitchView = OG.canvasView(pitchCanvas, drawPitch);
@@ -220,9 +295,9 @@
     </div>`;
   }
   function flipCard(result, i, open) {
-    const { card } = result, special = card.rarity === 'epic' || card.rarity === 'legend';
+    const { card } = result, special = card.rarity === 'epic' || card.rarity === 'legend' || Boolean(card.special);
     const label = open ? `${cardLabel(card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}` : `Card ${i + 1}, face down`;
-    return `<button type="button" class="fc-flip rarity-${card.rarity} ${special ? 'is-special' : ''} ${open ? 'is-open is-settled' : ''}" data-action="${open ? 'card' : 'flip'}" data-value="${open ? card.id : i}" data-key="flip-${i}" aria-label="${esc(label)}">
+    return `<button type="button" class="fc-flip rarity-${card.rarity} ${special ? 'is-special' : ''}${card.special ? ` is-event special-${card.special}` : ''} ${open ? 'is-open is-settled' : ''}" data-action="${open ? 'card' : 'flip'}" data-value="${open ? card.id : i}" data-key="flip-${i}" aria-label="${esc(label)}">
       <span class="fc-flip-inner"><span class="fc-back" aria-hidden="true"><span class="fc-back-mark"></span></span>
       <span class="fc-front">${cardFace(card)}<span class="fc-badge ${result.isNew ? 'is-new' : 'is-dup'}" aria-hidden="true">${result.isNew ? 'New' : '+' + result.value}</span>
       ${special ? `<span class="fc-teaser" aria-hidden="true">${flag(card.nation, 'fc-teaser-flag')}<b>${card.pos}</b><span>${esc(card.club)}</span></span>` : ''}</span></span>
@@ -243,7 +318,7 @@
   }
   function openingView() {
     return `<div class="fc-opening">
-      <p class="fc-opening-title">${esc(packTitle(opening.filter))} · ${L.packs[opening.tier].name}${opening.free ? ' · reward' : ''}</p>
+      <p class="fc-opening-title">${opening.title ? esc(opening.title) : `${esc(packTitle(opening.filter))} · ${L.packs[opening.tier].name}${opening.free ? ' · reward' : ''}`}</p>
       <div class="fc-reveal size-${opening.results.length}">${opening.results.map((result, i) => flipCard(result, i, opening.revealed.has(i))).join('')}</div>
       <div id="fc-opening-actions" class="fc-opening-actions">${openingSummary()}</div>
     </div>`;
@@ -255,7 +330,7 @@
       const style = `--x:${x};--y:${y}`, card = cards[i];
       if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-token-empty" aria-hidden="true">+</span><span class="fc-token-plate" aria-hidden="true"><b>${pos}</b></span></button>`;
       const level = L.fit(card.pos, pos), chem = rating.per[i], canEvolve = evoInfo(card.id).ready;
-      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}${canEvolve ? ' can-evolve' : ''}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}${canEvolve ? ', ready to evolve' : ''}">${canEvolve ? '<span class="fc-token-up" aria-hidden="true">▲</span>' : ''}
+      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}${canEvolve ? ' can-evolve' : ''}${card.special ? ` special special-${card.special}` : ''}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}${canEvolve ? ', ready to evolve' : ''}">${canEvolve ? '<span class="fc-token-up" aria-hidden="true">▲</span>' : ''}
         <span class="fc-token-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span><span class="fc-token-ovr" aria-hidden="true">${card.ovr}</span>${flag(card.nation, 'fc-token-flag')}
         <span class="fc-token-plate" aria-hidden="true"><b>${esc(shortName(card))}</b><span><em>${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</em><span class="fc-chem">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span></span></span>
       </button>`;
@@ -281,9 +356,23 @@
       return `<button type="button" class="fc-cell ${done ? 'is-done' : ''}" style="--fill:${Math.round(have / list.length * 100)}%" data-action="album-set" data-value="${region}-${era}" data-key="cell-${region}-${era}" aria-label="${esc(L.regionName(region))} ${era}: ${have} of ${list.length}${done ? ', complete' : ''}"><b>${done ? '✓' : have}</b><span>/${list.length}</span></button>`;
     }).join('')).join('');
     const complete = L.setKeys.filter(key => { const [region, era] = key.split('-'); return L.setCards(region, era).every(card => owned.has(card.id)); }).length;
-    return `<div class="fc-album"><p class="fc-album-sum"><b>${owned.size}</b> / ${L.cards.length} cards · <b>${complete}</b> / ${L.setKeys.length} sets</p><div class="fc-album-grid">${header}${rows}</div></div>`;
+    const base = L.cards.filter(card => owned.has(card.id)).length;
+    const events = L.events.map(event => { const have = eventHave(event.id), total = L.eventCards[event.id].length; return `<button type="button" class="fc-ev-cell special-${event.id}${have === total ? ' is-done' : ''}" data-action="album-set" data-value="EV-${event.id}" data-key="cell-EV-${event.id}" aria-label="${esc(event.name)} event cards: ${have} of ${total}">${eventIcon(event.id)}<span aria-hidden="true">${esc(event.name)}</span><b aria-hidden="true">${have}/${total}</b></button>`; }).join('');
+    return `<div class="fc-album"><p class="fc-album-sum"><b>${base}</b> / ${L.cards.length} cards · <b>${complete}</b> / ${L.setKeys.length} sets</p><div class="fc-album-grid">${header}${rows}</div>
+      <p class="fc-album-sub">Special events</p><div class="fc-album-events">${events}</div></div>`;
   }
   function albumSetView() {
+    if (albumSet[0] === 'EV') {
+      const event = L.eventById[albumSet[1]], list = L.eventCards[event.id], have = eventHave(event.id);
+      const cards = list.map(card => owned.has(card.id)
+        ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
+        : `<button type="button" class="fc-missing is-event special-${event.id}" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="Not collected: ${esc(card.name)}, ${card.pos}, ${card.ovr}"><span class="fc-missing-shirt" aria-hidden="true">${eventIcon(event.id)}</span><span class="fc-missing-pos" aria-hidden="true">${card.pos} · ${card.ovr}</span><span class="fc-missing-name" aria-hidden="true">${esc(card.name)}</span><span class="fc-missing-cost" aria-hidden="true">Event</span></button>`).join('');
+      return `<div class="fc-set">
+        <div class="fc-set-head"><button type="button" data-action="album-back" data-key="album-back">← Album</button><p><b>${eventIcon(event.id)} ${esc(event.name)}</b><span>${have} / ${list.length}</span></p>
+        <button type="button" data-action="event-go" data-value="${event.id}" data-key="event-go">Event</button></div>
+        <div class="fc-card-grid">${cards}</div>
+      </div>`;
+    }
     const [region, era] = albumSet, list = L.setCards(region, era).sort((a, b) => b.ovr - a.ovr);
     const have = list.filter(card => owned.has(card.id)).length, done = have === list.length, paid = save.sets.includes(L.setKey(region, era));
     const cards = list.map(card => owned.has(card.id)
@@ -295,25 +384,123 @@
       <div class="fc-card-grid">${cards}</div>
     </div>`;
   }
+  // ---- Play: friendlies, cups, and special events ----
+  const myKit = () => teamKit({ kind: 'club', lineup: lineup() });
+  function rewardBar() {
+    if (live || opening || !rewardQueue.length) return '';
+    return `<button type="button" class="fc-reward-bar" data-action="rewards" data-key="rewards"><span aria-hidden="true">${gemIcon}</span> ${rewardQueue.length} reward${rewardQueue.length > 1 ? 's' : ''} to reveal</button>`;
+  }
   function matchView() {
     const rating = myRating();
     if (!rating.complete) return `<div class="fc-match is-blocked"><p class="fc-note">Your XI needs 11 players.</p><button type="button" class="primary" data-action="tab" data-value="squad" data-key="go-squad">Go to Squad</button></div>`;
+    const cupLive = save.cup && L.cupNext(save.cup);
+    const modes = [['friendly', 'Friendlies'], ['cups', 'Cups'], ['events', 'Events']].map(([id, label]) => `<button type="button" data-action="play-mode" data-value="${id}" data-key="play-mode-${id}" aria-pressed="${playMode === id}">${label}${id === 'cups' && cupLive ? '<i class="fc-dot-live" aria-label=", cup in progress"></i>' : ''}</button>`).join('');
+    const body = playMode === 'cups' ? cupsView(rating) : playMode === 'events' ? eventsView(rating) : friendliesView(rating);
+    return `<div class="fc-match"><div class="fc-seg fc-play-modes" role="group" aria-label="Play">${modes}</div>${body}</div>`;
+  }
+  function fixture(rival, rating, { action, value, key, label, tag = '', foot = '', badge = '' }) {
+    return `<button type="button" class="fc-offer fc-fixture kind-${rival.kind || 'cup'}" data-action="${action}" data-value="${value}" data-key="${key}" aria-label="${esc(label)}">
+      <span class="fc-fix-side is-home">${shirt(myKit())}<b>You</b><small>OVR ${rating.ovr}</small></span>
+      <span class="fc-fix-mid">${tag}<b class="fc-vs">VS</b><small>${rival.formation}</small></span>
+      <span class="fc-fix-side is-away">${shirt(teamKit(rival))}<b>${esc(rival.name)}</b><small>${badge}OVR ${rival.ovr}</small></span>
+      ${foot ? `<span class="fc-fix-foot">${foot}</span>` : ''}</button>`;
+  }
+  function friendliesView(rating) {
     offerList ||= L.offers(rating.ovr, ui.difficulty, Math.random);
     const offersHTML = offerList.map((offer, i) => {
       const gap = offer.ovr - rating.ovr;
       const tag = offer.kind === 'classic' ? 'Classic' : gap <= -2 ? 'Easier' : gap >= 2 ? 'Harder' : 'Even';
       const badge = offer.kind === 'classic' ? flag(offer.key[0]) : offer.kind === 'nation' ? regionIcon(offer.key) : `<span class="fc-offer-era era-${offer.key}">${L.eraLabel(offer.key)}</span>`;
       const reward = offer.kind === 'classic' ? `Win: ${esc(packTitle({ nation: offer.key[0], era: offer.key[1] }))} Premium pack` : `Win +${L.matchReward(offer.ovr, 'win', ui.difficulty)}`;
-      return `<button type="button" class="fc-offer kind-${offer.kind}" data-action="play" data-value="${i}" data-key="offer-${i}" aria-label="Play ${esc(offer.name)}, OVR ${offer.ovr}, ${offer.formation}, ${tag}. ${reward}">
-        <span class="fc-offer-badge">${badge}</span><span class="fc-offer-main"><b>${esc(offer.name)}</b><span>OVR ${offer.ovr} · ${offer.formation}</span></span>
-        <span class="fc-offer-side"><span class="fc-offer-tag tag-${tag.toLowerCase()}">${tag}</span><span class="fc-offer-reward">${reward}</span></span>
-      </button>`;
+      return fixture(offer, rating, { action: 'play', value: i, key: `offer-${i}`, label: `Play ${offer.name}, OVR ${offer.ovr}, ${offer.formation}, ${tag}. ${reward}`, tag: `<span class="fc-offer-tag tag-${tag.toLowerCase()}">${tag}</span>`, foot: `<span class="fc-offer-reward">${reward}</span>`, badge });
     }).join('');
     const record = save.record;
-    return `<div class="fc-match">
-      <p class="fc-match-sum"><span>Your XI <b>OVR ${rating.ovr}</b> · Chem ${rating.chem}/33 · ${save.formation}</span><span>W ${record.w} · D ${record.d} · L ${record.l}</span></p>
+    return `<p class="fc-match-sum"><span>Your XI <b>OVR ${rating.ovr}</b> · Chem ${rating.chem}/33 · ${save.formation}</span><span>W ${record.w} · D ${record.d} · L ${record.l}</span></p>
       <div class="fc-offers">${offersHTML}</div>
-      <button type="button" class="fc-shuffle" data-action="shuffle" data-key="shuffle">New opponents</button>
+      <button type="button" class="fc-shuffle" data-action="shuffle" data-key="shuffle">New opponents</button>`;
+  }
+  const cupName = (cup, i) => i === 0 ? 'You' : cup.teams[i].name;
+  const prizeText = id => { const cup = L.cups[id]; return `${cup.prizes.champion.toLocaleString('en')} coins + ${L.packs[cup.pack].name} pack`; };
+  function cupsView(rating) {
+    if (save.cup) return cupView(rating);
+    const cabinet = L.cupIds.map(id => { const n = save.trophies[id] || 0; return `<li class="fc-cab${n ? ' is-won' : ''}">${trophy(id)}<span>${esc(L.cups[id].name)}</span><b>${n ? '×' + n : '–'}</b></li>`; }).join('');
+    const cards = L.cupIds.map(id => {
+      const cup = L.cups[id], short = cup.minOvr && rating.ovr < cup.minOvr, poor = save.coins < cup.entry;
+      const eras = id === 'era' ? `<div class="fc-chips" role="group" aria-label="Era for the Era Cup">${L.eras.map(era => chip('cup-era', era, L.eraLabel(era), cupEra === era, era)).join('')}</div>` : '';
+      const note = short ? `Needs OVR ${cup.minOvr} (yours is ${rating.ovr})` : poor ? `${cup.entry - save.coins} more coins needed` : `Entry ${cup.entry} coins`;
+      return `<div class="fc-cup-card cup-${id}">${trophy(id, 'fc-cup-art')}<div class="fc-cup-info"><b>${esc(cup.name)}${id === 'era' ? ` · ${L.eraLabel(cupEra)}` : ''}</b><span>${esc(cup.blurb)}</span>
+        <span class="fc-cup-prize">Champion: ${prizeText(id)}</span>${eras}
+        <div class="fc-cup-go"><button type="button" class="primary" data-action="cup-enter" data-value="${id}" data-key="cup-enter-${id}" ${short || poor ? 'disabled' : ''}>Enter · ${cup.entry}</button><span class="fc-note">${note}</span></div></div></div>`;
+    }).join('');
+    return `<p class="fc-play-note">Eight sides, two groups of four. The top two in each group reach the semi-finals. Knockout draws go to penalties.</p>
+      <ul class="fc-cabinet" aria-label="Trophy cabinet">${cabinet}</ul><div class="fc-cups">${cards}</div>`;
+  }
+  function tableHTML(cup, group) {
+    const rows = L.standings(cup, group), complete = cup.round > 2;
+    return `<table class="fc-table"><caption>Group ${group ? 'B' : 'A'}</caption><thead><tr><th scope="col">Team</th><th scope="col" title="Played">P</th><th scope="col" title="Won">W</th><th scope="col" title="Drawn">D</th><th scope="col" title="Lost">L</th><th scope="col" title="Goal difference">GD</th><th scope="col" title="Points">Pts</th></tr></thead><tbody>${rows.map((row, i) => `<tr class="${row.team === 0 ? 'is-me' : ''}${complete && i < 2 ? ' is-through' : ''}"><th scope="row">${esc(cupName(cup, row.team))}</th><td>${row.p}</td><td>${row.w}</td><td>${row.d}</td><td>${row.l}</td><td>${row.gf - row.ga > 0 ? '+' : ''}${row.gf - row.ga}</td><td><b>${row.pts}</b></td></tr>`).join('')}</tbody></table>`;
+  }
+  function tieHTML(cup, round, pair, fallback) {
+    const result = pair && L.resultOf(cup, round, ...pair);
+    const name = i => pair ? esc(cupName(cup, pair[i])) : fallback[i];
+    const winner = result ? L.winnerOf(result) : null;
+    const line = i => `<span class="${pair && pair[i] === 0 ? 'is-me' : ''}${result && pair[i] === winner ? ' is-winner' : ''}"><em>${name(i)}</em><b>${result ? result.score[i] + (result.pens ? ` (${result.pens[i]})` : '') : ''}</b></span>`;
+    return `<div class="fc-tie">${line(0)}${line(1)}</div>`;
+  }
+  function cupView(rating) {
+    const cup = save.cup, def = L.cups[cup.id], next = L.cupNext(cup), placing = L.cupPlacing(cup);
+    const semis = cup.round >= 3 ? L.cupFixtures(cup, 3) : [null, null], final = cup.round >= 4 ? L.cupFixtures(cup, 4)[0] : null, champion = L.cupChampion(cup);
+    const title = `${def.name}${cup.era ? ' ' + L.eraLabel(cup.era) : ''}`;
+    let main;
+    if (next) {
+      const rival = L.cupSide(cup, next.rival), stage = L.cupStages[next.round];
+      main = fixture(rival, rating, { action: 'cup-play', value: next.rival, key: 'cup-play', label: `Play ${stage}: You against ${rival.name}, OVR ${rival.ovr}`, tag: `<span class="fc-offer-tag tag-cup">${stage}</span>`, foot: next.knockout ? 'Knockout: a draw goes to penalties' : 'Group match: win 3 points, draw 1' });
+    } else {
+      const text = { champion: 'Champions!', final: 'Runners-up', semi: 'Out in the semi-final', group: 'Out in the group stage' }[placing];
+      const prize = def.prizes[placing];
+      main = `<div class="fc-cup-result is-${placing}">${placing === 'champion' ? trophy(cup.id, 'fc-cup-won') : ''}<p><b>${text}</b><span>${prize ? `Prize: +${prize.toLocaleString('en')} coins${placing === 'champion' ? ` and a ${L.packs[def.pack].name} pack` : ''}` : 'No prize this time.'}${champion ? ` · Winner: ${esc(cupName(cup, champion))}` : ''}</span></p>
+        <button type="button" class="primary" data-action="cup-close" data-key="cup-close">Done</button></div>`;
+    }
+    return `<div class="fc-cup">
+      <div class="fc-cup-head">${trophy(cup.id, 'fc-cup-mini')}<p><b>${esc(title)}</b><span>${next ? L.cupStages[next.round] : 'Finished'} · ${cup.difficulty[0].toUpperCase() + cup.difficulty.slice(1)}</span></p>
+        ${next ? `<button type="button" class="fc-withdraw" data-action="cup-withdraw" data-key="cup-withdraw">Withdraw</button>` : ''}</div>
+      ${main}
+      <div class="fc-groups">${tableHTML(cup, 0)}${tableHTML(cup, 1)}</div>
+      <div class="fc-bracket" aria-label="Knockout rounds">
+        <div class="fc-round"><p>Semi-finals</p>${tieHTML(cup, 3, semis[0], ['Group A winner', 'Group B runner-up'])}${tieHTML(cup, 3, semis[1], ['Group B winner', 'Group A runner-up'])}</div>
+        <div class="fc-round"><p>Final</p>${tieHTML(cup, 4, final, ['Semi-final 1 winner', 'Semi-final 2 winner'])}</div>
+        <div class="fc-round fc-champ"><p>Champion</p>${trophy(cup.id)}<b>${champion != null ? esc(cupName(cup, champion)) : '?'}</b></div>
+      </div>
+    </div>`;
+  }
+  const eventState = id => save.events[id] || { p: [0, 0, 0], won: false };
+  const eventHave = id => L.eventCards[id].filter(card => owned.has(card.id)).length;
+  function eventsView(rating) {
+    if (eventOpen) return eventDetail(eventOpen, rating);
+    const tiles = L.events.map(event => {
+      const state = eventState(event.id), done = event.objectives.filter((objective, i) => state.p[i] >= objective.goal).length;
+      const steps = event.objectives.map((objective, i) => `<i class="${state.p[i] >= objective.goal ? 'on' : ''}"></i>`).join('') + `<i class="is-final ${state.won ? 'on' : ''}"></i>`;
+      return `<button type="button" class="fc-event-tile special-${event.id}${state.won ? ' is-complete' : ''}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}: ${done} of 3 objectives${state.won ? ', challenge won' : L.eventReady(save.events, event.id) ? ', challenge ready' : ''}, ${eventHave(event.id)} of ${L.eventCards[event.id].length} cards">
+        <span class="fc-event-emblem" aria-hidden="true">${eventIcon(event.id)}</span><span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span>${esc(event.blurb)}</span><span class="fc-steps">${steps}</span></span>
+        <span class="fc-event-count" aria-hidden="true">${eventHave(event.id)}/${L.eventCards[event.id].length}</span></button>`;
+    }).join('');
+    return `<p class="fc-play-note">Special events have boosted cards in their own designs. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge.</p><div class="fc-events">${tiles}</div>`;
+  }
+  function eventDetail(id, rating) {
+    const event = L.eventById[id], state = eventState(id), list = L.eventCards[id], head = list[0], ready = L.eventReady(save.events, id);
+    const left = list.slice(1).filter(card => !owned.has(card.id)).length;
+    const goals = event.objectives.map((objective, i) => { const value = state.p[i], done = value >= objective.goal; return `<li class="${done ? 'is-done' : ''}"><span>${done ? '✓ ' : ''}${esc(objective.text)}</span><span class="fc-xp" aria-hidden="true"><i style="width:${(value / objective.goal * 100).toFixed(0)}%"></i></span><small>${value}/${objective.goal}</small></li>`; }).join('');
+    const challenge = state.won ? `<p class="fc-note">Challenge won. ${esc(head.name)} is yours.</p>`
+      : `<button type="button" class="primary" data-action="event-play" data-value="${id}" data-key="event-play" ${ready ? '' : 'disabled'}>Challenge: ${esc(event.name)} XI · win ${esc(head.name)} ${head.ovr}</button>${ready ? '' : '<p class="fc-note">Complete all three objectives to unlock the challenge.</p>'}`;
+    const cards = list.map(card => owned.has(card.id)
+      ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
+      : `<button type="button" class="fc-missing is-event special-${id}" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="Not collected: ${esc(card.name)}, ${card.pos}, ${card.ovr}${card === head ? ', challenge reward' : ''}"><span class="fc-missing-shirt" aria-hidden="true">${eventIcon(id)}</span><span class="fc-missing-pos" aria-hidden="true">${card.pos} · ${card.ovr}</span><span class="fc-missing-name" aria-hidden="true">${esc(card.name)}</span><span class="fc-missing-cost" aria-hidden="true">${card === head ? 'Challenge' : 'Objective'}</span></button>`).join('');
+    return `<div class="fc-event special-${id}">
+      <div class="fc-event-head"><button type="button" data-action="event-back" data-key="event-back">← Events</button><p><b>${eventIcon(id)} ${esc(event.name)}</b><span>${esc(event.blurb)} Cards +${event.boost}.</span></p></div>
+      <ol class="fc-objectives">${goals}</ol>
+      <div class="fc-event-actions">${challenge}
+        <button type="button" data-action="event-pack" data-value="${id}" data-key="event-pack" ${left && save.coins >= eventPackCost ? '' : 'disabled'}>Event pack · ${eventPackCost.toLocaleString('en')}</button>
+        <p class="fc-note">${left ? `An event pack holds one ${esc(event.name)} card you do not have yet (${left} left, not counting ${esc(head.name)}).` : 'You have every card that event packs can give.'}</p></div>
+      <div class="fc-card-grid">${cards}</div>
     </div>`;
   }
   function pickerSheet() {
@@ -327,8 +514,8 @@
       const clash = at < 0 && cards.some((other, j) => other && j !== picker.slot && L.person(other) === L.person(card));
       const tag = at === picker.slot ? 'Current' : at >= 0 ? 'In XI · swap' : clash ? 'Already in XI' : level === 'exact' ? '' : level === 'near' ? 'Nearby' : 'Out of position';
       return `<button type="button" class="fc-row" data-action="assign" data-value="${card.id}" data-key="row-${card.id}" ${clash || at === picker.slot ? 'disabled' : ''} aria-label="${esc(cardLabel(card))}${tag ? ', ' + tag : ''}">
-        <span class="fc-row-ovr rarity-${card.rarity}" aria-hidden="true">${card.ovr}<i>${L.rarityInfo[card.rarity].gem}</i></span><span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
-        <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}</span></span>
+        <span class="fc-row-ovr rarity-${card.rarity}${card.special ? ` special special-${card.special}` : ''}" aria-hidden="true">${card.ovr}<i>${card.special ? eventIcon(card.special) : L.rarityInfo[card.rarity].gem}</i></span><span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
+        <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}${card.special ? ` · ${esc(L.eventById[card.special].name)}` : ''}</span></span>
         <span class="fc-row-tag" aria-hidden="true">${tag}</span></button>`;
     }).join('');
     return `<div class="fc-sheet-head"><b id="fc-sheet-title">Choose ${pos}</b>
@@ -337,16 +524,21 @@
       <div class="fc-sheet-body">${rows || '<p class="fc-empty">No players for this position yet. Open packs to find some.</p>'}${list.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${list.length}.</p>` : ''}</div>`;
   }
   function careerPath(card) {
-    const career = L.careerOf(card), next = owned.has(card.id) ? L.evolutionOf(card)?.target : null;
+    const career = L.careerOf(card), self = card.base || card.id, next = owned.has(card.id) ? L.evolutionOf(card)?.target : null;
     if (career.length < 2) return '<p class="fc-note">This is the only version of this player.</p>';
-    return `<ol class="fc-career-path" aria-label="Career">${career.map(version => `<li><button type="button" class="fc-career-step${version.id === card.id ? ' is-current' : ''}${owned.has(version.id) ? ' is-owned' : ''}${version === next ? ' is-next' : ''}" data-action="card" data-value="${version.id}" data-key="career-${version.id}" aria-label="${esc(version.club)}, ${version.year}, rated ${version.ovr}${version.id === card.id ? ', this card' : owned.has(version.id) ? ', in your collection' : ''}${version === next ? ', next evolution' : ''}">
+    return `<ol class="fc-career-path" aria-label="Career">${career.map(version => `<li><button type="button" class="fc-career-step${version.id === self ? ' is-current' : ''}${owned.has(version.id) ? ' is-owned' : ''}${version === next ? ' is-next' : ''}" data-action="card" data-value="${version.id}" data-key="career-${version.id}" aria-label="${esc(version.club)}, ${version.year}, rated ${version.ovr}${version.id === self ? ', this card' : owned.has(version.id) ? ', in your collection' : ''}${version === next ? ', next evolution' : ''}">
       <span class="fc-row-ovr rarity-${version.rarity}" aria-hidden="true">${version.ovr}</span><span class="fc-career-club" aria-hidden="true">${esc(version.club)}</span><small aria-hidden="true">${version.year}</small></button></li>`).join('')}</ol>`;
   }
   function detailSheet() {
     const card = L.byId[detail], have = owned.has(detail);
     const names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield, inXI = save.xi.includes(card.id);
     let actionsHTML;
-    if (!have) {
+    if (card.special) {
+      const event = L.eventById[card.special], base = L.byId[card.base];
+      actionsHTML = `<div class="fc-detail-actions"><p class="fc-note">${esc(event.name)} special: ${esc(base.club)} ${base.year} (${base.ovr}) +${event.boost}. ${have ? 'Event cards stay in your club: they cannot be dissolved or evolved.' : `Earn it in the ${esc(event.name)} event.`}</p>
+        <button type="button" data-action="event-go" data-value="${event.id}" data-key="event-go">Open ${esc(event.name)}</button>
+        <div class="fc-evo"><p><b>Career</b></p>${careerPath(card)}</div></div>`;
+    } else if (!have) {
       const cost = L.essence[card.rarity].craft;
       actionsHTML = `<div class="fc-detail-actions"><p class="fc-note">Not in your collection yet. You have ${gemIcon} ${save.essence.toLocaleString('en')} essence.</p>
         <button type="button" class="primary" data-action="craft" data-value="${card.id}" data-key="craft" ${save.essence >= cost ? '' : 'disabled'}>Craft · ${gemIcon} ${cost}</button>
@@ -414,7 +606,7 @@
   }
   function dissolveList() {
     const inXI = new Set(save.xi.filter(Boolean));
-    const spares = save.owned.filter(id => !inXI.has(id)).map(cardOf).sort((a, b) => a.ovr - b.ovr || a.name.localeCompare(b.name));
+    const spares = save.owned.filter(id => !inXI.has(id) && !L.byId[id].special).map(cardOf).sort((a, b) => a.ovr - b.ovr || a.name.localeCompare(b.name));
     const commons = spares.filter(card => card.rarity === 'common');
     const bulk = commons.length > 1 && owned.size - commons.length >= 11
       ? `<button type="button" class="fc-bulk" data-action="dissolve-commons" data-key="dissolve-commons">Dissolve all ${commons.length} spare Commons · +${commons.length * L.essence.common.dissolve} ${gemIcon}</button>` : '';
@@ -433,7 +625,7 @@
     armTimer = setTimeout(() => { armed = null; render(); }, 4000);
   }
   function dissolve(ids) {
-    const keep = ids.filter(id => owned.has(id) && !save.xi.includes(id));
+    const keep = ids.filter(id => owned.has(id) && !save.xi.includes(id) && !L.byId[id].special);
     if (!keep.length || owned.size - keep.length < 11) return;
     const gained = keep.reduce((sum, id) => sum + L.essence[L.byId[id].rarity].dissolve, 0);
     keep.forEach(id => { owned.delete(id); delete save.xp[id]; });
@@ -447,7 +639,7 @@
   }
   function craft(id) {
     const base = L.byId[id];
-    if (!base || owned.has(id) || save.essence < L.essence[base.rarity].craft) return;
+    if (!base || base.special || owned.has(id) || save.essence < L.essence[base.rarity].craft) return;
     save.essence -= L.essence[base.rarity].craft;
     owned.add(id);
     save.owned.push(id);
@@ -457,7 +649,7 @@
     flash = id;
     OGAudio.play('success');
     render('close');
-    ui.announce(`${base.name} crafted.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}`);
+    ui.announce(`${base.name} crafted.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}${takeNotes()}`);
   }
   function evolve(id) {
     const { card, xp, evo, ready } = evoInfo(id);
@@ -471,6 +663,7 @@
     delete save.xp[id];
     if (xp > evo.xpNeeded) save.xp[target.id] = xp - evo.xpNeeded;
     const completed = checkSets();
+    progressNotes.push(...noteProgress({ type: 'evolve' }));
     offerList = null;
     persist();
     detail = target.id;
@@ -478,7 +671,30 @@
     evolvedFrom = card;
     OGAudio.play('success');
     render('close');
-    ui.announce(`${card.club} ${card.name} evolved into ${target.club} ${target.name}, rated ${target.ovr}.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}`);
+    ui.announce(`${card.club} ${card.name} evolved into ${target.club} ${target.name}, rated ${target.ovr}.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}${takeNotes()}`);
+  }
+
+  // ---- Cups and event packs ----
+  function enterCup(id) {
+    const info = L.cups[id], rating = myRating();
+    if (save.cup || !info || save.coins < info.entry || !rating.complete || (info.minOvr && rating.ovr < info.minOvr)) return;
+    save.coins -= info.entry;
+    save.cup = L.drawCup(id, rating.ovr, { era: cupEra, difficulty: ui.difficulty }, Math.random);
+    persist();
+    OGAudio.play('move');
+    render('cup-play');
+    const next = L.cupNext(save.cup);
+    ui.announce(`${info.name} entered. Group A: you, ${[1, 2, 3].map(i => save.cup.teams[i].name).join(', ')}. First match: ${save.cup.teams[next.rival].name}.`);
+  }
+  function buyEventPack(id) {
+    const card = drawEventCard(id);
+    if (!card || save.coins < eventPackCost) return;
+    save.coins -= eventPackCost;
+    addCard(card);
+    persist();
+    rewardReturn = 'match';
+    rewardQueue.unshift({ title: `${L.eventById[id].name} event pack`, cards: [card] });
+    showNextReward();
   }
 
   // ---- Rendering and focus ----
@@ -491,7 +707,7 @@
     const scope = sheetEl.hidden ? board : sheetEl;
     const target = [...scope.querySelectorAll('[data-key]')].find(el => el.dataset.key === key && !el.disabled && !el.closest('[hidden]'))
       || (sheetEl.hidden ? board.querySelector(`[data-key="tab-${view}"]`) : sheetEl.querySelector('button:not(:disabled)'));
-    if (live && !target?.closest('#fc-live')) return liveEl.querySelector('button')?.focus({ preventScroll: true });
+    if (live && !target?.closest('#fc-live')) return liveEl.querySelector('.fc-live-controls:not([hidden]) button')?.focus({ preventScroll: true });
     (target || board).focus({ preventScroll: true });
   }
   const renderers = { packs: packsView, squad: squadView, album: albumView, lab: labView, match: matchView };
@@ -505,7 +721,7 @@
     });
     if (!live) {
       const scroll = viewEl.firstElementChild && viewEl.dataset.view === view ? viewEl.scrollTop : 0;
-      viewEl.innerHTML = renderers[view]();
+      viewEl.innerHTML = rewardBar() + renderers[view]();
       viewEl.dataset.view = view;
       viewEl.setAttribute('aria-labelledby', 'fc-tab-' + view);
       viewEl.scrollTop = scroll;
@@ -545,10 +761,11 @@
       const [region, era] = key.split('-');
       if (L.setCards(region, era).every(card => owned.has(card.id))) { save.sets.push(key); save.coins += L.setBonus; done.push(key); }
     }
+    done.forEach(() => progressNotes.push(...noteProgress({ type: 'set' })));
     return done;
   }
   // Ownership and coins change as soon as a pack opens; revealing is presentation.
-  function openPack(tierId, packFilter, free = false) {
+  function openPack(tierId, packFilter, free = false, title = null) {
     const pack = L.packs[tierId];
     if (!free && save.coins < pack.cost) return;
     const drawn = L.openPack(tierId, packFilter, Math.random);
@@ -562,11 +779,11 @@
     save.packs++;
     const completed = checkSets();
     persist();
-    opening = { tier: tierId, filter: { ...packFilter }, results, revealed: new Set(), completed, free };
+    opening = { tier: tierId, filter: { ...packFilter }, results, revealed: new Set(), completed, free, title: title ? `${title} · ${pack.name} pack` : null };
     view = 'packs';
     OGAudio.play('move');
     render('flip-0');
-    ui.announce(`${packTitle(packFilter)} ${pack.name} pack opened. ${results.length} cards face down.`);
+    ui.announce(`${title || packTitle(packFilter) + ' ' + pack.name + ' pack'} opened. ${results.length} cards face down.${takeNotes()}`);
   }
   function reveal(index) {
     if (!opening || opening.revealed.has(index)) return;
@@ -647,6 +864,7 @@
   // ---- Live match: simulation from FootballLogic, drawn on the pitch canvas ----
   const other = side => side === 'home' ? 'away' : 'home';
   const keeperOf = side => L.formations[live.match[side].formation].findIndex(([pos]) => pos === 'GK');
+  const ease = k => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
   function spot(side, slot) {
     const [pos, x, y] = L.formations[live.match[side].formation][slot];
     let u = .05 + y * .5 + (pos === 'GK' ? 0 : live.push[side]), v = .1 + x * .8;
@@ -658,26 +876,47 @@
     return side === 'home' ? { u, v } : { u: 1 - u, v: 1 - v };
   }
   const where = point => point.side ? spot(point.side, point.slot) : point;
-  function kickOff(opponent) {
+  const setBar = on => $('overlay').classList.toggle('fc-overlay-bar', on);
+  function stageText(context, opponent) {
+    if (context.mode === 'cup' && save.cup) return `${L.cups[save.cup.id].name}${save.cup.era ? ' ' + L.eraLabel(save.cup.era) : ''} · ${L.cupStages[save.cup.round]}${context.knockout ? ' · a draw goes to penalties' : ''}`;
+    if (context.mode === 'event') return `${L.eventById[context.event].name} challenge`;
+    return opponent.kind === 'classic' ? 'Classic match' : '';
+  }
+  function kickOff(opponent, context = { mode: 'friendly' }) {
     if (live) cancelAnimationFrame(live.frame);
+    const difficulty = context.mode === 'cup' && save.cup ? save.cup.difficulty : ui.difficulty;
     const mine = { name: 'You', lineup: lineup(), formation: save.formation };
-    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[ui.difficulty] || 0 };
+    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[difficulty] || 0 };
+    const kits = { home: myKit(), away: teamKit(opponent) };
     live = {
-      opponent, ids: save.xi.slice(), difficulty: ui.difficulty, match: L.createMatch(mine, theirs), rng: Math.random, clock: 0, speed: matchSpeed,
+      opponent, context, ids: save.xi.slice(), difficulty, match: L.createMatch(mine, theirs), rng: Math.random, clock: 0, speed: matchSpeed,
       phase: 'flow', paused: false, done: false, shown: [0, 0], possession: 'home', carrier: null, ball: { u: .5, v: .5 },
-      path: null, push: { home: 0, away: 0 }, flash: null, half: false, time: 0, wait: 0, then: null, frame: 0, last: 0
+      path: null, push: { home: 0, away: 0 }, flash: null, half: false, time: 0, wait: 0, then: null, frame: 0, last: 0,
+      kits, colours: matchColours(kits.home, kits.away), trail: [], confetti: [], shootout: null
     };
     picker = detail = null;
+    setBar(false);
     ui.hideOverlay();
     ui.setPaused(false);
     $('fc-away').textContent = opponent.name;
+    $('fc-home-kit').innerHTML = shirt(kits.home);
+    $('fc-away-kit').innerHTML = shirt(kits.away);
+    const stage = $('fc-stage');
+    stage.textContent = stageText(context, opponent);
+    stage.hidden = !stage.textContent;
+    $('fc-report').hidden = true;
+    $('fc-report').innerHTML = '';
+    $('fc-timeline').innerHTML = '';
+    $('fc-play-controls').hidden = false;
+    $('fc-shoot-controls').hidden = true;
+    liveEl.classList.remove('is-done');
     startPlay('home');
     updateScore();
     updateClock();
     updateLiveButtons();
     setCommentary(`Kick-off against ${opponent.name}.`);
     render('ment-0');
-    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.`);
+    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}`);
     live.last = performance.now();
     live.frame = requestAnimationFrame(tick);
   }
@@ -687,11 +926,16 @@
     const slots = L.formations[live.match[side].formation];
     live.carrier = { side, slot: Math.max(0, slots.findIndex(([pos]) => pos === 'ST' || pos === 'AM')) };
     live.path = null;
+    live.trail = [];
   }
   function setCommentary(text) { $('fc-commentary').textContent = text; }
   const scoreText = () => `You ${live.shown[0]}, ${live.opponent.name} ${live.shown[1]}`;
   function updateScore() { $('fc-score').textContent = `${live.shown[0]}–${live.shown[1]}`; }
-  function updateClock() { $('fc-clock').textContent = `${Math.min(90, live.match.minute)}′`; }
+  function updateClock() { $('fc-clock').textContent = live.shootout ? `Pens ${live.shootout.state.score[0]}–${live.shootout.state.score[1]}` : `${Math.min(90, live.match.minute)}′`; }
+  function renderTimeline(upTo) {
+    const goals = live.match.events.filter(event => event.type === 'goal' && event.minute <= upTo);
+    $('fc-timeline').innerHTML = goals.map(event => `<li class="is-${event.side}"><b>${event.minute}′</b> ${esc(shortName(live.match[event.side].lineup[event.player]))}</li>`).join('');
+  }
   function updateLiveButtons() {
     liveEl.querySelectorAll('[data-action="mentality"]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.value) === live.match.mentality)));
     const speed = $('fc-speed');
@@ -715,8 +959,8 @@
   function advancePath(dt) {
     const path = live.path;
     path.t += dt / path.dur;
-    const to = where(path.points[path.index]), k = Math.min(1, path.t), ease = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-    live.ball = { u: path.from.u + (to.u - path.from.u) * ease, v: path.from.v + (to.v - path.from.v) * ease };
+    const to = where(path.points[path.index]), k = ease(Math.min(1, path.t));
+    live.ball = { u: path.from.u + (to.u - path.from.u) * k, v: path.from.v + (to.v - path.from.v) * k };
     if (path.t < 1) return;
     const reached = path.points[path.index];
     if (reached.side) live.carrier = reached;
@@ -742,13 +986,21 @@
     setCommentary(event.chain.map(slot => live.match[event.side].lineup[slot].name).join(' → ') + ' …');
     live.path = { from: { ...live.ball }, points, index: 0, t: 0, dur: .45 / Math.sqrt(live.speed), done: () => resolveEvent(event) };
   }
+  // Confetti in the scorer's colours for the club's goals (not with reduced motion).
+  function burst(side) {
+    if (reduced()) return;
+    const colours = live.colours[side];
+    for (let i = 0; i < 70; i++) live.confetti.push({ x: .5 + (Math.random() - .5) * .3, y: .35, vx: (Math.random() - .5) * .9, vy: -.35 - Math.random() * .6, spin: Math.random() * 6, rot: Math.random() * 6, life: 1.6 + Math.random() * .8, colour: '#' + colours[i % 2] });
+  }
   function resolveEvent(event) {
     setCommentary(`${event.minute}′ ${event.text}`);
     const defending = other(event.side);
     if (event.type === 'goal') {
       live.shown[event.side === 'home' ? 0 : 1]++;
       updateScore();
-      live.flash = { text: 'GOAL', side: event.side, t: 1.8 };
+      renderTimeline(event.minute);
+      live.flash = { text: 'GOAL', side: event.side, t: 1.8, sub: live.match[event.side].lineup[event.player].name };
+      if (event.side === 'home') burst('home');
       OGAudio.play(event.side === 'home' ? 'success' : 'failure');
       ui.announce(`${event.minute} minutes. ${event.text} ${scoreText()}.`);
       wait(1.6, () => { startPlay(defending); afterMinute(); });
@@ -776,12 +1028,21 @@
   }
   function step(dt) {
     live.time += dt;
+    if (live.flash && (live.flash.t -= dt) <= 0) live.flash = null;
+    if (live.confetti.length) {
+      for (const bit of live.confetti) { bit.vy += 1.1 * dt; bit.x += bit.vx * dt; bit.y += bit.vy * dt; bit.rot += bit.spin * dt; bit.life -= dt; }
+      live.confetti = live.confetti.filter(bit => bit.life > 0 && bit.y < 1.2);
+    }
+    if (live.shootout) return stepShootout(dt);
     for (const side of ['home', 'away']) {
       const target = live.possession === side ? .1 : -.03;
       live.push[side] += (target - live.push[side]) * Math.min(1, dt * 2);
     }
-    if (live.flash && (live.flash.t -= dt) <= 0) live.flash = null;
-    if (live.path) advancePath(dt);
+    if (live.path) {
+      advancePath(dt);
+      live.trail.push({ ...live.ball });
+      if (live.trail.length > 9) live.trail.shift();
+    } else if (live.trail.length) live.trail.shift();
     if (live.done) return;
     if (live.phase === 'flow') {
       live.clock += dt * 2.4 * live.speed;
@@ -808,7 +1069,7 @@
     live.last = now;
     step(dt);
     pitchView.draw();
-    if (live && !live.done && !live.paused) live.frame = requestAnimationFrame(tick);
+    if (live && !live.done && !live.paused && !live.frame) live.frame = requestAnimationFrame(tick);
   }
   function togglePause() {
     if (!live || live.done) return;
@@ -817,7 +1078,8 @@
     if (live.paused) {
       cancelAnimationFrame(live.frame);
       live.frame = 0;
-      ui.showOverlay('Paused', `${live.match.minute}′ · ${scoreText()}`, 'Resume', togglePause);
+      setBar(false);
+      ui.showOverlay('Paused', live.shootout ? `Penalties · ${live.match.score[0]}–${live.match.score[1]}, ${live.shootout.state.score[0]}–${live.shootout.state.score[1]} on penalties` : `${live.match.minute}′ · ${scoreText()}`, 'Resume', togglePause);
     } else {
       ui.hideOverlay();
       live.last = performance.now();
@@ -825,131 +1087,499 @@
     }
   }
   function skip() {
-    if (!live || live.done) return;
+    if (!live || live.done || live.shootout) return;
     L.simulate(live.match, live.rng);
     live.path = null;
     live.flash = null;
+    live.shown = [...live.match.score];
+    updateScore();
+    updateClock();
+    renderTimeline(90);
     finish();
   }
+
+  // ---- Penalty shootout: the club aims its kicks and picks the keeper's dive ----
+  const directions = ['Left', 'Centre', 'Right'];
+  const pensText = () => `Penalties ${live.shootout.state.score[0]}–${live.shootout.state.score[1]}`;
+  function startShootout() {
+    const team = side => ({ lineup: live.match[side].lineup, formation: live.match[side].formation });
+    live.shootout = { state: L.createShootout(team('home'), team('away')), anim: null, banner: null, pause: 0, waiting: false };
+    live.phase = 'shootout';
+    live.path = null;
+    live.flash = null;
+    live.trail = [];
+    $('fc-play-controls').hidden = true;
+    $('fc-shoot-controls').hidden = false;
+    updateClock();
+    OGAudio.play('flip');
+    promptKick(`Full time ${live.match.score[0]}–${live.match.score[1]}. `);
+    $('fc-shoot-group').querySelector('[data-value="-1"]').focus({ preventScroll: true });
+    if (!live.frame && !live.paused) { live.last = performance.now(); live.frame = requestAnimationFrame(tick); }
+  }
+  function promptKick(lead = '') {
+    const shootout = live.shootout, next = L.nextKick(shootout.state), mine = next.side === 'home';
+    shootout.waiting = true;
+    const group = $('fc-shoot-group');
+    group.setAttribute('aria-label', mine ? `Aim ${next.shooter.name}'s penalty` : `Dive to stop ${next.shooter.name}`);
+    group.querySelectorAll('button').forEach(button => {
+      const value = Number(button.dataset.value);
+      button.textContent = mine ? directions[value + 1] : value ? `Dive ${directions[value + 1].toLowerCase()}` : 'Stay';
+      button.removeAttribute('aria-disabled');
+    });
+    const text = `${lead}${pensText()}. ${mine ? `${next.shooter.name} to take: pick a corner.` : `${next.shooter.name} steps up: pick your dive.`}`;
+    setCommentary(text);
+    ui.announce(text);
+  }
+  function kick(choice) {
+    const shootout = live?.shootout;
+    if (!shootout || !shootout.waiting || shootout.state.done || live.paused) return;
+    const next = L.nextKick(shootout.state), mine = next.side === 'home', guess = L.penaltyGuess(Math.random);
+    const taken = L.takeKick(shootout.state, mine ? choice : guess, mine ? guess : choice, Math.random);
+    shootout.waiting = false;
+    $('fc-shoot-group').querySelectorAll('button').forEach(button => button.setAttribute('aria-disabled', 'true'));
+    shootout.anim = { kick: taken, shooter: next.shooter, t: 0, dur: reduced() ? 0 : 1, resolved: false };
+  }
+  function stepShootout(dt) {
+    const shootout = live.shootout;
+    if (shootout.banner && (shootout.banner.t -= dt) <= 0) shootout.banner = null;
+    if (!shootout.anim) return;
+    shootout.anim.t += dt;
+    if (!shootout.anim.resolved && shootout.anim.t >= shootout.anim.dur) {
+      shootout.anim.resolved = true;
+      shootout.pause = reduced() ? .5 : 1;
+      resolveKick();
+    } else if (shootout.anim.resolved && (shootout.pause -= dt) <= 0) {
+      shootout.anim = null;
+      if (shootout.state.done) settle(); else promptKick();
+    }
+  }
+  function resolveKick() {
+    const shootout = live.shootout, { kick: taken, shooter } = shootout.anim, mine = taken.side === 'home';
+    shootout.banner = { text: { goal: 'GOAL', save: 'SAVED', miss: 'MISSED' }[taken.result], side: taken.result === 'goal' ? taken.side : other(taken.side), t: 1.1 };
+    if (taken.result === 'goal' && mine) burst('home');
+    OGAudio.play(taken.result === 'goal' ? (mine ? 'success' : 'failure') : mine ? 'failure' : 'hit');
+    updateClock();
+    const text = `${shooter.name} ${{ goal: 'scores', save: 'is saved', miss: 'misses' }[taken.result]}. ${pensText()}.`;
+    setCommentary(text);
+    ui.announce(text);
+  }
+  function autoPens() {
+    const shootout = live?.shootout;
+    if (!shootout || live.done) return;
+    while (!shootout.state.done) L.takeKick(shootout.state, L.penaltyGuess(Math.random), L.penaltyGuess(Math.random), Math.random);
+    shootout.anim = null;
+    shootout.banner = null;
+    updateClock();
+    settle();
+  }
+
+  // ---- Full time: rewards, cup progress, event objectives, and the report ----
   function finish() {
+    if (!live || live.done || live.shootout) return;
+    const [goals, against] = live.match.score;
+    if (live.context.knockout && goals === against) return startShootout();
+    settle();
+  }
+  function drawEventCard(id) {
+    const list = L.eventCards[id].slice(1).filter(card => !owned.has(card.id));
+    return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  }
+  function addCard(card) {
+    owned.add(card.id);
+    save.owned.push(card.id);
+  }
+  // Counts a summary towards every event; each finished objective pays a card.
+  function noteProgress(summary) {
+    return L.applyObjectives(save.events, summary).map(({ event, index }) => {
+      const info = L.eventById[event], card = drawEventCard(event);
+      if (card) { addCard(card); rewardQueue.push({ title: `${info.name} objective`, cards: [card] }); } else save.coins += 300;
+      return `${info.name}: ${info.objectives[index].text} ✓${card ? '' : ' (+300 coins)'}`;
+    });
+  }
+  function winEvent(id) {
+    const info = L.eventById[id], state = save.events[id] ||= { p: [0, 0, 0], won: false };
+    if (state.won) return [];
+    state.won = true;
+    save.coins += 1000;
+    const head = L.eventCards[id][0];
+    if (!owned.has(head.id)) { addCard(head); rewardQueue.push({ title: `${info.name} challenge`, cards: [head] }); }
+    return [`${info.name} complete: ${head.name} and +1,000 coins`];
+  }
+  function settle() {
     if (!live || live.done) return;
     live.done = true;
+    liveEl.classList.add('is-done');
     cancelAnimationFrame(live.frame);
     live.frame = 0;
     live.shown = [...live.match.score];
     updateScore();
     updateClock();
-    pitchView.draw();
-    const [goals, against] = live.match.score, opponent = live.opponent;
-    const outcome = goals > against ? 'win' : goals < against ? 'loss' : 'draw';
+    renderTimeline(90);
+    const [goals, against] = live.match.score, opponent = live.opponent, context = live.context, pens = live.shootout?.state;
+    const shootout = pens?.done ? (pens.winner === 'home' ? 'won' : 'lost') : null;
+    const outcome = shootout ? (shootout === 'won' ? 'win' : 'loss') : goals > against ? 'win' : goals < against ? 'loss' : 'draw';
     const coins = L.matchReward(opponent.ovr, outcome, live.difficulty, goals);
     save.coins += coins;
     save.record[outcome[0]]++;
     const xp = L.matchXP(live.match), gained = L.matchEssence[outcome];
     let ready = 0;
     live.ids.forEach((id, slot) => {
-      if (!id || !owned.has(id)) return;
+      if (!id || !owned.has(id) || L.byId[id].special) return;
       const before = evoInfo(id).ready;
       save.xp[id] = Math.min(9999, (save.xp[id] || 0) + xp[slot]);
       if (!before && evoInfo(id).ready) ready++;
     });
     save.essence += gained;
+    const notes = [];
+    if (context.mode === 'friendly' && opponent.kind === 'classic' && outcome === 'win') {
+      const filter = { nation: opponent.key[0], era: opponent.key[1] };
+      rewardQueue.push({ pack: 'premium', filter });
+      notes.push(`${packTitle(filter)} Premium pack`);
+    }
+    if (context.mode === 'event' && outcome === 'win') notes.push(...winEvent(context.event));
+    let placing = null;
+    if (context.mode === 'cup' && save.cup) {
+      const cup = save.cup, info = L.cups[cup.id];
+      L.cupRecord(cup, goals, against, pens?.done ? [...pens.score] : null);
+      L.cupAdvance(cup, Math.random);
+      placing = L.cupPlacing(cup);
+      if (placing) {
+        const prize = info.prizes[placing];
+        save.coins += prize;
+        if (placing === 'champion') {
+          save.trophies[cup.id] = (save.trophies[cup.id] || 0) + 1;
+          rewardQueue.push({ pack: info.pack, filter: { era: cup.era || 'ANY', nation: 'ANY' }, title: `${info.name} prize` });
+        }
+        notes.push({ champion: `Champions! +${prize} coins and a ${L.packs[info.pack].name} pack`, final: `Runners-up: +${prize} coins`, semi: `Out in the semi-final: +${prize} coins`, group: 'Out in the group stage' }[placing]);
+      } else notes.push(`Next: ${L.cupStages[cup.round]}`);
+    }
+    notes.push(...noteProgress(L.matchSummary(live.match, { kind: opponent.kind, difficulty: live.difficulty, shootout })));
+    if (placing) notes.push(...noteProgress({ type: 'cup', placing }));
     persist();
     updateStats();
-    live.reward = opponent.kind === 'classic' && outcome === 'win' ? { nation: opponent.key[0], era: opponent.key[1] } : null;
-    const title = { win: 'Win', draw: 'Draw', loss: 'Loss' }[outcome] + ` ${goals}–${against}`;
-    const message = `${opponent.name} · +${coins} coins · +${gained} essence` + (ready ? ` · ${ready} ready to evolve` : '') + (live.reward ? ` · ${packTitle(live.reward)} Premium pack` : '');
-    setCommentary(`Full time. ${scoreText()}.`);
+    const title = shootout ? `${outcome === 'win' ? 'Win' : 'Loss'} ${goals}–${against} · ${pens.score[0]}–${pens.score[1]} pens` : `${{ win: 'Win', draw: 'Draw', loss: 'Loss' }[outcome]} ${goals}–${against}`;
+    const message = [`${opponent.name} · +${coins} coins · +${gained} essence${ready ? ` · ${ready} ready to evolve` : ''}`, ...notes].join(' · ');
+    setCommentary(`Full time. ${scoreText()}${shootout ? `, ${pens.score[0]}–${pens.score[1]} on penalties` : ''}.`);
+    $('fc-play-controls').hidden = false;
+    $('fc-shoot-controls').hidden = true;
     OGAudio.play(outcome === 'win' ? 'success' : outcome === 'loss' ? 'failure' : 'flip');
     updateControls();
-    ui.showOverlay(title, message, live.reward ? 'Open pack' : 'Continue', () => endMatch());
+    showReport(outcome, shootout);
+    pitchView.draw();
+    setBar(true);
+    const label = rewardQueue.some(item => item.pack) ? 'Open pack' : rewardQueue.length ? 'See rewards' : 'Continue';
+    ui.showOverlay(title, message, label, () => endMatch());
+  }
+  // Player of the match: goals, assists, saves, and tackles, from either side.
+  function playerOfMatch() {
+    const score = {};
+    const add = (side, slot, points, what) => { if (slot == null) return; const key = side + slot; (score[key] ||= { side, slot, points: 0, goals: 0, assists: 0, saves: 0, tackles: 0 }); score[key].points += points; score[key][what]++; };
+    for (const event of live.match.events) {
+      if (event.type === 'goal') { add(event.side, event.player, 3, 'goals'); add(event.side, event.assist, 2, 'assists'); }
+      if (event.type === 'save') add(other(event.side), event.other, 1.2, 'saves');
+      if (event.type === 'tackle') add(other(event.side), event.other, .6, 'tackles');
+    }
+    const [goals, against] = live.match.score, winner = goals > against ? 'home' : goals < against ? 'away' : null;
+    const best = Object.values(score).map(entry => ({ ...entry, card: live.match[entry.side].lineup[entry.slot] })).filter(entry => entry.card)
+      .sort((a, b) => b.points + (b.side === winner) * 1.5 - a.points - (a.side === winner) * 1.5 || b.card.ovr - a.card.ovr)[0];
+    if (!best) return null;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const line = [best.goals && plural(best.goals, 'goal'), best.assists && plural(best.assists, 'assist'), best.saves && plural(best.saves, 'save'), best.tackles && plural(best.tackles, 'tackle')].filter(Boolean).join(' · ');
+    return { card: best.card, line: `${best.side === 'home' ? 'You' : esc(live.opponent.name)} · ${line}` };
+  }
+  function showReport(outcome, shootout) {
+    const match = live.match, sides = ['home', 'away'];
+    const count = (side, types) => match.events.filter(event => event.side === side && types.includes(event.type)).length;
+    const shots = sides.map(side => count(side, ['goal', 'save', 'miss', 'post'])), onTarget = sides.map(side => count(side, ['goal', 'save']));
+    const attacks = sides.map(side => match.events.filter(event => event.side === side).length + 6), possession = Math.round(attacks[0] / (attacks[0] + attacks[1]) * 100);
+    const scorers = side => match.events.filter(event => event.side === side && event.type === 'goal').map(event => `<li>${esc(shortName(match[side].lineup[event.player]))} ${event.minute}′</li>`).join('');
+    const bar = (label, a, b) => `<div class="fc-rs"><b>${a}</b><span class="fc-rs-bar" aria-hidden="true"><i style="width:${(a / (a + b || 1) * 100).toFixed(0)}%"></i></span><b>${b}</b><em>${label}</em></div>`;
+    const star = playerOfMatch(), pens = live.shootout?.state;
+    $('fc-report').innerHTML = `<div class="fc-report-in is-${outcome}">
+      <p class="fc-report-title">Full time${shootout ? ' · penalties' : ''}</p>
+      <div class="fc-report-score"><span>${shirt(live.kits.home)}<b>You</b></span><strong>${match.score[0]}–${match.score[1]}</strong><span>${shirt(live.kits.away)}<b>${esc(live.opponent.name)}</b></span></div>
+      ${shootout ? `<p class="fc-report-pens">${pens.score[0]}–${pens.score[1]} on penalties</p>` : ''}
+      <div class="fc-report-goals"><ul>${scorers('home')}</ul><ul>${scorers('away')}</ul></div>
+      <div class="fc-report-stats">${bar('Possession %', possession, 100 - possession)}${bar('Shots', ...shots)}${bar('On target', ...onTarget)}</div>
+      ${star ? `<div class="fc-report-star">${cardFace(star.card, 'is-mini')}<p><small>Player of the match</small><b>${esc(star.card.name)}</b><span>${star.line}</span></p></div>` : ''}
+    </div>`;
+    $('fc-report').hidden = false;
   }
   function endMatch() {
-    const reward = live?.reward;
     stopLive();
-    if (reward) openPack('premium', reward, true);
-    else setView('match');
+    if (rewardQueue.length) { rewardReturn = 'match'; showNextReward(); } else setView('match');
   }
   function stopLive() {
     if (!live) return;
     cancelAnimationFrame(live.frame);
     live = null;
     offerList = null;
+    setBar(false);
     ui.hideOverlay();
     ui.setPaused(false);
     pitchView.draw();
   }
+  // Rewards (packs and event cards) are already in the club; this reveals them.
+  function showNextReward() {
+    const item = rewardQueue.shift();
+    if (!item) return;
+    if (item.pack) { openPack(item.pack, item.filter, true, item.title); return; }
+    opening = { title: item.title, results: item.cards.map(card => ({ card, isNew: true, value: 0, essence: 0 })), revealed: new Set(), completed: [], free: true, tier: null, filter: null };
+    view = 'packs';
+    picker = detail = albumSet = null;
+    OGAudio.play('move');
+    render('flip-0');
+    ui.announce(`${item.title}: ${item.cards.length === 1 ? 'one card' : item.cards.length + ' cards'} face down.`);
+  }
+
+  // ---- Drawing: a floodlit stadium, the teams in their colours, and the ball ----
+  const crowdColours = ['#c94f3d', '#e8d9b5', '#3f6a8a', '#d9b04a', '#f4f1e8', '#5e8d5a', '#a8483e', '#6a7f96'];
+  let standsCache = null;
+  function stands(w, h, inset) {
+    const ratio = window.devicePixelRatio || 1, key = `${w}x${h}x${inset}x${ratio}`;
+    if (standsCache?.key === key) return standsCache.canvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * ratio));
+    canvas.height = Math.max(1, Math.round(h * ratio));
+    const ctx = canvas.getContext('2d');
+    ctx.scale(ratio, ratio);
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#18211b');
+    sky.addColorStop(1, '#0f1511');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    const random = L.seeded(Math.round(w) * 131 + Math.round(h)), size = Math.max(2, Math.min(5, Math.min(w, h) * .012)), gap = size * 1.75;
+    for (let y = gap * .4; y < h; y += gap) {
+      for (let x = (Math.round(y / gap) % 2) * gap * .5; x < w; x += gap) {
+        if (inset && x > inset.x - size && x < inset.x + inset.w && y > inset.y - size && y < inset.y + inset.h) continue;
+        ctx.globalAlpha = .4 + random() * .45;
+        ctx.fillStyle = crowdColours[Math.floor(random() * crowdColours.length)];
+        ctx.fillRect(x, y, size, size);
+      }
+    }
+    ctx.globalAlpha = 1;
+    standsCache = { key, canvas };
+    return canvas;
+  }
+  function floodlights(ctx, w, h) {
+    for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) * .55);
+      glow.addColorStop(0, 'rgba(255,250,225,.2)');
+      glow.addColorStop(1, 'rgba(255,250,225,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+  function banner(ctx, w, h, text, sub, side) {
+    const size = Math.min(w / (text.length * .66), Math.min(w, h) * .19), band = size * (sub ? 1.95 : 1.45);
+    ctx.fillStyle = 'rgba(12,16,14,.72)';
+    ctx.fillRect(0, h / 2 - band / 2, w, band);
+    if (side) {
+      ctx.fillStyle = '#' + live.colours[side][0];
+      ctx.fillRect(0, h / 2 - band / 2, w, Math.max(3, band * .06));
+      ctx.fillRect(0, h / 2 + band / 2 - Math.max(3, band * .06), w, Math.max(3, band * .06));
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `italic 900 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, w / 2, h / 2 - (sub ? size * .28 : 0));
+    if (sub) {
+      ctx.font = `700 ${Math.max(11, size * .3)}px "Trebuchet MS", "Segoe UI", sans-serif`;
+      ctx.fillStyle = '#f3e7c4';
+      ctx.fillText(sub, w / 2, h / 2 + size * .55);
+    }
+    ctx.textAlign = 'start';
+  }
+  function confetti(ctx, w, h) {
+    for (const bit of live.confetti) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, bit.life);
+      ctx.translate(bit.x * w, bit.y * h);
+      ctx.rotate(bit.rot);
+      ctx.fillStyle = bit.colour;
+      ctx.fillRect(-3, -1.5, 6, 3);
+      ctx.restore();
+    }
+  }
   function drawPitch(ctx, w, h) {
     ctx.clearRect(0, 0, w, h);
     if (!live || !w || !h) return;
-    const horizontal = w >= h, small = Math.min(w, h), m = Math.max(8, small * .05);
+    if (live.shootout) return drawShootout(ctx, w, h);
+    const horizontal = w >= h, small = Math.min(w, h), m = Math.max(12, small * .07);
     const len = (horizontal ? w : h) - 2 * m, wid = (horizontal ? h : w) - 2 * m;
     const P = (u, v) => horizontal ? [m + u * len, m + v * wid] : [m + v * wid, m + (1 - u) * len];
     const box = (u1, v1, u2, v2) => { const [x1, y1] = P(u1, v1), [x2, y2] = P(u2, v2); return [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)]; };
-    ctx.fillStyle = '#6d935f';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#77a068';
-    for (let i = 0; i < 12; i += 2) ctx.fillRect(...box(i / 12, 0, (i + 1) / 12, 1));
-    ctx.strokeStyle = 'rgba(255,255,255,.72)';
+    const field = box(0, 0, 1, 1), apron = small * .025;
+    ctx.drawImage(stands(w, h, { x: field[0] - apron, y: field[1] - apron, w: field[2] + apron * 2, h: field[3] + apron * 2 }), 0, 0, w, h);
+    ctx.fillStyle = '#3d7a44';
+    ctx.fillRect(field[0] - apron, field[1] - apron, field[2] + apron * 2, field[3] + apron * 2);
+    ctx.fillStyle = '#4a8c50';
+    for (let i = 0; i < 14; i += 2) ctx.fillRect(...box(i / 14, 0, (i + 1) / 14, 1));
+    const shade = ctx.createRadialGradient(w / 2, h / 2, small * .2, w / 2, h / 2, Math.max(w, h) * .7);
+    shade.addColorStop(0, 'rgba(255,255,255,.07)');
+    shade.addColorStop(1, 'rgba(0,0,0,.22)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(...field);
+    ctx.strokeStyle = 'rgba(255,255,255,.78)';
     ctx.lineWidth = Math.max(1, small * .006);
-    ctx.strokeRect(...box(0, 0, 1, 1));
+    ctx.strokeRect(...field);
     ctx.beginPath(); ctx.moveTo(...P(.5, 0)); ctx.lineTo(...P(.5, 1)); ctx.stroke();
     ctx.beginPath(); ctx.arc(...P(.5, .5), wid * .14, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(...P(.5, .5), Math.max(1.5, small * .007), 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fill();
     for (const end of [0, 1]) {
       const inward = end ? -1 : 1;
       ctx.strokeRect(...box(end, .22, end + inward * .16, .78));
       ctx.strokeRect(...box(end, .37, end + inward * .055, .63));
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      const [gx, gy, gw, gh] = box(end, .44, end - inward * .02, .56);
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      const [gx, gy, gw, gh] = box(end, .44, end - inward * .025, .56);
       ctx.fillRect(gx, gy, Math.max(gw, 2), Math.max(gh, 2));
     }
+    floodlights(ctx, w, h);
     const r = Math.max(4.5, small * .028);
+    // The ball's recent path, fading out.
+    live.trail.forEach((point, i) => {
+      const [tx, ty] = P(point.u, point.v), k = (i + 1) / live.trail.length;
+      ctx.beginPath(); ctx.arc(tx, ty, r * .45 * k, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${(.28 * k).toFixed(3)})`; ctx.fill();
+    });
     for (const side of ['away', 'home']) {
-      const team = live.match[side], slots = L.formations[team.formation];
+      const team = live.match[side], slots = L.formations[team.formation], [main, trim] = live.colours[side];
       slots.forEach(([pos], slot) => {
         const [x, y] = P(...Object.values(spot(side, slot)));
+        ctx.beginPath(); ctx.ellipse(x + r * .25, y + r * .7, r * .95, r * .45, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill();
+        const carrying = live.carrier?.side === side && live.carrier.slot === slot;
+        if (carrying) { ctx.beginPath(); ctx.arc(x, y, r * 1.55, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill(); }
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = pos === 'GK' ? (side === 'home' ? '#e7b54a' : '#8fc7b9') : side === 'home' ? homeColor : awayColor;
+        ctx.fillStyle = pos === 'GK' ? (side === 'home' ? '#e7b54a' : '#8fc7b9') : '#' + main;
         ctx.fill();
-        ctx.lineWidth = Math.max(1.2, r * .28);
-        ctx.strokeStyle = live.carrier?.side === side && live.carrier.slot === slot ? '#fff' : 'rgba(255,255,255,.55)';
+        ctx.lineWidth = Math.max(1.4, r * .34);
+        ctx.strokeStyle = carrying ? '#fff' : pos === 'GK' ? '#252921' : '#' + trim;
         ctx.stroke();
       });
     }
     const [bx, by] = P(live.ball.u, live.ball.v);
-    ctx.beginPath(); ctx.arc(bx + r * .2, by + r * .25, r * .55, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(bx, by, r * .55, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + r * .2, by + r * .3, r * .55, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, r * .58, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
     ctx.lineWidth = Math.max(1, r * .16); ctx.strokeStyle = '#252921'; ctx.stroke();
     const carrier = live.carrier && live.match[live.carrier.side].lineup[live.carrier.slot];
-    if (carrier && !live.flash) {
+    if (carrier && !live.flash && !live.done) {
       const size = Math.max(10, Math.min(14, small * .035));
       ctx.font = `700 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
       const text = shortName(carrier), tw = ctx.measureText(text).width + size;
-      let lx = Math.min(w - tw - 4, Math.max(4, bx - tw / 2)), ly = by - r * 1.4 - size * 1.5;
-      if (ly < 4) ly = by + r * 1.4;
-      ctx.fillStyle = live.carrier.side === 'home' ? homeColor : awayColor;
+      let lx = Math.min(w - tw - 4, Math.max(4, bx - tw / 2)), ly = by - r * 1.6 - size * 1.5;
+      if (ly < 4) ly = by + r * 1.6;
+      ctx.fillStyle = 'rgba(12,16,14,.82)';
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(lx, ly, tw, size * 1.45, size * .4); else ctx.rect(lx, ly, tw, size * 1.45);
       ctx.fill();
+      ctx.fillStyle = '#' + live.colours[live.carrier.side][0];
+      ctx.fillRect(lx, ly + size * 1.45 - 2, tw, 2);
       ctx.fillStyle = '#fff';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, lx + size / 2, ly + size * .74);
     }
     if (live.flash) {
-      const size = Math.min(w / (live.flash.text.length * .62), small * .2);
-      ctx.font = `800 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.globalAlpha = reduced() ? 1 : Math.min(1, live.flash.t * 2);
-      ctx.lineWidth = size * .14;
-      ctx.strokeStyle = '#fff';
-      ctx.strokeText(live.flash.text, w / 2, h / 2);
-      ctx.fillStyle = live.flash.side === 'home' ? homeColor : live.flash.side === 'away' ? awayColor : '#252921';
-      ctx.fillText(live.flash.text, w / 2, h / 2);
+      banner(ctx, w, h, live.flash.text, live.flash.sub, live.flash.side);
       ctx.globalAlpha = 1;
+    }
+    confetti(ctx, w, h);
+  }
+  // The shootout is drawn from behind the penalty spot.
+  function drawShootout(ctx, w, h) {
+    const shootout = live.shootout, state = shootout.state, anim = shootout.anim;
+    const goalW = Math.min(w * .8, h * 1.45), goalH = goalW / 3, gx = (w - goalW) / 2, ground = h * .62, gy = ground - goalH;
+    ctx.drawImage(stands(w, h, null), 0, 0, w, h);
+    ctx.fillStyle = 'rgba(10,14,12,.45)';
+    ctx.fillRect(0, 0, w, h);
+    const grass = ctx.createLinearGradient(0, ground - goalH * .2, 0, h);
+    grass.addColorStop(0, '#3f7d46');
+    grass.addColorStop(1, '#55965a');
+    ctx.fillStyle = grass;
+    ctx.fillRect(0, ground - goalH * .12, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,.75)';
+    ctx.lineWidth = Math.max(1, goalW * .006);
+    ctx.beginPath(); ctx.moveTo(0, ground); ctx.lineTo(w, ground); ctx.stroke();
+    ctx.strokeRect(gx - goalW * .28, ground, goalW * 1.56, (h - ground) * .55);
+    ctx.beginPath(); ctx.ellipse(w / 2, h * .9, goalW * .012 + 2, goalW * .006 + 1, 0, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    // Net and frame.
+    ctx.fillStyle = 'rgba(255,255,255,.1)';
+    ctx.fillRect(gx, gy, goalW, goalH);
+    ctx.strokeStyle = 'rgba(255,255,255,.28)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 18; i++) { ctx.beginPath(); ctx.moveTo(gx + goalW * i / 18, gy); ctx.lineTo(gx + goalW * i / 18, ground); ctx.stroke(); }
+    for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + goalH * i / 6); ctx.lineTo(gx + goalW, gy + goalH * i / 6); ctx.stroke(); }
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(3, goalW * .018);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(gx, ground); ctx.lineTo(gx, gy); ctx.lineTo(gx + goalW, gy); ctx.lineTo(gx + goalW, ground); ctx.stroke();
+    ctx.lineCap = 'butt';
+    floodlights(ctx, w, h);
+    // Keeper: dives to the chosen side as the ball travels.
+    const next = state.done ? null : L.nextKick(state), taken = anim?.kick, side = taken ? taken.side : next ? next.side : 'home';
+    const keeperSide = other(side), k = anim ? ease(Math.min(1, anim.dur ? anim.t / (anim.dur * .75) : 1)) : 0, dive = taken ? taken.dive : 0;
+    const bodyW = goalH * .26, bodyH = goalH * .5;
+    ctx.save();
+    ctx.translate(w / 2 + dive * goalW * .3 * k, ground - bodyH * .62 - (dive ? goalH * .12 * Math.sin(k * Math.PI) : 0));
+    ctx.rotate(dive * k * 1.05);
+    ctx.fillStyle = keeperSide === 'home' ? '#e7b54a' : '#8fc7b9';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-bodyW / 2, -bodyH / 2, bodyW, bodyH, bodyW * .3); else ctx.rect(-bodyW / 2, -bodyH / 2, bodyW, bodyH);
+    ctx.fill();
+    ctx.strokeStyle = '#' + live.colours[keeperSide][0];
+    ctx.lineWidth = bodyW * .18;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-bodyW * .45, -bodyH * .3); ctx.lineTo(-bodyW * 1.05, -bodyH * .78); ctx.moveTo(bodyW * .45, -bodyH * .3); ctx.lineTo(bodyW * 1.05, -bodyH * .78); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.arc(0, -bodyH * .5 - bodyW * .42, bodyW * .36, 0, Math.PI * 2); ctx.fillStyle = '#d9b08c'; ctx.fill();
+    ctx.restore();
+    // Ball: from the spot to the target, shrinking with distance.
+    const ballR = Math.max(5, goalH * .085);
+    let bx = w / 2, by = h * .9, br = ballR;
+    if (anim) {
+      const t = ease(Math.min(1, anim.dur ? anim.t / (anim.dur * .6) : 1));
+      let tx = w / 2 + taken.aim * goalW * .34, ty = gy + goalH * .42;
+      if (taken.result === 'miss') { if (taken.aim) tx = w / 2 + taken.aim * goalW * .62; else ty = gy - goalH * .45; }
+      if (taken.result === 'save') { tx = w / 2 + dive * goalW * .27; ty = ground - bodyH * 1.05; }
+      bx += (tx - bx) * t;
+      by += (ty - by) * t;
+      br = ballR * (1 - .45 * t);
+    }
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = Math.max(1, br * .18); ctx.strokeStyle = '#252921'; ctx.stroke();
+    // Kick markers for both sides.
+    const dot = Math.max(5, Math.min(9, w * .018)), rowH = dot * 3;
+    const shown = Math.max(5, Math.ceil(state.kicks.length / 2));
+    ctx.font = `800 ${dot * 1.4}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    ctx.textBaseline = 'middle';
+    ['home', 'away'].forEach((who, row) => {
+      const y = dot * 2 + row * rowH, list = state.kicks.filter(item => item.side === who);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(who === 'home' ? 'YOU' : 'THEM', dot, y);
+      for (let i = 0; i < shown; i++) {
+        const x = dot * 7 + i * dot * 2.6, item = list[i];
+        ctx.beginPath(); ctx.arc(x, y, dot * .85, 0, Math.PI * 2);
+        if (item) { ctx.fillStyle = item.result === 'goal' ? '#5bd18f' : '#e0573f'; ctx.fill(); } else { ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      }
+    });
+    // Who is taking the kick.
+    const shooter = anim ? anim.shooter : next?.shooter;
+    if (shooter) {
+      const size = Math.max(11, Math.min(16, w * .035)), text = `${side === 'home' ? '' : live.opponent.name + ': '}${shooter.name}`;
+      ctx.font = `700 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
+      const tw = ctx.measureText(text).width + size;
+      ctx.fillStyle = 'rgba(12,16,14,.8)';
+      ctx.fillRect(w / 2 - tw / 2, h - size * 2.1, tw, size * 1.6);
+      ctx.fillStyle = '#' + live.colours[side][0];
+      ctx.fillRect(w / 2 - tw / 2, h - size * .5 - 2, tw, 2);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, w / 2, h - size * 1.3);
       ctx.textAlign = 'start';
     }
+    if (shootout.banner) banner(ctx, w, h * .7, shootout.banner.text, '', shootout.banner.side);
+    confetti(ctx, w, h);
   }
 
   // ---- Shared shell callbacks ----
@@ -964,7 +1594,7 @@
       return;
     }
     if (live?.done) endMatch();
-    else if (live) kickOff(live.opponent);
+    else if (live) kickOff(live.opponent, live.context);
   }
   function closeSheet() {
     const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : null;
@@ -984,7 +1614,13 @@
     'open-again': () => openPack(opening.tier, opening.filter),
     flip: el => reveal(Number(el.dataset.value)),
     'reveal-all': revealAll,
-    'opening-done': () => { opening = null; render('open'); },
+    'opening-done': () => {
+      opening = null;
+      if (rewardQueue.length) return showNextReward();
+      if (rewardReturn) { const back = rewardReturn; rewardReturn = null; return setView(back); }
+      render('open');
+    },
+    rewards: () => { rewardReturn = view; showNextReward(); },
     card: el => { detail = el.dataset.value; render('close'); },
     formation: el => setFormation(el.dataset.value),
     auto: autoPick,
@@ -996,6 +1632,22 @@
     'album-back': () => { const key = `cell-${albumSet.join('-')}`; albumSet = null; render(key); },
     'pack-for': el => { const [nation, era] = el.dataset.value.split('-'); filter = { nation, era }; opening = null; setView('packs'); },
     play: el => { const offer = offerList?.[Number(el.dataset.value)]; if (offer && myRating().complete) kickOff(offer); },
+    'play-mode': el => { playMode = el.dataset.value; eventOpen = null; render(`play-mode-${playMode}`); },
+    'cup-era': el => { cupEra = el.dataset.value; render(); },
+    'cup-enter': el => enterCup(el.dataset.value),
+    'cup-play': () => {
+      const next = save.cup && L.cupNext(save.cup);
+      if (next && myRating().complete) kickOff(L.cupSide(save.cup, next.rival), { mode: 'cup', knockout: next.knockout });
+    },
+    'cup-withdraw': el => confirmFirst(el, 'withdraw', () => { save.cup = null; persist(); render('play-mode-cups'); ui.announce('You withdrew from the cup.'); }),
+    'cup-close': () => { save.cup = null; persist(); render('play-mode-cups'); },
+    'event-open': el => { eventOpen = el.dataset.value; render('event-back'); },
+    'event-back': () => { const key = `event-${eventOpen}`; eventOpen = null; render(key); },
+    'event-go': el => { eventOpen = el.dataset.value; playMode = 'events'; setView('match'); },
+    'event-play': el => { const id = el.dataset.value, rating = myRating(); if (L.eventReady(save.events, id) && !save.events[id]?.won && rating.complete) kickOff(L.eventOpponent(id, rating.ovr, Math.random), { mode: 'event', event: id }); },
+    'event-pack': el => buyEventPack(el.dataset.value),
+    kick: el => kick(Number(el.dataset.value)),
+    'auto-pens': autoPens,
     shuffle: () => { offerList = null; render('shuffle'); },
     mentality: el => { if (!live || live.done) return; live.match.mentality = Number(el.dataset.value); updateLiveButtons(); },
     speed: () => { if (!live) return; live.speed = matchSpeed = live.speed === 4 ? 1 : live.speed * 2; updateLiveButtons(); },
@@ -1060,7 +1712,8 @@
     stopLive();
     save = freshSave();
     owned = new Set(save.owned);
-    opening = picker = detail = albumSet = offerList = null;
+    opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
+    rewardQueue = [];
     view = 'squad';
     persist();
     render(null);
@@ -1077,7 +1730,8 @@
       if (live) return;
       save = remote;
       owned = new Set(save.owned);
-      opening = picker = detail = albumSet = offerList = null;
+      opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
+      rewardQueue = [];
       persist(false);
       render(null);
       ui.announce('Your saved club has been restored.');

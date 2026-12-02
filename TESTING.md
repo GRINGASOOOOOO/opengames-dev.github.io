@@ -342,6 +342,62 @@ Not verified: the clubs and years are from general knowledge, not checked
 against a source (the 2025 transfers are the likeliest to be out of date);
 Firefox, Safari, and physical devices.
 
+### Football Cards: cups, penalties, special events, and a new match look (2026-12-02, later)
+
+Scope: the Match tab became Play (Friendlies, Cups, Events); four cups with
+group tables, semi-finals, a final, prizes, and a trophy cabinet; interactive
+penalty shootouts; six special events with 48 boosted event cards in their
+own finishes, objectives, challenge matches, and event packs; an Events row
+in the album; save version 4 (cup in progress, trophies, event progress); a
+floodlit stadium match view with kit colours, ball trail, confetti, score
+bug, goal timeline, and a full-time report under a compact result bar; and
+fixture cards for friendlies. The asset token stays `?v=2026-12-02`, since
+today's changes are not released yet.
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 27 tests. New ones check penalties (a
+  wrong guess scores over 90% of the time, a right side guess under 60%, a
+  keeper staying put stops most centre kicks; 300 shootouts all end with a
+  winner, alternate home first, and convert 70–86%; a scripted 3–0 ends after
+  six kicks), cups (every cup draws eight different sides with eleven
+  different people each; each group plays all twelve pairings; a club that
+  wins everything plays five matches and is champion after fifteen results;
+  a club that loses its group sees the rest played and another champion;
+  table ties fall to goal difference then goals), and events (six events of
+  eight cards; boost and id rules; same person as the base card; no evolution;
+  no player in two events except Wonderkids; never in `cards`; objectives
+  count once and from matches, evolutions, cups, and sets; the challenge side
+  contains event cards; match summaries count hat-tricks correctly).
+- While writing the cup tests, the Challenge Cup could draw the same Select or
+  All-Star side twice. It now draws seven different ones.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: the tab is labelled Play; a cup
+  costs its entry fee, a group match plays the whole round and shows “Next:
+  Group 2”, the report, and the result bar; a semi-final forced to 1–1 goes to
+  penalties (shoot controls, “Pens 0–0”, aim then dive prompts, Auto) and
+  records the penalty score; withdrawing needs two taps; the events list, an
+  event's objectives, a disabled challenge, an event pack (one event card,
+  1,200 coins, back to the event), a won challenge (headline card, event
+  marked won), the event album page, and that event cards offer no dissolve
+  or evolve. A version 1 save now upgrades to version 4. All other checks as
+  before.
+- `tests/input-browser.cjs`.
+- `tests/focus-browser.cjs`: all seven games at all seven viewports, plus
+  settings, Escape, and the mobile fullscreen fallback (run before and after
+  the final help-text change). The settings panel at 320×568 still does not
+  cover its toggle.
+- Scripted play-through at 390×844, 1440×900, 320×568, 568×320, and 844×390
+  with no console errors: friendlies, the cups list, entering a cup, a live
+  cup match, the report, an objective reward reveal, a semi-final shootout
+  with kicks and Auto, the cup after the shootout, the events list, an event
+  page, the album's event page, and an event card's details; screenshots of
+  each were reviewed. At 320×568 the score bug drops the “You” label and the
+  result text is limited to two lines so the report's score stays visible.
+
+Not verified: how the new balance feels over many real sessions (cup prizes,
+event objective pace, shootout odds are tuned by reasoning and simulation, not
+play-testing); Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
