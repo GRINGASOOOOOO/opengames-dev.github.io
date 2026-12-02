@@ -94,13 +94,18 @@
   }
   const nationName = code => L.nations[code][0];
   const cardLabel = card => `${card.name}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}`;
+  // A card's material comes from its rarity; its era adds a pattern, a
+  // watermark, and a badge. The glow behind the shirt takes the kit colour.
   function cardFace(card, extra = '') {
-    return `<span class="fc-card era-${card.era} rarity-${card.rarity} ${extra}" aria-hidden="true">
-      <span class="fc-card-ovr">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}
-      <span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span>
-      ${shirt(L.kitOf(card))}<span class="fc-card-name${card.name.length > 15 ? ' is-longer' : card.name.length > 11 ? ' is-long' : ''}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span>
-      <span class="fc-card-stats">${(card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield).map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
-    </span>`;
+    const kit = L.kitOf(card), names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield;
+    const size = card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : '';
+    return `<span class="fc-card era-${card.era} rarity-${card.rarity} ${extra}" style="--kit:#${kit.split(' ')[1]}" aria-hidden="true"><span class="fc-card-face">
+      <span class="fc-card-pattern"></span><span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
+      <span class="fc-card-side"><span class="fc-card-ovr">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}<span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span></span>
+      <span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
+      <span class="fc-card-stats">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
+      <span class="fc-card-glare"></span>
+    </span></span>`;
   }
   const particles = new Set(['van', 'de', 'di', 'da', 'dos', 'der', 'ter', 'den', 'Van', 'De', 'Di', 'Da', 'Mac', 'Le', 'La']);
   function shortName(card) {
@@ -213,11 +218,11 @@
     const formationsHTML = formationNames.map(name => `<button type="button" data-action="formation" data-value="${name}" data-key="formation-${name}" aria-pressed="${name === save.formation}">${name}</button>`).join('');
     const slotsHTML = slots.map(([pos, x, y], i) => {
       const style = `--x:${x};--y:${y}`, card = cards[i];
-      if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-slot-pos">${pos}</span><span class="fc-slot-plus" aria-hidden="true">+</span></button>`;
+      if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-token-empty" aria-hidden="true">+</span><span class="fc-token-plate" aria-hidden="true"><b>${pos}</b></span></button>`;
       const level = L.fit(card.pos, pos), chem = rating.per[i];
-      return `<button type="button" class="fc-slot fc-mini era-${card.era} rarity-${card.rarity} fit-${level}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}">
-        <span class="fc-mini-top"><b>${card.ovr}</b>${flag(card.nation)}</span><span class="fc-mini-name">${esc(shortName(card))}</span>
-        <span class="fc-mini-pos">${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</span><span class="fc-chem" aria-hidden="true">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span>
+      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}">
+        <span class="fc-token-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span><span class="fc-token-ovr" aria-hidden="true">${card.ovr}</span>${flag(card.nation, 'fc-token-flag')}
+        <span class="fc-token-plate" aria-hidden="true"><b>${esc(shortName(card))}</b><span><em>${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</em><span class="fc-chem">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span></span></span>
       </button>`;
     }).join('');
     const counts = key => { const tally = {}; cards.forEach(card => { if (card) tally[card[key]] = (tally[card[key]] || 0) + 1; }); return Object.entries(tally).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]); };
@@ -228,8 +233,9 @@
     ].join('');
     return `<div class="fc-squad">
       <div class="fc-squad-bar"><div class="fc-seg" role="group" aria-label="Formation">${formationsHTML}</div><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
-      <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}"><span class="fc-pitch-lines" aria-hidden="true"></span>${slotsHTML}</div>
-      <aside class="fc-links" aria-label="Chemistry links"><p><b>OVR ${rating.ovr}</b> · Chem ${rating.chem}/33</p><ul>${links || '<li>Pair players from the same nation, era, or club.</li>'}</ul></aside>
+      <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
+      <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}"><span class="fc-pitch-lines" aria-hidden="true"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span>${slotsHTML}</div>
+      <aside class="fc-links" aria-label="Chemistry links"><p class="fc-links-title">Links</p><ul>${links || '<li>Pair players from the same nation, era, or club.</li>'}</ul></aside>
     </div>`;
   }
   function albumView() {
@@ -246,7 +252,7 @@
     const have = list.filter(card => owned.has(card.id)).length, done = save.sets.includes(L.setKey(region, era));
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
-      : `<div class="fc-missing" role="img" aria-label="Missing: ${esc(card.name)}, ${card.pos}"><span class="fc-missing-pos">${card.pos}</span><span class="fc-missing-name">${esc(card.name)}</span><span class="fc-missing-q">?</span></div>`).join('');
+      : `<div class="fc-missing" role="img" aria-label="Missing: ${esc(card.name)}, ${card.pos}"><span class="fc-missing-shirt" aria-hidden="true">${shirt('s d6d3c8 d6d3c8')}<b>?</b></span><span class="fc-missing-pos">${card.pos}</span><span class="fc-missing-name">${esc(card.name)}</span></div>`).join('');
     return `<div class="fc-set">
       <div class="fc-set-head"><button type="button" data-action="album-back" data-key="album-back">← Album</button><p><b>${regionIcon(region)} ${esc(L.regionName(region))} ${L.eraLabel(era)}</b><span>${have} / ${list.length}${done ? ' · Complete' : ` · Complete for +${L.setBonus}`}</span></p>
       <button type="button" data-action="pack-for" data-value="${region}-${era}" data-key="pack-for">Packs</button></div>
@@ -285,7 +291,7 @@
       const clash = at < 0 && cards.some((other, j) => other && j !== picker.slot && L.person(other) === L.person(card));
       const tag = at === picker.slot ? 'Current' : at >= 0 ? 'In XI · swap' : clash ? 'Already in XI' : level === 'exact' ? '' : level === 'near' ? 'Nearby' : 'Out of position';
       return `<button type="button" class="fc-row" data-action="assign" data-value="${card.id}" data-key="row-${card.id}" ${clash || at === picker.slot ? 'disabled' : ''} aria-label="${esc(cardLabel(card))}${tag ? ', ' + tag : ''}">
-        <span class="fc-row-ovr era-${card.era} rarity-${card.rarity}" aria-hidden="true">${card.ovr}<i>${L.rarityInfo[card.rarity].gem}</i></span>
+        <span class="fc-row-ovr rarity-${card.rarity}" aria-hidden="true">${card.ovr}<i>${L.rarityInfo[card.rarity].gem}</i></span><span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
         <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}</span></span>
         <span class="fc-row-tag" aria-hidden="true">${tag}</span></button>`;
     }).join('');
@@ -299,7 +305,7 @@
     const inXI = save.xi.includes(card.id);
     return `<div class="fc-sheet-head"><b id="fc-sheet-title">${esc(card.name)}</b><button type="button" data-action="close" data-key="close">Close</button></div>
       <div class="fc-sheet-body fc-detail">${cardFace(card, 'is-big')}
-        <div class="fc-detail-info"><dl class="fc-stats">${names.map((name, i) => `<div><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl>
+        <div class="fc-detail-info"><dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl>
         <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p></div>
       </div>`;
   }
@@ -831,6 +837,25 @@
     items[next].focus();
     if (group.classList.contains('fc-tabs')) items[next].click();
   });
+  let tilted = null;
+  function tilt(card, x, y) {
+    if (tilted && tilted !== card) { tilted.classList.remove('is-tilting'); ['--rx', '--ry', '--mx', '--my'].forEach(name => tilted.style.removeProperty(name)); }
+    tilted = card;
+    if (!card) return;
+    const box = card.getBoundingClientRect(), px = (x - box.left) / box.width, py = (y - box.top) / box.height;
+    card.classList.add('is-tilting');
+    card.style.setProperty('--rx', ((.5 - py) * 16).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', ((px - .5) * 20).toFixed(2) + 'deg');
+    card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+    card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+  }
+  board.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || reduced()) return;
+    const host = event.target.closest('.fc-card-button, .fc-flip.is-open, .fc-detail .fc-card');
+    tilt(host ? (host.matches('.fc-card') ? host : host.querySelector('.fc-card')) : null, event.clientX, event.clientY);
+  });
+  board.addEventListener('pointerleave', () => tilt(null));
+
   let resetTimer = 0;
   resetButton.addEventListener('click', () => {
     if (!resetTimer) {

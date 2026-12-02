@@ -280,6 +280,19 @@ football players that depend on the team, era, and nation.”
   horizontal with controls in a side column. Slot positions are normalised to
   the pitch so 44px slots never overlap at the tested sizes; 320×568 and
   568×320 need a short internal scroll instead.
+- **Card and squad look (user review, 2026-12-02).** The user asked for a better
+  squad and “cooler” cards, so the first pastel, era-coloured cards were
+  replaced. A card's material now comes from its rarity: stone (Common), ice
+  blue (Rare), holographic violet (Epic, slow shifting sheen), and gold foil
+  (Legend, sweeping shine and gold rating), on an original chamfered shape.
+  The era still shows on every card as a pattern, a large watermark, and a
+  coloured badge, and the shirt sits in a glow of its kit colour. With a mouse,
+  cards tilt and catch the light; reduced motion turns tilt, sheen, and reveal
+  animations off. The squad is a floodlit pitch with penalty areas, and each
+  player is a kit shirt with the rating printed like a squad number, a flag,
+  and a name plate in the card's material; Epic and Legend players get a soft
+  halo. These richer colours are a deliberate exception to the collection's
+  muted palette (D03), limited to the cards themselves.
 - **Names and art.** Player names, nations, and clubs are factual references;
   ratings are this game's opinion. Shirts are kit colours and simple patterns
   (stripes, hoops, sash) on an original shirt outline; flags are simplified

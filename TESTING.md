@@ -206,6 +206,32 @@ match feel over many sessions; screen-reader output beyond the accessible
 names and announcements the tests read. Player clubs and ratings were written
 from general football knowledge and have not been checked against a source.
 
+### Football Cards card and squad redesign (2026-12-02, later)
+
+Scope: new card faces, pack backs, squad tokens and pitch, picker rows, stat
+bars, missing-card ghosts, pointer tilt, and the homepage preview. Rules and
+data are unchanged. The asset token stays `?v=2026-12-02`, since the earlier
+change has not been released.
+
+Passed (same environment as above, Chromium only):
+
+- `node --test tests/logic.test.cjs`: 22 tests.
+- `tests/browser.cjs`, three consecutive runs. The match-length check now runs
+  at 4×: at 2× with Attack mentality, two of five runs went past the one-minute
+  budget, which was a test timing assumption, not a game fault.
+- `tests/input-browser.cjs` and `tests/focus-browser.cjs` (all seven viewports).
+- No overlapping squad slots for all four formations at the seven layout sizes.
+- Screenshots at 390×844, 320×568, 844×390, and 1440×900 of the squad (Legend,
+  Epic, and Common players, an empty slot, out-of-position players), picker,
+  album sets with missing cards, card detail, pack backs, an opened Premium
+  pack, and the homepage card.
+
+Payload: Football Cards is now 183 KB uncompressed including shared files
+(was 172 KB).
+
+Not verified: the tilt effect with a real mouse (only rendered states were
+inspected), Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

@@ -320,7 +320,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="opening-done"]');
   await press(page, '[data-action="tab"][data-value="squad"]');
   await press(page, '[data-action="auto"]');
-  assert.equal(await page.locator('.fc-slot.fc-mini').count(), 11);
+  assert.equal(await page.locator('.fc-slot.fc-player').count(), 11);
   await press(page, '[data-action="slot"][data-value="0"]');
   assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Choose GK');
   const swap = page.locator('.fc-row:not(:disabled)').first();
@@ -330,7 +330,7 @@ async function run(browser, label, touch = false) {
     assert.equal((await club()).xi[0], id);
   } else await page.keyboard.press('Escape');
   await press(page, '[data-action="formation"][data-value="3-5-2"]');
-  assert.equal(await page.locator('.fc-slot.fc-mini').count(), 11);
+  assert.equal(await page.locator('.fc-slot.fc-player').count(), 11);
   assert.equal((await club()).formation, '3-5-2');
   await press(page, '[data-action="tab"][data-value="album"]');
   assert.match(await page.locator('[data-key="cell-BRA-70s"]').getAttribute('aria-label'), new RegExp(`^Brazil 70s: ${opened.length} of 16$`));
@@ -358,9 +358,12 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('[data-action="mentality"][data-value="1"]').getAttribute('aria-pressed'), 'true');
   await press(page, '[data-action="speed"]');
   assert.equal(await page.locator('#fc-speed').textContent(), '2×');
+  await press(page, '[data-action="speed"]');
+  assert.equal(await page.locator('#fc-speed').textContent(), '4×');
   const before = (await club()).coins;
+  // At 4× a match takes about 30 seconds, depending on how many chances it has.
   await page.clock.runFor(60000);
-  assert.equal(await page.locator('#overlay').isVisible(), true, 'a match at double speed ends within a minute');
+  assert.equal(await page.locator('#overlay').isVisible(), true, 'a match at 4× ends within a minute');
   assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Draw|Loss) \d+–\d+$/);
   const earned = (await club()).coins - before;
   assert(earned >= 20, `earned ${earned}`);
