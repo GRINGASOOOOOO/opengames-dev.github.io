@@ -521,6 +521,30 @@ take-ons there.
   do not jockey in matches: in testing it cut your shots from about 15 a
   match to about 4.
 
+## D20 — Football Striker: saves to your Claude account on claude.ai (added 2026-12-02)
+
+**Decision:** The user plays the single-file copies sent to them, and said
+"It's still not saving directly I want it to do that": each new file started
+without their career, and a save code is a manual step. The game is now also
+published at the user's existing claude.ai page, built by
+`tools/build-single-file.py --claude`, with `tools/claude-cloud-save.js` added.
+On claude.ai that script keeps the career in the viewer's own private document
+(`data/users/<id>/football-striker`, the page's `db` and `user` capabilities),
+compressed, written at most every 15 seconds while it changes and at once when
+the page is hidden or closed. On opening, the newer of that copy and the
+browser's own save wins (the game now stamps `savedAt` on each real change);
+the title screen waits up to 6 seconds for the account check and then says the
+career saves automatically. Updating the page at the same address keeps the
+career. Anywhere else (the site, `file://`) the script does nothing; the game
+only announces saves through `football-striker:saved` events and accepts a
+newer career through `football-striker:load`, so the site stays static with no
+backend. The user's choice to put the real-names version on that page
+replaces the earlier hold-back (it had the made-up names).
+
+The single-file build is the only build step and is not needed for the site.
+Save codes stay for moving a career anywhere else; the claude.ai page hides
+"Save as file" because its viewer blocks downloads.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

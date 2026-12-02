@@ -458,3 +458,28 @@ instructions, three new Node tests, docs. Asset token `2026-12-02.1`.
 
 Not verified: how the drills feel by hand on a phone (two-thumb take-on, the
 aim ring by tap), Safari, Firefox and physical devices.
+
+## Football Striker saving to your Claude account (2026-12-02, later)
+
+Changes: save events and a `savedAt` stamp in `game.js`, the account check on
+the title screen, `tools/claude-cloud-save.js` and `tools/build-single-file.py`,
+docs. Asset token `2026-12-02.2`. Published to the user's claude.ai page
+(versions 3 and 4) with the `db` and `user` capabilities.
+
+- `node --test tests/logic.test.cjs`: 32 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors. The focus and input suites were not rerun: the site's layout and
+  controls did not change.
+- Scripted check (not committed), Chromium, of the claude.ai build wrapped as
+  the viewer wraps it, with a stand-in for the viewer's `db` and `user`
+  capabilities: a device with a career writes it to the account (1.7 KB,
+  compressed); a fresh device with nothing saved loads it from the account;
+  walking in the city updates the account copy when the page is hidden; an
+  older copy on a device is replaced by the newer account copy and does not
+  overwrite it; with browser storage blocked, the career still comes back
+  from the account. No page errors.
+
+Not verified: the real claude.ai storage (the account copy only exists once the
+user opens the page; the stand-in follows the documented calls), the Claude
+mobile app, other people viewing the page (only the owner, or people at
+Contributor or above, can write), and Safari and Firefox.

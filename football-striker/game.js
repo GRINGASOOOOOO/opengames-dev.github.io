@@ -34,12 +34,23 @@
   const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
 
   // ---------- Saving ----------
+  // The career's own content, without its save time (to tell a real change from a repeat save).
+  const bodyOf = c => { const { savedAt, ...rest } = c; void savedAt; return JSON.stringify(rest); };
+  let lastBody = '';
   function save() {
     if (!career) return;
     if (pl && world && !pl.car) Object.assign(career.world, { x: Math.round(pl.x), y: Math.round(pl.y), dir: pl.dir });
-    OG.storage.set(SAVE_KEY, JSON.stringify(career));
+    const body = bodyOf(career);
+    if (body !== lastBody || !career.savedAt) { career.savedAt = Date.now(); lastBody = body; }
+    const json = JSON.stringify(career);
+    OG.storage.set(SAVE_KEY, json);
+    announceSave(json);
     syncStats();
   }
+  // A page host that keeps saves somewhere else as well (the claude.ai page keeps them in your Claude
+  // account) listens for each save, and can hand a newer career back with a football-striker:load event.
+  function announceSave(json) { try { window.dispatchEvent(new CustomEvent('football-striker:saved', { detail: json })); } catch { /* no events: nothing to tell */ } }
+  let cloud = null, cloudWait = 0;
   function load() { return L.validate(OG.storage.get(SAVE_KEY, '')); }
   // Some browser views (private windows, embedded previews) refuse to store anything.
   const storageOK = (() => {
@@ -308,8 +319,10 @@
     text('STRIKER', 320, 154, { size: 72, color: C.gold, align: 'center' });
     text('Build a player. Explore the world. Learn from legends.', 320, 180, { size: 13, color: C.chalk, align: 'center' });
     text('Unofficial fan game · real names used for fun · not endorsed by any player, club or league', 320, 352, { size: 9, color: '#f4f2e8aa', align: 'center' });
-    const warn = !storageOK ? 'This browser view cannot keep saves. Use Save code to keep your career.' : unreadable ? 'This version could not open your old save. It is kept safe on this device.' : '';
-    if (warn && !scr.confirm) { panel(110, 336 - 22, 420, 18, { fill: '#23352de6', stroke: 'transparent', radius: 6 }); text(warn, 320, 327, { size: 9, color: C.gold, align: 'center', max: 410 }); }
+    const checking = cloud === 'checking' && performance.now() < cloudWait;
+    const synced = cloud === 'on' || cloud === 'saving' || cloud === 'saved';
+    const warn = checking ? 'Looking for your saved career…' : synced ? 'Your career saves automatically to your Claude account.' : !storageOK ? 'This browser view cannot keep saves. Use Save code to keep your career.' : unreadable ? 'This version could not open your old save. It is kept safe on this device.' : '';
+    if (warn && !scr.confirm) { panel(110, 336 - 22, 420, 18, { fill: '#23352de6', stroke: 'transparent', radius: 6 }); text(warn, 320, 327, { size: 9, color: synced ? C.chalk : C.gold, align: 'center', max: 410 }); }
     if (scr.confirm) {
       panel(170, 200, 300, 120, { fill: '#f8f7f2f5' });
       wrap('Start a new career? Your current career is replaced (Save code can bring it back).', 190, 228, 260, 16, { size: 12 });
@@ -319,9 +332,9 @@
     }
     const saved = career;
     if (saved) {
-      button('continue', 220, 202, 200, 50, 'Continue career', { primary: true, sub: `${saved.name} · ${saved.playPos} · ${L.ovr(saved)} OVR`, onPress: continueCareer });
-      button('new', 220, 260, 200, 38, 'New career', { onPress: () => { scr.confirm = true; focusId = 'cancel'; } });
-    } else button('new', 220, 214, 200, 50, 'New career', { primary: true, sub: 'Create your player', onPress: startCreate });
+      button('continue', 220, 202, 200, 50, 'Continue career', { primary: true, disabled: checking, sub: `${saved.name} · ${saved.playPos} · ${L.ovr(saved)} OVR`, onPress: continueCareer });
+      button('new', 220, 260, 200, 38, 'New career', { disabled: checking, onPress: () => { scr.confirm = true; focusId = 'cancel'; } });
+    } else button('new', 220, 214, 200, 50, 'New career', { primary: true, disabled: checking, sub: checking ? 'Checking for a saved career' : 'Create your player', onPress: startCreate });
     button('savecode', 526, 10, 104, 26, 'Save code', { size: 11, dark: true, onPress: () => openSaveCode('title') });
   }
   function continueCareer() {
@@ -1596,11 +1609,14 @@
     if (!ok) { codeBox.focus(); codeBox.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
     saveStatus.textContent = ok ? 'Copied! Paste it somewhere safe, like your Notes app.' : 'Select all the text in the box and copy it.';
   }
-  function useCareer(next, note) {
+  function useCareer(next, note, fromHost) {
     keepBackup();
     career = next; world = null; pl = null; match = null; dialog = null;
     if (career.pendingSeason && !seasonOver()) delete career.pendingSeason;
+    if (!fromHost || !career.savedAt) career.savedAt = Date.now();
+    lastBody = bodyOf(career);
     OG.storage.set(SAVE_KEY, JSON.stringify(career));
+    announceSave(JSON.stringify(career));
     unreadable = false;
     syncStats();
     go('title', { focus: 'continue' });
@@ -1866,6 +1882,19 @@
   window.addEventListener('pagehide', () => { if (career) save(); });
 
   career = load();
+  if (career) lastBody = bodyOf(career);
+  window.addEventListener('football-striker:cloud', event => {
+    cloud = event.detail && event.detail.state;
+    if (cloud === 'checking') cloudWait = performance.now() + 6000;
+    if (scr.name === 'title') view.draw();
+  });
+  // The host's copy wins when it is newer and you are not in the middle of playing.
+  window.addEventListener('football-striker:load', event => {
+    const next = event.detail && event.detail.json ? L.validate(event.detail.json) : null;
+    const newer = next && (!career || (next.savedAt || 0) > (career.savedAt || 0));
+    if (newer && (!career || scr.name === 'title' || scr.name === 'create')) useCareer(next, `Career loaded from your Claude account: ${next.name}`, true);
+    else if (career) announceSave(JSON.stringify(career));
+  });
   {
     const raw = OG.storage.get(SAVE_KEY, '');
     if (raw && !career) { unreadable = true; if (!OG.storage.get(KEPT_KEY, '')) OG.storage.set(KEPT_KEY, raw); }

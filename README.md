@@ -60,7 +60,10 @@ Only sound preference, selected difficulty, per-difficulty best scores, and the
 Football Striker career save (with a backup of the career it last replaced) are
 stored locally. Football Striker's Save code screen (title screen, or phone →
 Settings) turns the career into a text code you can copy, or save as a file, and
-paste into another copy or version of the game; nothing is uploaded. Storage and audio failures do not prevent play. There are no
+paste into another copy or version of the game; nothing is uploaded from the
+site. `tools/build-single-file.py` packages the game as one HTML file; its
+claude.ai version also keeps the career in the player's Claude account (see
+D20 in the decision record). Storage and audio failures do not prevent play. There are no
 cookies, analytics, external fonts, CDN assets, APIs, or runtime dependencies.
 
 ## Deploy to GitHub Pages

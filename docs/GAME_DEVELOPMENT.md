@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-02.1`, on every page (homepage and source page included). When any
+`?v=2026-12-02.2`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -102,7 +102,13 @@ career or a loaded save code) and `opengames:football-striker:career-unreadable`
 Striker's save codes are its career JSON, deflate-compressed where the browser
 has `CompressionStream` and base64-encoded, after a `FSZ1:` (or plain `FS1:`)
 marker; decoding accepts either, with or without the title line, or raw save
-JSON, and always goes through `StrikerLogic.validate`. Helpers do not
+JSON, and always goes through `StrikerLogic.validate`. Each real change to
+the career also stamps `savedAt` and fires a `football-striker:saved` window
+event with the saved JSON; a host can answer with `football-striker:load`
+(`{ json }`, taken only when newer and on the title or creation screen) and
+report its state with `football-striker:cloud` (`checking`, `on`, `saving`,
+`saved`, `off`). Only the claude.ai build (`tools/build-single-file.py
+--claude`, see D20) listens. Helpers do not
 save game sessions. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
