@@ -264,6 +264,84 @@ Passed (Chromium only, as above):
 Not verified: syncing between two real devices, Firefox, Safari, and physical
 devices.
 
+### Football Cards career versions and career evolution (2026-12-02, later)
+
+Scope: 163 new career versions (1,343 cards; 153 players with more than one),
+an optional year per card, club-suffixed ids for same-era versions, career
+evolution replacing +1 levels, save version 3 with a refund for levels bought
+under version 2, squad and Lab evolve markers, and the career path in card
+details.
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 24 tests. The evolution test now checks
+  Santos → Barcelona → PSG Neymar ordering and ids, an 8 XP / 300 essence
+  evolution, Barcelona as Neymar's peak, Sporting → Manchester United → Real
+  Madrid for Cristiano Ronaldo, a lower version being skipped (Ajax → Arsenal
+  Bergkamp), and for every evolvable card: same person, later or equal year,
+  higher rating. Every card's year falls inside its era.
+- `tests/browser.cjs`, twice in a row: a version 2 save with two Common levels
+  gets 90 essence back; Santos Neymar with 9 XP shows as ready in the squad,
+  evolves into Barcelona Neymar in the same XI slot with 1 XP carried over,
+  and the detail shows “Evolved from Santos Neymar · 84” and a three-step
+  career. Crafting, dissolving, match XP, and remote restore as before.
+- `tests/input-browser.cjs` and the squad overlap check.
+- Screenshots at 390×844 of the squad marker, the Lab list, the career path
+  before and after evolving.
+
+Partly run: `tests/focus-browser.cjs` passed at 1440×900, 768×1024, 800×600,
+and 390×844, then stalled at 320×568 waiting for a fullscreen change and was
+stopped. (This section first said the suite passed; that was wrong. The
+cause was found and fixed in the next section.)
+
+Not verified: the accuracy of every added club and year against a source,
+Firefox, Safari, and physical devices.
+
+### Football Cards: more players (2026-12-02, later)
+
+Scope: 1,182 new cards (1,343 to 2,525, about 1,760 players), eleven new
+World nations with flags (Russia, Iceland, Greece, Mali, Guinea, Togo, South
+Africa, Iran, Saudi Arabia, China, Costa Rica), 47 new club kits, and new
+career versions for existing players (516 players now have more than one
+version, up from 153; 509 cards can evolve, up from 163). Also: an optional
+position and scale for the `plus` flag drawing (Greece's cross), a smaller
+name size for names over 18 characters, and a shorter settings hint. The
+asset token stays `?v=2026-12-02`, since today's changes are not released yet.
+
+Passed (Chromium only):
+
+- A merge check: no repeated ids, every existing card keeps its id and data,
+  every year falls inside its era, every position is valid, and every club
+  has its own kit. 130 drafted versions that were already in the game were
+  dropped. Careers were reviewed for order; drafts that would have listed a
+  later club before an earlier one were re-dated or dropped. 12 existing
+  cards gain an evolution, and Flamengo Vinícius Jr. now evolves into a 2019
+  Real Madrid version before the ’20s one.
+- `node --test tests/logic.test.cjs`: 24 tests. The data test also checks
+  that every club has its own kit and that there are more than 2,400 cards;
+  the career test expects Neymar's five versions (Santos, Barcelona, PSG,
+  Al-Hilal, Santos) and more than 450 evolvable cards.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: the Neymar career path in card
+  details now has five steps; the other Football Cards checks are unchanged.
+- `tests/input-browser.cjs`.
+- `tests/focus-browser.cjs`: all seven games at all seven viewports, plus
+  settings, Escape, and the mobile fullscreen fallback.
+- Every one of the 2,525 card names fits its card at 320×568 with no
+  ellipsis (every album set opened with every card owned). The World ’00s
+  set (130 cards) opens in about 0.35 s. Screenshots of that set at 390×844
+  and 1440×900, and of the new flags.
+- The playable page was rebuilt and republished. A local copy opened a pack
+  with no console errors, and the fake-store sync check passed.
+
+Found and fixed: the longer settings hint from the career update made the
+settings panel at 320×568 tall enough to cover its own toggle, so tapping the
+toggle could not close it, and `tests/focus-browser.cjs` stalled there. The
+hint is shorter now and the panel no longer covers the toggle.
+
+Not verified: the clubs and years are from general knowledge, not checked
+against a source (the 2025 transfers are the likeliest to be out of date);
+Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

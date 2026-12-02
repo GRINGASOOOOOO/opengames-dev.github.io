@@ -233,12 +233,23 @@ still works over `file://`.
 game where there are card packs depending on era and country, and the cards are
 football players that depend on the team, era, and nation.”
 
-- **Cards.** About 1,180 cards in `players.js`, one line per nation and era:
-  name, position, club, rating. Ten featured nations (Brazil, Argentina,
-  Germany, Italy, France, England, Spain, Netherlands, Portugal, Uruguay) and a
-  World pool for everyone else, across seven eras (’60s, which also holds late
-  ’50s players, to ’20s). A player can have one card per era, often with a
-  different club or position (Beckenbauer ’60s CM, ’70s CB). Rarity comes from
+- **Cards.** About 2,530 cards in `players.js` (about 1,760 players from 69
+  nations, 217 clubs, each with its own kit), one line per nation and era:
+  name, position, club, rating, and an optional year. Ten featured nations
+  (Brazil, Argentina, Germany, Italy, France, England, Spain, Netherlands,
+  Portugal, Uruguay) and a World pool for everyone else, across seven eras
+  (’60s, which also holds ’50s players, to ’20s). A player can have several
+  versions: one per era (Beckenbauer ’60s CM, ’70s CB) and, since the career
+  update, several clubs within an era (Santos and Barcelona Neymar in the
+  ’10s). 516 players have more than one version, and 509 cards can evolve.
+  The “more players” update roughly doubled the set and added Russia,
+  Iceland, Greece, Mali, Guinea, Togo, South Africa, Iran, Saudi Arabia,
+  China, and Costa Rica to the World pool. The year orders a career
+  (default: the middle of the era). A move in 2025 is dated 2026 (Isak at
+  Liverpool) when the earlier ’20s card uses the default year of 2025, so the
+  career stays in order. A second version in the same era gets the
+  club in its id, and new versions are appended, so existing card ids and
+  saves never change. Rarity comes from
   the rating: Common ≤81, Rare 82–85, Epic 86–89, Legend 90+, shown by border
   colour and a symbol (● ◆ ▲ ★), not colour alone. Card stats are generated from
   position and rating with a name-seeded random source, so they are stable.
@@ -268,10 +279,11 @@ football players that depend on the team, era, and nation.”
   “Win 2–1” / “Draw” / “Loss” with the opponent and coins.
 - **Persistence (exception to D08).** `opengames:football-cards:save` holds a
   versioned JSON club: coins, essence, owned card ids, formation, XI, paid set
-  bonuses, record, per-card XP and evolution levels, and `savedAt`. Version 2
-  added the crafting and evolution fields; a version 1 save is upgraded in
-  place, so an update never resets a club, and any future format change must
-  do the same. It is validated on load (unknown ids, duplicate people, and bad
+  bonuses, record, per-card XP, and `savedAt`. Version 2 added the crafting
+  fields; version 3 replaced +1 evolution levels with career evolution and
+  refunds the essence spent on levels. Older saves are upgraded in place, so
+  an update never resets a club, and any future format change must do the
+  same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays
   normally for the session when storage is unavailable. Every save is also
   announced as a `football-cards:saved` window event, and a host page may offer
@@ -291,18 +303,27 @@ football players that depend on the team, era, and nation.”
   568×320 need a short internal scroll instead.
 - **Crafting and evolution (user request, 2026-12-02).** A Lab tab adds
   essence (✦), earned from duplicates (10 / 25 / 60 / 150 by rarity), from
-  dissolving spare cards (15 / 40 / 100 / 300), and from matches (10 win,
-  5 draw, 2 loss). Crafting makes any missing card for 60 / 160 / 400 / 1,200;
+  dissolving spare cards (15 / 40 / 100 / 300), and from matches (15 win,
+  8 draw, 3 loss). Crafting makes any missing card for 60 / 160 / 400 / 1,200;
   missing album cards show their price and open a Craft button. Dissolving
-  needs a second tap, never touches players in the XI or evolved cards, and
+  needs a second tap, never touches players in the XI, and
   keeps at least 11 cards; a set bonus is paid once even if a set is broken and
-  completed again. Evolution: each starter earns XP per match (1 for playing,
-  1 for a win, 2 per goal, 1 per assist). Three levels at 3, 8, and 15 XP each
-  add 1 to the rating and every stat for 30–480 essence by rarity. An evolved
-  card can cross into the next rarity's look, carries an EVO badge with stars,
-  and at level 3 gets a prismatic frame; its essence values stay those of its
-  original rarity. Evolved ratings count everywhere in your own club (OVR,
-  chemistry, matches); opponents use base cards.
+  completed again.
+- **Career evolution (user clarification, 2026-12-02).** The user explained
+  that evolving means “Santos Neymar evolving to Barcelona Neymar”, so the
+  first design (three +1 rating levels with an EVO badge) was replaced. A card
+  evolves into the same player's next later version with a higher rating;
+  lower versions in between are skipped (Ajax Bergkamp becomes Arsenal
+  Bergkamp, not Inter), and late-career, lower-rated versions come only from
+  packs or crafting. Each starter earns XP per match (1 for playing, 1 for a
+  win, 2 per goal, 1 per assist). An evolution needs 4 + half the rating gap
+  in XP and 2.5% of the target's craft price in essence (20 / 40 / 100 / 300),
+  and cannot run if the target is already in the club. The card is replaced
+  in the collection and the XI slot, and spare XP carries over, so Sporting
+  Cristiano Ronaldo can climb to Manchester United and then Real Madrid.
+  Squad players who are ready show a green arrow; the card detail shows the
+  whole career as tappable steps. Match essence rose to 15 / 8 / 3 with the
+  new costs.
 - **Card and squad look (user review, 2026-12-02).** The user asked for a better
   squad and “cooler” cards, so the first pastel, era-coloured cards were
   replaced. A card's material now comes from its rarity: stone (Common), ice

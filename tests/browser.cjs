@@ -333,7 +333,7 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-slot.fc-player').count(), 11);
   assert.equal((await club()).formation, '3-5-2');
   await press(page, '[data-action="tab"][data-value="album"]');
-  assert.match(await page.locator('[data-key="cell-BRA-70s"]').getAttribute('aria-label'), new RegExp(`^Brazil 70s: ${opened.length} of 16$`));
+  assert.match(await page.locator('[data-key="cell-BRA-70s"]').getAttribute('aria-label'), new RegExp(`^Brazil 70s: ${opened.length} of ${await page.evaluate(() => FootballLogic.setCards('BRA', '70s').length)}$`));
   await press(page, '[data-key="cell-BRA-70s"]');
   assert.equal(await page.locator('.fc-set .fc-card-button').count(), opened.length);
   await press(page, '[data-action="tab"][data-value="match"]');
@@ -412,33 +412,50 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   let lab = await club();
-  assert.equal(lab.v, 2);
+  assert.equal(lab.v, 3);
   assert.equal(lab.coins, 2345);
   assert.equal(lab.owned.length, 13);
   assert.deepEqual(lab.record, { w: 2, d: 0, l: 1 });
   assert.equal(lab.essence, 0);
-  // Lab: evolve a player with enough XP, craft a missing card, dissolve a spare with two taps.
+  // Version 2's +1 levels are refunded as essence (30 + 60 for two Common levels).
   await page.evaluate(() => {
     const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
-    save.essence = 500; save.xp = { [save.xi[9]]: 3 }; save.savedAt = Date.now();
+    save.v = 2; save.essence = 410; save.evo = { [save.xi[9]]: 2 }; save.savedAt = Date.now();
     localStorage.setItem(key, JSON.stringify(save));
   });
   await page.reload();
   await page.clock.runFor(40);
-  await press(page, '[data-action="tab"][data-value="lab"]');
-  const striker = (await club()).xi[9];
-  await press(page, `[data-action="evolve"][data-value="${striker}"]`);
   lab = await club();
-  assert.equal(lab.evo[striker], 1);
-  assert.equal(lab.essence, 470);
-  assert.match(await page.locator(`[data-key="lab-card-${striker}"]`).getAttribute('aria-label'), /evolution 1 of 3$/);
+  assert.equal(lab.essence, 500);
+  assert.equal(lab.evo, undefined);
+  // Career evolution: Santos Neymar with 8 XP evolves into Barcelona Neymar in the same XI slot.
+  await page.evaluate(() => {
+    const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
+    save.owned.push('bra-10s-neymar-santos'); save.xi[8] = 'bra-10s-neymar-santos'; save.xp = { 'bra-10s-neymar-santos': 9 }; save.savedAt = Date.now();
+    localStorage.setItem(key, JSON.stringify(save));
+  });
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="squad"]');
+  assert.match(await page.locator('[data-key="slot-8"]').getAttribute('aria-label'), /Santos.*ready to evolve$/);
+  await press(page, '[data-action="tab"][data-value="lab"]');
+  await press(page, '[data-action="evolve"][data-value="bra-10s-neymar-santos"]');
+  lab = await club();
+  assert(!lab.owned.includes('bra-10s-neymar-santos'));
+  assert(lab.owned.includes('bra-10s-neymar'));
+  assert.equal(lab.xi[8], 'bra-10s-neymar');
+  assert.equal(lab.xp['bra-10s-neymar'], 1, 'spare XP carries over');
+  assert.equal(lab.essence, 200);
+  assert.equal(await page.locator('.fc-evolved-from').textContent(), 'Evolved from Santos Neymar · 84');
+  assert.equal(await page.locator('.fc-career-step').count(), 5, 'Santos, Barcelona, PSG, Al-Hilal, Santos');
+  await page.keyboard.press('Escape');
   await press(page, '[data-action="lab-mode"][data-value="craft"]');
   await press(page, '[data-action="lab-nation"][data-value="BRA"]');
   await press(page, '[data-action="lab-era"][data-value="70s"]');
   await press(page, '[data-action="craft"][data-value="bra-70s-everaldo"]');
   lab = await club();
   assert(lab.owned.includes('bra-70s-everaldo'));
-  assert.equal(lab.essence, 410);
+  assert.equal(lab.essence, 140);
   assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Everaldo');
   await page.keyboard.press('Escape');
   await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
@@ -447,14 +464,14 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="dissolve"][data-value="bra-70s-zico"]');
   lab = await club();
   assert(!lab.owned.includes('bra-70s-zico'));
-  assert.equal(lab.essence, 510);
+  assert.equal(lab.essence, 240);
   // Matches pay essence and give every starter XP.
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play"][data-value="0"]');
   await press(page, '[data-action="skip"]');
   assert.match(await page.locator('#overlay-message').textContent(), /\+\d+ essence/);
   lab = await club();
-  assert(lab.essence > 510);
+  assert(lab.essence > 240);
   assert(lab.xi.filter(Boolean).every(id => lab.xp[id] >= 1));
   await press(page, '#overlay-action');
   // A host page's newer copy replaces the club; an older copy is ignored.
@@ -466,7 +483,7 @@ async function run(browser, label, touch = false) {
   assert.notEqual(await offer(-1000), 3242);
   assert.equal(await offer(1000), 5242);
   assert.equal(await page.locator('#coins').textContent(), '5,242');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrade, Lab crafting/dissolving/evolution, match XP, and remote restore passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, and remote restore passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

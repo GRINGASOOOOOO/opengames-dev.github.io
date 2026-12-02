@@ -63,16 +63,16 @@
 .fc-card-name { max-width: 100%; font-size: 9.6cqw; font-weight: 900; text-transform: uppercase; letter-spacing: .2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc-card-name.is-long { font-size: 8cqw; }
 .fc-card-name.is-longer { font-size: 6.6cqw; }
+.fc-card-name.is-longest { font-size: 5.7cqw; letter-spacing: 0; }
 .fc-card-club { max-width: 100%; font-size: 6cqw; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc-card-stats { position: absolute; left: 7cqw; right: 6cqw; top: 96cqw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4cqw 2cqw; }
 .fc-card-stats > span { display: flex; align-items: baseline; gap: 1.2cqw; font-size: 5.6cqw; letter-spacing: .3cqw; color: var(--soft); }
 .fc-card-stats b { font-size: 8.6cqw; font-weight: 900; letter-spacing: 0; color: var(--ink2); }
 .fc-card-glare { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff59, transparent 48%); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .fc-card.is-tilting .fc-card-glare { opacity: 1; }
-/* Evolution: a prismatic EVO badge with one star per level; a fully evolved card gets a prismatic frame. */
-.fc-card-evo { position: absolute; left: 50%; top: 66.5cqw; z-index: 1; transform: translateX(-50%); padding: .6cqw 2.6cqw; border-radius: 3cqw; background: linear-gradient(90deg, #ff8ad8, #8ad8ff, #b8ff8a, #ffe08a); color: #1b1a16; font-size: 5.6cqw; font-weight: 900; letter-spacing: .4cqw; white-space: nowrap; box-shadow: 0 .6cqw 1.6cqw #0006; }
-.fc-card.evo-3 { background: conic-gradient(from 30deg, #ff8ad8, #8ad8ff, #b8ff8a, #ffe08a, #ff8ad8); }
-.fc-player.is-evolved .fc-token-ovr::after { content: '★'; margin-left: 1px; font-size: .55em; vertical-align: .55em; color: #9fe7ff; }
+/* Career evolution: squad players ready to evolve carry a green arrow. */
+.fc-token-up { position: absolute; z-index: 2; left: -4%; top: -6%; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #2f9d55; color: #fff; font-size: 9px; line-height: 1; box-shadow: 0 0 0 2px #fff, 0 0 10px #5fdc84; animation: fc-pulse 1.6s ease-in-out infinite; }
+@keyframes fc-pulse { 50% { translate: 0 -2px; box-shadow: 0 0 0 2px #fff, 0 0 16px #5fdc84; } }
 
 /* Packs */
 .fc-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -226,8 +226,17 @@
 .fc-evo { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: #efeee7; }
 .fc-detail-info .fc-evo p { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .fc-evo p > span:last-child { margin-left: auto; color: var(--muted); font-size: 12px; }
-.fc-board .fc-stars { color: #c48b16; letter-spacing: 1px; }
-.fc-board .fc-stars i { font-style: normal; color: #25292133; }
+.fc-career-path { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; }
+.fc-career-path li { display: flex; align-items: center; }
+.fc-career-path li + li::before { content: '→'; margin: 0 5px; color: var(--muted); font-size: 12px; }
+.fc-career-step { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; background: #fffdf8; text-align: left; font-size: 12px; line-height: 1.15; }
+.fc-career-step .fc-row-ovr { flex: 0 0 34px; height: 34px; font-size: 14px; }
+.fc-career-club { max-width: 120px; }
+.fc-career-step small { font-weight: 400; color: var(--muted); }
+.fc-career-step.is-current { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.fc-career-step.is-next { border-color: #2f9d55; background: #eaf6ee; }
+.fc-career-step:not(.is-owned):not(.is-current):not(.is-next) { opacity: .62; }
+.fc-detail-info .fc-evolved-from { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: linear-gradient(90deg, #e3f4e8, #efe6fb); color: #2b6a43; font-weight: 700; }
 .fc-xp { display: block; height: 6px; border-radius: 3px; background: #25292118; overflow: hidden; }
 .fc-xp i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8ad8ff, #b88ae0); }
 .fc-board .is-armed { background: #b8321f; border-color: #b8321f; color: #fff; }
@@ -378,4 +387,5 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-card-face::after { animation: none !important; background-position: 50% 50% !important; }
   .fc-card { transform: none !important; }
   .fc-flip.is-open .fc-teaser { display: none; }
+  .fc-token-up { animation: none; }
 }

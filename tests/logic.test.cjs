@@ -299,8 +299,9 @@ test('Football card data is complete, unique, and every album set has players', 
     assert.equal(card.stats.length, 6);
     assert(card.stats.every(value => value >= 25 && value <= 99));
     assert.match(Football.kitOf(card), /^[svhxdclb] [0-9a-f]{3,6} [0-9a-f]{3,6}$/);
+    assert(Football.data.clubs[card.club], `${card.id} has no kit for ${card.club}`);
   }
-  assert(Football.cards.length > 1000);
+  assert(Football.cards.length > 2400);
   for (const key of Football.setKeys) {
     const [region, era] = key.split('-');
     assert(Football.setCards(region, era).length >= 10, key);
@@ -412,29 +413,31 @@ test('Football opponents, offers, and rewards scale with strength and difficulty
   assert(Football.matchReward(80, 'loss', 'normal', 2) > 0);
 });
 
-test('Football evolution adds a point per level, can lift a card into the next rarity, and needs XP', () => {
-  const brito = Football.cards.find(card => card.name === 'Brito');
-  assert.equal(Football.evolved(brito, 0), brito);
-  const full = Football.evolved(brito, Football.maxEvo);
-  assert.equal(full.ovr, brito.ovr + 3);
-  assert.equal(full.evo, 3);
-  assert.equal(full.baseRarity, brito.rarity);
-  assert.deepEqual(full.stats, brito.stats.map(value => Math.min(99, value + 3)));
-  const edge = Football.cards.find(card => card.ovr === 81);
-  assert.equal(edge.rarity, 'common');
-  assert.equal(Football.evolved(edge, 1).rarity, 'rare');
-  assert.equal(Football.person(Football.evolved(edge, 2)), Football.person(edge));
-  assert.equal(Football.evolved(Football.cards.find(card => card.ovr === 97), 3).ovr, 99);
-  const step = Football.nextEvo(brito, 0, 2);
-  assert.deepEqual(step, { level: 1, xpNeeded: 3, cost: 30, ready: false });
-  assert.equal(Football.nextEvo(brito, 0, 3).ready, true);
-  assert.equal(Football.nextEvo(Football.evolved(edge, 1), 1, 8).cost, Football.evoCosts.common[1], 'costs follow the original rarity');
-  assert.equal(Football.nextEvo(brito, Football.maxEvo, 999), null);
-  for (const rarity of ['common', 'rare', 'epic', 'legend']) {
-    const value = Football.essence[rarity];
-    assert(value.craft > value.dissolve && value.dissolve > value.duplicate);
+test('Football careers order a player\'s versions, and evolution climbs to a better later version', () => {
+  const find = (name, club) => Football.cards.find(card => card.name === name && card.club === club);
+  const santos = find('Neymar', 'Santos'), barcelona = find('Neymar', 'Barcelona');
+  assert.deepEqual(Football.careerOf(santos).map(card => card.club), ['Santos', 'Barcelona', 'PSG', 'Al-Hilal', 'Santos']);
+  assert.equal(barcelona.id, 'bra-10s-neymar', 'an existing card keeps its id when a version is added');
+  assert.equal(santos.id, 'bra-10s-neymar-santos');
+  assert.deepEqual(Football.evolutionOf(santos), { target: barcelona, xpNeeded: 8, cost: 300 });
+  assert.equal(Football.evolutionOf(barcelona), null, 'every later Neymar is rated lower, so Barcelona is the peak');
+  let card = find('Cristiano Ronaldo', 'Sporting CP');
+  const path = [card.club];
+  while (Football.evolutionOf(card)) { card = Football.evolutionOf(card).target; path.push(card.club); }
+  assert.deepEqual(path, ['Sporting CP', 'Manchester United', 'Real Madrid']);
+  assert.equal(Football.evolutionOf(find('Bergkamp', 'Ajax')).target.club, 'Arsenal', 'a lower version in between is skipped');
+  let evolvable = 0;
+  for (const card of Football.cards) {
+    const start = card.era === '60s' ? 1950 : Football.eraYear(card.era) - 5;
+    assert(card.year >= start && card.year <= Football.eraYear(card.era) + 4, `${card.id} year ${card.year}`);
+    const evo = Football.evolutionOf(card);
+    if (!evo) continue;
+    evolvable++;
+    assert.equal(Football.person(evo.target), Football.person(card));
+    assert(evo.target.year >= card.year && evo.target.ovr > card.ovr);
+    assert(evo.xpNeeded >= 5 && evo.cost >= 20);
   }
-  assert(Football.essence.legend.craft > Football.essence.epic.craft && Football.essence.epic.craft > Football.essence.rare.craft);
+  assert(evolvable > 450, `${evolvable} cards can evolve`);
 });
 
 test('Football match XP rewards playing, winning, goals, and assists', () => {

@@ -57,7 +57,7 @@ and can be enabled in the settings menu. Audio is never necessary to play.
 
 Only sound preference, selected difficulty, per-difficulty best scores, and the
 Football Cards club (coins, essence, collected cards, XI, record, and player
-XP and evolutions) are stored locally. Updates upgrade an older club save
+XP) are stored locally. Updates upgrade an older club save
 instead of resetting it.
 Storage and audio failures do not prevent play. There are no
 cookies, analytics, external fonts, CDN assets, APIs, or runtime dependencies.

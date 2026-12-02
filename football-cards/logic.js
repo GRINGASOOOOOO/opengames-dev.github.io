@@ -53,15 +53,20 @@ const FootballLogic = (() => {
     return shapes[pos].map(offset => Math.max(25, Math.min(99, Math.round(ovr + offset + random() * 7 - 3.5))));
   }
 
+  // A version without a year sits in the middle of its era ('60s → 1965).
+  const eraYear = era => (era < '50' ? 2000 : 1900) + Number(era.slice(0, 2)) + 5;
   const cards = [], byId = {};
   for (const line of data.cards.trim().split('\n')) {
     const [, nation, era, list] = line.match(/^([A-Z]{3}) (\d\ds): (.*)$/);
     for (const entry of list.split(';')) {
-      const [name, pos, club, rating] = entry.trim().split(',');
+      const [name, pos, club, rating, year] = entry.trim().split(',');
       const ovr = Number(rating);
+      // A second version in the same era gets the club in its id; the first keeps the plain id.
+      let id = `${nation.toLowerCase()}-${era}-${slug(name)}`;
+      if (byId[id]) id += '-' + slug(club);
       const card = {
-        id: `${nation.toLowerCase()}-${era}-${slug(name)}`, name, pos, club, ovr, nation, era,
-        region: regionOf(nation), rarity: rarityOf(ovr).id, stats: statsFor(name, era, pos, ovr)
+        id, name, pos, club, ovr, nation, era, year: year ? Number(year) : eraYear(era),
+        region: regionOf(nation), rarity: rarityOf(ovr).id, stats: statsFor(name + (id.endsWith(slug(club)) && year ? club : ''), era, pos, ovr)
       };
       cards.push(card);
       byId[card.id] = card;
@@ -363,24 +368,21 @@ const FootballLogic = (() => {
     epic: { duplicate: 60, dissolve: 100, craft: 400 },
     legend: { duplicate: 150, dissolve: 300, craft: 1200 }
   };
-  const matchEssence = { win: 10, draw: 5, loss: 2 };
+  const matchEssence = { win: 15, draw: 8, loss: 3 };
 
-  // Evolution. Players earn XP by playing; each of three levels adds 1 to the
-  // rating and every stat, and costs essence. A card that crosses a rarity
-  // threshold takes on the new rarity's look; its value stays its original rarity's.
-  const evoSteps = [3, 8, 15];
-  const evoCosts = { common: [30, 60, 120], rare: [50, 100, 200], epic: [80, 160, 320], legend: [120, 240, 480] };
-  const maxEvo = evoSteps.length;
-  function evolved(card, level) {
-    if (!level) return card;
-    const ovr = Math.min(99, card.ovr + level);
-    return { ...card, ovr, evo: level, baseRarity: card.rarity, rarity: rarityOf(ovr).id, stats: card.stats.map(value => Math.min(99, value + level)) };
-  }
-  // What the next level needs: XP to reach and essence to pay. Null when maxed.
-  function nextEvo(card, level, xp) {
-    if (level >= maxEvo) return null;
-    const base = byId[card.id] || card;
-    return { level: level + 1, xpNeeded: evoSteps[level], cost: evoCosts[base.rarity][level], ready: xp >= evoSteps[level] };
+  // Career evolution. Every version of a player is a step in one career,
+  // ordered by year. A card evolves into the next later version with a higher
+  // rating (Santos Neymar into Barcelona Neymar) once it has earned enough XP
+  // in your XI, for essence. Later, lower-rated versions come only from packs.
+  const careers = {};
+  for (const card of cards) (careers[person(card)] ||= []).push(card);
+  Object.values(careers).forEach(list => list.sort((a, b) => a.year - b.year || a.ovr - b.ovr));
+  const careerOf = card => careers[person(card)];
+  function evolutionOf(card) {
+    const list = careerOf(card), from = list.indexOf(byId[card.id]);
+    const target = list.slice(from + 1).find(next => next.ovr > card.ovr);
+    if (!target) return null;
+    return { target, xpNeeded: 4 + Math.ceil((target.ovr - card.ovr) / 2), cost: Math.max(20, Math.round(essence[target.rarity].craft * .025) * 10) };
   }
   // XP for each home slot: 1 for playing, 1 for a win, 2 per goal, 1 per assist.
   function matchXP(match) {
@@ -396,10 +398,10 @@ const FootballLogic = (() => {
 
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, formations,
-    statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, evoSteps, evoCosts, maxEvo,
+    statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
-    evolved, nextEvo, matchXP
+    careerOf, evolutionOf, matchXP, eraYear
   };
 })();
 if (typeof module !== 'undefined') module.exports = FootballLogic;
