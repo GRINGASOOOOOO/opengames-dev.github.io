@@ -4,7 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium, firefox } = require('playwright');
 const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
-const games = ['labyrinth', 'snake', 'memory', 'whac-a-mole', 'flap', 'blocks'];
+const games = ['labyrinth', 'snake', 'memory', 'whac-a-mole', 'flap', 'blocks', 'football-cards'];
 const errors = [];
 let assetToken;
 
@@ -39,11 +39,13 @@ async function run(browser, label, touch = false) {
       assert(tokens.length && tokens.every(token => token && token === tokens[0]), `${label} ${game}: unversioned or mixed asset URLs ${tokens}`);
       assetToken ||= tokens[0];
       assert.equal(tokens[0], assetToken, `${label} ${game}: asset version differs from other pages`);
-      if (!game) { assert.equal(await page.locator('.game-card').count(), 6); continue; }
+      if (!game) { assert.equal(await page.locator('.game-card').count(), 7); continue; }
       const box = await page.locator('#board').boundingBox();
       // Blocks' tall well is limited by height in short landscape views.
       assert(Math.max(box.width, box.height) >= 180 && box.width <= 1000, `${label} ${game}: invalid board ${box.width}`);
       if (game === 'blocks') assert(Math.abs(box.width * 2 - box.height) < 3, `${label} blocks: well is not 1:2`);
+      // Football Cards uses a portrait board on portrait screens and a wide one otherwise.
+      else if (game === 'football-cards') assert(Math.abs(box.width / box.height - (viewport.width > viewport.height ? 1.32 : .72)) < .02, `${label} football-cards: board ratio ${box.width / box.height}`);
       else if (game !== 'memory') assert(Math.abs(box.width - box.height) < 2, `${label} ${game}: nonsquare board`);
       assert(box.y + box.height <= viewport.height + 1, `${label} ${game}: board below viewport at ${viewport.width}×${viewport.height}`);
       await press(page, '[data-difficulty="easy"]');
@@ -287,6 +289,119 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.evaluate(() => window.testBlocks.grid.flat().filter(Boolean).length), 13);
   assert.match(await page.locator('#next').getAttribute('aria-label'), /^Next piece: [IOTSZJL]$/);
   console.log(`${label}: Blocks rotation, held-key guard, movement, line clear, pause, top-out, and replay passed`);
+
+  // Football Cards: packs by era and nation, squad building, album, and a full match.
+  await visit(page, 'football-cards');
+  await page.evaluate(() => localStorage.removeItem('opengames:football-cards:save'));
+  await page.reload();
+  await page.clock.runFor(40);
+  const club = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-cards:save')));
+  assert.equal(await page.locator('#coins').textContent(), '1,000');
+  assert.equal((await club()).xi.filter(Boolean).length, 11, 'a new club starts with a full XI');
+  assert.equal(await page.locator('#pause').isDisabled(), true);
+  assert.equal(await page.locator('#restart').isDisabled(), true);
+  await press(page, '[data-action="nation"][data-value="BRA"]');
+  await press(page, '[data-action="era"][data-value="70s"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /Brazil ’70s/);
+  await press(page, '[data-action="open"]');
+  assert.equal(await page.locator('.fc-flip').count(), 5);
+  const opened = (await club()).owned.filter(id => id.startsWith('bra-70s-'));
+  assert(opened.length >= 1 && opened.length <= 6, 'five pack cards, plus any starter from the same set');
+  assert.equal((await club()).coins, Number((await page.locator('#coins').textContent()).replace(',', '')));
+  await page.locator('[data-key="flip-0"]').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.fc-flip.is-open').count(), 1);
+  await press(page, '[data-action="reveal-all"]');
+  assert.equal(await page.locator('.fc-flip.is-open').count(), 5);
+  await press(page, '[data-key="flip-4"]');
+  assert.equal(await page.locator('#fc-sheet').isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#fc-sheet').isVisible(), false);
+  await press(page, '[data-action="opening-done"]');
+  await press(page, '[data-action="tab"][data-value="squad"]');
+  await press(page, '[data-action="auto"]');
+  assert.equal(await page.locator('.fc-slot.fc-mini').count(), 11);
+  await press(page, '[data-action="slot"][data-value="0"]');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Choose GK');
+  const swap = page.locator('.fc-row:not(:disabled)').first();
+  if (await swap.count()) {
+    const id = await swap.getAttribute('data-value');
+    await swap.click({force:true});
+    assert.equal((await club()).xi[0], id);
+  } else await page.keyboard.press('Escape');
+  await press(page, '[data-action="formation"][data-value="3-5-2"]');
+  assert.equal(await page.locator('.fc-slot.fc-mini').count(), 11);
+  assert.equal((await club()).formation, '3-5-2');
+  await press(page, '[data-action="tab"][data-value="album"]');
+  assert.match(await page.locator('[data-key="cell-BRA-70s"]').getAttribute('aria-label'), new RegExp(`^Brazil 70s: ${opened.length} of 16$`));
+  await press(page, '[data-key="cell-BRA-70s"]');
+  assert.equal(await page.locator('.fc-set .fc-card-button').count(), opened.length);
+  await press(page, '[data-action="tab"][data-value="match"]');
+  assert.equal(await page.locator('.fc-offer').count(), 4);
+  await press(page, '[data-action="play"][data-value="0"]');
+  assert.equal(await page.locator('#fc-live').isVisible(), true);
+  assert.equal(await page.locator('#pause').isDisabled(), false);
+  await page.clock.runFor(6000);
+  const minute = parseInt(await page.locator('#fc-clock').textContent());
+  assert(minute >= 3, `match clock ${minute}`);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#overlay-title').textContent(), 'Paused');
+  const frozen = await page.locator('#fc-clock').textContent();
+  await page.clock.runFor(5000);
+  assert.equal(await page.locator('#fc-clock').textContent(), frozen);
+  await press(page, '#overlay-action');
+  await page.clock.runFor(2000);
+  await page.keyboard.press('r');
+  assert.equal(await page.locator('#fc-clock').textContent(), '0′', 'R replays the match from kick-off');
+  assert.equal(await page.locator('#fc-score').textContent(), '0–0');
+  await press(page, '[data-action="mentality"][data-value="1"]');
+  assert.equal(await page.locator('[data-action="mentality"][data-value="1"]').getAttribute('aria-pressed'), 'true');
+  await press(page, '[data-action="speed"]');
+  assert.equal(await page.locator('#fc-speed').textContent(), '2×');
+  const before = (await club()).coins;
+  await page.clock.runFor(60000);
+  assert.equal(await page.locator('#overlay').isVisible(), true, 'a match at double speed ends within a minute');
+  assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Draw|Loss) \d+–\d+$/);
+  const earned = (await club()).coins - before;
+  assert(earned >= 20, `earned ${earned}`);
+  assert.match(await page.locator('#overlay-message').textContent(), new RegExp(`\\+${earned} coins`));
+  const record = (await club()).record;
+  assert.equal(record.w + record.d + record.l, 1);
+  await press(page, '#overlay-action');
+  assert.equal(await page.locator('#fc-live').isVisible(), false);
+  assert.equal(await page.locator('#pause').isDisabled(), true);
+  // Skip finishes a match at once; changing difficulty mid-match abandons it.
+  if (await page.locator('.fc-opening').count()) await press(page, '[data-action="reveal-all"]');
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="1"]');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Draw|Loss) \d+–\d+$/);
+  await press(page, '#overlay-action');
+  if (await page.locator('.fc-opening').count()) await press(page, '[data-action="reveal-all"]');
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="2"]');
+  await press(page, '[data-difficulty="hard"]');
+  assert.equal(await page.locator('#fc-live').isVisible(), false);
+  assert.equal(await page.locator('#overlay').isVisible(), false);
+  assert.equal(await page.locator('#pause').textContent(), 'Pause');
+  assert.equal(await page.locator('.fc-offer').count(), 4);
+  const saved = await club();
+  await page.reload();
+  await page.clock.runFor(40);
+  assert.equal(await page.locator('#coins').textContent(), saved.coins.toLocaleString('en'));
+  assert.deepEqual((await club()).owned, saved.owned);
+  // A malformed save falls back to a fresh club instead of breaking the page.
+  await page.evaluate(() => localStorage.setItem('opengames:football-cards:save', '{"v":1,"owned":["nobody"],"coins":"lots"}'));
+  await page.reload();
+  await page.clock.runFor(40);
+  assert.equal(await page.locator('#coins').textContent(), '1,000');
+  await press(page, '#settings summary');
+  await press(page, '#fc-reset');
+  assert.equal(await page.locator('#fc-reset').textContent(), 'Tap again to reset');
+  await page.clock.runFor(5000);
+  assert.equal(await page.locator('#fc-reset').textContent(), 'Reset club', 'reset needs a second tap within four seconds');
+  await press(page, '#settings summary');
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, and reset passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

@@ -138,6 +138,74 @@ now also asserting one asset token across all pages; `input-browser.cjs`; and
 did not affect layout CSS). Cache behaviour itself is not automated; the token
 check guards the convention.
 
+## Football Cards (2026-12-02)
+
+Scope: a new game (Football Cards, D14), its homepage card and source links,
+the asset token bumped to `?v=2026-12-02` on every page (root `style.css`
+changed for the preview colour), and the test suites extended to seven games.
+No shared runtime file changed.
+
+Environment: Linux; Node 22.23; Playwright 1.63 with its Chromium 158 (headless).
+Firefox was not installed, so every browser suite ran with `SKIP_FIREFOX=1`.
+Served by `python3 -m http.server` on port 8093 (`TEST_URL=http://127.0.0.1:8093/`).
+
+Passed:
+
+- `node --test tests/logic.test.cjs`: 22 tests (6 new). Card data: unique ids,
+  valid positions, eras, nations, ratings, stats, and kits for all 1,180 cards;
+  every album set has at least 10 players. Packs: era and nation filters,
+  sizes, no repeated card within a pack, best card last, Premium and Legend
+  guarantees, Legend packs refused for pools without Legends, and rarity
+  frequencies in order. Chemistry: a classic Netherlands ’70s side scores at
+  least 28 of 33, an outfield player in goal gets none, unrelated stars get
+  almost none. Best XI fills natural positions in all four formations without
+  repeating a person; starter XIs are all common and in position. Matches:
+  300-match series always end at 90 with goals matching events; even sides
+  average 1–2 goals and a side 6 OVR stronger wins over 60%; Attack produces
+  more goals than Defend. Offers, classic opponents, and rewards scale as
+  documented.
+- `tests/browser.cjs` (Chromium): all seven games at 1280×900, 390×844, 320×568,
+  844×390 with no horizontal overflow, one asset token on every page, the
+  homepage's seven cards, and Football Cards' board at 0.72 (portrait) or 1.32
+  (landscape). Start to finish: a fresh club with 1,000 coins and a full XI;
+  a Brazil ’70s pack whose cards all come from that set; keyboard reveal
+  (Enter) and Reveal all; card detail closed with Escape; Best XI, the picker,
+  a slot swap, and a formation change; album progress for the opened set;
+  a match whose clock runs, freezes while paused, restarts from 0′ with R,
+  takes Attack and 2× speed, and ends with a result, coins, and a recorded
+  game; Skip; a difficulty change that abandons a live match; persistence
+  across a reload; a malformed save replaced by a new club; and Reset club
+  needing a second tap. Direct `file://` play. No console or page errors.
+- `tests/input-browser.cjs` (Chromium, touch, DPR 2): taps open a squad slot's
+  picker, close it, open a pack, and flip a card. All seven games, including a
+  pack and a skipped match in Football Cards, work when storage, audio, and
+  gamepad APIs throw.
+- `tests/focus-browser.cjs` (Chromium): all seven games at all seven viewports,
+  normal and native fullscreen, with no page scroll, clipped board, or controls
+  over the board; settings reachable; Escape and the fullscreen fallback.
+- A separate check found no overlapping squad slots for all four formations at
+  the seven layout sizes; 320×568 and 568×320 scroll the squad view by about
+  30 and 75px.
+- Visual inspection of screenshots at 390×844, 320×568, 844×390, and 1440×900:
+  packs, a pack opening and the Legend reveal, squad, picker, album, set,
+  card detail, match list, live match, and result; the homepage card. This
+  found and fixed a squad slot that jumped away under the pointer when pressed
+  (the shared `button:active` transform replaced its centring transform),
+  overlapping slots on short landscape boards, and a clipped opponent name.
+- Match length measured with a fake clock: 83–119 s at 1× before tuning,
+  91–105 s after.
+
+Payload, uncompressed and including shared runtime files: Football Cards
+172 KB (52 KB gzipped), of which the player list is 43 KB. This is above the
+other games (37–49 KB) and within D10's 500 KB target. All homepage and game
+runtime files total 288 KB.
+
+Not verified: Firefox and Safari; physical phones, tablets, and touchscreens;
+audible sound; a human playtest of pack economy, opponent difficulty, and
+match feel over many sessions; screen-reader output beyond the accessible
+names and announcements the tests read. Player clubs and ratings were written
+from general football knowledge and have not been checked against a source.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

@@ -128,7 +128,8 @@ storage. Storage access is fallible and defaults must allow play. Audio starts
 off unless previously enabled, initializes through player gestures, and uses
 tiny Web Audio effects. No music or required audio cues.
 
-Local downloaded files work offline. There is no service worker or PWA install
+Football Cards is the one exception to “preferences and scores only”: its
+collection is the game, so it saves a club (D14). Local downloaded files work offline. There is no service worker or PWA install
 flow; a hosted offline revisit is not guaranteed. This intentionally defers the
 future offline/PWA ideas in PLAN.md, avoiding cache invalidation complexity.
 
@@ -141,6 +142,7 @@ future offline/PWA ideas in PLAN.md, avoiding cache invalidation complexity.
 | Memory | 2×2 / 4×4 / 5×4, giving 2 / 8 / 10 pairs; 850 ms mismatch reveal | Hard replaces the plan's example 6×6 to preserve 44px targets on small phones. Block a third flip; pause mismatch resolution; symbols have names and matched checks. |
 | Whac-A-Mole | 3×3 holes, 30-second rounds; 1450 / 1150 / 900 ms initial reaction windows, reduced by up to 260 ms during a round | No consecutive repeat hole, no double score on one mole, immediate replay; direct tap and numbered keys suit the mechanic. |
 | Flap | Gaps 0.32 / 0.28 / 0.25 of board height; speeds 0.27 / 0.32 / 0.37 boards per second, +0.002 per point up to 40 | See D11. Hovers until the first flap; ceiling is safe, ground and posts end the run; one point per post. |
+| Football Cards | See D14. Packs filtered by era and nation; 4 formations; a 90-minute match takes about a minute and a half at 1× (2×, 4×, Skip); opponents offered near your OVR | Ownership changes when a pack opens, not on reveal; no repeated card within a pack while unseen ones remain; the same person cannot appear twice in an XI. |
 | Blocks | 10×20 well; starting level 1 / 3 / 6; gravity 1000 ms × 0.8^(level−1), at least 60 ms; level +1 per 10 lines | See D12. Bag of seven; wall kicks; 500 ms lock delay with up to 15 resets; 100/300/500/800 × level per clear, +1 per soft-drop row, +2 per hard-drop row. |
 
 Labyrinth/Memory begin through interaction. Snake/Mole/Flap/Blocks use an in-board Ready/Play
@@ -224,6 +226,71 @@ was stretched, never cleared, and smeared the falling piece. GitHub Pages
 serves files with a short cache lifetime, so visitors could hit the same mix
 after a deploy. A query token keeps the static, no-build approach (D06) and
 still works over `file://`.
+
+## D14 — Football Cards (added 2026-12-02)
+
+**Decision:** A card-collecting football game. The user asked for “a football
+game where there are card packs depending on era and country, and the cards are
+football players that depend on the team, era, and nation.”
+
+- **Cards.** About 1,180 cards in `players.js`, one line per nation and era:
+  name, position, club, rating. Ten featured nations (Brazil, Argentina,
+  Germany, Italy, France, England, Spain, Netherlands, Portugal, Uruguay) and a
+  World pool for everyone else, across seven eras (’60s, which also holds late
+  ’50s players, to ’20s). A player can have one card per era, often with a
+  different club or position (Beckenbauer ’60s CM, ’70s CB). Rarity comes from
+  the rating: Common ≤81, Rare 82–85, Epic 86–89, Legend 90+, shown by border
+  colour and a symbol (● ◆ ▲ ★), not colour alone. Card stats are generated from
+  position and rating with a name-seeded random source, so they are stable.
+- **Packs.** The player chooses an era and a nation (each can be Any; World
+  covers the non-featured nations), then Standard (5 cards, 300), Premium
+  (5, 800, at least one Epic) or Legend (3, 2000, at least one Legend; disabled
+  for pools without Legends). Coins come only from matches and set bonuses;
+  there is no real money, timer, energy, or waiting (D01). Duplicates turn into
+  coins at once. Completing an album set (one nation and era) pays a one-time
+  bonus of 400.
+- **Squad.** Four formations and a Best XI button. Chemistry (0–3 per player,
+  33 total) counts teammates sharing a nation (2+ / 5+), era (2+ / 5+), and club
+  (1+ / 3+); an off-position player gets none and a nearby position caps it at
+  2. This is what makes era and nation packs matter. OVR is the plain average
+  rating; match strength uses position fit and chemistry.
+- **Matches.** Four offers: three nation “Select” or era “All-Stars” sides
+  picked near your OVR (difficulty shifts the target and the opponents' form),
+  and one Classic side (a real nation and era, gaps filled from neighbouring
+  eras) whose win reward is a free Premium pack of that nation and era. The
+  model plays 90 one-minute steps; the canvas shows both formations, passes,
+  the ball carrier's name, and goals, with Defend / Balanced / Attack and 1×,
+  2×, 4× speed. Tuned so even sides average about 1.4 goals each and a side
+  6 OVR stronger wins about 70%.
+- **Shell adaptation.** Pause and Restart apply to a live match (pause,
+  replay from kick-off) and are disabled otherwise. A difficulty change
+  abandons a live match and draws new opponents. Result overlays use
+  “Win 2–1” / “Draw” / “Loss” with the opponent and coins.
+- **Persistence (exception to D08).** `opengames:football-cards:save` holds a
+  versioned JSON club: coins, owned card ids, formation, XI, finished sets, and
+  record. It is validated on load (unknown ids, duplicate people, and bad
+  numbers are dropped; an unusable save becomes a new club), and the game plays
+  normally for the session when storage is unavailable. A new club gets 1,000
+  coins and a starter XI of common cards. “Reset club” in settings needs a second
+  tap within four seconds, because unlike Restart (D01) it destroys collected
+  progress.
+- **Layout.** A DOM board, portrait (0.72) on portrait screens and landscape
+  (1.32) otherwise, so phones get a tall board and desktops a wide one. The
+  inside scales with container queries; on landscape boards the squad pitch is
+  horizontal with controls in a side column. Slot positions are normalised to
+  the pitch so 44px slots never overlap at the tested sizes; 320×568 and
+  568×320 need a short internal scroll instead.
+- **Names and art.** Player names, nations, and clubs are factual references;
+  ratings are this game's opinion. Shirts are kit colours and simple patterns
+  (stripes, hoops, sash) on an original shirt outline; flags are simplified
+  geometric drawings; there are no photos, likenesses, crests, or league or
+  tournament branding. The pack-and-card mechanic is a common genre; the name,
+  card design, and screens are the collection's own (D03).
+
+**Reason:** The user asked for a football card-pack game built around eras and
+nations. A persistent collection is the point of opening packs, so this game
+saves more than other games do; the rest of the collection's promises (no
+accounts, no tracking, no network, no monetisation) are unchanged.
 
 ## Maintaining this record
 

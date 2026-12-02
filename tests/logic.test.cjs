@@ -4,6 +4,7 @@ const Maze = require('../labyrinth/logic.js');
 const Snake = require('../snake/logic.js');
 const Flap = require('../flap/logic.js');
 const Blocks = require('../blocks/logic.js');
+const Football = require('../football-cards/logic.js');
 
 function seeded(seed) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -284,4 +285,129 @@ test('Blocks levels rise every ten lines, and a blocked spawn ends the game', ()
   assert.equal(full.over, true);
   assert.equal(Blocks.shift(full, 1), false);
   assert.equal(Blocks.update(full, 5000), 'over');
+});
+
+test('Football card data is complete, unique, and every album set has players', () => {
+  const ids = new Set();
+  for (const card of Football.cards) {
+    assert(!ids.has(card.id), card.id);
+    ids.add(card.id);
+    assert(Football.positions.includes(card.pos), card.id);
+    assert(Football.eras.includes(card.era), card.id);
+    assert(Football.nations[card.nation], card.id);
+    assert(card.ovr >= 70 && card.ovr <= 99, card.id);
+    assert.equal(card.stats.length, 6);
+    assert(card.stats.every(value => value >= 25 && value <= 99));
+    assert.match(Football.kitOf(card), /^[svhxdclb] [0-9a-f]{3,6} [0-9a-f]{3,6}$/);
+  }
+  assert(Football.cards.length > 1000);
+  for (const key of Football.setKeys) {
+    const [region, era] = key.split('-');
+    assert(Football.setCards(region, era).length >= 10, key);
+  }
+});
+
+test('Football packs follow the chosen era and nation, sizes, and rarity guarantees', () => {
+  const rng = seeded(3), rank = { common: 0, rare: 1, epic: 2, legend: 3 };
+  for (const filter of [{}, { era: '70s' }, { nation: 'BRA' }, { nation: 'WLD', era: '90s' }, { nation: 'NED', era: '70s' }, { nation: 'URU', era: '60s' }]) {
+    for (const [tier, pack] of Object.entries(Football.packs)) {
+      if (!Football.canOpen(tier, filter)) continue;
+      for (let i = 0; i < 40; i++) {
+        const cards = Football.openPack(tier, filter, rng);
+        assert.equal(cards.length, pack.size);
+        assert(cards.every(card => (!filter.era || card.era === filter.era) && (!filter.nation || card.region === filter.nation)));
+        assert.equal(new Set(cards).size, cards.length, 'no repeats within a pack');
+        assert(cards.every((card, j) => !j || cards[j - 1].ovr <= card.ovr), 'best card last');
+        if (pack.guarantee) assert(cards.some(card => rank[card.rarity] >= rank[pack.guarantee]));
+      }
+    }
+  }
+  assert.equal(Football.canOpen('legend', { nation: 'URU', era: '70s' }), false);
+  assert.deepEqual(Football.openPack('legend', { nation: 'URU', era: '70s' }, rng), []);
+  const tally = { common: 0, rare: 0, epic: 0, legend: 0 };
+  for (let i = 0; i < 600; i++) Football.openPack('standard', {}, rng).forEach(card => tally[card.rarity]++);
+  assert(tally.common > tally.rare && tally.rare > tally.epic && tally.epic > tally.legend && tally.legend > 0);
+});
+
+test('Football chemistry links nation, era, and club, and needs a suitable position', () => {
+  const byName = (name, era) => Football.cards.find(card => card.name === name && card.era === era);
+  const dutch = Football.opponent('classic', ['NED', '70s'], null, seeded(1));
+  const chemistry = Football.chemistry(dutch.lineup, dutch.formation);
+  assert(chemistry.total >= 28, `classic side chemistry ${chemistry.total}`);
+  assert(chemistry.per.every(value => value >= 0 && value <= 3));
+  const lineup = dutch.lineup.slice();
+  const keeper = Football.formations[dutch.formation].findIndex(([pos]) => pos === 'GK');
+  lineup[keeper] = byName('Cruyff', '70s');
+  lineup[lineup.findIndex((card, i) => i !== keeper && card.name === 'Cruyff')] = byName('Rep', '70s') === lineup[keeper] ? null : byName('Geels', '70s');
+  assert.equal(Football.chemistry(lineup, dutch.formation).per[keeper], 0, 'an outfield player in goal gets no chemistry');
+  assert.equal(Football.fit('CM', 'DM'), 'near');
+  assert.equal(Football.fit('GK', 'ST'), 'off');
+  const loners = ['Pelé', 'Puskás', 'Zidane', 'Kane', 'Maldini', 'Kahn', 'Iniesta', 'Van Dijk', 'Eusébio', 'Suárez', 'Messi'].map(name => Football.cards.find(card => card.name === name));
+  assert(Football.chemistry(loners, '4-3-3').total <= 6);
+  const rating = Football.rate(dutch.lineup, dutch.formation);
+  assert(rating.complete && rating.ovr >= 84 && rating.att > 0 && rating.def > 0);
+});
+
+test('Football best XI uses natural positions, never repeats a player, and the starter XI is common', () => {
+  for (const formation of Object.keys(Football.formations)) {
+    const lineup = Football.bestXI(Football.cards, formation);
+    assert(lineup.every((card, i) => card && Football.fit(card.pos, Football.formations[formation][i][0]) === 'exact'), formation);
+    assert.equal(new Set(lineup.map(Football.person)).size, 11);
+    assert(Football.rate(lineup, formation).ovr >= 92);
+  }
+  for (let seed = 0; seed < 20; seed++) {
+    const { formation, lineup } = Football.starterXI(seeded(seed));
+    assert(lineup.every((card, i) => card.rarity === 'common' && card.pos === Football.formations[formation][i][0]));
+    assert.equal(new Set(lineup.map(Football.person)).size, 11);
+  }
+});
+
+test('Football matches last 90 minutes, record every goal, and favour the stronger side', () => {
+  const rng = seeded(11);
+  const squads = {};
+  const team = (target, formation, i) => (squads[target + formation] ||= Array.from({ length: 6 }, () => ({ lineup: Football.bestXI(Football.cards, formation, { target, rng }), formation })))[i % 6];
+  function series(home, away, mentality = 0, count = 300) {
+    const result = { win: 0, draw: 0, loss: 0, goals: 0, against: 0 };
+    for (let i = 0; i < count; i++) {
+      const match = Football.createMatch(team(home, '4-3-3', i), team(away, '4-4-2', i + 1));
+      match.mentality = mentality;
+      Football.simulate(match, rng);
+      assert.equal(match.minute, 90);
+      assert.equal(match.finished, true);
+      assert.equal(Football.playMinute(match, rng), null);
+      const goals = match.events.filter(event => event.type === 'goal');
+      assert.equal(goals.filter(event => event.side === 'home').length, match.score[0]);
+      assert.equal(goals.filter(event => event.side === 'away').length, match.score[1]);
+      assert(match.events.every(event => event.minute >= 1 && event.minute <= 90 && event.text && event.chain.every(slot => slot >= 0 && slot < 11)));
+      result[match.score[0] > match.score[1] ? 'win' : match.score[0] < match.score[1] ? 'loss' : 'draw']++;
+      result.goals += match.score[0];
+      result.against += match.score[1];
+    }
+    return result;
+  }
+  const even = series(80, 80);
+  assert(even.goals / 300 > 1 && even.goals / 300 < 2, `even goals ${even.goals / 300}`);
+  assert(even.win > 60 && even.loss > 60 && even.draw > 40);
+  const stronger = series(86, 80);
+  assert(stronger.win / 300 > .6, `stronger side won ${stronger.win / 300}`);
+  const attack = series(80, 80, 1), defend = series(80, 80, -1);
+  assert(attack.goals + attack.against > defend.goals + defend.against, 'attacking opens the game up');
+});
+
+test('Football opponents, offers, and rewards scale with strength and difficulty', () => {
+  const rng = seeded(5);
+  const offers = Football.offers(80, 'normal', rng);
+  assert.equal(offers.length, 4);
+  assert.equal(offers[3].kind, 'classic');
+  assert(offers.slice(0, 3).every((offer, i) => !i || offers[i - 1].ovr <= offer.ovr));
+  for (const offer of offers) {
+    assert.equal(offer.lineup.filter(Boolean).length, 11);
+    assert.equal(new Set(offer.lineup.map(Football.person)).size, 11);
+  }
+  const classic = Football.opponent('classic', ['BRA', '70s'], null, rng);
+  assert(classic.lineup.filter(card => card.nation === 'BRA' && card.era === '70s').length >= 9);
+  assert(Football.matchReward(85, 'win', 'normal') > Football.matchReward(78, 'win', 'normal'));
+  assert(Football.matchReward(80, 'win', 'hard') > Football.matchReward(80, 'win', 'easy'));
+  assert(Football.matchReward(80, 'win', 'normal') > Football.matchReward(80, 'draw', 'normal'));
+  assert(Football.matchReward(80, 'loss', 'normal', 2) > 0);
 });

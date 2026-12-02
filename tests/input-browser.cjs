@@ -135,8 +135,20 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
     await page.goto(base + 'memory/');
     await page.locator('.memory-card').first().tap();
     assert.equal(await page.locator('.revealed').count(),1);
+
+    // Football Cards: taps reach squad slots, the picker, and the face-down pack cards.
+    await page.goto(base + 'football-cards/');
+    await page.locator('[data-action="tab"][data-value="squad"]').tap();
+    await page.locator('[data-action="slot"][data-value="10"]').tap();
+    assert.equal(await page.locator('#fc-sheet').isVisible(),true);
+    await page.locator('#fc-sheet [data-action="close"]').tap();
+    assert.equal(await page.locator('#fc-sheet').isVisible(),false);
+    await page.locator('[data-action="tab"][data-value="packs"]').tap();
+    await page.locator('[data-action="open"]').tap();
+    await page.locator('[data-key="flip-2"]').tap();
+    assert.equal(await page.locator('.fc-flip.is-open').count(),1);
     await context.close();
-    console.log('Touch swipe/tap, 2× canvas resolution, Flap tap/gamepad flaps, Blocks tap/drag/gamepad, and synthetic gamepad analog/D-pad/action/pause passed.');
+    console.log('Touch swipe/tap, 2× canvas resolution, Flap tap/gamepad flaps, Blocks tap/drag/gamepad, Football Cards taps, and synthetic gamepad analog/D-pad/action/pause passed.');
 
     const restricted = await browser.newContext();
     await restricted.addInitScript(() => {
@@ -146,13 +158,22 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
     });
     const restrictedPage = await restricted.newPage();
     restrictedPage.on('pageerror', error => errors.push(error.message));
-    for(const game of ['labyrinth','snake','memory','whac-a-mole','flap','blocks']) {
+    for(const game of ['labyrinth','snake','memory','whac-a-mole','flap','blocks','football-cards']) {
       await restrictedPage.goto(base + game + '/');
       await restrictedPage.locator('#settings summary').click();
       await restrictedPage.locator('#sound').click();
       await restrictedPage.locator('[data-difficulty="easy"]').click();
-      await restrictedPage.locator('#restart').click();
-      if(game === 'memory') {
+      // Football Cards' Restart only replays a live match, so it starts disabled.
+      if(game !== 'football-cards') await restrictedPage.locator('#restart').click();
+      if(game === 'football-cards') {
+        await restrictedPage.locator('[data-action="open"]').click();
+        assert.equal(await restrictedPage.locator('.fc-flip').count(),5);
+        await restrictedPage.locator('[data-action="reveal-all"]').click();
+        await restrictedPage.locator('[data-action="tab"][data-value="match"]').click();
+        await restrictedPage.locator('[data-action="play"][data-value="0"]').click();
+        await restrictedPage.locator('[data-action="skip"]').click();
+        assert.match(await restrictedPage.locator('#overlay-title').textContent(),/^(Win|Draw|Loss) /);
+      } else if(game === 'memory') {
         await restrictedPage.locator('.memory-card').first().click();
         assert.equal(await restrictedPage.locator('.revealed').count(),1);
       } else if(game !== 'labyrinth') {

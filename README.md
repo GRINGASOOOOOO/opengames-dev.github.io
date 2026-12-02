@@ -2,7 +2,7 @@
 
 **No ads. No accounts. No tracking. Just games.**
 
-Six small browser games, made with HTML, CSS, vanilla JavaScript, and original
+Seven small browser games, made with HTML, CSS, vanilla JavaScript, and original
 geometric artwork. The games are and will remain free, open source, ad-free,
 and playable without an account.
 
@@ -40,10 +40,12 @@ Then open <http://127.0.0.1:8080>.
 | Whac-A-Mole | Tap/click; keys 1–9; arrows to select and Space to hit | Three reaction windows; 30-second rounds |
 | Flap | Tap/click the board, Space / Enter / ↑ / W, gamepad A or D-pad up | Gap size and speed; slightly faster as you score |
 | Blocks | Arrows / WASD, X / Z rotate, Space drops; swipe to move, tap to rotate; on-screen buttons; gamepad | Starting level 1, 3, or 6; faster every 10 lines |
+| Football Cards | Tap/click; Tab and Enter/Space; arrows move between tabs and chips; Esc pauses a match, R replays it | Opponent strength and coin rewards |
 
 All games have immediate restart, difficulty selection, optional synthesized
 sound, and fullscreen. Escape closes settings or exits fullscreen first; during
-normal play it pauses. R restarts.
+normal play it pauses. R restarts. In Football Cards, Pause and Restart apply to
+a live match; outside a match there is nothing to pause, so they are disabled.
 Labyrinth, Snake, and Blocks support a standard gamepad's D-pad or left stick, A for
 start/resume/replay (Blocks: hard drop), and Start for pause. Flap uses A or
 D-pad up to flap. Press a gamepad button to let the
@@ -53,9 +55,16 @@ Games pause when the tab becomes hidden or an active game loses window focus.
 Resume explicitly to avoid losing a round on return. Sound starts off by default
 and can be enabled in the settings menu. Audio is never necessary to play.
 
-Only sound preference, selected difficulty, and per-difficulty best scores are
-stored locally. Storage and audio failures do not prevent play. There are no
+Only sound preference, selected difficulty, per-difficulty best scores, and the
+Football Cards club (coins, collected cards, XI, and record) are stored locally.
+Storage and audio failures do not prevent play. There are no
 cookies, analytics, external fonts, CDN assets, APIs, or runtime dependencies.
+
+Football Cards uses real footballers' names, nations, and clubs as factual
+references. Ratings are the game's own opinion, and all artwork (cards, kits,
+flags, packs) is original geometric drawing: no photos, likenesses, crests, or
+licensed league or tournament branding. Packs are bought only with coins won
+in matches; there is no real money, timer, or waiting.
 
 ## Deploy to GitHub Pages
 
@@ -102,6 +111,8 @@ memory/                  DOM cards and original SVG symbols
 whac-a-mole/             DOM holes and original SVG moles
 flap/                    Canvas game and pure flight/collision logic
 blocks/                  Tall canvas well and pure falling-block logic
+football-cards/          Card packs by era and nation, squad, album, match view;
+                         players.js data, pure logic.js rules
 tests/                   Logic and optional browser checks
 AGENTS.md                Coding-agent entry point and working conventions
 docs/GAME_DEVELOPMENT.md  New-game implementation and evaluation guide
@@ -117,7 +128,11 @@ game engine. Maze generation uses randomized depth-first search. Snake uses a
 fixed simulation step, buffers up to two valid turns, and permits entering the
 cell vacated by its tail. Card resolution and mole timing stop while paused. Flap runs fixed 1/240 s
 physics steps in board units. Blocks deals pieces from shuffled bags of seven,
-kicks rotations off walls, and delays locking briefly on the floor.
+kicks rotations off walls, and delays locking briefly on the floor. Football
+Cards draws pack cards by weighted rarity from the chosen era/nation pool and
+simulates matches minute by minute: midfield decides who attacks, attack against
+defence decides whether a shot gets away, and the shooter against the keeper
+decides the goal.
 
 ## Verification
 
@@ -131,8 +146,10 @@ It checks connectivity, reciprocal walls, boundary walls, and tree structure for
 120 generated mazes, plus Snake's input queue, reversals, growth, food placement,
 wall/body collisions, tail movement, and full-board victory; Flap's gravity,
 ceiling, crashes, single scoring, reachable gaps, and an autopilot clearing 50
-posts per difficulty; and Blocks' bags, rotation, kicks, gravity, lock delay,
-line clears, scoring, levels, and top-out.
+posts per difficulty; Blocks' bags, rotation, kicks, gravity, lock delay,
+line clears, scoring, levels, and top-out; and Football Cards' card data, pack
+filters and guarantees, chemistry, best-XI selection, match model balance, and
+rewards.
 
 Browser checks are optional development tools, not app dependencies. With Node
 20+ and Playwright available outside the repository, start the preview server
