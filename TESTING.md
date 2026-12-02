@@ -418,3 +418,43 @@ save code inside the Claude app's file viewer (its storage and clipboard rules
 are unknown here), Safari and Firefox (no Firefox in this environment),
 physical devices, and downloads in sandboxed views (the Save as file button
 says to use Copy code if nothing downloads).
+
+## Football Striker crossing drill, take-on and dribbling (2026-12-02)
+
+Changes: new crossing and take-on drills in `drills.js` (now also exported for
+Node), close control, knock-ons, cuts and shielding in `matchplay.js`, match
+instructions, three new Node tests, docs. Asset token `2026-12-02.1`.
+
+- `node --test tests/logic.test.cjs`: 32 passed. New: a crossing ring that the
+  hint shows green is won by a teammate, and a cross that never comes is
+  blocked; running straight into a set defender loses the ball, a landed skill
+  move gets you through with a shot bonus; in a match the ball follows a
+  diagonal run and sprinting knocks it further ahead.
+- `SKIP_FIREFOX=1` `tests/browser.cjs`, `tests/focus-browser.cjs` and
+  `tests/input-browser.cjs` (Chromium): all passed, no console errors. The
+  single-file build also runs from `file://` with no errors.
+- Scripted checks (not committed), Chromium: squad training as a left winger
+  with the crossing moment and then the take-on forced, from the training
+  ground dialog through the drill to the result dialog, with screenshots of
+  the intro card, the aim ring with dashed runs, the L/W/F hint and outlined
+  delivery button, a cross in flight, a take-on approach, a wrong-footed
+  defender and a loose sprint touch. No page errors.
+- Headless drill simulations (not committed):
+  - Crossing, 40 lessons per case with bots that sweep the ring over the runs
+    and cross when it turns green: average 30–46% of the maximum points;
+    crossing 0.3 → 0.8 raises it (misses 30 → 3 of 240); harder difficulty
+    lowers it; crossing at the penalty spot without aiming scores almost
+    nothing. Squad training crosses: 62–83% create a chance.
+  - Take-on, 200 tries per case (difficulty 0.3, stats 0.5 unless noted):
+    sprinting straight at him 10%; jogging at him 36%; going wide 0% (help
+    arrives); approaching and cutting 81–99% depending on stats and
+    difficulty (slower: often several cuts); one skill move 61% (76% with
+    stats 0.8).
+- Headless match simulation, 60 matches per case, "sensible player" bot:
+  equal teams 1.42–1.23, ten points weaker 0.75–1.67, ten points stronger
+  1.30–0.60 (2026-12-01: 1.57–1.15, 0.48–1.63, 1.72–0.45). A version with
+  jockeying defenders and a stronger knock-on penalty dropped equal teams to
+  0.50–1.72, so both were taken out or softened.
+
+Not verified: how the drills feel by hand on a phone (two-thumb take-on, the
+aim ring by tap), Safari, Firefox and physical devices.

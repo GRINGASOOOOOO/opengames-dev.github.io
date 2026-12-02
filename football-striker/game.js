@@ -1421,7 +1421,7 @@
       ['Your week', 'Do things in any order: lessons, squad training (as often as your energy allows), street games, shops. There is no curfew. Play the match any time on Saturday or Sunday with the Match button. Wages arrive with it.'],
       ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
-      ['Matches', 'You control your player: joystick or arrows to move, PASS (Space) passes to the ringed teammate (aim to pick another; through balls and lobs happen on their own), calls for the ball or tackles, hold SHOOT (K) to power a shot, skill moves (1–5) beat defenders. Phone: M or Tab.']
+      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
     ];
     blocks.forEach(([title, body], i) => {
       const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
@@ -1497,7 +1497,7 @@
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
       const lines = [
-        'Move: joystick (bottom left), arrows or WASD. Shift or SPRINT runs.',
+        'Move: joystick or arrows. Full push or Shift sprints, with longer touches. Turn sharply to wrong-foot a defender.',
         'PASS (Space or J): goes to the ringed teammate; aim to pick another. Pass and run on for a one-two.',
         'SHOOT (hold K): hold to power up, aim up or down while you let go.',
         'Skill moves (right, or keys 1–5): beat the defender in front of you.'

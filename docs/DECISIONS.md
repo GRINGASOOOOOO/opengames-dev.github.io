@@ -479,6 +479,48 @@ game when it updates"):
   read is kept aside, never overwritten, and the title screen says so. If the
   browser view blocks storage, the title screen and phone say to use Save code.
 
+## D19 — Football Striker: a crossing drill and real dribbling (added 2026-12-02)
+
+**Decision:** At the user's request ("make the crossing system in trading
+better, and make the dribbling better", "trading" read as "training") the
+crossing drill and the take-on drill are rebuilt as small playable scenes,
+and match dribbling gains close control. They replace the earlier timing-bar crossing drill and the
+arrow-sequence take-on from D14/D15. Squad training and the Beckham and De
+Bruyne lessons use these drills; wingers and full-backs get crossing and
+take-ons there.
+
+- **Crossing** (lessons: 6 crosses; squad training: 1). You run the wing
+  while a full-back comes across to block; cross too late and it is blocked.
+  Three teammates make runs (near post, penalty spot arriving late, far post),
+  shown as dashed lines, each tracked goal-side by a marker who keeps moving
+  with them. Aim a ring with the arrows or a tap, then pick the delivery:
+  Low (fast, cut out by anyone in its path), Whip (curls in, the default on
+  Space) or Float (hangs up, but the keeper claims it in the six-yard box).
+  The ring turns green, and L/W/F under it light up, when playing the next
+  second forward says a teammate would beat his marker to that delivery; a
+  runner arriving at pace wins it, one standing still is marked. Crossing
+  accuracy, pressure from the full-back and distance set the error; the
+  crossing-slows perk slows the full-back. A teammate who wins it heads or
+  volleys: goal 3 points, a save or a miss 1. Squad training counts any
+  chance created as success.
+- **Take-on** (squad training and street football). A top-down one-on-one:
+  move with the arrows or a touch stick, hold Shift or SPRINT, and use your
+  equipped skill moves (buttons or 1–5). Jogging keeps the ball close;
+  sprinting knocks it further ahead, which a defender can poke away. He jogs
+  out, then jockeys goal-side; running straight into him usually loses it,
+  while a sharp change of direction near him can wrong-foot him (agility,
+  flair) and a landed skill move leaves him stunned (ball control, flair,
+  stars). Get goal-side of him before help arrives (about 6 seconds) to win;
+  the finish that follows gets a bonus from the move's stars, as before.
+- **Match dribbling.** The ball sits in front of you in the direction you
+  run (any angle, turning smoothly, quicker for agile players) instead of
+  snapping to four directions. Jogging keeps it close; sprinting (full stick
+  or Shift) is faster with longer touches that tackles win a little more
+  often. A sharp turn with the ball near a defender can wrong-foot him, and
+  standing over the ball with your back to a tackler shields it. Defenders
+  do not jockey in matches: in testing it cut your shots from about 15 a
+  match to about 4.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

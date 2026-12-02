@@ -8,6 +8,8 @@ const StrikerDrills = (() => {
   const tri = t => 1 - Math.abs(((t % 2) + 2) % 2 - 1);
   const medalFor = (value, [b, s, g]) => value >= g ? 3 : value >= s ? 2 : value >= b ? 1 : 0;
   const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
+  // Random faces for the other players in a drill.
+  const looks = n => Array.from({ length: n }, () => ({ skin: Math.floor(rand(0, 6)), hair: Math.floor(rand(0, 10)), hairColor: Math.floor(rand(0, 6)), boots: Math.floor(rand(0, 5)), beard: Math.random() < .25 ? 1 + Math.floor(rand(0, 4)) : 0 }));
 
   function hud(ctx, G, left, right) {
     ctx.fillStyle = '#23352de6'; ctx.fillRect(0, 0, W, 30);
@@ -372,62 +374,169 @@ const StrikerDrills = (() => {
     ctx.fillStyle = frac < .3 ? C.bad : C.accent; ctx.fillRect(186, 112, 268 * clamp(frac, 0, 1), 6);
   }
   function takeon(cfg) {
-    const s = cfg.s;
-    const runChance = clamp(.3 + .5 * (s.acceleration + s.agility) / 2 - .25 * cfg.d, .12, .85);
+    const s = cfg.s, fx = cfg.fx, dd = cfg.d, moves = (cfg.moves || []).slice(0, 5);
+    const limit = 6.4 - 1.4 * dd;
+    const pace = 82 + 46 * (s.sprintSpeed * .6 + s.acceleration * .4);
+    const close = 5 + (1 - s.ballControl) * 3 - 2 * (fx.controlTight || 0), knock = 15 + (1 - s.ballControl) * 9;
+    const turnRate = 7 + 7 * s.agility;
+    const defSpeed = 95 + 40 * dd, react = .1;
+    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'], [defLook, coverLook] = looks(2);
+    const cutChance = clamp(.3 + .45 * s.agility + .15 * s.flair - .25 * dd, .1, .85);
+    const moveChance = mv => clamp(.42 + .25 * s.ballControl + .25 * s.flair + (fx.comboWindow || 0) + (fx.controlTight || 0) - (mv.stars - 1) * .06 - .12 * dd, .15, .95);
     const d = {
       title: 'Take on your marker',
-      how: ['Pick one of your equipped skill moves, then enter its arrows in time.', `Or knock it past and run: about ${Math.round(runChance * 100)}% with your pace.`, 'Fancier moves set up a better shot.'],
-      controls: 'Tap a move or 1–5 · then arrows',
-      phase: 'intro', status: 'choose', move: null, entered: 0, left: 0, anim: 0,
+      how: [
+        'Get past the defender with the ball before help arrives.',
+        'Sprint knocks the ball further ahead: quicker, but he can poke it away. Cut sharply to wrong-foot him.',
+        moves.length ? 'Skill moves (buttons or 1–5) leave him for dead when they land; harder moves, better chance after.' : 'Equip skill moves in your skill trees to use them here.'
+      ],
+      controls: 'Arrows / drag to move · hold Shift or SPRINT · 1–5 skill moves',
+      phase: 'intro', t: 0, state: 'play', stick: null,
+      me: { x: 320, y: 318, vx: 0, vy: 0, fx: 0, fy: -1, off: 6, burst: 0, protect: 0, anim: 0 },
+      def: { x: 320, y: 190, vx: 0, vy: 0, stun: 0, lunge: 0, cd: .8, anim: 0, dir: 'down' },
+      hist: [], lastDir: { x: 0, y: -1 }, dirAge: 0, cutCd: 0, moveCd: 0, stars: 0, moveName: null, beatT: 0,
       begin() { this.phase = 'play'; },
-      choose(move) {
-        if (this.status !== 'choose' || this.phase !== 'play') return;
-        if (!move) {
-          const ok = Math.random() < runChance;
-          this.status = ok ? 'success' : 'fail'; this.anim = 0; this.move = null;
-          say(this, ok ? 'Knocked past them!' : 'Shoulder barge — lost it', ok ? C.gold : C.chalk, 1);
-          OGAudio.play(ok ? 'hit' : 'failure');
-          return;
-        }
-        this.move = move; this.entered = 0; this.window = comboWindow(cfg, move); this.left = this.window; this.status = 'input';
-      },
-      wantsUI() { return this.phase === 'play' && this.status === 'choose'; },
-      key(n) { if (this.status === 'choose') { if (n <= cfg.moves.length) this.choose(cfg.moves[n - 1]); else if (n === cfg.moves.length + 1) this.choose(null); } },
-      dir(name) {
-        if (this.status !== 'input') return;
-        if (this.move.combo[this.entered] === name) {
-          this.entered++; OGAudio.play('move');
-          if (this.entered === this.move.combo.length) { this.status = 'success'; this.anim = 0; say(this, this.move.name + '!', C.gold, 1); OGAudio.play('hit'); }
-        } else { this.status = 'fail'; this.anim = 0; say(this, 'Wrong input — dispossessed', C.chalk, 1); OGAudio.play('failure'); }
-      },
       act() {},
-      update(dt) {
-        cfg.clock = (cfg.clock || 0) + dt;
+      dir() {},
+      key(n) { if (moves[n - 1]) this.skill(moves[n - 1]); },
+      pointer(kind, x, y) {
+        if (kind === 'down' && x < 460 && y > 40) this.stick = { ox: x, oy: y, x, y };
+        else if (kind === 'move' && this.stick) { this.stick.x = x; this.stick.y = y; }
+        else if (kind === 'up') this.stick = null;
+      },
+      ballPos() { const m = this.me; return { x: m.x + m.fx * m.off, y: m.y + m.fy * m.off + 2 }; },
+      finish(ok, text, color) {
+        if (this.state !== 'play') return;
+        this.state = ok ? 'won' : 'lost';
+        say(this, text, color || (ok ? C.gold : C.chalk), 1.1);
+        OGAudio.play(ok ? 'hit' : 'failure');
+        const stars = this.stars, gap = Math.hypot(this.def.x - this.me.x, this.def.y - this.me.y);
+        end(this, ok
+          ? { success: true, bonus: { keeper: Math.min(.35, .05 + .06 * stars + Math.min(60, gap) * .002), aim: Math.min(.3, .04 + .05 * stars) }, move: this.moveName, summary: this.moveName ? `Beat your marker with a ${this.moveName}` : 'Beat your marker' }
+          : { success: false, summary: 'Lost the ball' }, 1);
+      },
+      skill(mv) {
+        if (this.phase !== 'play' || this.state !== 'play' || this.moveCd > 0) return;
+        this.moveCd = .8;
+        const df = this.def, dist = Math.hypot(df.x - this.me.x, df.y - this.me.y);
+        if (Math.random() < moveChance(mv)) {
+          if (dist < 64 && df.stun <= 0) { df.stun = .55 + .12 * mv.stars; df.lunge = 0; df.vx = -this.me.fx * 40; df.vy = -this.me.fy * 20; }
+          this.me.burst = .6; this.me.protect = .5; this.stars = Math.max(this.stars, mv.stars); this.moveName = mv.name;
+          say(this, mv.name + '!', C.gold, .8); OGAudio.play('success');
+        } else this.finish(false, `Lost it on the ${mv.name}`);
+      },
+      update(dt, input) {
+        this.t += dt;
         if (tick(this, dt)) return;
-        if (this.status === 'input') { this.left -= dt; this.approach = 1 - this.left / this.window; if (this.left <= 0) { this.status = 'fail'; this.anim = 0; say(this, 'Too slow — dispossessed', C.chalk, 1); OGAudio.play('failure'); } }
-        else if (this.status !== 'choose') {
-          this.anim += dt;
-          if (this.anim > 1.1) {
-            const stars = this.move ? this.move.stars : 0;
-            end(this, { success: this.status === 'success', bonus: { keeper: .06 * stars, aim: .05 * stars }, move: this.move?.name, summary: this.status === 'success' ? 'Beat your marker' : 'Lost the ball' }, 0);
+        const m = this.me, df = this.def, held = (input && input.held) || {};
+        // Input: keys or the touch stick
+        let ix = (held.right ? 1 : 0) - (held.left ? 1 : 0), iy = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+        if (this.stick) { const sx = (this.stick.x - this.stick.ox) / 30, sy = (this.stick.y - this.stick.oy) / 30, sl = Math.hypot(sx, sy); if (sl > .2) { ix = sx / Math.max(1, sl); iy = sy / Math.max(1, sl); } }
+        const il = Math.hypot(ix, iy);
+        if (this.state !== 'play') { m.vx *= .9; m.vy *= .9; df.vx *= .9; df.vy *= .9; m.x += m.vx * dt; m.y += m.vy * dt; df.x += df.vx * dt; df.y += df.vy * dt; return; }
+        m.burst -= dt; m.protect -= dt; this.cutCd -= dt; this.moveCd -= dt;
+        const sprint = !!held.run || !!held.sprint;
+        if (il > .2) {
+          const ux = ix / il, uy = iy / il;
+          // A sharp change of direction near him can wrong-foot the defender.
+          const dot = ux * this.lastDir.x + uy * this.lastDir.y;
+          if (dot < .25 && this.cutCd <= 0 && df.stun <= 0 && Math.hypot(df.x - m.x, df.y - m.y) < 44) {
+            this.cutCd = .9;
+            if (Math.random() < cutChance) { df.stun = .5; df.lunge = 0; df.vx = this.lastDir.x * 70; df.vy = this.lastDir.y * 30; say(this, 'Wrong-footed him!', C.gold, .8); OGAudio.play('move'); }
           }
+          this.dirAge = dot > .9 ? this.dirAge + dt : 0;
+          if (this.dirAge > .1 || dot < .25) this.lastDir = { x: ux, y: uy };
+          const sp = pace * (sprint ? 1.3 : 1) * (m.burst > 0 ? 1.35 : 1) * .94 * Math.min(1, il);
+          m.vx = ux * sp; m.vy = uy * sp;
+          // Facing turns at a rate set by agility, so the ball swings round with you.
+          const want = Math.atan2(uy, ux), now = Math.atan2(m.fy, m.fx);
+          let diff = ((want - now + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const a = now + clamp(diff, -turnRate * dt, turnRate * dt);
+          m.fx = Math.cos(a); m.fy = Math.sin(a);
+        } else { m.vx *= Math.exp(-10 * dt); m.vy *= Math.exp(-10 * dt); }
+        m.x = clamp(m.x + m.vx * dt, 132, 508); m.y = clamp(m.y + m.vy * dt, 60, 330);
+        m.anim += Math.hypot(m.vx, m.vy) * dt / 7;
+        // Close control while jogging; sprinting knocks it further ahead.
+        const want = Math.hypot(m.vx, m.vy) < 20 ? close * .8 : sprint ? knock : close;
+        m.off += (want - m.off) * Math.min(1, 7 * dt);
+        const ball = this.ballPos(), exposed = Math.max(0, m.off - close - 3);
+        // The defender reacts to where you were a moment ago and stays goal-side.
+        this.hist.push({ t: this.t, x: m.x, y: m.y });
+        while (this.hist.length > 2 && this.hist[1].t <= this.t - react) this.hist.shift();
+        const seen = this.hist[0];
+        if (df.stun > 0) { df.stun -= dt; df.vx *= Math.exp(-3 * dt); df.vy *= Math.exp(-3 * dt); }
+        else if (df.lunge > 0 || Math.hypot(ball.x - df.x, ball.y - df.y) < 10) {
+          // A lunge, or you ran the ball into him: he wins it more often when it is loose, and far more
+          // often when you run straight into a defender who is set and waiting.
+          const set = df.lunge <= 0;
+          df.lunge -= dt;
+          const dx = ball.x - df.x, dy = ball.y - df.y, len = Math.hypot(dx, dy) || 1;
+          df.vx = dx / len * 200; df.vy = dy / len * 200;
+          if (len < 10) {
+            df.lunge = 0; df.cd = 1.1;
+            const win = m.protect > 0 ? 0 : clamp(.42 + .25 * dd + exposed * .035 - .2 * s.ballControl - .1 * s.strength - (fx.strengthBoost || 0) * .5 + (set ? .3 : 0), .05, .92);
+            if (Math.random() < win) { this.finish(false, exposed > 4 ? 'Poked away. Too heavy a touch!' : 'Tackled!'); return; }
+            df.stun = .6; df.vx *= .3; df.vy *= .3; say(this, 'He missed. Go!', C.gold, .7);
+          } else if (df.lunge <= 0) df.stun = .4;
+        } else {
+          const gx = 320 - seen.x, gy = 52 - seen.y, gl = Math.hypot(gx, gy) || 1;
+          const tx = seen.x + gx / gl * 26, ty = seen.y + gy / gl * 26;
+          // He jogs out to meet you, then jockeys a step off and matches your pace.
+          const far = Math.hypot(m.x - df.x, m.y - df.y) > 64 || this.t < .6;
+          const dx = tx - df.x, dy = ty - df.y, len = Math.hypot(dx, dy), sp = defSpeed * (far ? .5 : sprint ? 1.15 : 1);
+          df.vx = len > 1 ? dx / len * Math.min(sp, len * 8) : 0; df.vy = len > 1 ? dy / len * Math.min(sp, len * 8) : 0;
+          df.cd -= dt;
+          // He commits when the ball is in reach, much more readily when it is loose.
+          const near = Math.hypot(ball.x - df.x, ball.y - df.y);
+          if (near < 24 && df.cd <= 0 && Math.random() < 1 - Math.exp(-(exposed > 4 ? 6 : 1.4 + 1.6 * dd) * dt)) { df.lunge = .28; df.cd = 1.1; }
         }
+        df.x = clamp(df.x + df.vx * dt, 120, 520); df.y = clamp(df.y + df.vy * dt, 56, 340);
+        df.anim += Math.hypot(df.vx, df.vy) * dt / 7;
+        df.dir = Math.abs(df.vx) > Math.abs(df.vy) + 10 ? (df.vx > 0 ? 'right' : 'left') : 'down';
+        // Past him: goal-side of the defender with the ball.
+        if (m.y < df.y - 14 || m.y < 70) { this.finish(true, this.moveName ? `${this.moveName}, you're through!` : 'Past him, through on goal!'); return; }
+        if (this.t >= limit) this.finish(false, 'Help arrived. Closed down');
       },
       draw(ctx, G) {
-        duelScene(ctx, G, cfg, this);
+        A.hturf(ctx, 0, 0, W, H, 30);
+        ctx.strokeStyle = C.chalk; ctx.lineWidth = 2;
+        ctx.strokeRect(150, 52, 340, 140); ctx.strokeRect(246, 52, 148, 48);
+        ctx.beginPath(); ctx.arc(320, 192, 44, 0, Math.PI); ctx.stroke();
+        ctx.fillStyle = C.chalk; ctx.fillRect(0, 52, W, 2); ctx.fillRect(318, 148, 4, 4);
+        ctx.fillStyle = '#e9efe4'; ctx.fillRect(290, 36, 60, 16); ctx.fillStyle = '#fff'; ctx.fillRect(286, 34, 4, 18); ctx.fillRect(350, 34, 4, 18); ctx.fillRect(286, 34, 68, 3);
+        A.walker(ctx, 320, 64, coverLook, ['#b9d24a', '#252921'], {}, 'down', 0);
+        const m = this.me, df = this.def, playing = this.phase === 'play';
+        // Help arriving from the side as time runs out
+        const left = clamp(1 - this.t / limit, 0, 1);
+        if (playing && left < .4) A.walker(ctx, 540 - (1 - left / .4) * 120, m.y - 30, defLook, opp, {}, 'left', Math.floor(this.t * 9) % 4);
+        const md = Math.abs(m.vx) > Math.abs(m.vy) ? (m.vx > 0 ? 'right' : 'left') : m.vy > 0 ? 'down' : 'up';
+        const ball = this.ballPos(), lost = this.state === 'lost';
+        const people = [
+          { y: m.y, f: () => A.walker(ctx, m.x, m.y, cfg.look, cfg.kit, cfg.acc, Math.hypot(m.vx, m.vy) > 5 ? md : 'up', Math.hypot(m.vx, m.vy) > 5 ? Math.floor(m.anim) % 4 : 0, cfg.nation) },
+          { y: df.y, f: () => { A.walker(ctx, df.x, df.y, defLook, opp, {}, df.dir, Math.hypot(df.vx, df.vy) > 5 ? Math.floor(df.anim) % 4 : 0); if (df.stun > 0) { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(df.x) - 6, Math.round(df.y) - 30, 2, 2); ctx.fillRect(Math.round(df.x) + 4, Math.round(df.y) - 32, 2, 2); } } }
+        ].sort((a, b) => a.y - b.y);
+        for (const p of people) p.f();
+        A.ball(ctx, lost ? df.x : ball.x, lost ? df.y + 3 : ball.y, 4);
+        if (playing && this.state === 'play' && m.off > close + 7) G.text('loose!', ball.x, ball.y + 14, { size: 9, align: 'center', color: C.gold, weight: 700 });
         hud(ctx, G, this.title, '');
-        if (this.phase !== 'play') return;
-        if (this.status === 'choose') {
-          G.panel(110, 40, 420, 30 + Math.ceil((cfg.moves.length + 1) / 3) * 46, { fill: '#f8f7f2f0' });
-          G.text('Choose your move', 126, 62, { size: 14, weight: 800 });
-          const options = [...cfg.moves, null];
-          options.forEach((move, i) => {
-            const col = i % 3, row = Math.floor(i / 3);
-            G.button('takeon-' + i, 122 + col * 134, 72 + row * 46, 128, 40, move ? `${i + 1}. ${move.name}` : `${i + 1}. Knock & run`, { sub: move ? '★'.repeat(move.stars) : Math.round(runChance * 100) + '%', onPress: () => this.choose(move) });
+        if (playing) {
+          G.text('Help arriving', W - 12, 46, { size: 10, align: 'right', color: C.chalk });
+          ctx.fillStyle = '#23352dcc'; ctx.fillRect(W - 132, 52, 120, 8);
+          ctx.fillStyle = left < .3 ? C.bad : C.gold; ctx.fillRect(W - 131, 53, 118 * left, 6);
+          // Touch stick
+          const st = this.stick, bx = st ? st.ox : 84, by = st ? st.oy : 286;
+          ctx.fillStyle = '#23352d55'; ctx.beginPath(); ctx.arc(bx, by, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#f8f7f2aa'; ctx.lineWidth = 2; ctx.stroke();
+          const kx = st ? clamp(st.x - st.ox, -30, 30) : 0, ky = st ? clamp(st.y - st.oy, -30, 30) : 0;
+          ctx.fillStyle = '#f8f7f2'; ctx.beginPath(); ctx.arc(bx + kx, by + ky, 11, 0, Math.PI * 2); ctx.fill();
+          if (!st) G.text('drag', bx, by + 48, { size: 9, align: 'center', color: '#f8f7f2cc' });
+          pad(G, 'takeon-sprint', 430, 290, 100, 58, 'SPRINT', null, 'run');
+          moves.forEach((mv, i) => {
+            G.button('takeon-move-' + i, 546, 70 + i * 46, 86, 40, mv.name.split(' ').slice(-1)[0].slice(0, 9), { sub: `${i + 1} · ${'★'.repeat(mv.stars)}`, control: true, disabled: this.moveCd > 0 || this.state !== 'play', onPress: () => this.skill(mv) });
           });
-        } else if (this.move) moveCard(ctx, G, this.move, this.entered, this.status === 'input' ? this.left / this.window : 0, this.status);
-        drawMsg(ctx, G, this, 166);
-        if (this.status === 'input') arrows(G, 'takeon-', name => this.dir(name));
+          if (!moves.length) G.text('No skill moves equipped', 588, 80, { size: 9, align: 'center', color: '#f8f7f2aa' });
+        }
+        drawMsg(ctx, G, this, 120);
       }
     };
     return d;
@@ -631,90 +740,250 @@ const StrikerDrills = (() => {
     return d;
   }
 
-  // ---------- Crossing ----------
+  // ---------- Crossing: run the wing, aim at a run, choose the delivery ----------
+  const facing = (vx, vy, fallback) => Math.abs(vx) + Math.abs(vy) < 1 ? fallback : Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+  const CROSS_TYPES = {
+    low: { label: 'Low', sub: 'driven · 1', speed: 430, peak: 4, reach: 15, finish: .56, verb: 'first-time finish' },
+    whip: { label: 'Whip', sub: 'curls in · 2', speed: 330, peak: 26, reach: 19, finish: .5, verb: 'header' },
+    float: { label: 'Float', sub: 'hangs up · 3', speed: 235, peak: 62, reach: 23, finish: .36, verb: 'header' }
+  };
   function cross(cfg) {
-    const s = cfg.s, fx = cfg.fx, moment = cfg.mode === 'moment';
+    const s = cfg.s, fx = cfg.fx, moment = cfg.mode === 'moment', dd = cfg.d;
     const rounds = moment ? 1 : 6;
     const side = cfg.side === 'right' ? 1 : -1;
-    const from = { x: 320 + side * 260, y: 262 };
-    const speed = Math.max(.25, (1 + .6 * cfg.d) * (1 - .35 * s.crossing - (fx.crossSlow || 0)));
-    const reach = 20 + 12 * s.crossing;
+    const laneX = 320 + side * 262, BYLINE = 56;
+    const runSpeed = 60 + 34 * (s.acceleration + s.sprintSpeed) / 2;
+    const fbSpeed = (50 + 34 * dd) * (1 - (fx.crossSlow || 0));
+    const errBase = 4 + (1 - s.crossing) * 40;
+    const stepTo = (p, tx, ty, speed, dt) => { const dx = tx - p.x, dy = ty - p.y, len = Math.hypot(dx, dy); const st = Math.min(len, speed * dt); p.vx = len > .5 ? dx / len * speed : 0; p.vy = len > .5 ? dy / len * speed : 0; if (len > .01) { p.x += dx / len * st; p.y += dy / len * st; } };
+    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'], gkKit = ['#b9d24a', '#252921'];
+    const mateLooks = looks(3), oppLooks = looks(4);
     const d = {
       title: moment ? 'Cross from the wing' : 'Crossing clinic',
-      how: ['A marker sweeps across the box. Stop it on a free runner.', 'The runner must reach the ball before a defender.', 'Better Crossing slows the marker and widens the target.'],
-      controls: 'Space / tap to cross',
-      phase: 'intro', round: 0, wins: 0, t: 0, u: 0, ball: null, after: 0, runners: [], defs: [],
-      begin() { this.phase = 'play'; this.setup(); },
+      how: [
+        'Run the wing and cross before the full-back blocks you.',
+        'Aim the ring at a teammate\'s run (dashed lines). Green: he beats his marker to it.',
+        'Low (1) is quick but can be cut out. Whip (2) curls in. Float (3) hangs for the far post.'
+      ],
+      controls: 'Arrows / tap to aim · 1 Low · 2 or Space Whip · 3 Float',
+      phase: 'intro', round: 0, points: 0, goals: 0, t: 0, log: [],
+      begin() { this.phase = 'play'; },
       setup() {
-        const spots = [[280, 104], [360, 118], [320, 150]];
-        const n = moment ? 2 : 2 + (Math.random() < .5 ? 1 : 0);
-        this.runners = spots.slice(0, n).sort(() => Math.random() - .5).map(([x, y]) => ({ x: x + rand(-30, 30), y: 250, tx: x + rand(-14, 14), ty: y + rand(-8, 8), v: rand(70, 100) }));
-        this.defs = this.runners.map(r => ({ x: r.x + rand(-20, 20), y: 172, lag: rand(.5, .9) * (1 - .2 * cfg.d) + .2 * cfg.d, off: rand(-1, 1) * (26 - 14 * cfg.d) }));
-        this.u = rand(0, 2); this.ball = null; this.after = 0; this.lockT = 0;
+        this.state = 'run'; this.rt = 0; this.ball = null; this.shot = null; this.after = 0;
+        this.crosser = { x: laneX, y: 268, vx: 0, vy: 0 };
+        this.fb = { x: 320 + side * 118, y: 150, vx: 0, vy: 0 };
+        const near = 320 + side * 32, far = 320 - side * 44;
+        const runs = [
+          { sx: 320 + side * 24, sy: 214, tx: near + rand(-8, 8), ty: 80 + rand(-4, 10), delay: rand(.3, .8) },
+          { sx: 320 - side * 30, sy: 236, tx: 320 + rand(-16, 16), ty: 142 + rand(-8, 10), delay: rand(1, 1.7) },
+          { sx: 320 - side * 118, sy: 206, tx: far + rand(-8, 8), ty: 88 + rand(-4, 12), delay: rand(.6, 1.3) }
+        ];
+        this.runners = runs.map((r, i) => ({ x: r.sx + rand(-10, 10), y: r.sy, tx: r.tx, ty: r.ty, ox: r.tx, oy: r.ty, delay: r.delay, wait: 0, v: rand(66, 86), vx: 0, vy: 0, look: mateLooks[i] }));
+        // Markers stay goal-side of their runner and lag a little behind each change of pace.
+        this.defs = this.runners.map((r, i) => ({ x: r.x + rand(-6, 6), y: r.y - 14, vx: 0, vy: 0, lag: (2 + 2.8 * dd) * rand(.8, 1.2), off: (Math.random() < .5 ? -1 : 1) * rand(7, 14 - 5 * dd), look: oppLooks[i] }));
+        this.keeper = { x: 320, y: 62, vx: 0, vy: 0 };
+        if (!this.aim) this.aim = { x: 320, y: 130 };
       },
-      marker() { const k = tri(this.u); return { x: 220 + 200 * (side < 0 ? k : 1 - k), y: 120 + 26 * Math.sin(this.u * 2.4) }; },
-      act() {
-        if (this.phase !== 'play' || this.ball || this.after > 0 || this.ending != null) return;
-        const m = this.marker(), err = (1 - s.crossing) * 18;
-        this.ball = { sx: from.x, sy: from.y, tx: m.x + rand(-err, err), ty: m.y + rand(-err, err), t: 0, time: .75 };
+      act() { this.deliver('whip'); },
+      key(n) { const kind = ['low', 'whip', 'float'][n - 1]; if (kind) this.deliver(kind); },
+      dir() {},
+      pointer(kind, x, y) { if ((kind === 'down' || kind === 'move') && y < 286 && y > 34) this.aim = { x: clamp(x, 130, 510), y: clamp(y, 58, 220) }; },
+      // Runners and markers for one step. Runners make their run, then keep moving to lose their marker;
+      // once the ball is in the air the nearest one attacks it, and markers close in on it.
+      stepPlayers(dt, rt, runners, defs, target, u = 0) {
+        const near = target ? runners.reduce((a, r) => Math.hypot(r.x - target.x, r.y - target.y) < Math.hypot(a.x - target.x, a.y - target.y) ? r : a) : null;
+        for (const r of runners) {
+          if (rt < r.delay) { r.vx = r.vy = 0; continue; }
+          if (r === near && Math.hypot(r.x - target.x, r.y - target.y) < 46) { stepTo(r, target.x, target.y, r.v * 1.1, dt); continue; }
+          if (Math.hypot(r.tx - r.x, r.ty - r.y) < 1) {
+            r.wait += dt;
+            if (r.wait > .45) { r.wait = 0; const back = r.tx !== r.ox || r.ty !== r.oy; r.tx = back ? r.ox : r.ox + rand(-24, 24); r.ty = back ? r.oy : r.oy + rand(12, 26); }
+          }
+          stepTo(r, r.tx, r.ty, r.v, dt);
+        }
+        defs.forEach((df, i) => {
+          const r = runners[i], k = Math.min(1, df.lag * dt), ox = df.x, oy = df.y;
+          df.x += (r.x + df.off - df.x) * k; df.y += (r.y - 9 - df.y) * k;
+          // Markers watch their man and only read the flight late.
+          if (target && u > .5 && Math.hypot(df.x - target.x, df.y - target.y) < 40) { const dx = target.x - df.x, dy = target.y - df.y, len = Math.hypot(dx, dy) || 1, st = Math.min(len, 46 * dt * (1 + dd)); df.x += dx / len * st; df.y += dy / len * st; }
+          df.vx = (df.x - ox) / dt; df.vy = (df.y - oy) / dt;
+        });
+      },
+      // Who wins the ball where it drops: a runner arriving at pace has the edge; a standing one is marked.
+      contest(runners, defs, x, y, kind) {
+        const T = CROSS_TYPES[kind];
+        let best = null, dr = 1e9, dm = 1e9;
+        for (const r of runners) { const dist = Math.hypot(r.x - x, r.y - y); if (dist < dr) { dr = dist; best = r; } }
+        for (const df of defs) dm = Math.min(dm, Math.hypot(df.x - x, df.y - y));
+        const moving = best && Math.hypot(best.vx, best.vy) > 30;
+        return { best, dr, dm, reach: dr <= T.reach, win: dr <= T.reach && dr - (moving ? 12 : 0) + 6 * dd < dm };
+      },
+      // Would a teammate win this delivery at the ring if it went in now? Plays the flight forward (no aiming error).
+      good(kind = 'whip') {
+        const c = this.crosser, a = this.aim, T = CROSS_TYPES[kind];
+        const sx = c.x - side * 7, sy = c.y - 5, time = Math.hypot(a.x - sx, a.y - sy) / T.speed + (kind === 'float' ? .15 : 0);
+        const kd = Math.hypot(this.keeper.x - a.x, this.keeper.y - a.y);
+        if (kind === 'float' && a.y < 100 && a.x > 246 && a.x < 394) return false;
+        if (kind === 'whip' && kd < 24) return false;
+        const runners = this.runners.map(r => ({ ...r })), defs = this.defs.map(df => ({ ...df }));
+        let rt = this.rt;
+        for (let t = 0; t < time; t += 1 / 30) {
+          rt += 1 / 30; this.stepPlayers(1 / 30, rt, runners, defs, a, t / time);
+          if (kind === 'low') { const u = t / time, bx = sx + (a.x - sx) * u, by = sy + (a.y - sy) * u; if (u > .12 && u < .9 && (defs.some(df => Math.hypot(df.x - bx, df.y - by) < 10) || Math.hypot(this.keeper.x - bx, this.keeper.y - by) < 13)) return false; }
+        }
+        return this.contest(runners, defs, a.x, a.y, kind).win;
+      },
+      deliver(kind) {
+        if (this.phase !== 'play' || this.state !== 'run' || this.ending != null) return;
+        const T = CROSS_TYPES[kind], c = this.crosser;
+        const sx = c.x - side * 7, sy = c.y - 5;
+        const dist = Math.hypot(this.aim.x - sx, this.aim.y - sy);
+        // Crossing under pressure, or from deep, is less accurate.
+        const press = Math.max(0, 46 - Math.hypot(this.fb.x - c.x, this.fb.y - c.y)) * .35;
+        const err = (errBase * (kind === 'low' ? .7 : kind === 'float' ? 1.15 : 1) + press) * (.6 + dist / 420);
+        const a = rand(0, Math.PI * 2), r = Math.abs(rand(-1, 1) + rand(-1, 1)) / 2 * err;
+        const tx = clamp(this.aim.x + Math.cos(a) * r, 40, 600), ty = clamp(this.aim.y + Math.sin(a) * r, 36, 270);
+        const time = Math.max(.28, Math.hypot(tx - sx, ty - sy) / T.speed + (kind === 'float' ? .15 : 0));
+        this.ball = { kind, sx, sy, tx, ty, t: 0, time, cx: (sx + tx) / 2, cy: (sy + ty) / 2 - (kind === 'whip' ? 34 : kind === 'float' ? 12 : 0) };
+        this.state = 'flight';
+        this.kind = kind;
         OGAudio.play('move');
       },
-      dir() {},
-      pointer(kind) { if (kind === 'down') this.act(); },
-      update(dt) {
+      ballAt(u) {
+        const b = this.ball, v = 1 - u;
+        return { x: v * v * b.sx + 2 * v * u * b.cx + u * u * b.tx, y: v * v * b.sy + 2 * v * u * b.cy + u * u * b.ty, z: CROSS_TYPES[b.kind].peak * Math.sin(Math.PI * Math.min(1, u)) };
+      },
+      outcome(kind, text) {
+        const pts = { goal: 3, saved: 1, over: 1 }[kind] || 0;
+        this.points += pts; if (kind === 'goal') this.goals++;
+        this.last = kind; this.log.push(kind);
+        say(this, text, kind === 'goal' ? C.gold : C.chalk, 1.2);
+        OGAudio.play(kind === 'goal' ? 'success' : pts ? 'hit' : 'failure');
+        this.state = 'after'; this.after = 1.3;
+      },
+      land() {
+        const b = this.ball, T = CROSS_TYPES[b.kind];
+        const kd = Math.hypot(this.keeper.x - b.tx, this.keeper.y - b.ty);
+        const sixYard = b.ty < 100 && b.tx > 246 && b.tx < 394;
+        if ((b.kind === 'float' && sixYard && Math.random() < .8 - kd / 160) || (b.kind === 'whip' && kd < 24 && Math.random() < .65) || (b.kind === 'low' && kd < 15)) return this.outcome('keeper', 'Keeper claims it');
+        const { best, dr, dm, win } = this.contest(this.runners, this.defs, b.tx, b.ty, b.kind);
+        if (dr > T.reach && dm > T.reach) return this.outcome('miss', b.ty > 215 || b.tx < 130 || b.tx > 510 ? 'Overhit, out of play' : 'Nobody there');
+        if (!win) return this.outcome('cleared', 'Cleared by the defender');
+        // A teammate gets on the end of it: his chance depends on the spot, his space and the delivery.
+        const free = clamp((dm - dr) / 20, 0, 1), near = clamp(1.25 - Math.hypot(b.tx - 320, b.ty - 60) / 150, .3, 1);
+        const p = clamp(T.finish * near * (.75 + .5 * free) * (1.1 - .25 * dd), .08, .92);
+        const roll = Math.random(), result = roll < p ? 'goal' : roll < p + (1 - p) * .55 ? 'saved' : 'over';
+        const gx = clamp(320 + rand(-26, 26), 294, 346);
+        this.shot = { sx: b.tx, sy: b.ty, tx: result === 'over' ? gx + rand(-40, 40) : gx, ty: result === 'over' ? 26 : result === 'saved' ? 58 : 44, t: 0, result, verb: T.verb, who: best };
+        this.state = 'finish';
+      },
+      update(dt, input) {
         if (tick(this, dt)) return;
         this.t += dt;
-        if (!this.ball && this.after <= 0) this.u += dt * speed;
-        for (const r of this.runners) { const dx = r.tx - r.x, dy = r.ty - r.y, len = Math.hypot(dx, dy); if (len > 1) { r.x += dx / len * Math.min(len, r.v * dt); r.y += dy / len * Math.min(len, r.v * dt); } else { r.x = r.tx + Math.sin(this.t * 3 + r.tx) * 6; } }
-        this.defs.forEach((df, i) => { const r = this.runners[i]; df.x += (r.x + df.off - df.x) * Math.min(1, df.lag * 3 * dt); df.y += (r.y - 12 - df.y) * Math.min(1, df.lag * 3 * dt); });
-        if (this.ball) {
-          const b = this.ball; b.t += dt;
-          if (b.t >= b.time) {
-            const dr = Math.min(...this.runners.map(r => Math.hypot(r.x - b.tx, r.y - b.ty)));
-            const dd = Math.min(...this.defs.map(df => Math.hypot(df.x - b.tx, df.y - b.ty)));
-            const ok = dr < reach && dr < dd + 4;
-            if (ok) this.wins++;
-            this.last = ok;
-            say(this, ok ? (moment ? 'Great ball in!' : 'Header — GOAL!') : dd < dr ? 'Cleared' : 'Nobody there', ok ? C.gold : C.chalk, .9);
-            OGAudio.play(ok ? 'success' : 'failure');
-            this.ball = null; this.after = 1.1;
+        const held = (input && input.held) || {};
+        const ax = (held.right ? 1 : 0) - (held.left ? 1 : 0), ay = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+        if (this.state === 'run' && (ax || ay)) this.aim = { x: clamp(this.aim.x + ax * 190 * dt, 130, 510), y: clamp(this.aim.y + ay * 190 * dt, 58, 220) };
+        if (this.state === 'run') this.hint = { low: this.good('low'), whip: this.good('whip'), float: this.good('float') };
+        const move = (p, tx, ty, speed) => stepTo(p, tx, ty, speed, dt);
+        if (this.state === 'run' || this.state === 'flight') {
+          this.rt += dt;
+          this.stepPlayers(dt, this.rt, this.runners, this.defs, this.ball ? { x: this.ball.tx, y: this.ball.ty } : null, this.ball ? this.ball.t / this.ball.time : 0);
+          const kx = clamp(320 + side * 14 + (this.ball ? (this.ball.tx - 320) * .3 : 0), 298, 342);
+          move(this.keeper, kx, 62, 90);
+        }
+        if (this.state === 'run') {
+          const c = this.crosser;
+          if (c.y > BYLINE + 16) move(c, laneX, BYLINE + 16, runSpeed);
+          else move(c, laneX - side * 26, BYLINE + 16, runSpeed * .5);
+          // The full-back comes across to show you down the line and block the cross.
+          move(this.fb, c.x - side * 4, c.y - 13, fbSpeed);
+          if (Math.hypot(this.fb.x - c.x, this.fb.y - c.y) < 15) { this.ball = null; this.outcome('blocked', 'Blocked! Cross earlier'); }
+        } else if (this.state === 'flight') {
+          const b = this.ball;
+          b.t += dt;
+          const u = b.t / b.time, p = this.ballAt(Math.min(1, u));
+          this.crosser.vx = this.crosser.vy = 0;
+          // A low ball can be cut out on its way through.
+          if (b.kind === 'low' && u > .12 && u < .9) {
+            if (this.defs.some(df => Math.hypot(df.x - p.x, df.y - p.y) < 9) || Math.hypot(this.fb.x - p.x, this.fb.y - p.y) < 9) { this.outcome('cutout', 'Cut out!'); return; }
+            if (Math.hypot(this.keeper.x - p.x, this.keeper.y - p.y) < 12) { this.outcome('keeper', 'Keeper gathers'); return; }
           }
-        } else if (this.after > 0) {
+          if (u >= 1) this.land();
+        } else if (this.state === 'finish') {
+          const sh = this.shot;
+          sh.t += dt;
+          if (sh.result === 'saved') { const dx = sh.tx - this.keeper.x; this.keeper.x += clamp(dx, -140 * dt, 140 * dt); }
+          if (sh.t >= .38) this.outcome(sh.result, sh.result === 'goal' ? `GOAL! ${sh.verb === 'header' ? 'Bullet header' : 'Tucked away'}!` : sh.result === 'saved' ? `Great ball, ${sh.verb} saved` : `Great ball, ${sh.verb} over`);
+        } else if (this.state === 'after') {
           this.after -= dt;
           if (this.after <= 0) {
             this.round++;
-            if (this.round >= rounds) {
-              if (moment) end(this, { success: this.last, summary: this.last ? 'Teammate on the end of it' : 'Cross cleared' }, 0);
-              else end(this, { medal: medalFor(this.wins, [2, 3, 5]), score: this.wins / rounds, summary: `${this.wins} of ${rounds} crosses converted`, detail: 'Bronze 2 · Silver 3 · Gold 5' }, .2);
-            } else this.setup();
+            if (this.round < rounds) { this.setup(); return; }
+            const chance = ['goal', 'saved', 'over'].includes(this.last);
+            if (moment) end(this, { success: chance, summary: this.last === 'goal' ? 'Your cross was scored' : chance ? 'Great ball in' : 'Cross did not find a teammate' }, 0);
+            else end(this, { medal: medalFor(this.points, [4, 8, 11]), score: this.points / (rounds * 3), summary: `${this.goals} goals from ${rounds} crosses · ${this.points} points`, detail: 'Goal 3 · chance 1 · Bronze 4 · Silver 8 · Gold 11' }, .2);
           }
         }
       },
       draw(ctx, G) {
         A.hturf(ctx, 0, 0, W, H, 30);
         ctx.strokeStyle = C.chalk; ctx.lineWidth = 2;
-        ctx.strokeRect(150, 52, 340, 140); ctx.strokeRect(250, 52, 140, 46); ctx.fillStyle = C.chalk; ctx.fillRect(0, 52, W, 2);
-        ctx.fillStyle = '#e9efe4'; ctx.fillRect(290, 38, 60, 14); ctx.fillStyle = '#fff'; ctx.fillRect(286, 36, 4, 16); ctx.fillRect(350, 36, 4, 16);
-        ctx.fillRect(318, 150, 4, 4);
-        const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'];
-        A.keeper(ctx, 320, 68, 1, 0);
-        this.defs.forEach(df => A.dot(ctx, df.x, df.y, opp, null, 1.5));
-        this.runners.forEach((r, i) => A.dot(ctx, r.x, r.y, cfg.kit, { skin: (i * 2) % 6, hair: 1, hairColor: i }, 1.5));
-        if (this.phase === 'play' && !this.ball && this.after <= 0) {
-          const m = this.marker();
-          ctx.strokeStyle = C.gold; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.x, m.y, reach * .7, 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = '#d9a44140'; ctx.fill();
+        ctx.strokeRect(150, 52, 340, 140); ctx.strokeRect(246, 52, 148, 48);
+        ctx.beginPath(); ctx.arc(320, 192, 44, 0, Math.PI); ctx.stroke();
+        ctx.fillStyle = C.chalk; ctx.fillRect(0, 52, W, 2); ctx.fillRect(318, 148, 4, 4);
+        ctx.fillRect(laneX + side * 30, 52, 2, H - 52);
+        ctx.fillStyle = '#e9efe4'; ctx.fillRect(290, 36, 60, 16); ctx.fillStyle = '#fff'; ctx.fillRect(286, 34, 4, 18); ctx.fillRect(350, 34, 4, 18); ctx.fillRect(286, 34, 68, 3);
+        const playing = this.phase === 'play';
+        // Runs still to come, as dashed lines
+        if (playing && this.state === 'run') {
+          ctx.strokeStyle = '#f4f2e866'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+          for (const r of this.runners) if (Math.hypot(r.tx - r.x, r.ty - r.y) > 4) { ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.tx, r.ty); ctx.stroke(); }
+          ctx.setLineDash([]);
         }
-        A.dot(ctx, from.x, from.y + 8, cfg.kit, cfg.look, 1.6);
-        if (this.ball) {
-          const b = this.ball, u = b.t / b.time;
-          A.ball(ctx, b.sx + (b.tx - b.sx) * u, b.sy + (b.ty - b.sy) * u - Math.sin(u * Math.PI) * 60, 5 + Math.sin(u * Math.PI) * 3);
-        } else A.ball(ctx, from.x - side * 10, from.y, 5);
-        hud(ctx, G, moment ? this.title : `${this.title} · ${cfg.mentor.nick}`, moment ? '' : `Cross ${Math.min(this.round + 1, rounds)} / ${rounds} · ${this.wins} converted`);
-        drawMsg(ctx, G, this, 214);
-        if (this.phase === 'play') pad(G, 'cross', W / 2 - 75, 296, 150, 54, 'Cross!', () => this.act());
+        const frame = p => Math.hypot(p.vx || 0, p.vy || 0) > 5 ? Math.floor(this.t * 9) % 4 : 0;
+        const people = [
+          ...this.runners.map(r => ({ y: r.y, f: () => A.walker(ctx, r.x, r.y, r.look, cfg.kit, {}, facing(r.vx, r.vy, 'up'), frame(r), cfg.nation) })),
+          ...this.defs.map(df => ({ y: df.y, f: () => A.walker(ctx, df.x, df.y, df.look, opp, {}, facing(df.vx, df.vy, 'down'), frame(df)) })),
+          { y: this.keeper.y, f: () => A.walker(ctx, this.keeper.x, this.keeper.y, oppLooks[3], gkKit, {}, 'down', frame(this.keeper)) },
+          { y: this.fb.y, f: () => A.walker(ctx, this.fb.x, this.fb.y, oppLooks[2], opp, {}, facing(this.fb.vx, this.fb.vy, 'down'), frame(this.fb)) },
+          { y: this.crosser.y, f: () => A.walker(ctx, this.crosser.x, this.crosser.y, cfg.look, cfg.kit, cfg.acc, facing(this.crosser.vx, this.crosser.vy, side > 0 ? 'left' : 'right'), frame(this.crosser), cfg.nation) }
+        ].sort((a, b) => a.y - b.y);
+        for (const p of people) p.f();
+        // Aim ring: green when a runner should win the ball there.
+        if (playing && this.state === 'run') {
+          const hint = this.hint || {}, ok = hint.low || hint.whip || hint.float, col = ok ? '#7fe08e' : C.gold;
+          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(this.crosser.x, this.crosser.y - 4); ctx.quadraticCurveTo((this.crosser.x + this.aim.x) / 2, (this.crosser.y + this.aim.y) / 2 - 30, this.aim.x, this.aim.y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.aim.x, this.aim.y, 12, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(this.aim.x - 18, this.aim.y); ctx.lineTo(this.aim.x - 8, this.aim.y); ctx.moveTo(this.aim.x + 8, this.aim.y); ctx.lineTo(this.aim.x + 18, this.aim.y); ctx.stroke();
+          // Which deliveries would work here: L(ow), W(hip), F(loat).
+          ['low', 'whip', 'float'].forEach((kind, i) => G.text('LWF'[i], this.aim.x - 12 + i * 12, this.aim.y + 25, { size: 9, align: 'center', weight: 700, color: hint[kind] ? '#7fe08e' : '#f4f2e855' }));
+        }
+        // Ball
+        if (this.state === 'run') A.ball(ctx, this.crosser.x - side * 4, this.crosser.y - 6, 4);
+        else if (this.state === 'flight') {
+          const p = this.ballAt(Math.min(1, this.ball.t / this.ball.time));
+          ctx.fillStyle = '#00000035'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 4, 2, 0, 0, Math.PI * 2); ctx.fill();
+          A.ball(ctx, p.x, p.y - p.z, 4 + p.z / 22);
+        } else if (this.shot) {
+          const sh = this.shot, u = clamp(sh.t / .38, 0, 1);
+          A.ball(ctx, sh.sx + (sh.tx - sh.sx) * u, sh.sy + (sh.ty - sh.sy) * u - Math.sin(u * Math.PI) * 8, 4);
+        }
+        hud(ctx, G, moment ? this.title : `${this.title} · ${cfg.mentor.nick}`, moment ? '' : `Cross ${Math.min(this.round + 1, rounds)} / ${rounds} · ${this.points} pts`);
+        if (!moment) this.log.forEach((k, i) => { ctx.fillStyle = k === 'goal' ? C.gold : ['saved', 'over'].includes(k) ? '#cfe0ea' : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 44, 6, 0, Math.PI * 2); ctx.fill(); });
+        if (playing && this.state === 'run') {
+          const gap = Math.hypot(this.fb.x - this.crosser.x, this.fb.y - this.crosser.y);
+          if (gap < 46) G.text('Closing in!', this.crosser.x - side * 4, this.crosser.y - 32, { size: 10, align: 'center', color: C.gold, weight: 700 });
+        }
+        drawMsg(ctx, G, this, 250);
+        if (playing) ['low', 'whip', 'float'].forEach((kind, i) => {
+          const T = CROSS_TYPES[kind];
+          G.button('cross-' + kind, 150 + i * 116, 296, 108, 52, T.label, { sub: T.sub, control: true, disabled: this.state !== 'run', onPress: () => this.deliver(kind) });
+          if (this.state === 'run' && this.hint && this.hint[kind]) { ctx.strokeStyle = '#7fe08e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(150 + i * 116 - 2, 294, 112, 56, 9); ctx.stroke(); }
+        });
       }
     };
+    d.setup();
     return d;
   }
 
@@ -944,3 +1213,4 @@ const StrikerDrills = (() => {
   function create(type, cfg) { return FACTORIES[type](cfg); }
   return { create, medalFor };
 })();
+if (typeof module !== 'undefined') module.exports = StrikerDrills;

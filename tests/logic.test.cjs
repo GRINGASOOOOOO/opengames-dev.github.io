@@ -610,3 +610,81 @@ test('Football Striker upgrades version 1 and 2 saves to real clubs and the new 
   const broken = newPlayer(); broken.world.city = 'atlantis';
   assert.equal(Striker.validate(JSON.stringify(broken)), null);
 });
+
+// Football Striker drills and match engine, with the browser-only helpers stubbed.
+function strikerSandbox() {
+  global.StrikerArt = { C: {} }; global.StrikerFont = { measure: () => 10 }; global.OGAudio = { play() {} };
+  global.OG = { reducedMotion: { matches: true } };
+  global.StrikerWorld = { randomLook: () => ({ skin: 0, hair: 0, hairColor: 0, boots: 0 }) };
+  delete require.cache[require.resolve('../football-striker/drills.js')];
+  delete require.cache[require.resolve('../football-striker/matchplay.js')];
+  return { Drills: require('../football-striker/drills.js'), Match: require('../football-striker/matchplay.js') };
+}
+const stats = v => Object.fromEntries(Striker.ALL_SUBS.map(k => [k, v]));
+function withRandom(value, fn) { const real = Math.random; Math.random = () => value; try { return fn(); } finally { Math.random = real; } }
+
+test('Crossing: a ring shown green is won by a teammate, and waiting too long gets the cross blocked', () => {
+  const { Drills } = strikerSandbox();
+  withRandom(.5, () => {
+    const cfg = () => ({ mode: 'moment', d: .3, s: stats(.6), fx: {}, side: 'left', mentor: { nick: '' }, look: {}, kit: ['#000', '#fff'] });
+    const drill = Drills.create('cross', cfg());
+    drill.begin();
+    let crossed = false;
+    for (let frame = 0; frame < 600 && drill.phase === 'play'; frame++) {
+      if (!crossed && drill.state === 'run' && frame % 3 === 0) {
+        for (const r of drill.runners) {
+          drill.aim = { x: Math.max(130, Math.min(510, r.x + r.vx * .8)), y: Math.max(58, Math.min(220, r.y + r.vy * .8)) };
+          if (drill.good('whip')) { drill.deliver('whip'); crossed = true; break; }
+        }
+      }
+      drill.update(1 / 30, { held: {} });
+    }
+    assert.ok(crossed, 'the hint finds a spot where a whipped cross would work');
+    assert.ok(['goal', 'saved', 'over'].includes(drill.last), `the predicted runner wins the ball (${drill.last})`);
+    assert.equal(drill.result.success, true);
+    const idle = Drills.create('cross', cfg());
+    idle.begin();
+    for (let frame = 0; frame < 900 && idle.phase === 'play'; frame++) idle.update(1 / 30, { held: {} });
+    assert.equal(idle.last, 'blocked', 'the full-back blocks a cross that never comes');
+    assert.equal(idle.result.success, false);
+  });
+});
+
+test('Take-on: running straight into a set defender loses the ball; a landed skill move gets you through', () => {
+  const { Drills } = strikerSandbox();
+  const make = () => { const d = Drills.create('takeon', { mode: 'moment', d: .3, s: stats(.5), fx: {}, moves: [{ name: 'Step Over', stars: 2 }], look: {}, kit: ['#000', '#fff'] }); d.begin(); return d; };
+  withRandom(0, () => {
+    const d = make();
+    for (let frame = 0; frame < 400 && d.phase === 'play'; frame++) d.update(1 / 30, { held: { up: true } });
+    assert.equal(d.result.success, false, 'a set defender wins the collision');
+  });
+  withRandom(.01, () => {
+    const d = make();
+    let used = false;
+    for (let frame = 0; frame < 400 && d.phase === 'play'; frame++) {
+      const gap = Math.hypot(d.def.x - d.me.x, d.def.y - d.me.y);
+      if (!used && gap < 50) { d.key(1); used = true; }
+      d.update(1 / 30, { held: used ? { up: true, right: true, run: true } : { up: true } });
+    }
+    assert.ok(used);
+    assert.equal(d.result.success, true, 'the skill move leaves him for dead');
+    assert.equal(d.result.move, 'Step Over');
+    assert.ok(d.result.bonus.keeper > .1 && d.result.bonus.aim > .1, 'a skill move sets up a better shot');
+  });
+});
+
+test('Match dribbling: the ball turns with you, and sprinting knocks it further ahead', () => {
+  const { Match } = strikerSandbox();
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => ({ look: {} }) });
+  const career = Striker.newCareer({ name: 'Dribble Test', country: 'ENG', position: 'ST' });
+  const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter';
+  const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+  m.phase = 'live';
+  for (const p of m.players) if (p.team === 1) { p.x = 9999; p.stun = 99; } // nobody to tackle
+  m.me.x = 300; m.me.y = 200; m.ball.owner = m.me;
+  for (let i = 0; i < 30; i++) Match.update(m, 1 / 60, { x: .6, y: .6 });
+  assert.ok(m.ball.x > m.me.x + 2 && m.ball.y > m.me.y + 2, 'running down and right, the ball is down and right of you');
+  const jog = m.me.off;
+  for (let i = 0; i < 40; i++) Match.update(m, 1 / 60, { x: .71, y: .71, sprint: true });
+  assert.ok(m.me.off > jog + 2, `sprinting knocks the ball further ahead (${jog.toFixed(1)} → ${m.me.off.toFixed(1)})`);
+});

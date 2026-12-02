@@ -50,11 +50,11 @@ const StrikerMatch = (() => {
     if (entry) { const [a, b] = L.simScore(usR, themR, rng, .72 * entry / 90); score[0] = plan.isHome ? a : b; score[1] = plan.isHome ? b : a; }
     const m = {
       plan, fx, nation, usR, themR, players, me, entry, score, kits: [kitUs, kitThem],
-      my: { pass: (s('shortPass') * .6 + s('vision') * .4), shoot: s('finishing'), power: s('shotPower'), long: s('longShots'), drib: (s('ballControl') + s('flair') + s('agility')) / 3, tackle: (s('tackling') + s('footballIQ')) / 2, strength: s('strength'), stamina: s('stamina'), cross: s('crossing') },
+      my: { pass: (s('shortPass') * .6 + s('vision') * .4), shoot: s('finishing'), power: s('shotPower'), long: s('longShots'), drib: (s('ballControl') + s('flair') + s('agility')) / 3, ctrl: s('ballControl'), agility: s('agility'), flair: s('flair'), tackle: (s('tackling') + s('footballIQ')) / 2, strength: s('strength'), stamina: s('stamina'), cross: s('crossing') },
       ball: { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, lastTeam: -1, noPick: null, noPickT: 0, intended: null, type: '' },
       phase: 'pre', half: entry >= 45 ? 2 : 1, clock: entry ? (entry - (entry >= 45 ? 45 : 0)) / 45 * HALF : 0, t: 0,
       cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0 },
-      stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
+      stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
     };
     if (entry) m.shots = [score[0] + Math.round(rng() * 5 * entry / 90), score[1] + Math.round(rng() * 5 * entry / 90)];
@@ -116,7 +116,15 @@ const StrikerMatch = (() => {
   function move(m, p, dt) {
     p.x = clamp(p.x + p.vx * dt, -24, PL + 24); p.y = clamp(p.y + p.vy * dt, -20, PWD + 20);
     const sp = Math.hypot(p.vx, p.vy);
-    if (sp > 6) { p.dir = Math.abs(p.vx) > Math.abs(p.vy) ? (p.vx > 0 ? 'right' : 'left') : (p.vy > 0 ? 'down' : 'up'); p.anim += sp * dt / 7; }
+    if (p.fx === undefined) { p.fx = p.team ? -1 : 1; p.fy = 0; p.off = 8; }
+    if (sp > 6) {
+      p.dir = Math.abs(p.vx) > Math.abs(p.vy) ? (p.vx > 0 ? 'right' : 'left') : (p.vy > 0 ? 'down' : 'up'); p.anim += sp * dt / 7;
+      // Facing (and the ball at your feet) turns round smoothly; quicker for agile players.
+      const rate = p.human && m.ball.owner === p ? 8 + 8 * m.my.agility : 14;
+      const want = Math.atan2(p.vy, p.vx), now = Math.atan2(p.fy, p.fx), diff = ((want - now + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const a = now + clamp(diff, -rate * dt, rate * dt);
+      p.fx = Math.cos(a); p.fy = Math.sin(a);
+    }
   }
   function steer(p, t, k = 1) {
     const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy);
@@ -153,7 +161,8 @@ const StrikerMatch = (() => {
     if (p.stun > 0) { p.vx *= .85; p.vy *= .85; }
     else if (len > .15) {
       m.idle = 0;
-      const sp = p.speed * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 : 1) * (has ? .88 : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
+      // With the ball: close control when jogging, longer knock-ons (quicker, but loose) when sprinting.
+      const sp = p.speed * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 : 1) * (has ? (sprint ? .94 : .86) : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
       const k = Math.min(1, len);
       let ux = inp.x / len, uy = inp.y / len;
       // A pass on its way to you: your run bends to meet it, so it is not cut out behind you.
@@ -162,6 +171,7 @@ const StrikerMatch = (() => {
         if (qd > 3) { ux = ux * .35 + qx / qd * .65; uy = uy * .35 + qy / qd * .65; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul; }
       }
       p.vx = ux * sp * k; p.vy = uy * sp * k;
+      if (has) cut(m, ux, uy, dt);
       if (sprint) m.stamina = Math.max(0, m.stamina - dt * .11 * (1.3 - .6 * m.my.stamina) * (1 + (m.fx.staminaDrain || 0)));
     } else {
       p.vx = p.vy = 0; m.idle += dt;
@@ -170,10 +180,29 @@ const StrikerMatch = (() => {
       else if (!has && m.idle > 1.6) steer(p, target(m, p), .6);
     }
     if (!sprint) m.stamina = Math.min(1, m.stamina + dt * .045);
+    m.sprinting = sprint && len > .15;
+    m.cutCd -= dt;
     move(m, p, dt);
     if (has && inp.shoot) { m.charging = true; m.charge = Math.min(1, m.charge + dt / .9); }
     else if (m.charging) { m.charging = false; if (has) shoot(m, p, Math.max(.25, m.charge), inp); m.charge = 0; }
     if (!has) { m.charging = false; m.charge = 0; }
+  }
+  // A sharp change of direction with the ball can wrong-foot the nearest defender.
+  function cut(m, ux, uy, dt) {
+    const p = m.me, dot = ux * m.lastDir.x + uy * m.lastDir.y;
+    if (dot < .25 && m.cutCd <= 0) {
+      let opp = null, od = 30;
+      for (const o of m.players) if (o.team === 1 && !o.gk && o.stun <= 0 && dist(o, p) < od) { od = dist(o, p); opp = o; }
+      if (opp) {
+        m.cutCd = 1;
+        if (rnd() < clamp(.25 + .4 * m.my.agility + .15 * m.my.flair - (opp.r - 62) * .01, .1, .8)) {
+          opp.stun = .45; opp.vx = m.lastDir.x * opp.speed * .6; opp.vy = m.lastDir.y * opp.speed * .6;
+          popup(m, 'Wrong-footed!', '#f2c94c'); OGAudio.play('move');
+        }
+      }
+    }
+    m.dirAge = dot > .9 ? m.dirAge + dt : 0;
+    if (m.dirAge > .1 || dot < .25) m.lastDir = { x: ux, y: uy };
   }
   // PASS button: pass with the ball, call for it when a teammate has it, tackle otherwise.
   function action(m) {
@@ -388,7 +417,7 @@ const StrikerMatch = (() => {
     for (const p of m.players) {
       if (p.human) continue;
       p.stun -= dt; p.cd -= dt;
-      if (p.stun > 0) { p.vx *= .85; p.vy *= .85; move(m, p, dt); continue; }
+      if (p.stun > 0) { p.vx *= Math.exp(-4 * dt); p.vy *= Math.exp(-4 * dt); move(m, p, dt); continue; }
       if (p === owner) { aiOwner(m, p, dt); move(m, p, dt); continue; }
       if (p.gk) { keeper(m, p, dt); move(m, p, dt); continue; }
       const opp = owner && owner.team !== p.team ? owner : null;
@@ -409,7 +438,14 @@ const StrikerMatch = (() => {
   function tryTackle(m, p, owner) {
     p.cd = .6;
     let chance = .2 + (p.r - owner.r) * .012;
-    if (owner.human) chance = m.inv > 0 ? 0 : clamp(.32 + (p.r - 62) * .012 - m.my.drib * .15 - m.my.strength * .06 - (m.fx.strengthBoost || 0) * .5, .06, .55);
+    if (owner.human) {
+      // A knock-on that runs away from your feet is easier to poke away.
+      const exposed = Math.max(0, (owner.off || 8) - 9);
+      chance = m.inv > 0 ? 0 : clamp(.32 + (p.r - 62) * .012 - m.my.drib * .15 - m.my.strength * .06 - (m.fx.strengthBoost || 0) * .5 + exposed * .025, .06, .62);
+      // Shielding: standing over the ball with your back to him.
+      const d = dist(p, owner) || 1, behind = ((p.x - owner.x) * owner.fx + (p.y - owner.y) * owner.fy) / d < -.2;
+      if (behind && Math.hypot(owner.vx, owner.vy) < 30) chance *= .55 - .25 * m.my.strength;
+    }
     if (rnd() < chance) {
       give(m, p); owner.stun = .5;
       if (owner.human) { m.out.misses++; popup(m, 'Dispossessed', '#f3dcd6'); }
@@ -473,9 +509,13 @@ const StrikerMatch = (() => {
   function ballStep(m, dt) {
     const b = m.ball;
     if (b.owner) {
-      const o = b.owner, [dx, dy] = DIR[o.dir];
+      const o = b.owner;
+      if (o.fx === undefined) { o.fx = o.team ? -1 : 1; o.fy = 0; o.off = 8; }
+      const moving = Math.hypot(o.vx, o.vy) > 20;
+      const want = !o.human ? 8 : !moving ? 6 : m.sprinting ? 10 + (1 - m.my.ctrl) * 7 : 7 + (1 - m.my.ctrl) * 3;
+      o.off += (want - o.off) * Math.min(1, 8 * dt);
       const swirl = o.human && m.skillT > 0 ? Math.sin(m.skillT * 30) * 5 : 0;
-      b.x = o.x + dx * 8 + swirl; b.y = o.y + dy * 5 + 2; b.z = 0;
+      b.x = o.x + o.fx * o.off + swirl; b.y = o.y + o.fy * o.off * .7 + 2; b.z = 0;
       return;
     }
     const px = b.x;
