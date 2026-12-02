@@ -720,3 +720,58 @@ test('Dribbling course: steering round the poles and lanes and cutting past defe
     assert.ok(careful.points > reckless.points + 5, `careful ${careful.points} vs reckless ${reckless.points} (seed ${seed})`);
   }
 });
+
+test('Skill school: a move landed in the gold ring scores, too early is read, too late is tackled', () => {
+  const { Drills } = strikerSandbox();
+  withRandom(.5, () => {
+    const moves = [{ name: 'Step Over', stars: 2, combo: ['left', 'right'] }];
+    const make = () => { const d = Drills.create('combo', { d: .3, tier: 2, s: stats(.5), fx: {}, moves, mentor: { nick: '' } }); d.begin(); return d; };
+    const until = (d, test) => { for (let i = 0; i < 600 && !test(); i++) d.update(1 / 60); };
+    const good = make();
+    until(good, () => good.gap() <= 52);
+    good.dir('left'); good.dir('right');
+    assert.equal(good.state, 'success'); assert.equal(good.perfect, 1, 'landed in the gold ring');
+    assert.ok(good.points >= 150, `a perfect two-star move scores its full worth (${good.points})`);
+    const early = make();
+    until(early, () => early.def.delay <= 0);
+    early.dir('left'); early.dir('right');
+    assert.equal(early.state, 'fail'); assert.deepEqual(early.log, ['early']);
+    const late = make();
+    until(late, () => late.state !== 'wait');
+    assert.deepEqual(late.log, ['late'], 'waiting too long gets you tackled');
+    const wrong = make();
+    wrong.dir('up');
+    assert.deepEqual(wrong.log, ['fumble']);
+  });
+});
+
+test('Shooting: a placed shot in the corner scores, one at the keeper is saved, too much power skies it, a chip beats a rushing keeper', () => {
+  const { Drills } = strikerSandbox();
+  withRandom(.5, () => {
+    const d = Drills.create('finishing', { d: 0, tier: 1, variant: 'finishing', s: stats(.7), fx: {}, mentor: { nick: '' } });
+    d.begin();
+    const take = (type, x, y, charge) => {
+      d.key(['place', 'power', 'chip'].indexOf(type) + 1);
+      d.aim = { x, y };
+      for (let i = 0; i < 200 && d.charge < charge; i++) d.update(1 / 60, { held: { shoot: true } });
+      d.update(1 / 60, { held: {} });
+      const before = d.log.length;
+      for (let i = 0; i < 400 && d.log.length === before; i++) d.update(1 / 60, { held: {} });
+      const scored = d.log[d.log.length - 1], text = d.msg.text;
+      for (let i = 0; i < 200 && d.state === 'after'; i++) d.update(1 / 60, { held: {} });
+      return { scored, text };
+    };
+    assert.equal(d.scene.label, 'Edge of the box');
+    let r = take('place', 186, 90, .62);
+    assert.equal(r.scored, true, `top corner: ${r.text}`);
+    r = take('place', d.keeperX, 150, .62);
+    assert.equal(r.scored, false, 'straight at the keeper is saved'); assert.equal(r.text, 'Saved!');
+    r = take('power', 320, 80, 1);
+    assert.equal(r.text, 'Over the bar', 'too much power skies it');
+    r = take('place', 300, 120, .62);
+    d.shot = 3; d.reset();
+    assert.match(d.scene.label, /rushes out/);
+    r = take('chip', 210, 84, .5);
+    assert.equal(r.scored, true, `chip over the rushing keeper: ${r.text}`);
+  });
+});

@@ -564,6 +564,35 @@ weave. Points: gate 1, pole 1, lane 3, defender 2, up to 6 for beating par
 time; medals at 50/70/86% of the maximum. The quick-feet course has more
 poles and defenders, the silk course more gates and lanes.
 
+## D22 — Football Striker: skill school and a new shooting drill (added 2026-12-02)
+
+**Decision:** At the user's request ("also the skill moves and shooting
+training better"):
+
+- **Skill moves** (Ronaldinho's and Okocha's lessons, "Samba school"). The
+  mentor still calls eight of your moves, but each is now done against a
+  defender who runs at you: enter the move's arrows, and the move happens on
+  the last one. Land it while he is inside the outer ring (too early: he reads
+  it; let him reach the red ring: tackled; a wrong arrow: fumbled). The gold
+  ring is perfect. A pause of about a second mid-move loses the rhythm and
+  starts the move again. Points are the move's worth (more stars, more points)
+  times the timing (perfect 1, otherwise 0.45–0.75), plus 5% per move of
+  streak; medals at 45/65/82% of a perfect run. Flair widens the rings and the
+  rhythm; the skill-move window perk widens them further.
+- **Shooting** (finishing, power and long-range lessons, and the shots in
+  squad training and street football). You aim the ring yourself (arrows or
+  drag); it sways, more as you power up and when a defender is about to close
+  you down, less with Finishing or Long Shots and the aim perks. Hold PLACE,
+  POWER or CHIP (or 1/2/3 then hold K, or Space twice) and let go in the green
+  band. Place is accurate, power is fast but wilder and rises, a chip needs a
+  softer touch and beats a keeper who has come out. Each lesson is a set of
+  situations: edge of the box, angled shots (the keeper covers his near post,
+  shooting across goal is harder), a one-on-one with the keeper rushing out,
+  shots with a defender closing (shoot before the bar runs out), and free
+  kicks over or round a wall. Scoring and medals are as before (corner
+  targets, speed bonus, 3 per long-range goal, plus 1 for a chip over a
+  rushing keeper); power lessons now need 6/9/12 points.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

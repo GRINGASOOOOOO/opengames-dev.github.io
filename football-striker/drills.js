@@ -136,228 +136,326 @@ const StrikerDrills = (() => {
     return d;
   }
 
-  // ---------- Shooting: finishing, power, long range, match chances ----------
+  // ---------- Shooting: aim, pick the shot, hold for power ----------
+  const SHOTS = {
+    place: { label: 'PLACE', sub: 'curl it · 1', err: .7, speed: [70, 50], keeper: .9 },
+    power: { label: 'POWER', sub: 'drive it · 2', err: 2.2, speed: [74, 56], keeper: 1.35 },
+    chip: { label: 'CHIP', sub: 'lift it · 3', err: 1.3, speed: [44, 24], keeper: 1.3 }
+  };
   function shoot(cfg) {
-    const s = cfg.s, fx = cfg.fx, bonus = cfg.bonus || {};
+    const s = cfg.s, fx = cfg.fx, bonus = cfg.bonus || {}, dd = cfg.d;
     const variant = cfg.variant || 'finishing';
     const long = variant === 'long' || variant === 'longshot';
     const moment = cfg.mode === 'moment';
     const goal = long ? { x: 200, y: 92, w: 240, h: 80 } : { x: 160, y: 66, w: 320, h: 108 };
     const aimStat = long ? s.longShots : s.finishing;
-    const dd = cfg.d;
-    const aimSpeed = Math.max(.35, (1.15 + .7 * dd) * (1 - .35 * aimStat - (fx.aimSteady || 0) - (bonus.aim || 0)));
-    const period = 1.05 * (1 + .5 * s.shotPower + (fx.powerSlow || 0)) / (1 + .25 * dd);
-    const sweet = [.68, .68 + .1 + .12 * s.shotPower];
-    const shots = moment ? 1 : 5;
+    const steady = Math.max(.2, 1 - (fx.aimSteady || 0) - (bonus.aim || 0));
+    const sway = (3 + 13 * (1 - aimStat)) * steady;
+    const sweetHi = Math.min(.95, .72 + .12 * s.shotPower + .1 * (fx.powerSlow || 0)), sweetLo = sweetHi - .2;
+    const chargeTime = .85 * (1 + .3 * (fx.powerSlow || 0));
     const targetR = 15 * (1 + (fx.targetSize || 0));
-    const targets = variant === 'finishing' ? [[goal.x + 24, goal.y + 22], [goal.x + goal.w - 24, goal.y + 22], [goal.x + 24, goal.y + goal.h - 20], [goal.x + goal.w - 24, goal.y + goal.h - 20]] : [];
-    const speedMark = 100 + 6 * cfg.tier;
+    const corners = variant === 'finishing' ? [[goal.x + 24, goal.y + 22], [goal.x + goal.w - 24, goal.y + 22], [goal.x + 24, goal.y + goal.h - 20], [goal.x + goal.w - 24, goal.y + goal.h - 20]] : [];
+    const speedMark = 100 + 6 * (cfg.tier || 3);
+    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'];
+    const S = (label, o = {}) => ({ label, ox: 0, out: 0, wall: false, press: 0, ...o });
+    const side = () => (Math.random() < .5 ? -1 : 1);
+    const plans = {
+      finishing: [S('Edge of the box'), S('Angled from the left', { ox: -1 }), S('Angled from the right', { ox: 1 }), S('One-on-one: the keeper rushes out', { out: .7 }), S('Quick, a defender is closing!', { press: 1.7 - .4 * dd, ox: rand(-.5, .5) })],
+      power: [S('Hit it hard'), S('Hit it hard', { ox: rand(-.5, .5) }), S('First time, quick!', { press: 1.5 - .3 * dd }), S('Hit it hard', { ox: rand(-.5, .5) }), S('Through on the keeper', { out: .5 })],
+      long: [S('From 25 metres'), S('Free kick: over or round the wall', { wall: true, ox: -.5 }), S('From 30 metres, angled', { ox: side() * .6 }), S('Free kick: over or round the wall', { wall: true, ox: .5 }), S('From range, a defender closing', { press: 2 - .4 * dd })],
+      shot: [S('Through on goal: the keeper comes out', { out: .6, press: 2.6 - .6 * dd })],
+      longshot: [S('Space to shoot from range', { press: 2.8 - .6 * dd, ox: rand(-.4, .4) })]
+    };
+    const scenes = plans[variant] || plans.finishing;
+    const shots = scenes.length;
+    const marks = long || variant === 'power' ? [6, 9, 12] : [5, 8, 11];
     const d = {
       title: moment ? (long ? 'Long-range strike' : 'Shot on goal') : { finishing: 'Finishing school', power: 'Power shooting', long: 'Long-range shooting' }[variant],
       how: [
-        'First lock your aim as the target sways over the goal.',
-        'Then stop the power meter in the green band. Too much skies it.',
-        variant === 'finishing' ? 'Hit the corner circles for bonus points.' : variant === 'power' ? `Shots over ${speedMark} km/h earn a bonus.` : moment ? 'One chance. Make it count.' : 'From range every goal is worth more.'
+        'Aim with the arrows or by dragging. The ring sways, more as you power up; Finishing steadies it.',
+        'Hold PLACE, POWER or CHIP (or 1/2/3 then hold K, or Space twice) and let go in the green band. Too much skies it.',
+        variant === 'finishing' ? 'Place it in the corners, and chip a keeper who rushes out. Corner circles score extra.' : variant === 'power' ? `Shots over ${speedMark} km/h earn a bonus.` : long ? 'Beat the wall by going over it or round it. Every goal from range is worth 3.' : 'One chance. Make it count.'
       ],
-      controls: 'Space / tap · twice per shot',
-      phase: 'intro', shot: 0, points: 0, goals: 0, t: rand(0, 6), state: 'aim', aim: null, power: 0, tp: 0, flight: null, keeperX: 0, keeperDive: 0, log: [],
+      controls: 'Arrows / drag to aim · hold PLACE, POWER or CHIP',
+      phase: 'intro', shot: 0, points: 0, goals: 0, t: rand(0, 6), state: 'aim', type: 'place', charge: 0, spaceCharge: false, flight: null, log: [], scene: scenes[0],
       begin() { this.phase = 'play'; this.reset(); },
-      reset() { this.state = 'aim'; this.aim = null; this.tp = 0; this.flight = null; this.keeperX = goal.x + goal.w / 2; this.keeperY = goal.y + goal.h - 4; this.keeperDive = 0; },
-      reticle() {
-        const t = this.t * aimSpeed;
-        return { x: goal.x + goal.w / 2 + goal.w * .6 * Math.sin(t * 2.1 + 1.3), y: goal.y + goal.h / 2 + goal.h * .62 * Math.sin(t * 3.05) };
+      reset() {
+        const sc = this.scene = scenes[this.shot];
+        this.state = 'aim'; this.charge = 0; this.flight = null; this.spaceCharge = false; this.pressT = sc.press;
+        this.aim = { x: goal.x + goal.w / 2 - sc.ox * goal.w * .25, y: goal.y + goal.h / 2 };
+        this.keeperX = goal.x + goal.w / 2 + sc.ox * goal.w * .18; this.keeperY = goal.y + goal.h - 4; this.keeperDive = 0;
+        this.wall = sc.wall ? { x: goal.x + goal.w / 2 + sc.ox * 46, top: goal.y + goal.h * .44, w: 104 } : null;
       },
+      reticle() {
+        const k = (1 + 1.3 * this.charge) * (this.pressT > 0 && this.pressT < 1 ? 1.35 : 1);
+        return { x: this.aim.x + Math.sin(this.t * 3.3) * sway * k, y: this.aim.y + Math.sin(this.t * 2.6 + 1.3) * sway * .8 * k };
+      },
+      key(n) { const t = ['place', 'power', 'chip'][n - 1]; if (t && this.state === 'aim') this.type = t; },
       act() {
-        if (this.phase !== 'play' || this.ending != null) return;
-        if (this.state === 'aim') { this.aim = this.reticle(); this.state = 'power'; this.tp = 0; }
-        else if (this.state === 'power') { this.power = tri(this.tp / period); this.strike(); }
+        if (this.phase !== 'play' || this.ending != null || this.state !== 'aim') return;
+        if (!this.spaceCharge) this.spaceCharge = true; else { this.spaceCharge = false; this.strike(); }
       },
       dir() {},
-      pointer(kind) { if (kind === 'down') this.act(); },
+      pointer(kind, x, y) { if ((kind === 'down' || kind === 'move') && y < 280 && this.state === 'aim') this.aim = { x: clamp(x, goal.x - 30, goal.x + goal.w + 30), y: clamp(y, goal.y - 30, goal.y + goal.h + 10) }; },
       strike() {
-        const p = this.power;
-        const err = (1 - aimStat) * 14 + (long ? 6 : 0);
+        const T = SHOTS[this.type], p = Math.max(.2, this.charge), sc = this.scene, at = this.reticle();
+        // Shooting across goal from an angle, or past the top of the green band, costs accuracy.
+        const farSide = sc.ox && Math.sign(at.x - (goal.x + goal.w / 2)) === -Math.sign(sc.ox);
+        // A chip needs a softer touch than the green band.
+        const over = Math.max(0, p - (this.type === 'chip' ? sweetHi - .12 : sweetHi));
+        const err = (3 + (1 - aimStat) * 20) * T.err * (1 + over * 3) * steady * (farSide ? 1 + .4 * Math.abs(sc.ox) : 1) + (long ? 6 : 0);
         const a = rand(0, Math.PI * 2), r = Math.abs(rand(-1, 1) + rand(-1, 1)) * err / 2;
-        let tx = this.aim.x + Math.cos(a) * r, ty = this.aim.y + Math.sin(a) * r;
-        if (p > sweet[1] + .04) ty -= (p - sweet[1]) * 260;
-        const kmh = Math.round(55 + 75 * Math.min(p, sweet[1]) + 25 * s.shotPower + (long ? 20 * s.longShots : 0) + (p >= sweet[0] && p <= sweet[1] ? 8 : 0));
-        const time = (long ? .8 : .6) * 110 / kmh;
-        this.flight = { tx, ty, t: 0, time, kmh, weak: p < .35 };
-        this.state = 'flight';
+        let tx = at.x + Math.cos(a) * r, ty = at.y + Math.sin(a) * r;
+        if (over > .02) ty -= over * 240 * (this.type === 'chip' ? .6 : 1);
+        if (this.type === 'power') ty -= Math.max(0, p - .5) * 50; // a driven shot rises
+        const sweet = p >= sweetLo && p <= sweetHi + .02;
+        const kmh = Math.round(T.speed[0] + T.speed[1] * Math.min(p, sweetHi) + 25 * s.shotPower * (this.type === 'chip' ? .3 : 1) + (long ? 12 * s.longShots : 0) + (sweet ? 8 : 0));
+        const time = (long ? .85 : .62) * 110 / kmh * (this.type === 'chip' ? 1.35 : 1);
+        this.flight = { tx, ty, t: 0, time, kmh, weak: p < .35, type: this.type };
+        this.state = 'flight'; this.charge = 0;
+        OGAudio.play('hit');
       },
-      update(dt) {
+      update(dt, input) {
         this.t += dt;
         if (tick(this, dt)) return;
-        if (this.state === 'power') this.tp += dt;
-        if (this.state === 'flight') {
-          const f = this.flight;
+        const held = (input && input.held) || {};
+        if (this.state === 'aim') {
+          const ax = (held.right ? 1 : 0) - (held.left ? 1 : 0), ay = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+          if (ax || ay) this.aim = { x: clamp(this.aim.x + ax * 170 * dt, goal.x - 30, goal.x + goal.w + 30), y: clamp(this.aim.y + ay * 170 * dt, goal.y - 30, goal.y + goal.h + 10) };
+          const pad = held.place ? 'place' : held.power ? 'power' : held.chip ? 'chip' : null;
+          if (pad) this.type = pad;
+          const charging = !!pad || !!held.shoot || this.spaceCharge;
+          if (charging) { this.charge = Math.min(1, this.charge + dt / chargeTime); this.wasCharging = true; }
+          else if (this.wasCharging) { this.wasCharging = false; this.strike(); return; }
+          if (this.pressT > 0) {
+            this.pressT -= dt;
+            if (this.pressT <= 0) { this.log.push(false); this.shot++; say(this, 'Closed down! Too slow', C.chalk, 1); OGAudio.play('failure'); this.state = 'after'; this.after = 1; this.lastText = 'blocked'; }
+          }
+        } else if (this.state === 'flight') {
+          const f = this.flight, sc = this.scene;
           f.t += dt;
-          const react = (.32 - .08 * dd + (long ? .03 : 0)) * (1 + (fx.keeperSlow || 0) + (bonus.keeper || 0));
+          const react = (.31 - .1 * dd + (long ? .03 : 0)) * (1 + (fx.keeperSlow || 0) + (bonus.keeper || 0));
           if (f.t > react) {
-            const speed = (260 + (long ? 130 : 160) * dd) * (f.weak ? 1.6 : 1) * (long ? .58 : 1);
-            // The keeper dives toward the shot but never leaves the goal mouth.
-            const aimX = clamp(f.tx, goal.x + 8, goal.x + goal.w - 8), aimY = clamp(f.ty + 18, goal.y + 40, goal.y + goal.h - 4);
-            const dx = aimX - this.keeperX, dy = aimY - this.keeperY, len = Math.hypot(dx, dy) || 1;
-            const step = Math.min(len, speed * dt);
+            const speed = (230 + (long ? 110 : 170) * dd) * (f.weak ? 1.6 : 1) * (long ? .62 : 1);
+            const homeY = goal.y + goal.h - 4;
+            // A keeper who has come out cannot get back for a ball lifted over him.
+            const lifted = f.type === 'chip' && sc.out > .3;
+            const aimX = clamp(f.tx, goal.x + 8, goal.x + goal.w - 8), aimY = lifted ? Math.max(homeY - 8, f.ty + 18) : clamp(f.ty + 18, goal.y + 40, homeY);
+            const dx = aimX - this.keeperX, dy = aimY - this.keeperY, len = Math.hypot(dx, dy) || 1, step = Math.min(len, speed * dt);
             this.keeperX += dx / len * step; this.keeperY += dy / len * step;
             this.keeperDive = clamp((this.keeperX - (goal.x + goal.w / 2)) / (goal.w / 2), -1, 1);
           }
           if (f.t >= f.time) this.resolve();
-        }
-        if (this.state === 'after') { this.after -= dt; if (this.after <= 0) { if (this.shot >= shots) this.finish(); else this.reset(); } }
+        } else if (this.state === 'after') { this.after -= dt; if (this.after <= 0) { if (this.shot >= shots) this.finish(); else this.reset(); } }
       },
       resolve() {
-        const f = this.flight;
-        const reach = (20 + 10 * dd) * (long ? .8 : 1) * (f.weak ? 1.6 : 1);
+        const f = this.flight, sc = this.scene, T = SHOTS[f.type];
         const inside = f.tx > goal.x + 4 && f.tx < goal.x + goal.w - 4 && f.ty > goal.y + 4 && f.ty < goal.y + goal.h;
         const wood = !inside && f.tx > goal.x - 4 && f.tx < goal.x + goal.w + 4 && f.ty > goal.y - 4 && f.ty < goal.y + goal.h;
+        const w = this.wall;
+        let reach = (16 + (long ? 9 : 12) * dd) * (long ? .85 : 1) * (f.weak ? 1.6 : 1) * T.keeper * (1 + sc.out * 3);
+        const chipOver = f.type === 'chip' && sc.out > .3 && f.ty < goal.y + goal.h * .62;
+        if (chipOver) reach *= .4;
         let text, color = C.chalk, scored = false;
-        if (wood) text = 'Off the woodwork!';
+        if (w && Math.abs(f.tx - w.x) < w.w / 2 && f.ty > w.top - 2) text = 'Into the wall';
+        else if (wood) text = 'Off the woodwork!';
         else if (!inside) text = f.ty < goal.y ? 'Over the bar' : 'Wide';
+        // A keeper off his line narrows the angle: he covers more of the goal (his reach is bigger).
         else if (Math.hypot(f.tx - this.keeperX, f.ty - (this.keeperY - 18)) < reach || Math.hypot(f.tx - this.keeperX, f.ty - this.keeperY) < reach) text = 'Saved!';
         else { text = 'GOAL!'; color = C.gold; scored = true; }
         let pts = 0;
         if (scored) { this.goals++; pts += long ? 3 : 2; }
-        if (scored && targets.some(([cx, cy]) => Math.hypot(f.tx - cx, f.ty - cy) < targetR + 3)) { pts++; text = 'Top bins!'; }
+        if (scored && corners.some(([cx, cy]) => Math.hypot(f.tx - cx, f.ty - cy) < targetR + 3)) { pts++; text = 'Top bins!'; }
+        if (scored && chipOver) { pts++; text = 'What a chip!'; }
         if (variant === 'power' && (scored || text === 'Saved!') && f.kmh >= speedMark) { pts++; text += ` ${f.kmh} km/h`; }
-        this.points += pts;
-        this.shot++;
-        this.log.push(scored);
+        this.points += pts; this.shot++; this.log.push(scored);
         OGAudio.play(scored ? 'success' : 'failure');
         say(this, text, color, 1);
-        this.state = 'after'; this.after = 1;
-        this.lastSpeed = f.kmh;
+        this.state = 'after'; this.after = 1; this.lastSpeed = f.kmh;
       },
       finish() {
         if (moment) end(this, { success: this.goals > 0, summary: this.goals ? 'Goal!' : 'No goal' }, .2);
-        else {
-          const marks = long ? [6, 9, 12] : [5, 8, 11];
-          end(this, { medal: medalFor(this.points, marks), score: this.points / 15, summary: `${this.goals} of ${shots} scored · ${this.points} points`, detail: `Bronze ${marks[0]} · Silver ${marks[1]} · Gold ${marks[2]} points` }, .2);
-        }
+        else end(this, { medal: medalFor(this.points, marks), score: this.points / 15, summary: `${this.goals} of ${shots} scored · ${this.points} points`, detail: `Bronze ${marks[0]} · Silver ${marks[1]} · Gold ${marks[2]} points` }, .2);
       },
       draw(ctx, G) {
+        const sc = this.scene, playing = this.phase === 'play';
         A.turf(ctx, 0, 0, W, H, 40);
         ctx.fillStyle = '#4b7a42'; ctx.fillRect(0, 0, W, goal.y - 10);
         ctx.fillStyle = '#3d6637'; for (let i = 0; i < 32; i++) ctx.fillRect(i * 20, 8 + (i % 3) * 6, 12, goal.y - 30);
         ctx.fillStyle = C.chalk; ctx.fillRect(0, goal.y + goal.h, W, 2);
         if (!long) { ctx.strokeStyle = C.chalk; ctx.lineWidth = 2; ctx.strokeRect(goal.x - 90, goal.y + goal.h, goal.w + 180, 120); ctx.strokeRect(goal.x - 30, goal.y + goal.h, goal.w + 60, 44); }
-        // Net and frame
         ctx.fillStyle = '#e9efe4'; ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
-        ctx.strokeStyle = '#c5cfc0'; ctx.lineWidth = 1;
-        ctx.beginPath();
+        ctx.strokeStyle = '#c5cfc0'; ctx.lineWidth = 1; ctx.beginPath();
         for (let x = goal.x; x <= goal.x + goal.w; x += 10) { ctx.moveTo(x + .5, goal.y); ctx.lineTo(x + .5, goal.y + goal.h); }
         for (let y = goal.y; y <= goal.y + goal.h; y += 10) { ctx.moveTo(goal.x, y + .5); ctx.lineTo(goal.x + goal.w, y + .5); }
         ctx.stroke();
         ctx.fillStyle = '#ffffff'; ctx.fillRect(goal.x - 5, goal.y - 5, goal.w + 10, 5); ctx.fillRect(goal.x - 5, goal.y - 5, 5, goal.h + 5); ctx.fillRect(goal.x + goal.w, goal.y - 5, 5, goal.h + 5);
-        for (const [cx, cy] of targets) { ctx.strokeStyle = C.orange; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, targetR, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#bd411c25'; ctx.fill(); }
-        A.keeper(ctx, this.keeperX, this.keeperY + 2, long ? 2 : 2.4, this.keeperDive);
+        for (const [cx, cy] of corners) { ctx.strokeStyle = C.orange; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, targetR, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#bd411c25'; ctx.fill(); }
+        const ks = (long ? 2 : 2.4) * (1 + sc.out * .45);
+        A.keeper(ctx, this.keeperX, this.keeperY + 2 + sc.out * 42, ks, this.keeperDive);
+        // The wall stands in front of the keeper.
+        if (this.wall) for (let i = 0; i < 4; i++) A.keeper(ctx, this.wall.x - this.wall.w / 2 + 13 + i * 26, goal.y + goal.h + 8, long ? 2.2 : 2.6, 0, opp);
         // Ball
-        const start = { x: 330, y: long ? 300 : 286 };
-        if (this.state === 'flight' || this.state === 'after') {
-          const f = this.flight, u = clamp(f.t / f.time, 0, 1);
-          const bx = start.x + (f.tx - start.x) * u, by = start.y + (f.ty - start.y) * u - Math.sin(u * Math.PI) * 18;
-          A.ball(ctx, bx, by, 8 - 4 * u);
+        const start = { x: 330 + sc.ox * 120, y: long ? 282 : 276 };
+        if (this.flight && (this.state === 'flight' || this.state === 'after')) {
+          const f = this.flight, u = clamp(f.t / f.time, 0, 1), arc = f.type === 'chip' ? 70 : 18;
+          A.ball(ctx, start.x + (f.tx - start.x) * u, start.y + (f.ty - start.y) * u - Math.sin(u * Math.PI) * arc, 8 - 4 * u);
         } else A.ball(ctx, start.x, start.y, 8);
-        A.runner(ctx, start.x - 28, start.y + 26, 3, cfg.look, cfg.kit, cfg.acc, this.state === 'power' ? 0 : 1, 1, cfg.nation);
-        if (this.state === 'aim' && this.phase === 'play') {
+        A.runner(ctx, start.x - 22, start.y + 14, 2.4, cfg.look, cfg.kit, cfg.acc, this.charge > 0 ? 0 : 1, 1, cfg.nation);
+        // A defender closing you down
+        if (playing && this.state === 'aim' && sc.press > 0) {
+          const u = clamp(1 - this.pressT / sc.press, 0, 1);
+          A.keeper(ctx, start.x + 150 - u * 110, start.y + 16, 2, 0, opp);
+        }
+        if (playing && this.state === 'aim') {
           const r = this.reticle();
           ctx.strokeStyle = C.orange; ctx.lineWidth = 3;
           ctx.beginPath(); ctx.arc(r.x, r.y, 9, 0, Math.PI * 2); ctx.moveTo(r.x - 15, r.y); ctx.lineTo(r.x + 15, r.y); ctx.moveTo(r.x, r.y - 15); ctx.lineTo(r.x, r.y + 15); ctx.stroke();
+          G.text(SHOTS[this.type].label, r.x, r.y - 20, { size: 10, align: 'center', color: C.chalk, weight: 700, shadow: '#23352d' });
         }
-        if (this.aim && this.state !== 'aim') { ctx.strokeStyle = '#bd411c99'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.aim.x, this.aim.y, 7, 0, Math.PI * 2); ctx.stroke(); }
-        // Power meter
-        const mx = 580, my = 110, mh = 170;
+        // Power meter with its green band
+        const mx = 590, my = 100, mh = 170;
         G.panel(mx - 10, my - 26, 42, mh + 36, { fill: '#23352dcc', stroke: 'transparent' });
         G.text('Power', mx + 11, my - 10, { size: 10, align: 'center', color: C.chalk });
         ctx.fillStyle = '#ffffff25'; ctx.fillRect(mx, my, 22, mh);
-        ctx.fillStyle = '#2f7a4acc'; ctx.fillRect(mx, my + mh * (1 - sweet[1]), 22, mh * (sweet[1] - sweet[0]));
-        ctx.fillStyle = '#b8483a88'; ctx.fillRect(mx, my, 22, mh * (1 - sweet[1] - .04));
-        const pw = this.state === 'power' ? tri(this.tp / period) : this.state === 'aim' ? 0 : this.power;
-        ctx.fillStyle = C.gold; ctx.fillRect(mx - 4, my + mh * (1 - pw) - 2, 30, 4);
-        const right = moment ? '' : `Shot ${Math.min(this.shot + 1, shots)} / ${shots} · ${this.points} pts`;
-        hud(ctx, G, moment ? this.title : `${this.title} · ${cfg.mentor.nick}`, right);
-        if (variant === 'power' && this.lastSpeed) G.text(`${this.lastSpeed} km/h`, 20, 56, { size: 14, weight: 700, color: C.chalk });
+        ctx.fillStyle = '#2f7a4acc'; ctx.fillRect(mx, my + mh * (1 - sweetHi), 22, mh * (sweetHi - sweetLo));
+        ctx.fillStyle = '#b8483a88'; ctx.fillRect(mx, my, 22, mh * (1 - sweetHi - .02));
+        ctx.fillStyle = C.gold; ctx.fillRect(mx - 4, my + mh * (1 - this.charge) - 2, 30, 4);
+        hud(ctx, G, moment ? this.title : `${this.title} · ${cfg.mentor.nick}`, moment ? '' : `Shot ${Math.min(this.shot + 1, shots)} / ${shots} · ${this.points} pts`);
+        if (playing) G.text(sc.label, 12, 48, { size: 12, color: C.chalk, weight: 700, shadow: '#23352d' });
+        if (playing && sc.press > 0 && this.state === 'aim') {
+          ctx.fillStyle = '#23352dcc'; ctx.fillRect(12, 56, 150, 8);
+          ctx.fillStyle = this.pressT < 1 ? C.bad : C.gold; ctx.fillRect(13, 57, 148 * clamp(this.pressT / sc.press, 0, 1), 6);
+        }
+        if (variant === 'power' && this.lastSpeed) G.text(`${this.lastSpeed} km/h`, 12, 80, { size: 14, weight: 700, color: C.chalk });
         if (!moment) this.log.forEach((g, i) => { ctx.fillStyle = g ? C.gold : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 330, 6, 0, Math.PI * 2); ctx.fill(); });
         drawMsg(ctx, G, this, 228);
-        if (this.phase === 'play') pad(G, 'shoot', W / 2 + 70, 296, 150, 54, this.state === 'aim' ? 'Lock aim' : this.state === 'power' ? 'Shoot!' : '…', () => this.act());
+        if (playing) {
+          ['place', 'power', 'chip'].forEach((t, i) => {
+            const x = 270 + i * 108, T = SHOTS[t];
+            G.button('shot-' + t, x, 294, 100, 54, T.label, { sub: T.sub, control: true, hold: t, disabled: this.state !== 'aim' });
+            if (this.type === t && this.state === 'aim') { ctx.strokeStyle = C.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - 2, 292, 104, 58, 9); ctx.stroke(); }
+          });
+          if (this.state === 'aim') G.text('Drag to aim', 150, 330, { size: 10, align: 'center', color: '#f4f2e8aa' });
+        }
       }
     };
     return d;
   }
 
-  // ---------- Skill move combos (lesson) and take-ons (match) ----------
-  function comboWindow(cfg, move) {
-    return (1 + .45 * move.combo.length) * (1 + .5 * cfg.s.flair + (cfg.fx.comboWindow || 0)) * (1 - .35 * cfg.d);
-  }
+  // ---------- Skill moves (lesson) ----------
   function arrows(G, id, onDir) {
     const xs = { left: 176, up: 250, down: 324, right: 398 };
     for (const name of ['left', 'up', 'down', 'right']) G.button(id + name, xs[name], 294, 66, 56, ARROW[name], { onPress: () => onDir(name), control: true, size: 24 });
   }
-  function duelScene(ctx, G, cfg, d) {
-    A.turf(ctx, 0, 0, W, H, 36);
-    ctx.fillStyle = C.chalk; ctx.fillRect(0, 250, W, 2);
-    const t = d.anim || 0;
-    const px = 230 + (d.status === 'success' ? Math.min(1, t * 1.6) * 210 : 0);
-    const defX = d.status === 'fail' ? 330 - Math.min(1, t * 2) * 40 : 380 - (d.approach || 0) * 40;
-    const frame = Math.floor((cfg.clock || 0) * 8) % 4;
-    A.runner(ctx, defX, 262, 3, cfg.oppLook || { skin: 2, hair: 1, hairColor: 0, boots: 0 }, cfg.oppKit || ['#3f6377', '#f4f2e8'], {}, d.status === 'success' ? 1 : frame, -1);
-    A.runner(ctx, px, 262, 3, cfg.look, cfg.kit, cfg.acc, d.status === 'fail' ? 1 : frame, 1, cfg.nation);
-    let bx = px + 22, by = 258;
-    if (d.status === 'success') { const u = Math.min(1, t * 1.6); bx = px + 22; by = 258 - Math.sin(u * Math.PI) * (d.move && d.move.stars >= 4 ? 70 : 20); }
-    if (d.status === 'fail') { bx = defX - 30; }
-    A.ball(ctx, bx, by, 6);
-  }
+  // Skill school: the mentor calls a move; enter its arrows and land the last one as the defender
+  // steps into range. Too early and he reads it; too late and he takes the ball.
   function combo(cfg) {
+    const s = cfg.s, fx = cfg.fx, dd = cfg.d;
     const pool = cfg.moves.length ? cfg.moves : [];
     const prompts = [];
-    const count = 8;
-    for (let i = 0; i < count; i++) prompts.push(pool[i % pool.length]);
+    for (let i = 0; i < 8; i++) prompts.push(pool[i % pool.length]);
     prompts.sort(() => Math.random() - .5);
-    const max = prompts.reduce((sum, move) => sum + 100 + 25 * move.stars, 0);
+    // Timing zones by distance to the defender (flair widens them).
+    const FAR = 70 + 16 * s.flair + 40 * (fx.comboWindow || 0), NEAR = 24;
+    const PERFECT = [43 - 3 * s.flair - 10 * (fx.comboWindow || 0), 51 + 4 * s.flair + 10 * (fx.comboWindow || 0)], MID = (PERFECT[0] + PERFECT[1]) / 2;
+    const rhythm = .85 * (1 + .5 * s.flair + (fx.comboWindow || 0)) * (1 - .25 * dd);
+    const base = mv => 100 + 25 * mv.stars;
+    // Points: the move's worth times the timing (perfect 1, otherwise .45–.75), plus 5% per move of streak.
+    const max = prompts.reduce((n, mv, i) => n + base(mv) * (1 + .05 * i), 0);
+    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'], defLooks = looks(prompts.length);
+    const ME = { x: 320, y: 280 };
     const d = {
       title: 'Samba school',
-      how: [`${cfg.mentor.nick} calls a skill move. Enter its arrows in order before the bar runs out.`, 'One wrong arrow and the defender takes the ball.', cfg.trial ? 'Moves you have not unlocked yet appear as practice.' : 'Harder moves score more.'],
+      how: [
+        `${cfg.mentor.nick} calls a skill move. Enter its arrows; the move happens on the last one.`,
+        'Land it as the defender reaches the gold ring: too early and he reads it, too late and he takes the ball.',
+        cfg.trial ? 'Moves you have not unlocked yet appear as practice. Harder moves and a perfect ring score more.' : 'Harder moves, perfect timing and a streak of moves score more.'
+      ],
       controls: 'Arrow keys / WASD · tap the arrows',
-      phase: 'intro', index: 0, entered: 0, left: 0, status: 'input', anim: 0, points: 0, landed: 0, move: null,
+      phase: 'intro', index: 0, entered: 0, points: 0, landed: 0, perfect: 0, streak: 0, best: 0, t: 0, move: null, state: 'wait', anim: 0, sinceKey: 0, lean: null, log: [],
       begin() { this.phase = 'play'; this.next(); },
       next() {
-        this.move = prompts[this.index]; this.entered = 0; this.window = comboWindow(cfg, this.move); this.left = this.window; this.status = 'input'; this.anim = 0; this.approach = 0;
+        this.move = prompts[this.index]; this.entered = 0; this.state = 'wait'; this.anim = 0; this.sinceKey = 0; this.lean = null;
+        this.def = { x: 320 + rand(-30, 30), y: 96, v: (58 + 44 * dd) * rand(.9, 1.15), look: defLooks[this.index], delay: rand(.5, 1.1), stun: 0 };
+        this.ball = { x: ME.x, y: ME.y - 8 };
       },
+      gap() { return Math.hypot(this.def.x - ME.x, this.def.y - (ME.y - 14)); },
       dir(name) {
-        if (this.phase !== 'play' || this.status !== 'input' || this.ending != null) return;
-        if (this.move.combo[this.entered] === name) {
-          this.entered++; OGAudio.play('move');
-          if (this.entered === this.move.combo.length) {
-            this.status = 'success'; this.landed++;
-            this.points += 100 + 25 * this.move.stars - Math.round(25 * (1 - this.left / this.window));
-            say(this, this.move.name + '!', C.gold, .9); OGAudio.play('hit');
-          }
-        } else { this.status = 'fail'; say(this, 'Wrong input — tackled!', C.chalk, .9); OGAudio.play('failure'); }
+        if (this.phase !== 'play' || this.state !== 'wait' || this.ending != null || !this.move) return;
+        if (this.move.combo[this.entered] !== name) { this.fail('Wrong arrow. He takes the ball', 'fumble'); return; }
+        this.entered++; this.sinceKey = 0; this.lean = name; OGAudio.play('move');
+        const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[name];
+        this.ball = { x: ME.x + dx * 9, y: ME.y - 8 + dy * 6 };
+        if (this.entered < this.move.combo.length) return;
+        const gap = this.gap();
+        if (gap > FAR) { this.fail('Too early. He read it', 'early'); return; }
+        const sweet = gap >= PERFECT[0] && gap <= PERFECT[1];
+        this.streak++; this.best = Math.max(this.best, this.streak); this.landed++; if (sweet) this.perfect++;
+        const quality = sweet ? 1 : .45 + .3 * (1 - Math.min(1, Math.abs(gap - MID) / (FAR - MID)));
+        const pts = Math.round(base(this.move) * quality * (1 + .05 * (this.streak - 1)));
+        this.points += pts; this.log.push(sweet ? 'perfect' : 'good');
+        this.state = 'success'; this.anim = 0; this.def.stun = 1;
+        say(this, `${this.move.name}!${sweet ? ' Perfect' : ''}${this.streak > 1 ? ` · streak ${this.streak}` : ''}`, C.gold, .9); OGAudio.play(sweet ? 'success' : 'hit');
+      },
+      fail(text, why) {
+        this.state = 'fail'; this.anim = 0; this.streak = 0; this.log.push(why);
+        say(this, text, C.chalk, .9); OGAudio.play('failure');
       },
       act() {},
       update(dt) {
-        cfg.clock = (cfg.clock || 0) + dt;
+        this.t += dt;
         if (tick(this, dt)) return;
-        if (this.status === 'input') {
-          this.left -= dt; this.approach = 1 - this.left / this.window;
-          if (this.left <= 0) { this.status = 'fail'; say(this, 'Too slow — tackled!', C.chalk, .9); OGAudio.play('failure'); }
+        const df = this.def;
+        if (this.state === 'wait') {
+          df.delay -= dt;
+          if (df.delay <= 0) { const dx = ME.x - df.x, dy = ME.y - 14 - df.y, len = Math.hypot(dx, dy) || 1; df.x += dx / len * df.v * dt; df.y += dy / len * df.v * dt; }
+          // Started a move but paused too long: the rhythm is lost and you start again.
+          if (this.entered > 0) { this.sinceKey += dt; if (this.sinceKey > rhythm) { this.entered = 0; this.lean = null; this.ball = { x: ME.x, y: ME.y - 8 }; say(this, 'Lost the rhythm', C.chalk, .6); } }
+          if (this.gap() < NEAR) this.fail('Too late. Tackled!', 'late');
         } else {
           this.anim += dt;
-          if (this.anim > 1) {
+          if (this.state === 'success') { df.x += (df.x < 320 ? -1 : 1) * 40 * dt; df.y -= 10 * dt; this.ball.y -= 150 * dt; this.ball.x += (this.ball.x < 320 ? -30 : 30) * dt; }
+          else if (this.state === 'fail') { this.ball.x += (df.x - this.ball.x) * Math.min(1, 6 * dt); this.ball.y += (df.y + 4 - this.ball.y) * Math.min(1, 6 * dt); }
+          if (this.anim > 1.1) {
             this.index++;
-            if (this.index >= prompts.length) end(this, { medal: medalFor(this.points / max, [.45, .65, .82]), score: this.points / max, summary: `${this.landed} of ${prompts.length} moves landed · ${this.points} points`, detail: 'Bronze 45% · Silver 65% · Gold 82% of the maximum' }, .3);
-            else this.next();
+            if (this.index >= prompts.length) {
+              const f = this.points / max;
+              end(this, { medal: medalFor(f, [.45, .65, .82]), score: clamp(f, 0, 1), summary: `${this.landed} of ${prompts.length} moves landed · ${this.perfect} perfect · ${this.points} points`, detail: `Best streak ${this.best} · Bronze 45% · Silver 65% · Gold 82%` }, .3);
+            } else this.next();
           }
         }
       },
       draw(ctx, G) {
-        duelScene(ctx, G, cfg, this);
+        A.hturf(ctx, 0, 0, W, H, 30);
+        ctx.strokeStyle = C.chalk; ctx.lineWidth = 2;
+        ctx.strokeRect(150, -2, 340, 96); ctx.strokeRect(246, -2, 148, 40); ctx.beginPath(); ctx.arc(320, 94, 44, 0, Math.PI); ctx.stroke();
+        const df = this.def, playing = this.phase === 'play';
+        if (playing && this.state === 'wait') {
+          // Timing rings: the move lands when he is between the outer ring and the red one; gold is perfect.
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#f4f2e855'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, FAR, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = C.gold; ctx.lineWidth = PERFECT[1] - PERFECT[0]; ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, (PERFECT[0] + PERFECT[1]) / 2, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.lineWidth = 2; ctx.strokeStyle = '#e0483a99'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, NEAR, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (df) {
+          const moving = this.state === 'wait' && df.delay <= 0;
+          A.walker(ctx, df.x, df.y, df.look, opp, {}, df.stun > 0 ? (df.x < 320 ? 'left' : 'right') : 'down', moving ? Math.floor(this.t * 9) % 4 : 0);
+          if (df.stun > 0 && this.state === 'success') { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(df.x) - 6, Math.round(df.y) - 30, 2, 2); ctx.fillRect(Math.round(df.x) + 4, Math.round(df.y) - 32, 2, 2); }
+        }
+        const lean = { left: 'left', right: 'right' }[this.lean] || 'up';
+        const run = this.state === 'success' ? Math.min(1, this.anim * 1.4) : 0;
+        A.walker(ctx, ME.x + (this.ball.x - ME.x) * run * .8, ME.y - run * 120, cfg.look, cfg.kit, cfg.acc, this.state === 'success' ? 'up' : lean, this.state === 'success' ? Math.floor(this.t * 10) % 4 : this.entered % 2, cfg.nation);
+        A.ball(ctx, this.ball.x, this.ball.y, 4);
         hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `Move ${Math.min(this.index + 1, prompts.length)} / ${prompts.length} · ${this.points} pts`);
-        if (this.move && this.phase === 'play') moveCard(ctx, G, this.move, this.entered, this.left / this.window, this.status);
+        if (this.move && playing) moveCard(ctx, G, this.move, this.entered, this.state === 'wait' && this.entered ? 1 - this.sinceKey / rhythm : 1, this.state === 'fail' ? 'fail' : 'input');
+        if (this.streak > 1 && playing) G.text(`Streak ×${this.streak}`, 470, 140, { size: 12, color: C.gold, weight: 700 });
+        this.log.forEach((k, i) => { ctx.fillStyle = k === 'perfect' ? C.gold : k === 'good' ? '#cfe0ea' : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 44, 6, 0, Math.PI * 2); ctx.fill(); });
         drawMsg(ctx, G, this, 166);
-        if (this.phase === 'play') arrows(G, 'combo-', name => this.dir(name));
+        if (playing) arrows(G, 'combo-', name => this.dir(name));
       }
     };
+    d.next(); // so the intro card has a scene behind it
     return d;
   }
   function moveCard(ctx, G, move, entered, frac, status) {

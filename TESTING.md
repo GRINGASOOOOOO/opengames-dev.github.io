@@ -508,3 +508,35 @@ test, docs. Asset token `2026-12-02.3`. The claude.ai page was updated.
 
 Not verified: how the course feels by hand on a phone (thumb pads), Safari,
 Firefox and physical devices.
+
+## Football Striker skill school and shooting drill (2026-12-02, latest)
+
+Changes: the skill-move lesson (`combo`) and the shooting drill (`shoot`, all
+variants) in `drills.js`, two new Node tests, docs. Asset token
+`2026-12-02.4`. The claude.ai page was updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed. New: a move landed in the
+  gold ring scores in full, while too early, too late and a wrong arrow each
+  fail; a placed shot into the top corner scores, one at the keeper is saved,
+  a full-power shot at the top of the goal goes over, and a chip beats a
+  keeper who rushes out.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors.
+- Scripted checks (not committed), Chromium: Ronaldinho's first lesson
+  (eight moves landed, screenshots of the timing rings and a perfect move with
+  a streak); Kane's finishing lesson and Ronaldo's long-range lesson played by
+  keyboard and tap-to-aim (screenshots of the aim ring and shot buttons, a
+  rushing keeper, a free kick with the wall). No page errors.
+- Headless simulations (not committed). Skill school, 200 runs per case with
+  a bot that times the last arrow for the gold ring with random timing error:
+  ±0.15 s gives mostly gold or silver; ±0.3 s mostly bronze or silver;
+  harder lessons and 4–5 star moves lower it. Shooting, 200 lessons per case
+  with a bot that aims near the corners and releases in the green band (chips
+  when the keeper rushes out, goes round the wall): goals per shot at stats
+  0.5 about 60% (finishing) to 70% (power) and 50–64% (long range) on lesson
+  3, 15–27% on lesson 5, and 75–95% on lesson 1; better stats score more. A
+  bot shooting at the middle never scores. Real players aim less precisely
+  than this bot.
+
+Not verified: how the drills feel by hand on a phone (two-thumb aiming and
+holding a shot button, the arrow pads), Safari, Firefox and physical devices.
