@@ -275,12 +275,21 @@ football players that depend on the team, era, and nation.”
   user asked to “increase the max ovr”. Base cards stay below 100; event
   boosts may now lift a card (rating and stats) up to 110, and cards of 100
   or more are a new top rarity, Mythic (❖), in a prismatic material with a
-  three-digit rating layout. Hall of Fame's boost rose to +13 (Pelé, Maradona,
-  and Messi reach 110) and Kings of the Era's is +8, so 13 cards are Mythic.
-  Opponents keep up: friendly and cup sides may field event cards when they
-  aim above 90, their target now goes up to 104, a club whose hardest
-  friendly would aim above 94 meets a Dream XI of event cards and stars, and
-  challenge sides aim up to 106. Mythic duplicates pay 1,000 coins and 300
+  three-digit rating layout. Hall of Fame's boost is +13 (Pelé, Maradona,
+  and Messi reach 110). Opponents keep up: friendly and cup sides may field
+  event cards when they aim above 90, a club whose hardest friendly would aim
+  above 94 meets a Dream XI of event cards and stars, friendly and cup
+  targets go up to 106, and challenge sides aim up to 108.
+- **Higher ratings on more cards (user request, 2026-12-03).** The user asked
+  to “increase the ovr of more cards”. Each event now has twelve cards (300
+  in all; Hall of Fame's four extra cards are the best players no other event
+  took), and boosts rose to +9 or more (+12 for Kings of the Era and +17 for
+  Wonderkids), with a floor so that every event's best card reaches at least
+  101. Every event card is now rated 93 or more, and 177 are Mythic. The
+  extra cards are picked in a second pass after the original eight, and each
+  event's headline is the best of its original eight, so cards already in a
+  club keep their ids and no challenge prize changes. Base cards keep their
+  real-world ratings (all below 100). Mythic duplicates pay 1,000 coins and 300
   essence.
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
@@ -342,9 +351,9 @@ football players that depend on the team, era, and nation.”
     Flying Full-Backs), Nations (Samba Stars, Tango Masters, German Steel,
     Catenaccio, Champagne Football, Albion, Tiki-Taka, Total Football,
     Navigators, Garra Charrúa, World Stars), and Specials (Wonderkids, Derby
-    Day, Golden Oldies, One-Club Heroes). Each has eight boosted special cards
-    (+3 to +13, up to 110) in its own finish and ribbon, three objectives, and
-    a challenge match. The first six have hand-made finishes; the rest share
+    Day, Golden Oldies, One-Club Heroes). Each has twelve boosted special
+    cards (see “Higher ratings on more cards”) in its own finish and ribbon,
+    three objectives, and a challenge match. The first six have hand-made finishes; the rest share
     one card design in their own colours with a holographic, striped,
     glowing, or metal finish. Players are picked in a fixed order: Hall of
     Fame takes the eight best, and each later event skips players already

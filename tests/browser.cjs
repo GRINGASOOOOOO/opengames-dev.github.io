@@ -598,7 +598,7 @@ async function run(browser, label, touch = false) {
   await press(page, '#overlay-action');
   await clearRewards();
   await press(page, '[data-action="tab"][data-value="album"]');
-  assert.match(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), /^Golden Boot event cards: 2 of 8$/);
+  assert.match(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), /^Golden Boot event cards: 2 of 12$/);
   await press(page, '[data-key="cell-EV-boot"]');
   await press(page, `[data-key="card-${headline}"]`);
   assert.equal(await page.locator('[data-action="dissolve"]').count(), 0, 'event cards cannot be dissolved');

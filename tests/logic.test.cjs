@@ -540,7 +540,8 @@ test('Football events: special cards, objectives that count during play, and cha
   const people = {};
   for (const event of Football.events) {
     const list = Football.eventCards[event.id];
-    assert.equal(list.length, 8, event.id);
+    assert.equal(list.length, 12, event.id);
+    assert(list[0].ovr >= 101, `${event.id}'s headline card reaches 101`);
     assert.equal(event.objectives.length, 3);
     for (const card of list) {
       const base = Football.byId[card.base];
@@ -553,16 +554,20 @@ test('Football events: special cards, objectives that count during play, and cha
       assert.equal(Football.evolutionOf(card), null, 'event cards do not evolve');
       if (event.id !== 'kids') { assert(!people[Football.person(card)], `${card.name} is in two events`); people[Football.person(card)] = event.id; }
     }
-    assert(list.every((card, i) => !i || list[i - 1].ovr >= card.ovr), 'the headline card is the best');
+    assert(list.slice(1).every((card, i) => i === 0 || list[i].ovr >= card.ovr), 'after the headline, cards run from best to worst');
+    assert(list.every(card => card.ovr <= list[0].ovr), 'no card beats the headline');
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
-  assert.equal(Football.specials.length, 200);
+  assert.equal(Football.specials.length, 300);
+  assert(Football.specials.filter(card => card.rarity === 'mythic').length > 150, 'most event cards are Mythic');
+  assert(Football.specials.every(card => card.ovr >= 90));
   assert.equal(Football.maxOvr, 110);
   assert.equal(Math.max(...Football.specials.map(card => card.ovr)), 110, 'Hall of Fame reaches the new maximum');
   assert(Football.specials.filter(card => card.ovr >= 100).every(card => card.rarity === 'mythic'));
   assert(Football.cards.every(card => card.ovr < 100 && card.rarity !== 'mythic'), 'base cards stay below 100');
-  // The first five events keep the players they had before more events were added.
-  assert.deepEqual(Football.eventCards.derby.map(card => card.id).sort(), ['ev-derby-bra-00s-ronaldinho', 'ev-derby-bra-80s-zico', 'ev-derby-bra-60s-garrincha', 'ev-derby-bra-10s-neymar', 'ev-derby-arg-90s-batistuta', 'ev-derby-arg-10s-aguero', 'ev-derby-arg-70s-kempes', 'ev-derby-arg-60s-sivori'].sort());
+  // Earlier event cards keep their ids as events grow, and headlines stay put.
+  for (const id of ['ev-derby-bra-00s-ronaldinho', 'ev-derby-bra-80s-zico', 'ev-derby-bra-60s-garrincha', 'ev-derby-bra-10s-neymar', 'ev-derby-arg-90s-batistuta', 'ev-derby-arg-10s-aguero', 'ev-derby-arg-70s-kempes', 'ev-derby-arg-60s-sivori']) assert.equal(Football.byId[id]?.special, 'derby', id);
+  assert.equal(Football.eventCards.kids[0].id, 'ev-kids-fra-10s-mbappe-monaco');
   assert.equal(Football.eventCards.boot[0].id, 'ev-boot-hun-60s-puskas');
   // Objectives.
   const progress = {};
@@ -626,13 +631,13 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     assert(cards.every(card => card.era === '70s' && card.nation === 'NED'));
   }
   // An event pack: one card of the event (a missing one first) and two Rare or better.
-  const owned = new Set(Football.eventCards.boot.slice(1, 7).map(card => card.id));
+  const owned = new Set(Football.eventCards.boot.slice(1, 11).map(card => card.id));
   for (let i = 0; i < 50; i++) {
     const cards = Football.openEventPack('boot', rng, owned);
     assert.equal(cards.length, 3);
     const event = cards.filter(card => card.special === 'boot');
     assert.equal(event.length, 1);
-    assert.equal(event[0].id, Football.eventCards.boot[7].id, 'the only missing non-headline card');
+    assert.equal(event[0].id, Football.eventCards.boot[11].id, 'the only missing non-headline card');
     assert(cards.filter(card => !card.special).every(card => card.rarity !== 'common'));
   }
   // Clubs rated above 90 meet sides that use event cards.

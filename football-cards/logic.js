@@ -294,7 +294,7 @@ const FootballLogic = (() => {
   function offers(teamOvr, difficulty, rng = Math.random) {
     const shift = difficultyShift[difficulty] ?? 0;
     const list = [-3, 0, 3].map(delta => {
-      const target = Math.max(72, Math.min(104, teamOvr + delta + shift));
+      const target = Math.max(72, Math.min(106, teamOvr + delta + shift));
       if (delta > 0 && target > 94) return opponent('dream', null, target, rng);
       const kind = rng() < .5 ? 'nation' : 'era';
       return opponent(kind, kind === 'nation' ? pick(regions, rng) : pick(eras, rng), target, rng);
@@ -499,12 +499,12 @@ const FootballLogic = (() => {
   }
   const cupTeam = team => ({ name: team.name, kind: team.kind, key: team.key, formation: team.formation, ids: team.lineup.map(card => card ? card.id : null), ovr: team.ovr });
   function drawCup(id, myOvr, options = {}, rng = Math.random) {
-    const difficulty = options.difficulty || 'normal', target = clamp(myOvr + (difficultyShift[difficulty] ?? 0), 72, 104);
+    const difficulty = options.difficulty || 'normal', target = clamp(myOvr + (difficultyShift[difficulty] ?? 0), 72, 106);
     let rivals;
     if (id === 'challenge') {
       // Seven different Select and All-Star sides, from a little weaker to a little stronger.
       const keys = shuffle([...regions.map(key => ['nation', key]), ...eras.map(key => ['era', key])], rng).slice(0, 7);
-      rivals = [-4, -3, -2, -1, 0, 1, 2].map((delta, i) => opponent(keys[i][0], keys[i][1], clamp(target + delta, 72, 104), rng));
+      rivals = [-4, -3, -2, -1, 0, 1, 2].map((delta, i) => opponent(keys[i][0], keys[i][1], clamp(target + delta, 72, 106), rng));
     } else if (id === 'era') {
       rivals = shuffle(featured, rng).slice(0, 7).map(nation => opponent('classic', [nation, options.era], null, rng));
     } else if (id === 'nations') {
@@ -644,51 +644,52 @@ const FootballLogic = (() => {
   };
   // The best free version of each matching player, highest rated first.
   const top = (free, rule, n = 8) => bestOf(card => free(card) && rule(card)).slice(0, n);
-  const nationEvent = (id, name, code, blurb, extra) => ({ id, name, boost: 4, blurb, group: 'Nations',
-    select: free => top(free, card => card.nation === code), objectives: [task.nation(code, 5), ...extra] });
+  const nationEvent = (id, name, code, blurb, extra) => ({ id, name, boost: 9, blurb, group: 'Nations',
+    select: (free, n) => top(free, card => card.nation === code, n), objectives: [task.nation(code, 5), ...extra] });
   // Events are listed in this order. Each one's boost is added to its cards'
   // ratings and stats, up to the maximum rating of 110.
   const events = [
     { id: 'fame', name: 'Hall of Fame', boost: 13, group: 'Legends', blurb: 'The greatest of all time, beyond 100.',
-      select: () => bestOf(card => card.ovr >= 94).slice(0, 8),
+      select: (free, n) => top(free, () => true, n),
       objectives: [task.cup(), task.set(), task.wins(10)] },
-    { id: 'kings', name: 'Kings of the Era', boost: 8, group: 'Legends', blurb: 'The best player of every era, and one more.',
-      select: free => {
+    { id: 'kings', name: 'Kings of the Era', boost: 12, group: 'Legends', blurb: 'The best player of every era, and one more.',
+      select: (free, n) => {
+        // First the best of each era, then the best of the rest.
         const picks = [], taken = card => picks.some(other => person(other) === person(card));
-        for (const era of eras) { const best = top(card => free(card) && !taken(card), card => card.era === era, 1)[0]; if (best) picks.push(best); }
-        return picks.concat(top(card => free(card) && !taken(card), () => true, 8 - picks.length));
+        if (n >= eras.length) for (const era of eras) { const best = top(card => free(card) && !taken(card), card => card.era === era, 1)[0]; if (best) picks.push(best); }
+        return picks.concat(top(card => free(card) && !taken(card), () => true, n - picks.length));
       },
       objectives: [task.eras(5), task.final(), task.wins(6)] },
-    { id: 'boot', name: 'Golden Boot', boost: 4, group: 'Positions', blurb: 'The deadliest finishers, sharper than ever.',
-      select: free => top(free, card => card.pos === 'ST' && card.ovr >= 88),
+    { id: 'boot', name: 'Golden Boot', boost: 9, group: 'Positions', blurb: 'The deadliest finishers, sharper than ever.',
+      select: (free, n) => top(free, card => card.pos === 'ST', n),
       objectives: [task.goals(12), task.winBy(3), task.hatTrick()] },
-    { id: 'gloves', name: 'Golden Gloves', boost: 4, group: 'Positions', blurb: 'Keepers who turned shots into saves.',
-      select: free => top(free, card => card.pos === 'GK' && card.ovr >= 86),
+    { id: 'gloves', name: 'Golden Gloves', boost: 9, group: 'Positions', blurb: 'Keepers who turned shots into saves.',
+      select: (free, n) => top(free, card => card.pos === 'GK', n),
       objectives: [task.clean(3), task.oneNil(), task.shootout()] },
-    { id: 'captains', name: 'Captains', boost: 4, group: 'Positions', blurb: 'Leaders who held their teams together.',
-      select: free => top(free, card => ['CB', 'DM', 'CM'].includes(card.pos) && card.ovr >= 90),
+    { id: 'captains', name: 'Captains', boost: 9, group: 'Positions', blurb: 'Leaders who held their teams together.',
+      select: (free, n) => top(free, card => ['CB', 'DM', 'CM'].includes(card.pos), n),
       objectives: [task.clean(2), task.hard(), task.chem(30)] },
-    { id: 'kids', name: 'Wonderkids', boost: 6, group: 'Specials', blurb: 'Future greats at the start of their careers.',
-      select: () => Object.values(careers).filter(list => list.length > 1 && list[0].ovr <= 84 && Math.max(...list.map(card => card.ovr)) >= 90)
-        .sort((a, b) => Math.max(...b.map(card => card.ovr)) - Math.max(...a.map(card => card.ovr)) || a[0].name.localeCompare(b[0].name)).slice(0, 8).map(list => list[0]),
+    { id: 'kids', name: 'Wonderkids', boost: 12, group: 'Specials', blurb: 'Future greats at the start of their careers.',
+      select: (free, n) => Object.values(careers).filter(list => free(list[0]) && list.length > 1 && list[0].ovr <= 84 && Math.max(...list.map(card => card.ovr)) >= 90)
+        .sort((a, b) => Math.max(...b.map(card => card.ovr)) - Math.max(...a.map(card => card.ovr)) || a[0].name.localeCompare(b[0].name)).slice(0, n).map(list => list[0]),
       objectives: [task.matches(5), task.evolve(), task.twenties(3)] },
-    { id: 'derby', name: 'Derby Day', boost: 3, group: 'Specials', blurb: 'Brazil against Argentina, the fiercest rivalry.',
-      select: free => ['BRA', 'ARG'].flatMap(nation => top(free, card => card.nation === nation && card.ovr >= 86, 4)),
+    { id: 'derby', name: 'Derby Day', boost: 9, group: 'Specials', blurb: 'Brazil against Argentina, the fiercest rivalry.',
+      select: (free, n) => ['BRA', 'ARG'].flatMap(nation => top(free, card => card.nation === nation, n / 2)),
       objectives: [task.classic(), task.oneNation(5), task.wins(3)] },
-    { id: 'playmakers', name: 'Playmakers', boost: 4, group: 'Positions', blurb: 'The passers who made the game look easy.',
-      select: free => bestOf(card => free(card) && ['AM', 'CM'].includes(card.pos) && card.ovr >= 86).sort((a, b) => b.stats[2] - a.stats[2] || b.ovr - a.ovr).slice(0, 8),
+    { id: 'playmakers', name: 'Playmakers', boost: 9, group: 'Positions', blurb: 'The passers who made the game look easy.',
+      select: (free, n) => bestOf(card => free(card) && ['AM', 'CM'].includes(card.pos) && card.ovr >= 86).sort((a, b) => b.stats[2] - a.stats[2] || b.ovr - a.ovr).slice(0, n),
       objectives: [task.assists(8), task.scoreIn(3), task.chem(25)] },
-    { id: 'wingers', name: 'Wing Wizards', boost: 4, group: 'Positions', blurb: 'Pace and tricks down the touchline.',
-      select: free => top(free, card => ['RW', 'LW'].includes(card.pos)),
+    { id: 'wingers', name: 'Wing Wizards', boost: 9, group: 'Positions', blurb: 'Pace and tricks down the touchline.',
+      select: (free, n) => top(free, card => ['RW', 'LW'].includes(card.pos), n),
       objectives: [task.posGoals(['RW', 'LW'], 5, 'Wingers'), task.winBy(2), task.matches(4)] },
-    { id: 'wall', name: 'Iron Wall', boost: 4, group: 'Positions', blurb: 'Centre-backs nobody could get past.',
-      select: free => top(free, card => card.pos === 'CB'),
+    { id: 'wall', name: 'Iron Wall', boost: 9, group: 'Positions', blurb: 'Centre-backs nobody could get past.',
+      select: (free, n) => top(free, card => card.pos === 'CB', n),
       objectives: [task.clean(3), task.posGoals(['CB'], 1, 'A centre-back'), task.giant()] },
-    { id: 'engines', name: 'Engine Room', boost: 4, group: 'Positions', blurb: 'Holding midfielders who ran the show.',
-      select: free => top(free, card => card.pos === 'DM'),
+    { id: 'engines', name: 'Engine Room', boost: 9, group: 'Positions', blurb: 'Holding midfielders who ran the show.',
+      select: (free, n) => top(free, card => card.pos === 'DM', n),
       objectives: [task.matches(6), task.wins(4), task.hard()] },
-    { id: 'fullbacks', name: 'Flying Full-Backs', boost: 5, group: 'Positions', blurb: 'Full-backs who attacked as well as they defended.',
-      select: free => top(free, card => ['RB', 'LB'].includes(card.pos)),
+    { id: 'fullbacks', name: 'Flying Full-Backs', boost: 10, group: 'Positions', blurb: 'Full-backs who attacked as well as they defended.',
+      select: (free, n) => top(free, card => ['RB', 'LB'].includes(card.pos), n),
       objectives: [task.posGoals(['RB', 'LB'], 1, 'A full-back'), task.assists(5), task.wins(3)] },
     nationEvent('samba', 'Samba Stars', 'BRA', 'Brazil’s flair, turned up.', [task.nationGoals('BRA', 6), task.winBy(3)]),
     nationEvent('tango', 'Tango Masters', 'ARG', 'Argentina’s artists and fighters.', [task.nationGoals('ARG', 6), task.comeback()]),
@@ -700,14 +701,14 @@ const FootballLogic = (() => {
     nationEvent('orange', 'Total Football', 'NED', 'The Dutch idea that everyone does everything.', [task.scoreIn(4), task.assists(6)]),
     nationEvent('navigators', 'Navigators', 'POR', 'Portugal’s explorers of the pitch.', [task.nationGoals('POR', 6), task.hatTrick()]),
     nationEvent('garra', 'Garra Charrúa', 'URU', 'Uruguay’s fighting spirit.', [task.comeback(), task.clean(2)]),
-    { id: 'world', name: 'World Stars', boost: 4, group: 'Nations', blurb: 'The best from beyond the ten big nations.',
-      select: free => top(free, card => card.region === 'WLD'),
+    { id: 'world', name: 'World Stars', boost: 9, group: 'Nations', blurb: 'The best from beyond the ten big nations.',
+      select: (free, n) => top(free, card => card.region === 'WLD', n),
       objectives: [task.world(5), task.giant(), task.matches(6)] },
-    { id: 'retro', name: 'Golden Oldies', boost: 5, group: 'Specials', blurb: 'Heroes of the ’50s, ’60s, and ’70s.',
-      select: free => top(free, card => ['60s', '70s'].includes(card.era)),
+    { id: 'retro', name: 'Golden Oldies', boost: 10, group: 'Specials', blurb: 'Heroes of the ’50s, ’60s, and ’70s.',
+      select: (free, n) => top(free, card => ['60s', '70s'].includes(card.era), n),
       objectives: [task.old(5), task.goals(10), task.classic()] },
-    { id: 'oneclub', name: 'One-Club Heroes', boost: 4, group: 'Specials', blurb: 'Players who gave a whole career to one club.',
-      select: free => top(free, card => new Set(careers[person(card)].map(version => version.club)).size === 1 && card.ovr >= 86),
+    { id: 'oneclub', name: 'One-Club Heroes', boost: 9, group: 'Specials', blurb: 'Players who gave a whole career to one club.',
+      select: (free, n) => top(free, card => new Set(careers[person(card)].map(version => version.club)).size === 1 && card.ovr >= 84, n),
       objectives: [task.oneClub(3), task.clean(1), task.wins(5)] }
   ];
   // The best version of each matching player, highest rated first.
@@ -722,17 +723,33 @@ const FootballLogic = (() => {
   // keep their original order, so event cards already in a club keep their ids.
   // Wonderkids are early versions, so they may share a player with another event.
   const pickOrder = ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'];
-  const specials = [], eventCards = {}, used = new Set();
+  // Two passes: eight cards each (the original picks, so their ids never
+  // change), then four more each. Every event's best card reaches at least 101.
+  const specials = [], eventCards = {}, used = new Set(), picked = {}, firstPass = {};
+  for (const n of [8, 4]) {
+    if (n === 4) for (const id of pickOrder) firstPass[id] = picked[id].length;
+    for (const id of pickOrder) {
+      const own = new Set((picked[id] || []).map(person));
+      const list = eventById[id].select(card => !own.has(person(card)) && (id === 'kids' || !used.has(person(card))), n);
+      if (id !== 'kids') list.forEach(card => used.add(person(card)));
+      (picked[id] ||= []).push(...list);
+    }
+  }
   for (const id of pickOrder) {
-    const event = eventById[id], picked = event.select(card => !used.has(person(card)));
-    if (id !== 'kids') picked.forEach(card => used.add(person(card)));
-    eventCards[event.id] = picked.map(base => {
+    const event = eventById[id];
+    event.boost = Math.max(event.boost, 101 - Math.max(...picked[id].map(card => card.ovr)));
+    const made = picked[id].map(base => {
       const ovr = Math.min(maxOvr, base.ovr + event.boost);
       const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(maxOvr, value + event.boost)) };
       byId[card.id] = card;
       specials.push(card);
       return card;
-    }).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
+    });
+    // The headline (the challenge's prize) is the best of the original eight,
+    // so it never changes; the rest follow by rating.
+    const byRating = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
+    const headline = made.slice(0, firstPass[id]).sort(byRating)[0];
+    eventCards[event.id] = [headline, ...made.filter(card => card !== headline).sort(byRating)];
   }
   // Event cards that packs may hold: all but each event's headline card,
   // which only its challenge pays.
@@ -754,7 +771,7 @@ const FootballLogic = (() => {
   const eventReady = (progress, id) => eventById[id].objectives.every((objective, i) => (progress[id]?.p[i] || 0) >= objective.goal);
   // The challenge side mixes the event's cards into a side above the club's level.
   function eventOpponent(id, myOvr, rng = Math.random) {
-    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 106);
+    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 108);
     const candidates = eventCards[id].concat(cards.filter(card => Math.abs(card.ovr - target) <= 4), target > 92 ? packSpecials.filter(card => Math.abs(card.ovr - target) <= 5) : []);
     const lineup = bestXI(candidates, formation, { target, rng, bias: card => card.special === id ? -120 : 0 });
     return { kind: 'event', key: id, name: `${eventById[id].name} XI`, formation, lineup, ovr: rate(lineup, formation).ovr };

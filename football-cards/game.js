@@ -553,7 +553,7 @@
         <span class="fc-event-count" aria-hidden="true">${eventHave(event.id)}/${L.eventCards[event.id].length}</span></button>`;
     };
     const sections = ['Legends', 'Positions', 'Nations', 'Specials'].map(group => `<p class="fc-album-sub">${group}</p><div class="fc-events">${L.events.filter(event => event.group === group).map(tile).join('')}</div>`).join('');
-    return `<p class="fc-play-note">${L.events.length} special events, each with eight boosted cards in its own design, up to a rating of ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge.</p>${sections}`;
+    return `<p class="fc-play-note">${L.events.length} special events with ${L.specials.length} boosted cards in their own designs, rated up to ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge.</p>${sections}`;
   }
   // The Packs tab's event packs: choose an event, then open its pack.
   function eventPacksView() {

@@ -480,6 +480,32 @@ Passed (Chromium only):
 
 Not verified: Firefox, Safari, and physical devices.
 
+### Football Cards: higher ratings on more cards (2026-12-03, later)
+
+Scope: twelve cards per event (300 event cards), higher event boosts with a
+floor so each event's best card reaches 101, stable ids and headline cards,
+opponent targets up to 106 (friendlies and cups) and 108 (challenges), and the
+events intro text. The asset token stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests. Updated checks: twelve cards
+  per event; every headline at 101 or more and no card above its headline;
+  300 event cards, more than 150 Mythic, all rated 90 or more; ratings and
+  stats never above 110; every earlier Derby Day card id still exists; the
+  Wonderkids headline is still Monaco Mbappé; an event pack gives the one
+  missing card out of eleven. A one-off comparison with the previous commit
+  found all 200 earlier event card ids and all 25 headline cards unchanged.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1` (the event album page now reads
+  “2 of 12”), run before the events intro text changed.
+- The Engine Room album page at 390×844 and 320×568: no clipped ratings,
+  stats, or names with three-digit stats; screenshot reviewed. The hosted
+  page's checks passed.
+
+Not run again: `tests/focus-browser.cjs` and `tests/input-browser.cjs`, since
+no layout or input code changed. Not verified: whether so many 100+ cards make
+matches too easy over real play; Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
