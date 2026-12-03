@@ -282,6 +282,17 @@ football players that depend on the team, era, and nation.”
   friendly would aim above 94 meets a Dream XI of event cards and stars, and
   challenge sides aim up to 106. Mythic duplicates pay 1,000 coins and 300
   essence.
+- **Named squads (user request, 2026-12-03).** The user asked to “create and
+  name my own squads”. A club keeps up to twelve squads, each with a name (up
+  to 24 characters, spaces trimmed and collapsed), a formation, and an XI.
+  The Squad tab shows the active squad's name; tapping it opens a Squads
+  sheet to create a squad (a copy of the current XI, or empty), switch,
+  rename (Escape cancels), or delete one (a second tap within four seconds;
+  the last squad cannot be deleted). Matches, cups, and events use the active
+  squad, and its name replaces “You” on fixtures, the score bug, and the
+  report. A player in any squad cannot be dissolved, and an evolution
+  updates every squad that holds the card. Squads are stored by card id, so
+  they never duplicate cards.
 - **Squad.** Four formations and a Best XI button. Chemistry (0–3 per player,
   33 total) counts teammates sharing a nation (2+ / 5+), era (2+ / 5+), and club
   (1+ / 3+); an off-position player gets none and a nearby position caps it at
@@ -378,7 +389,9 @@ football players that depend on the team, era, and nation.”
   fields; version 3 replaced +1 evolution levels with career evolution and
   refunds the essence spent on levels; version 4 added the cup in progress
   (rivals stored as card ids, so it survives a reload; a cup that fails
-  validation is dropped), trophies, and event progress. Older saves are upgraded in place, so
+  validation is dropped), trophies, and event progress; version 5 added named
+  squads and the active one (an older save gets one squad, “My XI”; the
+  saved formation and XI stay the active squad's working copy). Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays

@@ -206,9 +206,13 @@
   // Saves are versioned. Version 1 (before crafting) is upgraded in place, so
   // an update never resets a club. `savedAt` decides which copy is newer when
   // a host page keeps one elsewhere.
+  // Squads: up to twelve, each with a name of up to 24 characters.
+  const maxSquads = 12;
+  const cleanName = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
   function freshSave() {
     const { formation, lineup } = L.starterXI(Math.random);
-    return { v: 4, savedAt: 0, coins: 1000, essence: 0, owned: lineup.map(card => card.id), formation, xi: lineup.map(card => card.id), sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0, xp: {}, cup: null, trophies: {}, events: {} };
+    const xi = lineup.map(card => card.id);
+    return { v: 5, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [], record: { w: 0, d: 0, l: 0 }, packs: 0, xp: {}, cup: null, trophies: {}, events: {} };
   }
   function load() {
     let raw = null;
@@ -216,17 +220,29 @@
     return normalize(raw) || freshSave();
   }
   function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4].includes(raw.v) || !Array.isArray(raw.owned)) return null;
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
     if (!ownedIds.length) return null;
-    const ownedSet = new Set(ownedIds), people = new Set();
-    const xi = Array.from({ length: 11 }, (_, i) => {
-      const id = Array.isArray(raw.xi) ? raw.xi[i] : null;
-      if (!ownedSet.has(id) || people.has(L.person(L.byId[id]))) return null;
-      people.add(L.person(L.byId[id]));
-      return id;
-    });
+    const ownedSet = new Set(ownedIds);
+    // An XI keeps owned cards only, each person once.
+    const readXI = list => {
+      const people = new Set();
+      return Array.from({ length: 11 }, (_, i) => {
+        const id = Array.isArray(list) ? list[i] : null;
+        if (!ownedSet.has(id) || people.has(L.person(L.byId[id]))) return null;
+        people.add(L.person(L.byId[id]));
+        return id;
+      });
+    };
+    // Version 5 keeps several named squads; older saves get one, “My XI”.
+    let squads = (Array.isArray(raw.squads) ? raw.squads : []).filter(squad => squad && typeof squad === 'object').slice(0, maxSquads)
+      .map((squad, i) => ({ name: cleanName(squad.name) || `Squad ${i + 1}`, formation: L.formations[squad.formation] ? squad.formation : '4-3-3', xi: readXI(squad.xi) }));
+    if (!squads.length) squads = [{ name: 'My XI', formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi: readXI(raw.xi) }];
+    const active = Number.isInteger(raw.active) && raw.active >= 0 && raw.active < squads.length ? raw.active : 0;
+    // The saved working XI and formation are the active squad's latest state.
+    if (Array.isArray(raw.xi)) squads[active].xi = readXI(raw.xi);
+    if (L.formations[raw.formation]) squads[active].formation = raw.formation;
     const perCard = (value, max) => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
       .filter(([id, n]) => ownedSet.has(id) && Number.isInteger(n) && n > 0).map(([id, n]) => [id, Math.min(n, max)]));
     // Version 2 had +1 rating levels; version 3 replaced them with career
@@ -247,8 +263,8 @@
     }
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
     return {
-      v: 4, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
-      coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi,
+      v: 5, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l) }, packs: count(raw.packs),
       xp: perCard(raw.xp, 9999), cup: validCup(raw.cup), trophies, events
@@ -273,6 +289,8 @@
   }
   // Every save is also announced, so a host page can keep a copy elsewhere.
   function persist(touch = true) {
+    // The working formation and XI belong to the active squad.
+    save.squads[save.active] = { name: save.squads[save.active].name, formation: save.formation, xi: save.xi.slice() };
     if (touch) save.savedAt = Date.now();
     const text = JSON.stringify(save);
     OG.storage.set(saveKey, text);
@@ -288,10 +306,13 @@
   }
   const lineup = () => save.xi.map(id => id ? cardOf(id) : null);
   const myRating = () => L.rate(lineup(), save.formation);
+  const squadName = () => save.squads[save.active].name;
+  // Cards in any squad (the working XI included) stay out of dissolving.
+  const inSquads = () => new Set([...save.xi, ...save.squads.flatMap(squad => squad.xi)].filter(Boolean));
 
   let view = 'packs', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
-  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null;
+  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
   let playMode = 'friendly', cupEra = '70s', eventOpen = null, rewardQueue = [], rewardReturn = null, progressNotes = [];
@@ -389,6 +410,7 @@
       ...counts('club').map(([club, n]) => `<li>${shirt(L.data.clubs[club] || 's 999 fff')}${esc(club)} <b>${n}</b></li>`)
     ].join('');
     return `<div class="fc-squad">
+      <button type="button" class="fc-squad-switch" data-action="squads" data-key="squad-name" aria-label="Squad: ${esc(squadName())}. ${save.squads.length} squad${save.squads.length > 1 ? 's' : ''}. Switch, create, or rename"><span class="fc-squad-kit" aria-hidden="true">${shirt(myKit())}</span><b aria-hidden="true">${esc(squadName())}</b><small aria-hidden="true">${save.squads.length} squad${save.squads.length > 1 ? 's' : ''} ▾</small></button>
       <div class="fc-squad-bar"><div class="fc-seg" role="group" aria-label="Formation">${formationsHTML}</div><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
       <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
       <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}"><span class="fc-pitch-lines" aria-hidden="true"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span>${slotsHTML}</div>
@@ -447,7 +469,7 @@
   }
   function fixture(rival, rating, { action, value, key, label, tag = '', foot = '', badge = '' }) {
     return `<button type="button" class="fc-offer fc-fixture kind-${rival.kind || 'cup'}" data-action="${action}" data-value="${value}" data-key="${key}" aria-label="${esc(label)}">
-      <span class="fc-fix-side is-home">${shirt(myKit())}<b>You</b><small>OVR ${rating.ovr}</small></span>
+      <span class="fc-fix-side is-home">${shirt(myKit())}<b>${esc(squadName())}</b><small>OVR ${rating.ovr}</small></span>
       <span class="fc-fix-mid">${tag}<b class="fc-vs">VS</b><small>${rival.formation}</small></span>
       <span class="fc-fix-side is-away">${shirt(teamKit(rival))}<b>${esc(rival.name)}</b><small>${badge}OVR ${rival.ovr}</small></span>
       ${foot ? `<span class="fc-fix-foot">${foot}</span>` : ''}</button>`;
@@ -462,7 +484,7 @@
       return fixture(offer, rating, { action: 'play', value: i, key: `offer-${i}`, label: `Play ${offer.name}, OVR ${offer.ovr}, ${offer.formation}, ${tag}. ${reward}`, tag: `<span class="fc-offer-tag tag-${tag.toLowerCase()}">${tag}</span>`, foot: `<span class="fc-offer-reward">${reward}</span>`, badge });
     }).join('');
     const record = save.record;
-    return `<p class="fc-match-sum"><span>Your XI <b>OVR ${rating.ovr}</b> · Chem ${rating.chem}/33 · ${save.formation}</span><span>W ${record.w} · D ${record.d} · L ${record.l}</span></p>
+    return `<p class="fc-match-sum"><span>${esc(squadName())} <b>OVR ${rating.ovr}</b> · Chem ${rating.chem}/33 · ${save.formation}</span><span>W ${record.w} · D ${record.d} · L ${record.l}</span></p>
       <div class="fc-offers">${offersHTML}</div>
       <button type="button" class="fc-shuffle" data-action="shuffle" data-key="shuffle">New opponents</button>`;
   }
@@ -619,7 +641,7 @@
           <button type="button" class="${ready && affordable ? 'primary' : ''}" data-action="evolve" data-value="${card.id}" data-key="evolve" ${ready && affordable ? '' : 'disabled'}>Evolve into ${esc(target.club)} · ${target.ovr} · ${gemIcon} ${evo.cost}</button>
           <p class="fc-note">${owned.has(target.id) ? `You already have ${esc(target.club)} ${esc(target.name)}.` : xp < evo.xpNeeded ? `${evo.xpNeeded - xp} more XP needed. Players earn XP in your XI.` : affordable ? 'Ready to evolve.' : `${evo.cost - save.essence} more essence needed.`}</p>`;
       }
-      const dissolveHTML = inXI ? '<p class="fc-note">Players in your XI cannot be dissolved.</p>'
+      const dissolveHTML = inSquads().has(card.id) ? `<p class="fc-note">Players in a squad cannot be dissolved.${inXI ? '' : ' This one is in another of your squads.'}</p>`
         : `<button type="button" class="fc-dissolve" data-action="dissolve" data-value="${card.id}" data-key="dissolve" ${owned.size <= 11 ? 'disabled' : ''}>Dissolve · +${L.essence[card.rarity].dissolve} ${gemIcon}</button>`;
       actionsHTML = `<div class="fc-detail-actions"><div class="fc-evo"><p><b>Career</b><span>${evo ? `XP ${Math.min(xp, evo.xpNeeded)} / ${evo.xpNeeded}` : ''}</span></p>${careerPath(card)}${evolveHTML}</div>${dissolveHTML}</div>`;
     }
@@ -629,6 +651,82 @@
         <div class="fc-detail-info">${from}<dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl>
         <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)} · ${card.year}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p>${actionsHTML}</div>
       </div>`;
+  }
+
+  // ---- Squads: several named XIs; matches use the active one ----
+  function squadsSheet() {
+    const full = save.squads.length >= maxSquads;
+    const rows = save.squads.map((squad, i) => {
+      const mine = i === save.active, formation = mine ? save.formation : squad.formation, cards = (mine ? save.xi : squad.xi).map(id => id ? cardOf(id) : null);
+      const rating = L.rate(cards, formation), count = cards.filter(Boolean).length;
+      if (renaming === i) return `<li class="fc-squad-item is-editing"><form class="fc-name-form" data-action="squad-save-name" data-value="${i}">
+        <label class="sr-only" for="fc-rename">New name for ${esc(squad.name)}</label><input id="fc-rename" name="name" maxlength="24" value="${esc(squad.name)}" data-key="rename-input" autocomplete="off" required>
+        <button type="submit" class="primary" data-key="rename-save">Save</button><button type="button" data-action="squad-cancel" data-key="rename-cancel">Cancel</button></form></li>`;
+      return `<li class="fc-squad-item${mine ? ' is-active' : ''}">
+        <button type="button" class="fc-squad-pick" data-action="squad-pick" data-value="${i}" data-key="squad-pick-${i}" aria-label="${esc(squad.name)}: ${formation}, OVR ${rating.ovr}, chemistry ${rating.chem}, ${count} of 11 players${mine ? ', active squad' : ''}">
+          <span class="fc-squad-kit" aria-hidden="true">${shirt(teamKit({ kind: 'club', lineup: cards }))}</span><span class="fc-squad-info" aria-hidden="true"><b>${esc(squad.name)}</b><small>${formation} · OVR ${rating.ovr || '–'} · Chem ${rating.chem} · ${count}/11</small></span>${mine ? '<span class="fc-squad-tag" aria-hidden="true">Active</span>' : ''}</button>
+        <button type="button" class="fc-squad-small" data-action="squad-rename" data-value="${i}" data-key="squad-rename-${i}" aria-label="Rename ${esc(squad.name)}">Rename</button>
+        <button type="button" class="fc-squad-small" data-action="squad-delete" data-value="${i}" data-key="squad-delete-${i}" aria-label="Delete ${esc(squad.name)}" ${save.squads.length < 2 ? 'disabled' : ''}>Delete</button></li>`;
+    }).join('');
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Squads</b><button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-squads">
+        <form class="fc-name-form fc-squad-new" data-action="squad-new"><label for="fc-new-squad">New squad</label>
+          <input id="fc-new-squad" name="name" maxlength="24" placeholder="Name it, e.g. Dream Team" data-key="new-squad-name" autocomplete="off" ${full ? 'disabled' : ''}>
+          <span class="fc-name-buttons"><button type="submit" class="primary" name="mode" value="copy" data-key="new-squad-copy" ${full ? 'disabled' : ''}>Copy this XI</button><button type="submit" name="mode" value="empty" data-key="new-squad-empty" ${full ? 'disabled' : ''}>Start empty</button></span></form>
+        <p class="fc-note">${full ? `You have ${maxSquads} squads, the most allowed. Delete one to make another.` : `Up to ${maxSquads} squads, each with its own name, formation, and players. Matches use the active squad. Players in any squad cannot be dissolved.`}</p>
+        <ul class="fc-squad-list" aria-label="Your squads">${rows}</ul>
+      </div>`;
+  }
+  // Saves the working formation and XI into the active squad.
+  function keepSquad() { save.squads[save.active] = { name: squadName(), formation: save.formation, xi: save.xi.slice() }; }
+  function useSquad(i) {
+    save.active = i;
+    save.formation = save.squads[i].formation;
+    save.xi = save.squads[i].xi.slice();
+    offerList = null;
+  }
+  function switchSquad(i) {
+    if (!save.squads[i]) return;
+    if (i !== save.active) { keepSquad(); useSquad(i); persist(); OGAudio.play('move'); }
+    squadsOpen = false;
+    view = 'squad';
+    render('squad-name');
+    const rating = myRating();
+    ui.announce(`${squadName()} is your squad. ${save.formation}, OVR ${rating.ovr}, chemistry ${rating.chem}.`);
+  }
+  function createSquad(name, mode) {
+    if (save.squads.length >= maxSquads) return;
+    keepSquad();
+    const clean = cleanName(name) || `Squad ${save.squads.length + 1}`;
+    save.squads.push({ name: clean, formation: save.formation, xi: mode === 'empty' ? Array(11).fill(null) : save.xi.slice() });
+    useSquad(save.squads.length - 1);
+    persist();
+    OGAudio.play('success');
+    squadsOpen = false;
+    view = 'squad';
+    render(mode === 'empty' ? 'slot-0' : 'squad-name');
+    ui.announce(`${clean} created${mode === 'empty' ? ' with no players: tap a position to pick one, or use Best XI' : ' as a copy of your XI'}.`);
+  }
+  function renameSquad(i, name) {
+    const clean = cleanName(name);
+    if (!save.squads[i] || !clean) return;
+    keepSquad();
+    save.squads[i].name = clean;
+    renaming = null;
+    persist();
+    render(`squad-rename-${i}`);
+    ui.announce(`Squad renamed ${clean}.`);
+  }
+  function deleteSquad(i) {
+    if (!save.squads[i] || save.squads.length < 2) return;
+    keepSquad();
+    const [gone] = save.squads.splice(i, 1);
+    if (save.active === i) useSquad(Math.min(i, save.squads.length - 1));
+    else if (save.active > i) save.active--;
+    persist();
+    OGAudio.play('move');
+    render('new-squad-name');
+    ui.announce(`${gone.name} deleted. ${squadName()} is your squad.`);
   }
 
   // ---- Lab: evolve players, craft missing cards, dissolve spares ----
@@ -672,15 +770,15 @@
       ${missing.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${missing.length} missing cards. Pick an era or a nation to see more.</p>` : ''}`;
   }
   function dissolveList() {
-    const inXI = new Set(save.xi.filter(Boolean));
+    const inXI = inSquads();
     const spares = save.owned.filter(id => !inXI.has(id) && !L.byId[id].special).map(cardOf).sort((a, b) => a.ovr - b.ovr || a.name.localeCompare(b.name));
     const commons = spares.filter(card => card.rarity === 'common');
     const bulk = commons.length > 1 && owned.size - commons.length >= 11
       ? `<button type="button" class="fc-bulk" data-action="dissolve-commons" data-key="dissolve-commons">Dissolve all ${commons.length} spare Commons · +${commons.length * L.essence.common.dissolve} ${gemIcon}</button>` : '';
     const rows = spares.map(card => labRow(card, `<button type="button" class="fc-lab-action" data-action="dissolve" data-value="${card.id}" data-key="dissolve-${card.id}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Dissolve ${esc(card.name)} for ${L.essence[L.byId[card.id].rarity].dissolve} essence">Dissolve<small>+${L.essence[L.byId[card.id].rarity].dissolve} ${gemIcon}</small></button>`,
       `${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}`)).join('');
-    return `<p class="fc-lab-note">Dissolving removes a card from your album for essence. Players in your XI are kept.</p>${bulk}
-      <div class="fc-lab-list">${rows || '<p class="fc-empty">No spare cards. Everyone you own is in your XI.</p>'}</div>`;
+    return `<p class="fc-lab-note">Dissolving removes a card from your album for essence. Players in any of your squads are kept.</p>${bulk}
+      <div class="fc-lab-list">${rows || '<p class="fc-empty">No spare cards. Everyone you own is in one of your squads.</p>'}</div>`;
   }
   // Destructive Lab actions need a second tap within four seconds.
   function confirmFirst(el, key, run) {
@@ -692,7 +790,7 @@
     armTimer = setTimeout(() => { armed = null; render(); }, 4000);
   }
   function dissolve(ids) {
-    const keep = ids.filter(id => owned.has(id) && !save.xi.includes(id) && !L.byId[id].special);
+    const locked = inSquads(), keep = ids.filter(id => owned.has(id) && !locked.has(id) && !L.byId[id].special);
     if (!keep.length || owned.size - keep.length < 11) return;
     const gained = keep.reduce((sum, id) => sum + L.essence[L.byId[id].rarity].dissolve, 0);
     keep.forEach(id => { owned.delete(id); delete save.xp[id]; });
@@ -727,6 +825,7 @@
     owned.add(target.id);
     save.owned = save.owned.map(other => other === id ? target.id : other);
     save.xi = save.xi.map(other => other === id ? target.id : other);
+    save.squads.forEach(squad => { squad.xi = squad.xi.map(other => other === id ? target.id : other); });
     delete save.xp[id];
     if (xp > evo.xpNeeded) save.xp[target.id] = xp - evo.xpNeeded;
     const completed = checkSets();
@@ -799,7 +898,7 @@
       viewEl.setAttribute('aria-labelledby', 'fc-tab-' + view);
       viewEl.scrollTop = scroll;
     }
-    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : '');
+    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : '');
     sheetEl.hidden = !sheet;
     sheetEl.innerHTML = sheet || '';
     if (sheet) sheetEl.setAttribute('aria-labelledby', 'fc-sheet-title');
@@ -822,6 +921,8 @@
   function setView(next) {
     view = next;
     picker = detail = null;
+    squadsOpen = false;
+    renaming = null;
     if (next !== 'album') albumSet = null;
     render(`tab-${next}`);
   }
@@ -960,7 +1061,8 @@
   function kickOff(opponent, context = { mode: 'friendly' }) {
     if (live) cancelAnimationFrame(live.frame);
     const difficulty = context.mode === 'cup' && save.cup ? save.cup.difficulty : ui.difficulty;
-    const mine = { name: 'You', lineup: lineup(), formation: save.formation };
+    const mine = { name: squadName(), lineup: lineup(), formation: save.formation };
+    liveEl.querySelector('.fc-bug-team .fc-side').textContent = squadName();
     const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[difficulty] || 0 };
     const kits = { home: myKit(), away: teamKit(opponent) };
     live = {
@@ -1360,7 +1462,7 @@
     if (!best) return null;
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const line = [best.goals && plural(best.goals, 'goal'), best.assists && plural(best.assists, 'assist'), best.saves && plural(best.saves, 'save'), best.tackles && plural(best.tackles, 'tackle')].filter(Boolean).join(' · ');
-    return { card: best.card, line: `${best.side === 'home' ? 'You' : esc(live.opponent.name)} · ${line}` };
+    return { card: best.card, line: `${esc(live.match[best.side].name)} · ${line}` };
   }
   function showReport(outcome, shootout) {
     const match = live.match, sides = ['home', 'away'];
@@ -1372,7 +1474,7 @@
     const star = playerOfMatch(), pens = live.shootout?.state;
     $('fc-report').innerHTML = `<div class="fc-report-in is-${outcome}">
       <p class="fc-report-title">Full time${shootout ? ' · penalties' : ''}</p>
-      <div class="fc-report-score"><span>${shirt(live.kits.home)}<b>You</b></span><strong>${match.score[0]}–${match.score[1]}</strong><span>${shirt(live.kits.away)}<b>${esc(live.opponent.name)}</b></span></div>
+      <div class="fc-report-score"><span>${shirt(live.kits.home)}<b>${esc(live.match.home.name)}</b></span><strong>${match.score[0]}–${match.score[1]}</strong><span>${shirt(live.kits.away)}<b>${esc(live.opponent.name)}</b></span></div>
       ${shootout ? `<p class="fc-report-pens">${pens.score[0]}–${pens.score[1]} on penalties</p>` : ''}
       <div class="fc-report-goals"><ul>${scorers('home')}</ul><ul>${scorers('away')}</ul></div>
       <div class="fc-report-stats">${bar('Possession %', possession, 100 - possession)}${bar('Shots', ...shots)}${bar('On target', ...onTarget)}</div>
@@ -1672,12 +1774,14 @@
     else if (live) kickOff(live.opponent, live.context);
   }
   function closeSheet() {
-    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : null;
+    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : null;
     picker = detail = null;
+    squadsOpen = false;
+    renaming = null;
     render(key);
   }
   function escape() {
-    if (picker || detail) closeSheet();
+    if (picker || detail || squadsOpen) closeSheet();
     else if (live && !live.done) togglePause();
   }
   const actions = {
@@ -1738,13 +1842,33 @@
     evolve: el => evolve(el.dataset.value),
     craft: el => craft(el.dataset.value),
     dissolve: el => confirmFirst(el, 'dissolve-' + el.dataset.value, () => dissolve([el.dataset.value])),
+    squads: () => { squadsOpen = true; renaming = null; render('close'); },
+    'squad-pick': el => switchSquad(Number(el.dataset.value)),
+    'squad-rename': el => { renaming = Number(el.dataset.value); render('rename-input'); },
+    'squad-cancel': () => { const key = `squad-rename-${renaming}`; renaming = null; render(key); },
+    'squad-save-name': form => renameSquad(Number(form.dataset.value), form.elements.name.value),
+    'squad-new': (form, submitter) => createSquad(form.elements.name.value, submitter?.value === 'empty' ? 'empty' : 'copy'),
+    'squad-delete': el => confirmFirst(el, 'squad-delete-' + el.dataset.value, () => deleteSquad(Number(el.dataset.value))),
     'dissolve-commons': el => confirmFirst(el, 'commons', () => {
-      const inXI = new Set(save.xi.filter(Boolean));
+      const inXI = inSquads();
       dissolve(save.owned.filter(id => !inXI.has(id) && L.byId[id].rarity === 'common'));
     })
   };
+  // Forms (squad names) submit through the same action table.
+  board.addEventListener('submit', event => {
+    const form = event.target.closest('form[data-action]');
+    if (!form || !board.contains(form)) return;
+    event.preventDefault();
+    actions[form.dataset.action]?.(form, event.submitter);
+  });
+  // Escape in a name field cancels the rename, or closes the sheet.
+  board.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !event.target.matches('input')) return;
+    event.preventDefault();
+    if (renaming != null) { const key = `squad-rename-${renaming}`; renaming = null; render(key); } else closeSheet();
+  });
   board.addEventListener('click', event => {
-    const target = event.target.closest('[data-action]');
+    const target = event.target.closest('[data-action]:not(form)');
     if (!target || !board.contains(target) || target.disabled) return;
     actions[target.dataset.action]?.(target);
   });

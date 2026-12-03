@@ -446,6 +446,40 @@ Passed (Chromium only):
 Not verified: whether 110-rated cards make matches too easy over real play
 (simulation only), Firefox, Safari, and physical devices.
 
+### Football Cards: named squads (2026-12-03, later)
+
+Scope: up to twelve named squads (name, formation, XI) with a Squads sheet to
+create (copy the XI or start empty), switch, rename, and delete; the active
+squad's name on the Squad tab, fixtures, score bug, and report; squad players
+kept from dissolving; evolutions updating every squad; save version 5. The
+asset token stays `?v=2026-12-02`, since these changes are not released yet.
+
+Passed (Chromium only):
+
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: a version 1 save upgrades to
+  version 5 with one squad, “My XI”; a typed name with extra spaces becomes
+  “Dream Team” and copies the XI; an empty squad blocks Play until it has 11
+  players; a player in another squad is not offered for dissolving; rename
+  with Enter, Escape cancels a rename; delete needs a second tap and moves
+  the active squad to its neighbour; switching squads changes the XI; the
+  score bug shows the squad's name; squads survive a reload. All other
+  checks as before. A version 5 save whose saved XI was edited directly
+  (as an older test does) is read as the active squad's lineup.
+- `tests/focus-browser.cjs` (all seven games at all seven viewports) and
+  `tests/input-browser.cjs`, run after the last layout change except the
+  Squads sheet's narrow-width fix below.
+- The squad slot check at seven viewports: no overlapping or clipped slots.
+  The new squad row adds internal scrolling on the Squad tab at 320×568
+  (81px, was 29px) and 568×320 (143px, was 91px); at 844×390 formations now
+  sit two by two in the side column, so it no longer scrolls (was 5px).
+- At 320×568 the Squads sheet had a row and the rename field a little wider
+  than the board; fixed, and measured with no horizontal overflow.
+- Scripted play-through at 390×844, 320×568, 568×320, and 1440×900 with no
+  console errors; screenshots reviewed. A name with markup is shown as plain
+  text. The hosted page sends version 5 saves with the squads.
+
+Not verified: Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

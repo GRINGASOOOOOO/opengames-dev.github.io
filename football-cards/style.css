@@ -141,6 +141,11 @@
 /* Squad: a floodlit pitch with kit shirts and name plates in each card's material. */
 .fc-squad { display: flex; flex-direction: column; gap: 8px; height: 100%; }
 .fc-squad > .fc-pitch-panel { flex: 1 1 auto; }
+.fc-squad-switch { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; border-radius: 10px; }
+.fc-squad-switch b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-squad-switch small { flex: 0 0 auto; font-size: 11px; color: var(--muted); font-weight: 600; }
+.fc-squad-kit { flex: 0 0 26px; width: 26px; }
+.fc-squad-kit .fc-shirt { width: 100%; }
 .fc-squad-bar { display: flex; gap: 6px; }
 .fc-squad-bar .fc-seg { flex: 1; min-width: 0; }
 .fc-squad-bar .fc-seg button { padding-inline: 2px; font-size: 11px; }
@@ -374,6 +379,27 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 @keyframes fc-glow-mythic { from { filter: drop-shadow(0 0 0 #ff4fd800); } 40% { filter: drop-shadow(0 0 20px #ff4fd8) drop-shadow(0 0 10px #7af0ff); } to { filter: drop-shadow(0 0 6px #ff4fd8cc); } }
 .fc-row-ovr.rarity-mythic { color: #160628; }
 
+/* Squads sheet: create, rename, switch, and delete named squads. */
+.fc-squads { display: flex; flex-direction: column; gap: 10px; }
+.fc-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.fc-name-form label { flex: 1 1 100%; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+.fc-name-form input { flex: 1 1 140px; width: 0; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-size: 15px; background: #fff; color: var(--ink); }
+.fc-name-form input:focus-visible { outline: 2px solid var(--fc-accent); outline-offset: 1px; }
+.fc-name-buttons { display: flex; gap: 6px; flex: 1 1 auto; }
+.fc-name-buttons button, .fc-name-form > button { flex: 1 1 auto; font-size: 13px; padding-inline: 10px; }
+.fc-squad-new { padding: 10px; border-radius: 12px; background: #f6eeeb; }
+.fc-squad-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.fc-squad-item { display: flex; gap: 6px; align-items: stretch; }
+.fc-squad-item.is-editing .fc-name-form { flex: 1; min-width: 0; padding: 6px; border: 1px solid var(--fc-accent); border-radius: 10px; }
+.fc-squad-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; text-align: left; font-weight: 400; }
+.fc-squad-item.is-active .fc-squad-pick { border-color: var(--fc-accent); background: #f6eeeb; }
+.fc-squad-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fc-squad-info b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-squad-info small { font-size: 11px; color: var(--muted); }
+.fc-squad-tag { flex: 0 0 auto; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; background: var(--fc-accent); color: #fff; }
+.fc-squad-small { flex: 0 0 auto; font-size: 12px; padding-inline: 8px; }
+.fc-squad-small.is-armed { border-color: #b8321f; color: #b8321f; }
+
 /* Pack sources: nation and era, teams, and events. */
 .fc-pack-sources { margin-bottom: 8px; }
 .fc-pack-sources button { font-size: 13px; }
@@ -400,7 +426,7 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-fixture.kind-event, .fc-fixture.kind-cup { border-color: #b9a26a; }
 .fc-fix-side { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .fc-fix-side .fc-shirt { width: 34px; }
-.fc-fix-side b { display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-fix-side b { display: block; max-width: 100%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-fix-side small .fc-flag { width: 16px; }
 .fc-fix-side small .fc-offer-era { font-size: 10px; padding: 1px 3px; }
 .fc-fix-side small { display: flex; align-items: center; gap: 4px; }
@@ -584,12 +610,18 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-pack-stage { grid-template-columns: minmax(110px, 26%) minmax(0, 340px); justify-content: center; }
 }
 @container fcboard (orientation: landscape) and (min-width: 380px) {
-  .fc-squad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 22%); grid-template-rows: auto auto minmax(0, 1fr); gap: 8px 10px; }
-  .fc-squad > .fc-pitch-panel { grid-row: 1 / 4; grid-column: 1; }
-  .fc-squad-bar, .fc-squad-meter, .fc-links { grid-column: 2; }
+  .fc-squad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 22%); grid-template-rows: auto auto auto minmax(0, 1fr); gap: 8px 10px; }
+  .fc-squad > .fc-pitch-panel { grid-row: 1 / 5; grid-column: 1; }
+  .fc-squad-switch, .fc-squad-bar, .fc-squad-meter, .fc-links { grid-column: 2; }
+  .fc-squad-switch { flex-wrap: wrap; gap: 2px 6px; padding: 4px 8px; }
+  .fc-squad-switch small { flex-basis: 100%; }
+  .fc-squad-switch .fc-squad-kit { flex-basis: 20px; width: 20px; }
+  .fc-squad-switch b { font-size: 13px; }
   .fc-squad-bar { flex-direction: column; }
-  .fc-squad-bar .fc-seg { flex-direction: column; flex: 0 0 auto; }
-  .fc-squad-bar .fc-seg button + button { border-left: 0; border-top: 1px solid var(--line); }
+  .fc-squad-bar .fc-seg { display: grid; grid-template-columns: 1fr 1fr; flex: 0 0 auto; }
+  .fc-squad-bar .fc-seg button + button { border-left: 0; }
+  .fc-squad-bar .fc-seg button:nth-child(even) { border-left: 1px solid var(--line); }
+  .fc-squad-bar .fc-seg button:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 @container fcboard (orientation: portrait) and (min-height: 560px) {
   .fc-squad-meter { display: flex; }
@@ -621,6 +653,8 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-lab-action, .fc-lab-tag { min-width: 66px; flex-basis: auto; padding-inline: 6px; }
   .fc-cup-art { display: none; }
   .fc-fix-side b { white-space: normal; line-height: 1.15; text-align: center; }
+  .fc-squad-small { padding-inline: 5px; font-size: 11px; }
+  .fc-squad-pick .fc-squad-kit { display: none; }
   .fc-bracket { grid-template-columns: 1fr 1fr; }
   .fc-champ { grid-column: 1 / -1; flex-direction: row; justify-content: center; }
   .fc-champ .fc-trophy { width: 32px; height: 32px; }

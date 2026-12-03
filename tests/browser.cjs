@@ -412,7 +412,9 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   let lab = await club();
-  assert.equal(lab.v, 4);
+  assert.equal(lab.v, 5);
+  assert.deepEqual(lab.squads.map(squad => [squad.name, squad.formation]), [['My XI', '4-3-3']], 'an older save gets one squad, My XI');
+  assert.equal(lab.active, 0);
   assert.equal(lab.cup, null);
   assert.deepEqual(lab.trophies, {});
   assert.equal(lab.coins, 2345);
@@ -634,7 +636,62 @@ async function run(browser, label, touch = false) {
   assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era event pack$/);
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 1, 'back to the event packs');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, and event packs passed`);
+  // Squads: create and name one, start an empty one, keep squad players from
+  // dissolving, rename, delete with two taps, and switch the squad a match uses.
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="squad"]');
+  await press(page, '[data-action="squads"]');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Squads');
+  await page.fill('#fc-new-squad', '  Dream   Team ');
+  await page.press('#fc-new-squad', 'Enter');
+  let squads = await club();
+  assert.equal(squads.squads.length, 2);
+  assert.equal(squads.active, 1);
+  assert.equal(squads.squads[1].name, 'Dream Team', 'names are trimmed and spaces collapsed');
+  assert.deepEqual(squads.squads[1].xi, squads.squads[0].xi, 'Copy this XI copies the players');
+  assert.match(await page.locator('[data-key="squad-name"]').getAttribute('aria-label'), /^Squad: Dream Team\. 2 squads/);
+  await press(page, '[data-action="squads"]');
+  await page.fill('#fc-new-squad', 'Kids');
+  await press(page, '[data-key="new-squad-empty"]');
+  squads = await club();
+  assert.equal(squads.squads[2].name, 'Kids');
+  assert.equal(squads.xi.filter(Boolean).length, 0, 'Start empty has no players');
+  await press(page, '[data-action="tab"][data-value="match"]');
+  assert.match(await page.locator('.fc-match.is-blocked').textContent(), /needs 11 players/);
+  const kept = squads.squads[0].xi.find(Boolean);
+  await press(page, '[data-action="tab"][data-value="lab"]');
+  await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
+  assert.equal(await page.locator(`[data-action="dissolve"][data-value="${kept}"]`).count(), 0, 'players in another squad cannot be dissolved');
+  await press(page, '[data-action="tab"][data-value="squad"]');
+  await press(page, '[data-action="squads"]');
+  await press(page, '[data-action="squad-rename"][data-value="1"]');
+  await page.fill('#fc-rename', 'Galácticos');
+  await page.press('#fc-rename', 'Enter');
+  assert.equal((await club()).squads[1].name, 'Galácticos');
+  await press(page, '[data-action="squad-rename"][data-value="0"]');
+  await page.press('#fc-rename', 'Escape');
+  assert.equal(await page.locator('#fc-rename').count(), 0, 'Escape cancels a rename');
+  await press(page, '[data-action="squad-delete"][data-value="2"]');
+  assert.equal((await club()).squads.length, 3, 'one tap only arms a delete');
+  await press(page, '[data-action="squad-delete"][data-value="2"]');
+  squads = await club();
+  assert.deepEqual(squads.squads.map(squad => squad.name), ['My XI', 'Galácticos']);
+  assert.equal(squads.active, 1, 'deleting the active squad moves to its neighbour');
+  await press(page, '[data-action="squad-pick"][data-value="0"]');
+  squads = await club();
+  assert.equal(squads.active, 0);
+  assert.deepEqual(squads.xi, squads.squads[0].xi);
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="0"]');
+  assert.equal(await page.locator('.fc-bug-team .fc-side').first().textContent(), 'My XI', 'the score bug shows the squad name');
+  await press(page, '[data-action="skip"]');
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await page.reload();
+  await page.clock.runFor(40);
+  assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, and named squads passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {
