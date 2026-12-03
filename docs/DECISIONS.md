@@ -260,6 +260,28 @@ football players that depend on the team, era, and nation.”
   there is no real money, timer, energy, or waiting (D01). Duplicates turn into
   coins at once. Completing an album set (one nation and era) pays a one-time
   bonus of 400.
+- **Team packs, event packs, and event cards in packs (user request,
+  2026-12-03).** The user asked to “add team packs and add the events to the
+  packs”. The Packs tab has three sources: Nation & era (as before), Teams
+  (the 59 clubs with at least twelve cards, biggest first, with an era
+  filter: a Real Madrid ’00s pack holds only that club and era), and Events
+  (an event pack for any event: 1,500 coins for one of its cards, a missing
+  one if any, and two Rare or better cards). Ordinary packs now sometimes
+  hold an event card that matches the pack's era, nation, or club: 3% of
+  Standard, 10% of Premium, and 25% of Legend packs, never in place of the
+  pack's guaranteed card. An event's headline card never comes from a pack;
+  only its challenge pays it. The pack screen shows the event-card chance.
+- **Maximum rating 110 and Mythic cards (user request, 2026-12-03).** The
+  user asked to “increase the max ovr”. Base cards stay below 100; event
+  boosts may now lift a card (rating and stats) up to 110, and cards of 100
+  or more are a new top rarity, Mythic (❖), in a prismatic material with a
+  three-digit rating layout. Hall of Fame's boost rose to +13 (Pelé, Maradona,
+  and Messi reach 110) and Kings of the Era's is +8, so 13 cards are Mythic.
+  Opponents keep up: friendly and cup sides may field event cards when they
+  aim above 90, their target now goes up to 104, a club whose hardest
+  friendly would aim above 94 meets a Dream XI of event cards and stars, and
+  challenge sides aim up to 106. Mythic duplicates pay 1,000 coins and 300
+  essence.
 - **Squad.** Four formations and a Best XI button. Chemistry (0–3 per player,
   33 total) counts teammates sharing a nation (2+ / 5+), era (2+ / 5+), and club
   (1+ / 3+); an off-position player gets none and a nearby position caps it at
@@ -302,21 +324,36 @@ football players that depend on the team, era, and nation.”
     (keeper rating against finishing); a keeper staying put stops most centre
     kicks; off-target kicks are 2–16% by finishing. About 80% of kicks score.
     Auto plays the rest. A shootout win counts as a win for rewards.
-  - *Special events.* Six events (Golden Boot, Golden Gloves, Wonderkids,
-    Derby Day, Captains, Hall of Fame), each with eight boosted special cards
-    (+2 to +6, capped at 99) in its own finish and ribbon, three objectives,
-    and a challenge match. Hall of Fame takes the eight best players; the
-    other events skip players already used, so each brings different people
-    (Wonderkids are early-career versions, so they may overlap). Objectives
+  - *Special events.* Twenty-five events in four groups (the first six came
+    with the Play update; the user then asked to “add way more events”):
+    Legends (Hall of Fame, Kings of the Era), Positions (Golden Boot, Golden
+    Gloves, Captains, Playmakers, Wing Wizards, Iron Wall, Engine Room,
+    Flying Full-Backs), Nations (Samba Stars, Tango Masters, German Steel,
+    Catenaccio, Champagne Football, Albion, Tiki-Taka, Total Football,
+    Navigators, Garra Charrúa, World Stars), and Specials (Wonderkids, Derby
+    Day, Golden Oldies, One-Club Heroes). Each has eight boosted special cards
+    (+3 to +13, up to 110) in its own finish and ribbon, three objectives, and
+    a challenge match. The first six have hand-made finishes; the rest share
+    one card design in their own colours with a holographic, striped,
+    glowing, or metal finish. Players are picked in a fixed order: Hall of
+    Fame takes the eight best, and each later event skips players already
+    used, so every event brings different people (Wonderkids are
+    early-career versions, so they may overlap). The original six keep
+    their place in that order, so event cards already in a club keep their
+    ids. New objective kinds count assists, goals by position or nation,
+    comebacks, winners after 80 minutes, wins over stronger sides, cup
+    wins, players per nation, club, or era, and reaching a cup final. Objectives
     count in every match, cup, evolution, and completed set; each completed
     objective pays one of the event's cards (300 coins if none are left).
     All three unlock the challenge against a side built around the event's
     cards; winning it pays the headline card (the best one) and 1,000 coins.
-    An event pack (1,200 coins) gives one missing non-headline card. Nothing
+    An event pack (now 1,500 coins for three cards; see team and event
+    packs above) gives one of the event's cards. Nothing
     is timed: all events stay open, in line with D01's no artificial waiting.
     Event cards use their base card's nation, era, and club for chemistry,
-    count as the same person in the XI, never appear in packs, album sets,
-    or crafting, and cannot be dissolved or evolved. The album has a Special
+    count as the same person in the XI, never appear in album sets or
+    crafting (they do appear in packs since the event-packs update), and
+    cannot be dissolved or evolved. The album has a Special
     events row with one page per event.
   - *Look.* The live match became a floodlit stadium: dark stands with a
     generated crowd, a mown pitch, players in their side's kit colours (main

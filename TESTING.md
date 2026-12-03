@@ -398,6 +398,54 @@ Not verified: how the new balance feels over many real sessions (cup prizes,
 event objective pace, shootout odds are tuned by reasoning and simulation, not
 play-testing); Firefox, Safari, and physical devices.
 
+### Football Cards: 25 events, team packs, event packs, and ratings up to 110 (2026-12-03)
+
+Scope: 19 new events (25 in all, 200 event cards) with objectives built from
+shared kinds (assists, goals by position or nation, comebacks, late winners,
+wins over stronger sides, players per nation, club, or era, cup wins and
+finals); team packs for the 59 clubs with at least twelve cards; event packs
+in the Packs tab and the Events screen (1,500 coins, three cards); event
+cards in ordinary packs (3% / 10% / 25%); a maximum rating of 110 with a
+new Mythic rarity; a Dream XI and event cards in opponents for clubs above
+90; a shared card design with four finishes for the new events. The asset
+token stays `?v=2026-12-02`, since these changes are not released yet.
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests. Updated or new checks: 25
+  events of eight cards; ratings and stats never above 110; 200 event cards;
+  Hall of Fame reaches 110; every card of 100 or more is Mythic and no base
+  card is; every one of the 48 event card ids from before still exists, and
+  Derby Day and Golden Boot keep their players; team packs hold only that
+  club in every tier; event cards appear in about 3% of Standard and 25% of
+  Legend packs, match the pack's era and nation, and never replace the
+  guaranteed card or include a headline card; an event pack gives the one
+  missing card plus two Rare or better; a club rated 100 meets a Dream XI of
+  95 or more and event cards in other sides, while a club rated 80 meets
+  none; a scripted match counts a comeback, a late winner, an assist, goals
+  by position and nation, and completes the matching objectives.
+- While testing, two bugs were found and fixed before release: an event card
+  could replace a Legend pack's guaranteed Legend, and objectives fed an
+  older summary without the new fields threw an error.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: 25 event tiles; the event pack
+  from the Events screen now costs 1,500 and shows three cards with one
+  Golden Boot card; a Real Madrid ’00s team pack opens five cards, all Real
+  Madrid ’00s; the Events source lists 25 event packs, and a Kings of the Era
+  pack holds one Kings card and returns to the event packs. All other checks
+  as before.
+- `tests/focus-browser.cjs` (all seven games at all seven viewports) and
+  `tests/input-browser.cjs`. The last CSS change (long fixture names wrap on
+  boards under 300px wide) came after these runs.
+- Scripted play-through at 390×844, 320×568, and 568×320 with no console
+  errors: a Barcelona team pack (Legend), a Kings of the Era event pack, the
+  squad with Mythic players (110, 102), the grouped events list, an event
+  page, the album's 25 event cells, the Hall of Fame and Kings album pages, a
+  Mythic card's details, and friendlies for a club rated 94 to 96 (including
+  a Dream XI rated 96). Screenshots reviewed.
+
+Not verified: whether 110-rated cards make matches too easy over real play
+(simulation only), Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

@@ -566,16 +566,16 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 6);
+  assert.equal(await page.locator('.fc-event-tile').count(), 25);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
   assert.equal(await page.locator('[data-action="event-play"]').isDisabled(), true, 'the challenge needs all three objectives');
   await press(page, '[data-action="event-pack"]');
   cupClub = await club();
-  assert.equal(cupClub.coins, 3800);
+  assert.equal(cupClub.coins, 3500);
   assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, 1);
-  assert.equal(await page.locator('.fc-flip').count(), 1);
+  assert.equal(await page.locator('.fc-flip').count(), 3, 'an event card and two others');
   await clearRewards();
   assert.equal(await page.locator('[data-action="event-pack"]').count(), 1, 'an event pack returns to the event');
   await edit("save.events.boot.p = [12, 1, 1];");
@@ -605,7 +605,36 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="tab"][data-value="lab"]');
   await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
   assert.equal(await page.locator('[data-action="dissolve"][data-value^="ev-"]').count(), 0);
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, and event cards passed`);
+  // Team packs and event packs in the Packs tab.
+  await edit('save.coins = 6000;');
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="packs"]');
+  await press(page, '[data-action="pack-source"][data-value="team"]');
+  await press(page, '[data-action="club"][data-value="Real Madrid"]');
+  await press(page, '[data-action="team-era"][data-value="00s"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /^Real Madrid ’00s pack$/);
+  const ownedBefore = (await club()).owned.length;
+  await press(page, '[data-action="open"]');
+  const teamCards = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(teamCards.length, 5);
+  assert(await page.evaluate(() => [...document.querySelectorAll('.fc-flip')].length === 5));
+  await press(page, '[data-action="reveal-all"]');
+  const teamOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert(await page.evaluate(ids => ids.every(id => FootballLogic.byId[id].club === 'Real Madrid' && FootballLogic.byId[id].era === '00s'), teamOpened), 'a team pack holds that club and era');
+  assert((await club()).owned.length > ownedBefore);
+  await press(page, '[data-action="opening-done"]');
+  await press(page, '[data-action="pack-source"][data-value="event"]');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 25);
+  await press(page, '[data-action="pack-event"][data-value="kings"]');
+  await press(page, '[data-action="open-event"]');
+  await press(page, '[data-action="reveal-all"]');
+  const eventOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(eventOpened.filter(id => id.startsWith('ev-kings-')).length, 1);
+  assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era event pack$/);
+  await press(page, '[data-action="opening-done"]');
+  assert.equal(await page.locator('[data-action="open-event"]').count(), 1, 'back to the event packs');
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, and event packs passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

@@ -40,7 +40,7 @@ Then open <http://127.0.0.1:8080>.
 | Whac-A-Mole | Tap/click; keys 1–9; arrows to select and Space to hit | Three reaction windows; 30-second rounds |
 | Flap | Tap/click the board, Space / Enter / ↑ / W, gamepad A or D-pad up | Gap size and speed; slightly faster as you score |
 | Blocks | Arrows / WASD, X / Z rotate, Space drops; swipe to move, tap to rotate; on-screen buttons; gamepad | Starting level 1, 3, or 6; faster every 10 lines |
-| Football Cards | Tap/click; Tab and Enter/Space; arrows move between tabs and chips; Esc pauses a match, R replays it; Left / Centre / Right in penalty shootouts | Opponent strength and coin rewards; Play has friendlies, cups (groups, knockouts, penalties), and special events; the Lab crafts and evolves cards |
+| Football Cards | Tap/click; Tab and Enter/Space; arrows move between tabs and chips; Esc pauses a match, R replays it; Left / Centre / Right in penalty shootouts | Opponent strength and coin rewards; packs by nation and era, team, or event; Play has friendlies, cups (groups, knockouts, penalties), and 25 special events with cards rated up to 110; the Lab crafts and evolves cards |
 
 All games have immediate restart, difficulty selection, optional synthesized
 sound, and fullscreen. Escape closes settings or exits fullscreen first; during
@@ -151,8 +151,8 @@ ceiling, crashes, single scoring, reachable gaps, and an autopilot clearing 50
 posts per difficulty; Blocks' bags, rotation, kicks, gravity, lock delay,
 line clears, scoring, levels, and top-out; and Football Cards' card data, pack
 filters and guarantees, chemistry, best-XI selection, match model balance,
-rewards, career evolution, penalty shootouts, cup groups and knockouts, and
-special event cards and objectives.
+rewards, career evolution, penalty shootouts, cup groups and knockouts,
+special event cards and objectives, and team and event packs.
 
 Browser checks are optional development tools, not app dependencies. With Node
 20+ and Playwright available outside the repository, start the preview server
