@@ -506,6 +506,38 @@ Not run again: `tests/focus-browser.cjs` and `tests/input-browser.cjs`, since
 no layout or input code changed. Not verified: whether so many 100+ cards make
 matches too easy over real play; Firefox, Safari, and physical devices.
 
+### Football Cards: 50 events (2026-12-03, later)
+
+Changed: 25 more events (clubs, eras, regions, Number 10s, and play styles)
+picked in a second wave; club, era, region, and many-nations objectives;
+match summaries count players per club; the Packs tab's event chooser picks a
+group, then an event; chip rows keep their scroll and the chosen chip in
+view; album event cells follow the group order; three new card finishes.
+The asset token stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests. New checks: 50 events in six
+  groups with unique ids; 600 event cards, more than 300 Mythic; the first
+  wave's later cards (Golden Boot's last four, One-Club Heroes' last two)
+  keep their ids; club, era, region, Number 10s, and Speed Demons events
+  hold the right players; club, era, region, and six-nation objectives
+  count only wins that meet them; every starter counts for a club in a
+  match summary. A one-off comparison with the previous commit found all
+  300 earlier event card ids, ratings, boosts, and headlines unchanged.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: 50 event tiles under six
+  headings; the event chooser shows six groups, two Legends events, nine
+  Clubs events, opens a group on its first event, and keeps the chosen
+  event chip in view.
+- `tests/focus-browser.cjs` (all seven viewports) and
+  `tests/input-browser.cjs`.
+- Screenshots reviewed: all 25 new card designs, the Clubs event list and an
+  event page at 390×844 and 1280×900, the grouped event chooser and album
+  events at 390×844.
+
+Not verified: Firefox, Safari, and physical devices; balance of the new
+objectives over real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

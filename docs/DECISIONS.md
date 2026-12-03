@@ -291,6 +291,23 @@ football players that depend on the team, era, and nation.”
   club keep their ids and no challenge prize changes. Base cards keep their
   real-world ratings (all below 100). Mythic duplicates pay 1,000 coins and 300
   essence.
+- **More events (user request, 2026-12-03).** The user asked to “add more
+  events”. Twenty-five more (fifty in all, 600 event cards), in two new
+  groups and the old ones: nine big clubs (each card is that player's
+  version at the club), five eras from the ’80s to the ’20s (Golden Oldies
+  moved into the Eras group), six regions beyond the ten big nations
+  (Africa, Asia and Australia, the Nordic countries, Scotland, Wales and
+  Ireland, the east of Europe, and the rest of the Americas), Number 10s,
+  and four play styles: Speed Demons (pace), Street Magic (dribbling),
+  Powerhouses (physical), and Globetrotters (three or more clubs). They pick
+  in a second wave, after every first-wave event has its twelve, so no card
+  a club already owns changes; their boosts are +14 to +16 under the same
+  101 floor. New objectives ask for three players from a club, five from
+  an era, three from a region (five from anywhere in the Americas), or
+  players from six nations. The Packs tab's event chooser now picks a
+  group first, then an event, and chip rows keep their scroll and keep the
+  chosen chip in view. Three new finishes: carbon weave, sparkle, and
+  club stripes (bars in the club's colours).
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
   to 24 characters, spaces trimmed and collapsed), a formation, and an XI.
@@ -344,23 +361,30 @@ football players that depend on the team, era, and nation.”
     (keeper rating against finishing); a keeper staying put stops most centre
     kicks; off-target kicks are 2–16% by finishing. About 80% of kicks score.
     Auto plays the rest. A shootout win counts as a win for rewards.
-  - *Special events.* Twenty-five events in four groups (the first six came
-    with the Play update; the user then asked to “add way more events”):
+  - *Special events.* Fifty events in six groups (the first six came
+    with the Play update; the user then asked to “add way more events”, and
+    later to “add more events”; see “More events”):
     Legends (Hall of Fame, Kings of the Era), Positions (Golden Boot, Golden
     Gloves, Captains, Playmakers, Wing Wizards, Iron Wall, Engine Room,
-    Flying Full-Backs), Nations (Samba Stars, Tango Masters, German Steel,
-    Catenaccio, Champagne Football, Albion, Tiki-Taka, Total Football,
-    Navigators, Garra Charrúa, World Stars), and Specials (Wonderkids, Derby
-    Day, Golden Oldies, One-Club Heroes). Each has twelve boosted special
-    cards (see “Higher ratings on more cards”) in its own finish and ribbon,
-    three objectives, and a challenge match. The first six have hand-made finishes; the rest share
-    one card design in their own colours with a holographic, striped,
-    glowing, or metal finish. Players are picked in a fixed order: Hall of
+    Flying Full-Backs, Number 10s), Nations (Samba Stars, Tango Masters,
+    German Steel, Catenaccio, Champagne Football, Albion, Tiki-Taka, Total
+    Football, Navigators, Garra Charrúa, World Stars, African Lions, Asian
+    Tigers, Nordic Thunder, Celtic Spirit, Eastern Magic, Las Américas),
+    Clubs (Los Blancos, Blaugrana, Bavarian Giants, Rossoneri, Bianconeri,
+    Nerazzurri, Anfield Nights, Red Devils, Ajax School), Eras (Golden
+    Oldies, ’80s Icons, ’90s Heroes, Millennium Stars, Modern Greats, Next
+    Generation), and Specials (Wonderkids, Derby Day, One-Club Heroes, Speed
+    Demons, Street Magic, Powerhouses, Globetrotters). Each has twelve
+    boosted special cards (see “Higher ratings on more cards”) in its own
+    finish and ribbon, three objectives, and a challenge match. The first six
+    have hand-made finishes; the rest share one card design in their own
+    colours with a holographic, striped, glowing, metal, carbon, sparkling,
+    or club-stripe finish. Players are picked in a fixed order: Hall of
     Fame takes the eight best, and each later event skips players already
     used, so every event brings different people (Wonderkids are
     early-career versions, so they may overlap). The original six keep
-    their place in that order, so event cards already in a club keep their
-    ids. New objective kinds count assists, goals by position or nation,
+    their place in that order, and later events pick in later waves, so
+    event cards already in a club keep their ids. New objective kinds count assists, goals by position or nation,
     comebacks, winners after 80 minutes, wins over stronger sides, cup
     wins, players per nation, club, or era, and reaching a cup final. Objectives
     count in every match, cup, evolution, and completed set; each completed

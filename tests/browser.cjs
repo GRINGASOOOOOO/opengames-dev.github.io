@@ -568,7 +568,8 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 25);
+  assert.equal(await page.locator('.fc-event-tile').count(), 50);
+  assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
@@ -627,7 +628,8 @@ async function run(browser, label, touch = false) {
   assert((await club()).owned.length > ownedBefore);
   await press(page, '[data-action="opening-done"]');
   await press(page, '[data-action="pack-source"][data-value="event"]');
-  assert.equal(await page.locator('[data-action="pack-event"]').count(), 25);
+  assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 6);
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 2, 'the Legends group');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
   await press(page, '[data-action="open-event"]');
   await press(page, '[data-action="reveal-all"]');
@@ -636,6 +638,15 @@ async function run(browser, label, touch = false) {
   assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era event pack$/);
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 1, 'back to the event packs');
+  await press(page, '[data-action="pack-event-group"][data-value="Clubs"]');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 9, 'nine club events');
+  assert.equal(await page.locator('[data-action="pack-event"][aria-pressed="true"]').getAttribute('data-value'), 'madrid', 'a group opens on its first event');
+  await press(page, '[data-action="pack-event"][data-value="ajax"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /^Ajax School pack$/);
+  assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
+    const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
+    return chip.left >= row.left - 1 && chip.right <= row.right + 1;
+  }), 'the chosen event stays in view in its row');
   // Squads: create and name one, start an empty one, keep squad players from
   // dissolving, rename, delete with two taps, and switch the squad a match uses.
   await page.reload();

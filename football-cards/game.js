@@ -133,11 +133,39 @@
     retro: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#ffffff" stroke-opacity=".35"/><circle cx="12" cy="12" r="2.6" fill="#ffffff" fill-opacity=".45"/>',
     oneclub: '<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>'
   });
+  // The second wave of events.
+  Object.assign(eventPaths, {
+    numberten: '<path d="M8 2.5 3.5 4.8 1.5 10l3 1.4L6 9.6V21h12V9.6l1.5 1.8 3-1.4-2-5.2L16 2.5c-.6 1.4-2 2.3-4 2.3S8.6 3.9 8 2.5z"/><path d="M8.6 11.5h1.8V18H8.6z" fill="#ffffff" fill-opacity=".6"/><ellipse cx="14.4" cy="14.75" rx="1.9" ry="2.6" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.6"/>',
+    africa: '<path d="M2 9.5C4.5 6.5 8 5 12 5s7.5 1.5 10 4.5c-2.6 1.4-5.6 2-8.6 2.1L13 21h-2l-.4-9.4C7.6 11.5 4.6 10.9 2 9.5z"/><path d="M2.5 21.5h19" stroke="currentColor" stroke-width="1.6"/>',
+    asia: '<path d="M11 .8h2v2.4h-2zM11 20.8h2v2.4h-2z"/><path d="M7 3.5h10v1.8c2 1.6 3 3.9 3 6.7s-1 5.1-3 6.7v1.8H7v-1.8C5 17.1 4 14.8 4 12s1-5.1 3-6.7z"/><path d="M12 5.4c-1.5 1.6-2.3 3.8-2.3 6.6s.8 5 2.3 6.6c1.5-1.6 2.3-3.8 2.3-6.6S13.5 7 12 5.4z" fill="#ffffff" fill-opacity=".4"/>',
+    nordic: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/><path transform="rotate(60 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/><path transform="rotate(120 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/><path transform="rotate(180 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/><path transform="rotate(240 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/><path transform="rotate(300 12 12)" d="M12 12V2.6M9.5 4.4 12 6.6l2.5-2.2"/></g>',
+    celtic: '<circle cx="12" cy="7" r="4.2"/><circle cx="7" cy="12.6" r="4.2"/><circle cx="17" cy="12.6" r="4.2"/><path d="M12 12c0 4 1.2 7.4 3.6 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    eastern: '<path d="m16.5 1.5 1.7 3.9 4.3.4-3.3 2.9 1 4.2-3.7-2.2-3.7 2.2 1-4.2-3.3-2.9 4.3-.4z"/><path d="M3 21.5 11.5 13M1.5 16.5 7.5 10.5M7.5 22.5l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-opacity=".65"/>',
+    americas: '<path d="M1 20.5 8.5 7.5l4 6.6 3-4.6 7.5 11z"/><path d="M8.5 7.5 6.6 10.8l1.9 1.1 1.9-1.1z" fill="#ffffff" fill-opacity=".55"/><circle cx="18.5" cy="5" r="2.6"/>',
+    madrid: '<path d="m12 2.5 2 4.6 5 .4-3.8 3.3 1.2 4.9-4.4-2.6-4.4 2.6 1.2-4.9L5 7.5l5-.4z"/><path d="m5 14.5.9 2 2.1.2-1.6 1.4.5 2.1L5 19.1l-1.9 1.1.5-2.1L2 16.7l2.1-.2zM19 14.5l.9 2 2.1.2-1.6 1.4.5 2.1-1.9-1.1-1.9 1.1.5-2.1-1.6-1.4 2.1-.2z"/>',
+    barca: '<path d="M12 2 4 5v6.5c0 5 3.4 8.8 8 10.5 4.6-1.7 8-5.5 8-10.5V5z" fill-opacity=".35"/><path d="M7 3.9v14c.9 1.1 1.9 2 3 2.8V2.8zM14 2.8v17.9c1.1-.8 2.1-1.7 3-2.8v-14z"/>',
+    bayern: '<circle cx="12" cy="12" r="10" fill-opacity=".3"/><path d="m12 3.5 3.2 4.25L12 12 8.8 7.75zM6.4 8.5l3.2 4.25-3.2 4.25-3.2-4.25zM17.6 8.5l3.2 4.25L17.6 17l-3.2-4.25zM12 12l3.2 4.25L12 20.5l-3.2-4.25z"/>',
+    milan: '<circle cx="12" cy="12" r="10" fill-opacity=".3"/><path d="M10 3.5h4V10h6.5v4H14v6.5h-4V14H3.5v-4H10z"/>',
+    juve: '<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8a9.2 9.2 0 0 1 0 18.4z"/><path d="M8.6 7.5h1.8v9H8.6z"/>',
+    inter: '<path d="M16.5 4.5c-3-1.6-8.5-1-8.5 2.6 0 3.8 9 2.5 9 7.4 0 4-5 6.1-11 4.9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="17.6" cy="4.6" r="2.4"/>',
+    liverpool: '<path d="M5.5 1.5h13v8h-13z"/><path d="M7.5 3.5h2.2v1.6H7.5zM10.9 3.5h2.2v1.6h-2.2zM14.3 3.5h2.2v1.6h-2.2zM7.5 6h2.2v1.6H7.5zM10.9 6h2.2v1.6h-2.2zM14.3 6h2.2v1.6h-2.2z" fill="#ffffff" fill-opacity=".65"/><path d="M11 9.5h2v12h-2zM7.5 21h9v1.8h-9z"/><path d="M4 11 1.5 15.5M20 11l2.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-opacity=".6"/>',
+    united: '<path d="M11 10h2v12.5h-2z"/><path d="M4.5 1.5 6 3.2v3.6a6 6 0 0 0 12 0V3.2l1.5-1.7L21 3.2v3.6a9 9 0 0 1-18 0V3.2z"/><path d="m12 1 1.5 1.8V11h-3V2.8z"/>',
+    ajax: '<path d="M12 3 1 8.5 12 14l11-5.5z"/><path d="M5.5 11v5c0 1.8 3 3.5 6.5 3.5s6.5-1.7 6.5-3.5v-5L12 14.3z" fill-opacity=".6"/><path d="M21 9v6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    eighties: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2.2" fill="#ffffff" fill-opacity=".6"/><circle cx="16" cy="11" r="2.2" fill="#ffffff" fill-opacity=".6"/><path d="M6.5 19 8 15.5h8l1.5 3.5z" fill="#ffffff" fill-opacity=".35"/>',
+    nineties: '<path d="M3 3h15l3 3v15H3z"/><path d="M7 3h9v6H7z" fill="#ffffff" fill-opacity=".55"/><path d="M13 4h2v4h-2z"/><path d="M6 13h12v8H6z" fill="#ffffff" fill-opacity=".35"/>',
+    millennium: '<path d="M7 1h10a1.5 1.5 0 0 1 1.5 1.5V11h-13V2.5A1.5 1.5 0 0 1 7 1zM5.5 12.5h13v9A1.5 1.5 0 0 1 17 23H7a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8 3h8v6H8zM8 15h2v1.5H8zM11 15h2v1.5h-2zM14 15h2v1.5h-2zM8 18h2v1.5H8zM11 18h2v1.5h-2zM14 18h2v1.5h-2z" fill="#ffffff" fill-opacity=".55"/>',
+    modern: '<path d="M9.5 3 7.5 21M16.5 3l-2 18M3.5 8.5h18M2.5 15.5h18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+    nextgen: '<path d="M11 22v-9h2v9z"/><path d="M12 13C12 7 8 4 2.5 4.5 2.5 10 6 13 12 13zM12 11c0-4.5 3-7 8.5-7 0 4.5-3 7-8.5 7z"/>',
+    speed: '<circle cx="13.5" cy="13.5" r="8"/><path d="M11.5 1.5h4V4h-4z"/><path d="M13.5 8.5v5.2l3 2.1" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/><path d="M1 10h3M.5 14h2.5M1 18h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    magic: '<path d="M2.5 19.8 14.3 8l1.7 1.7L4.2 21.5z"/><path d="m17 1.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM21 10l.6 1.4 1.4.6-1.4.6L21 14l-.6-1.4-1.4-.6 1.4-.6zM8.5 2l.6 1.4 1.4.6-1.4.6L8.5 6l-.6-1.4-1.4-.6 1.4-.6z"/>',
+    power: '<path d="M.8 10.5h2v3h-2zM21.2 10.5h2v3h-2zM2.8 7h3.4v10H2.8zM17.8 7h3.4v10h-3.4zM6.2 9h2v6h-2zM15.8 9h2v6h-2zM8.2 11h7.6v2H8.2z"/>',
+    globetrotters: '<path d="M21.5 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5l-2-1.5v-5.5z"/>'
+  });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Each event's colours (main, dark, light) and the finish of its cards. The
   // first six have hand-made finishes in style.css; the rest share one card
-  // design in their own colours, with a holographic, striped, glowing, or
-  // metal finish.
+  // design in their own colours, with a holographic, striped, glowing, metal,
+  // carbon, sparkling, or club-stripe (bars) finish.
   const eventLooks = {
     boot: ['#ff8a1f', '#2a1405', '#ffe1a3'], gloves: ['#23b083', '#052a20', '#d6fff0'], kids: ['#2fd6c8', '#1a1440', '#ffd6ea'],
     derby: ['#74acdf', '#f5d000', '#ffffff'], captains: ['#5d7cc4', '#0e1a3a', '#f2f6ff'], fame: ['#d8a93b', '#fbf6ea', '#fff7d6'],
@@ -147,8 +175,19 @@
     catenaccio: ['#2f6fd6', '#08142e', '#d7e6ff', 'metal'], champagne: ['#f2d58a', '#1a2448', '#fff6dc', 'glow'], albion: ['#e8ecf3', '#7a1020', '#ffffff', 'metal'],
     tiki: ['#e2162a', '#33060b', '#ffd34d', 'glow'], orange: ['#ff7a00', '#2a1200', '#ffe0c2', 'stripes'], navigators: ['#d4263a', '#08331d', '#ffd34d', 'glow'],
     garra: ['#5aa9e6', '#0a1626', '#f6d46a', 'stripes'], world: ['#3fc1b0', '#0b2230', '#d6fff8', 'holo'], retro: ['#d9a35b', '#3a2a17', '#f8ead0', 'metal'],
-    oneclub: ['#ff5c8a', '#2a0915', '#ffe0ea', 'glow']
+    oneclub: ['#ff5c8a', '#2a0915', '#ffe0ea', 'glow'],
+    numberten: ['#3d5afe', '#0b1033', '#ffd23f', 'sparkle'], africa: ['#e8b01e', '#1f3a12', '#fff0b8', 'glow'], asia: ['#ff4d6d', '#2a0712', '#ffe0a8', 'glow'],
+    nordic: ['#8fd8ff', '#0a1d33', '#f0fbff', 'holo'], celtic: ['#2fbf71', '#06261a', '#e3ffef', 'stripes'], eastern: ['#d4502a', '#1c0d08', '#ffd9b8', 'sparkle'],
+    americas: ['#ff9a3c', '#2b1236', '#ffe0c0', 'holo'], madrid: ['#f1ede2', '#6b5313', '#fff8e0', 'metal'], barca: ['#a50044', '#0a2a6b', '#ffd25a', 'bars'],
+    bayern: ['#dc052d', '#1a0408', '#ffd9df', 'carbon'], milan: ['#e0202e', '#0b0b0b', '#ffe1e3', 'bars'], juve: ['#e9e9e9', '#0d0d0d', '#ffffff', 'bars'],
+    inter: ['#1e63d6', '#050a14', '#cfe0ff', 'bars'], liverpool: ['#d9182b', '#1c0306', '#fff0c0', 'glow'], united: ['#e2261c', '#120404', '#ffd34d', 'metal'],
+    ajax: ['#d2122e', '#22070b', '#ffffff', 'stripes'], eighties: ['#ff3ea5', '#12062b', '#7af0ff', 'holo'], nineties: ['#18c3b1', '#21103a', '#ffe14d', 'stripes'],
+    millennium: ['#7fb2ff', '#0c1630', '#eaf2ff', 'metal'], modern: ['#5ef0a0', '#0a1f2a', '#e4fff1', 'carbon'], nextgen: ['#a6ff4d', '#0d2a12', '#f0ffd9', 'sparkle'],
+    speed: ['#ffe600', '#141414', '#fffbd1', 'stripes'], magic: ['#c56bff', '#1d0833', '#f4e2ff', 'sparkle'], power: ['#ff5a36', '#1a0b05', '#ffd9cc', 'carbon'],
+    globetrotters: ['#ffb347', '#0b2540', '#fff1d6', 'holo']
   };
+  // Events are shown in these groups, in this order.
+  const eventGroups = ['Legends', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
   const eventStyle = id => { const [main, dark, light] = eventLooks[id]; return `--sp1:${main};--sp2:${dark};--e1:${main};--e2:${dark};--e3:${light}`; };
   const finishClass = id => eventLooks[id][3] ? ` palette finish-${eventLooks[id][3]}` : '';
   // Original trophy drawings, one shape per cup.
@@ -426,7 +465,7 @@
     }).join('')).join('');
     const complete = L.setKeys.filter(key => { const [region, era] = key.split('-'); return L.setCards(region, era).every(card => owned.has(card.id)); }).length;
     const base = L.cards.filter(card => owned.has(card.id)).length;
-    const events = L.events.map(event => { const have = eventHave(event.id), total = L.eventCards[event.id].length; return `<button type="button" class="fc-ev-cell special-${event.id}${have === total ? ' is-done' : ''}" style="${eventStyle(event.id)}" data-action="album-set" data-value="EV-${event.id}" data-key="cell-EV-${event.id}" aria-label="${esc(event.name)} event cards: ${have} of ${total}">${eventIcon(event.id)}<span aria-hidden="true">${esc(event.name)}</span><b aria-hidden="true">${have}/${total}</b></button>`; }).join('');
+    const events = eventGroups.flatMap(group => L.events.filter(event => event.group === group)).map(event => { const have = eventHave(event.id), total = L.eventCards[event.id].length; return `<button type="button" class="fc-ev-cell special-${event.id}${have === total ? ' is-done' : ''}" style="${eventStyle(event.id)}" data-action="album-set" data-value="EV-${event.id}" data-key="cell-EV-${event.id}" aria-label="${esc(event.name)} event cards: ${have} of ${total}">${eventIcon(event.id)}<span aria-hidden="true">${esc(event.name)}</span><b aria-hidden="true">${have}/${total}</b></button>`; }).join('');
     return `<div class="fc-album"><p class="fc-album-sum"><b>${base}</b> / ${L.cards.length} cards · <b>${complete}</b> / ${L.setKeys.length} sets</p><div class="fc-album-grid">${header}${rows}</div>
       <p class="fc-album-sub">Special events</p><div class="fc-album-events">${events}</div></div>`;
   }
@@ -552,17 +591,19 @@
         <span class="fc-event-emblem" aria-hidden="true">${eventIcon(event.id)}</span><span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span>${esc(event.blurb)}</span><span class="fc-steps">${steps}</span></span>
         <span class="fc-event-count" aria-hidden="true">${eventHave(event.id)}/${L.eventCards[event.id].length}</span></button>`;
     };
-    const sections = ['Legends', 'Positions', 'Nations', 'Specials'].map(group => `<p class="fc-album-sub">${group}</p><div class="fc-events">${L.events.filter(event => event.group === group).map(tile).join('')}</div>`).join('');
+    const sections = eventGroups.map(group => `<p class="fc-album-sub">${group}</p><div class="fc-events">${L.events.filter(event => event.group === group).map(tile).join('')}</div>`).join('');
     return `<p class="fc-play-note">${L.events.length} special events with ${L.specials.length} boosted cards in their own designs, rated up to ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge.</p>${sections}`;
   }
   // The Packs tab's event packs: choose an event, then open its pack.
   function eventPacksView() {
     const event = L.eventById[packEvent], list = L.eventCards[packEvent], cost = L.eventPack.cost, afford = save.coins >= cost;
-    const chips = L.events.map(item => chip('pack-event', item.id, `<span class="fc-chip-icon" style="${eventStyle(item.id)}">${eventIcon(item.id)}</span><span>${esc(item.name)}</span>`, packEvent === item.id, item.name)).join('');
+    const groups = eventGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
+    const chips = L.events.filter(item => item.group === event.group).map(item => chip('pack-event', item.id, `<span class="fc-chip-icon" style="${eventStyle(item.id)}">${eventIcon(item.id)}</span><span>${esc(item.name)}</span>`, packEvent === item.id, item.name)).join('');
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
       : `<button type="button" class="fc-missing is-event special-${packEvent}" style="${eventStyle(packEvent)}" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="Not collected: ${esc(card.name)}, ${card.pos}, ${card.ovr}"><span class="fc-missing-shirt" aria-hidden="true">${eventIcon(packEvent)}</span><span class="fc-missing-pos" aria-hidden="true">${card.pos} · ${card.ovr}</span><span class="fc-missing-name" aria-hidden="true">${esc(card.name)}</span><span class="fc-missing-cost" aria-hidden="true">${card === list[0] ? 'Challenge' : 'Event'}</span></button>`).join('');
-    return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-label">Event</span><div class="fc-chips" role="group" aria-labelledby="fc-event-label">${chips}</div></div>
+    return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-group-label">Group</span><div class="fc-chips" role="group" aria-labelledby="fc-event-group-label">${groups}</div></div>
+      <div class="fc-filter"><span class="fc-filter-label" id="fc-event-label">Event</span><div class="fc-chips" role="group" aria-labelledby="fc-event-label">${chips}</div></div>
       <div class="fc-pack-stage"><div class="fc-pack tier-event special-${packEvent}" style="${eventStyle(packEvent)}" aria-hidden="true"><span class="fc-pack-band"></span>
         <span class="fc-pack-icon fc-pack-emblem">${eventIcon(packEvent)}</span><span class="fc-pack-era fc-pack-event-name">${esc(event.name)}</span><span class="fc-pack-tier">Event</span></div>
         <div class="fc-pack-side">
@@ -883,6 +924,7 @@
     (target || board).focus({ preventScroll: true });
   }
   const renderers = { packs: packsView, squad: squadView, album: albumView, lab: labView, match: matchView };
+  const chipRowKey = row => row.getAttribute('aria-labelledby') || row.getAttribute('aria-label') || '';
   function render(key = focusKey()) {
     tabList.hidden = viewEl.hidden = Boolean(live);
     liveEl.hidden = !live;
@@ -892,11 +934,21 @@
       tab.tabIndex = selected ? 0 : -1;
     });
     if (!live) {
-      const scroll = viewEl.firstElementChild && viewEl.dataset.view === view ? viewEl.scrollTop : 0;
+      const same = viewEl.firstElementChild && viewEl.dataset.view === view, scroll = same ? viewEl.scrollTop : 0, rows = {};
+      if (same) viewEl.querySelectorAll('.fc-chips').forEach(row => { rows[chipRowKey(row)] = row.scrollLeft; });
       viewEl.innerHTML = rewardBar() + renderers[view]();
       viewEl.dataset.view = view;
       viewEl.setAttribute('aria-labelledby', 'fc-tab-' + view);
       viewEl.scrollTop = scroll;
+      // Chip rows keep their scroll, and the chosen chip stays in view.
+      viewEl.querySelectorAll('.fc-chips').forEach(row => {
+        row.scrollLeft = rows[chipRowKey(row)] || 0;
+        const on = row.querySelector('[aria-pressed="true"]');
+        if (!on) return;
+        const box = row.getBoundingClientRect(), chip = on.getBoundingClientRect();
+        if (chip.left < box.left) row.scrollLeft -= box.left - chip.left + 8;
+        else if (chip.right > box.right) row.scrollLeft += chip.right - box.right + 8;
+      });
     }
     const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : '');
     sheetEl.hidden = !sheet;
@@ -1795,6 +1847,7 @@
     'team-era': el => { teamFilter.era = el.dataset.value; render(); },
     club: el => { teamFilter.club = el.dataset.value; render(); },
     'pack-event': el => { packEvent = el.dataset.value; render(); },
+    'pack-event-group': el => { packEvent = L.events.find(event => event.group === el.dataset.value).id; render(); },
     'open-event': () => buyEventPack(packEvent),
     flip: el => reveal(Number(el.dataset.value)),
     'reveal-all': revealAll,

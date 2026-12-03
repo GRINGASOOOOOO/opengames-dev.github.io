@@ -536,7 +536,9 @@ test('Football cups: eight sides, round-robin groups, semi-finals, a final, and 
 });
 
 test('Football events: special cards, objectives that count during play, and challenge sides', () => {
-  assert.equal(Football.events.length, 25);
+  assert.equal(Football.events.length, 50);
+  assert.deepEqual([...new Set(Football.events.map(event => event.group))].sort(), ['Clubs', 'Eras', 'Legends', 'Nations', 'Positions', 'Specials']);
+  assert.equal(new Set(Football.events.map(event => event.id)).size, 50, 'event ids are unique');
   const people = {};
   for (const event of Football.events) {
     const list = Football.eventCards[event.id];
@@ -558,8 +560,8 @@ test('Football events: special cards, objectives that count during play, and cha
     assert(list.every(card => card.ovr <= list[0].ovr), 'no card beats the headline');
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
-  assert.equal(Football.specials.length, 300);
-  assert(Football.specials.filter(card => card.rarity === 'mythic').length > 150, 'most event cards are Mythic');
+  assert.equal(Football.specials.length, 600);
+  assert(Football.specials.filter(card => card.rarity === 'mythic').length > 300, 'most event cards are Mythic');
   assert(Football.specials.every(card => card.ovr >= 90));
   assert.equal(Football.maxOvr, 110);
   assert.equal(Math.max(...Football.specials.map(card => card.ovr)), 110, 'Hall of Fame reaches the new maximum');
@@ -569,6 +571,22 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const id of ['ev-derby-bra-00s-ronaldinho', 'ev-derby-bra-80s-zico', 'ev-derby-bra-60s-garrincha', 'ev-derby-bra-10s-neymar', 'ev-derby-arg-90s-batistuta', 'ev-derby-arg-10s-aguero', 'ev-derby-arg-70s-kempes', 'ev-derby-arg-60s-sivori']) assert.equal(Football.byId[id]?.special, 'derby', id);
   assert.equal(Football.eventCards.kids[0].id, 'ev-kids-fra-10s-mbappe-monaco');
   assert.equal(Football.eventCards.boot[0].id, 'ev-boot-hun-60s-puskas');
+  // The second wave picks after the first, so the first wave's later cards stay too.
+  assert.deepEqual(Football.eventCards.boot.slice(8).map(card => card.id), ['ev-boot-mex-80s-hugo-sanchez', 'ev-boot-swe-10s-ibrahimovic', 'ev-boot-wal-60s-john-charles', 'ev-boot-eng-00s-rooney']);
+  assert.deepEqual(Football.eventCards.oneclub.slice(-2).map(card => card.id), ['ev-oneclub-eng-60s-hurst', 'ev-oneclub-eng-00s-scholes']);
+  // The second wave: club, era, and region events hold the right players.
+  const clubOf = { madrid: 'Real Madrid', barca: 'Barcelona', bayern: 'Bayern', milan: 'Milan', juve: 'Juventus', inter: 'Inter', liverpool: 'Liverpool', united: 'Manchester United', ajax: 'Ajax' };
+  for (const [id, club] of Object.entries(clubOf)) assert(Football.eventCards[id].every(card => card.club === club), id);
+  const eraOf = { retro: ['60s', '70s'], eighties: ['80s'], nineties: ['90s'], millennium: ['00s'], modern: ['10s'], nextgen: ['20s'] };
+  for (const [id, list] of Object.entries(eraOf)) assert(Football.eventCards[id].every(card => list.includes(card.era)), id);
+  for (const id of ['africa', 'asia', 'nordic', 'celtic', 'eastern', 'americas']) {
+    const nations = new Set(Football.eventCards[id].map(card => card.nation));
+    assert(![...nations].some(code => Football.regions.includes(code)), `${id} holds no big-nation players`);
+    assert(nations.size >= 3, `${id} mixes nations`);
+  }
+  assert(Football.eventCards.numberten.every(card => card.pos === 'AM'));
+  assert(Football.eventCards.speed.every(card => card.pos !== 'GK' && Football.byId[card.base].stats[0] >= 90), 'Speed Demons are fast');
+  assert.equal(Football.eventCards.madrid[0].id, 'ev-madrid-ger-80s-schuster-real-madrid');
   // Objectives.
   const progress = {};
   const match = (gf, ga, extra = {}) => ({ type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: false, chem: 20, topNation: 2, eras: {}, kind: 'nation', difficulty: 'normal', ...extra });
@@ -589,6 +607,13 @@ test('Football events: special cards, objectives that count during play, and cha
   assert.equal(Football.eventReady(progress, 'boot'), false);
   Football.applyObjectives(progress, match(7, 0));
   assert.equal(Football.eventReady(progress, 'boot'), true);
+  // Club, era, region, and many-nations objectives.
+  done = Football.applyObjectives(progress, match(2, 0, { clubs: { 'Real Madrid': 3 }, eras: { '80s': 5 }, nations: { NGA: 2, SEN: 1, BRA: 1, ARG: 1, FRA: 1, ESP: 1 } }));
+  for (const [event, index] of [['madrid', 0], ['eighties', 0], ['africa', 0], ['globetrotters', 0]]) assert(done.some(item => item.event === event && item.index === index), `${event} ${index}`);
+  assert(!done.some(item => item.event === 'barca' && item.index === 0), 'other clubs do not count');
+  assert(!done.some(item => item.event === 'americas' && item.index === 0), 'two players from the Americas are not five');
+  Football.applyObjectives(progress, match(1, 2, { clubs: { Barcelona: 5 } }));
+  assert.equal(progress.barca.p[0], 0, 'a defeat does not count');
   // The challenge side mixes in the event's cards.
   const rival = Football.eventOpponent('boot', 85, seeded(5));
   assert.equal(rival.lineup.filter(Boolean).length, 11);
@@ -602,6 +627,7 @@ test('Football events: special cards, objectives that count during play, and cha
     const summary = Football.matchSummary(played, { kind: 'era', difficulty: 'hard' });
     assert.equal(summary.gf, played.score[0]);
     assert.equal(summary.topNation, 11);
+    assert.equal(Object.values(summary.clubs).reduce((total, n) => total + n, 0), 11, 'every starter counts for a club');
     const most = Math.max(0, ...Object.values(played.events.filter(e => e.side === 'home' && e.type === 'goal').reduce((tally, e) => ({ ...tally, [e.player]: (tally[e.player] || 0) + 1 }), {})));
     assert.equal(summary.hatTrick, most >= 3);
   }

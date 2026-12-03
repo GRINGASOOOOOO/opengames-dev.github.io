@@ -366,13 +366,19 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 @keyframes fc-rays { to { transform: rotate(1turn); } }
 
 /* Events without a hand-made finish share one design in their own colours
-   (--e1 main, --e2 dark, --e3 light) with one of four finishes. */
+   (--e1 main, --e2 dark, --e3 light) with one of seven finishes. */
 .fc-card.special.palette { --frame: linear-gradient(135deg, var(--e2), var(--e3) 24%, var(--e1) 46%, var(--e3) 68%, var(--e2)); --face: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--e1) 62%, #000), color-mix(in srgb, var(--e2) 85%, #000) 58%, #050505); --ink2: #fff; --soft: color-mix(in srgb, var(--e3) 70%, var(--e1)); --plate: #00000057; --rar: var(--e1); --frame-ink: var(--e2); }
 .fc-card.palette .fc-card-pattern { opacity: .3; }
 .fc-card.finish-stripes .fc-card-pattern { background: repeating-linear-gradient(135deg, var(--e1) 0 2.6cqw, transparent 2.6cqw 8cqw); opacity: .22; }
 .fc-card.finish-holo .fc-card-face::after { background: linear-gradient(115deg, transparent 15%, color-mix(in srgb, var(--e1) 45%, transparent) 32%, #7ad9ff4d 48%, #fff27a40 62%, transparent 80%); background-size: 260% 260%; mix-blend-mode: screen; animation: fc-holo 4.5s ease-in-out infinite alternate; }
 .fc-card.finish-glow .fc-card-face::after { background: radial-gradient(45% 32% at 50% 102%, color-mix(in srgb, var(--e1) 60%, transparent), transparent), radial-gradient(30% 22% at 85% 0%, color-mix(in srgb, var(--e3) 40%, transparent), transparent); background-size: 100% 100%; animation: fc-flame 2.2s ease-in-out infinite alternate; }
 .fc-card.finish-metal .fc-card-face::after { background: linear-gradient(115deg, transparent 36%, color-mix(in srgb, var(--e3) 55%, transparent) 47%, transparent 58%), repeating-linear-gradient(90deg, #ffffff08 0 .4cqw, transparent .4cqw 1.2cqw); background-size: 260% 100%, auto; animation: fc-shine 3.6s linear infinite; }
+.fc-card.finish-bars .fc-card-pattern { background: repeating-linear-gradient(90deg, var(--e1) 0 7cqw, color-mix(in srgb, var(--e2) 70%, #000) 7cqw 14cqw); opacity: .34; -webkit-mask: linear-gradient(180deg, #000 0 48%, transparent 78%); mask: linear-gradient(180deg, #000 0 48%, transparent 78%); }
+.fc-card.finish-carbon .fc-card-pattern { background: repeating-linear-gradient(45deg, #ffffff17 0 1.1cqw, transparent 1.1cqw 2.2cqw), repeating-linear-gradient(-45deg, #00000052 0 1.1cqw, transparent 1.1cqw 2.2cqw); opacity: 1; }
+.fc-card.finish-carbon .fc-card-face::after { background: linear-gradient(115deg, transparent 40%, color-mix(in srgb, var(--e1) 55%, transparent) 48%, transparent 56%); background-size: 260% 100%; animation: fc-shine 2.6s linear infinite; }
+.fc-card.finish-sparkle .fc-card-pattern { background: radial-gradient(circle, var(--e3) 0 .35cqw, transparent .55cqw) 0 0 / 6cqw 6cqw; opacity: .2; }
+.fc-card.finish-sparkle .fc-card-face::after { background: radial-gradient(circle at 16% 20%, var(--e3) 0 .8cqw, transparent 1.6cqw), radial-gradient(circle at 84% 28%, #fff 0 .6cqw, transparent 1.3cqw), radial-gradient(circle at 74% 62%, var(--e1) 0 .7cqw, transparent 1.5cqw), radial-gradient(circle at 24% 56%, #fff 0 .5cqw, transparent 1.1cqw), radial-gradient(circle at 52% 10%, var(--e3) 0 .6cqw, transparent 1.2cqw); background-size: 100% 100%; mix-blend-mode: screen; animation: fc-twinkle 1.8s ease-in-out infinite alternate; }
+@keyframes fc-twinkle { from { opacity: .3; } to { opacity: 1; } }
 .fc-card.palette .fc-card-ovr { background: linear-gradient(180deg, #fff, var(--e3) 45%, var(--e1)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .fc-player.special .fc-token-plate { box-shadow: 0 0 0 2px var(--sp1), 0 3px 6px #00000059; }
 .fc-flip.rarity-mythic.is-open:not(.is-settled) .fc-front { animation: fc-glow-mythic 1.6s calc(var(--delay, 0s) + 1.6s) both; }
