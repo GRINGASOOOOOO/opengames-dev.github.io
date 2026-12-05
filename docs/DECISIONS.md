@@ -343,6 +343,19 @@ football players that depend on the team, era, and nation.”
   within six of its target; without that, a club rated 100 won a Hall of
   Fame challenge about 2% of the time in a simulation (about 20% now, close
   to the 24% before). Three-digit stats get a tighter stat row so 120 fits.
+- **Older event cards raised (user request, 2026-12-05).** The user asked
+  to “increase the ratings of some of the older cards”. Base cards from
+  older eras are not rated lower than modern ones (the ’60s have the best
+  top ten), so this was read as the event cards from before the five
+  top-tier events. Every earlier event's best card now reaches 110
+  (Galactic) instead of 101, and the rest of its cards rise by the same
+  amount (+9 for most events, +7 or +8 for the few whose best card was
+  already above 101). Every event card is now 102 or more: 440 Mythic and
+  220 Galactic. Hall of Fame, Kings of the Era, and the third wave were
+  already above that and are unchanged, as are all ids, headlines, pack
+  prices, and objectives. Challenge sides already play only event cards
+  near their target, so a club of 95 still wins an older challenge about
+  20 to 40% of the time in a simulation.
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
   to 24 characters, spaces trimmed and collapsed), a formation, and an XI.

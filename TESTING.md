@@ -584,6 +584,28 @@ Not verified: Firefox, Safari, and physical devices; the World Cup winner
 list beyond the card names it was checked against; balance of the new
 objectives and prices over real play.
 
+### Football Cards: older event cards raised (2026-12-05, later)
+
+Changed: every event's best card reaches at least 110 (was 101), so the
+48 earlier events' cards rise by 7 to 9. The asset token stays
+`?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests, now checking that every
+  headline reaches 110, every event card is 102 or more, at least 400 are
+  Mythic, and at least 200 are Galactic. A one-off comparison with the
+  previous commit found all 660 ids and headlines unchanged: 516 cards rose
+  by 9, 60 by 7 or 8, and the 84 Hall of Fame, Kings of the Era, and
+  third-wave cards did not change. A one-off simulation of 300 challenges
+  per case: a club of 95 wins 22% to 41% of older-event challenges.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`, `tests/focus-browser.cjs`, and
+  `tests/input-browser.cjs`.
+- Screenshots reviewed: 21 cards from Golden Boot, Golden Gloves, Captains,
+  Derby Day, Wonderkids, Samba Stars, and Los Blancos at 108 to 110.
+
+Not verified: Firefox, Safari, and physical devices; balance over real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

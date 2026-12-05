@@ -879,7 +879,8 @@ const FootballLogic = (() => {
     { ids: ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
   const pickOrder = waves.flatMap(wave => wave.ids);
-  // Every event's best card reaches at least 101; in the third wave, 120.
+  // Every event's best card reaches at least 110 (Galactic); in the third
+  // wave, 120. All of an event's cards share its boost.
   const specials = [], eventCards = {}, used = new Set(), picked = {}, firstPass = {};
   for (const wave of waves) {
     const taken = wave.fresh ? new Set() : used;
@@ -893,7 +894,7 @@ const FootballLogic = (() => {
       if (pass === wave.head - 1) for (const id of wave.ids) firstPass[id] = picked[id].length;
     });
     // Third-wave event packs cost twice as much: their cards are Galactic.
-    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? maxOvr : 101, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
+    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? maxOvr : 110, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
   }
   for (const id of pickOrder) {
     const event = eventById[id];

@@ -546,7 +546,7 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const event of Football.events) {
     const list = Football.eventCards[event.id], top = third.includes(event.id);
     assert.equal(list.length, 12, event.id);
-    assert(list[0].ovr >= 101, `${event.id}'s headline card reaches 101`);
+    assert(list[0].ovr >= 110, `${event.id}'s headline card reaches 110`);
     if (top) assert.equal(list[0].ovr, 120, `${event.id}'s headline card reaches 120`);
     assert.equal(event.packCost, top ? 3000 : 1500, `${event.id} pack price`);
     assert.equal(event.objectives.length, 3);
@@ -567,9 +567,9 @@ test('Football events: special cards, objectives that count during play, and cha
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
   assert.equal(Football.specials.length, 660);
-  assert(Football.specials.filter(card => card.rarity === 'mythic').length > 300, 'most event cards are Mythic');
-  assert(Football.specials.filter(card => card.rarity === 'galactic').length >= 70, 'the top tier is Galactic');
-  assert(Football.specials.every(card => card.ovr >= 90));
+  assert(Football.specials.filter(card => card.rarity === 'mythic').length >= 400, 'most event cards are Mythic');
+  assert(Football.specials.filter(card => card.rarity === 'galactic').length >= 200, 'every headline and the top tier are Galactic');
+  assert(Football.specials.every(card => card.ovr >= 102), 'every event card is Mythic or better');
   assert.equal(Football.maxOvr, 120);
   assert.equal(Math.max(...Football.specials.map(card => card.ovr)), 120, 'the best cards reach the new maximum');
   assert.deepEqual(Football.eventCards.fame.slice(0, 3).map(card => card.ovr), [120, 120, 120], 'Pelé, Maradona, and Messi reach 120');
