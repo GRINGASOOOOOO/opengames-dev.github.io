@@ -568,8 +568,8 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 50);
-  assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
+  assert.equal(await page.locator('.fc-event-tile').count(), 55);
+  assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
@@ -628,7 +628,7 @@ async function run(browser, label, touch = false) {
   assert((await club()).owned.length > ownedBefore);
   await press(page, '[data-action="opening-done"]');
   await press(page, '[data-action="pack-source"][data-value="event"]');
-  assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 6);
+  assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 7);
   assert.equal(await page.locator('[data-action="pack-event"]').count(), 2, 'the Legends group');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
   await press(page, '[data-action="open-event"]');
@@ -647,6 +647,21 @@ async function run(browser, label, touch = false) {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
     return chip.left >= row.left - 1 && chip.right <= row.right + 1;
   }), 'the chosen event stays in view in its row');
+  // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
+  await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
+  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond']);
+  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/);
+  await press(page, '[data-action="pack-event"][data-value="brasileirao"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /^Heroes of the Brasileirão pack$/);
+  const coinsBefore = (await club()).coins;
+  await press(page, '[data-action="open-event"]');
+  await press(page, '[data-action="reveal-all"]');
+  const topOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1);
+  assert.equal((await club()).coins, coinsBefore - 3000);
+  assert.equal(await page.locator('.fc-flip.rarity-galactic .fc-card-stars').count() >= 1, true, 'a Galactic card shows its stars');
+  assert.match(await page.locator('.fc-flip.rarity-galactic .fc-card-ribbon').first().textContent(), /^Brasileirão Heroes$/, 'a long event name has a short ribbon');
+  await press(page, '[data-action="opening-done"]');
   // Squads: create and name one, start an empty one, keep squad players from
   // dissolving, rename, delete with two taps, and switch the squad a match uses.
   await page.reload();

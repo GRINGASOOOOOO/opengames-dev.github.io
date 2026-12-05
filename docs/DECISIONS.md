@@ -308,6 +308,41 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Maximum rating 120, Galactic cards, and five named events (user
+  request, 2026-12-05).** The user asked to “increase the max ovr and add
+  these events: hero's of the brasileirão, World Cup warriors, Italian
+  chefs, champions of Europe and stars of the non top 5 leagues”. Ratings
+  and stats now run up to 120, and cards of 110 or more are a new top
+  rarity, Galactic (✦): a gold and starlight glow, a shimmer round the
+  frame, and twinkling stars over any event's own colours (duplicates pay
+  2,500 coins and 600 essence). Hall of Fame's boost is +23 (Pelé, Maradona,
+  and Messi reach 120) and Kings of the Era's +17; every other earlier
+  event card keeps its id and rating. The five new events form a third
+  wave, the top tier, with every headline at 120 and every card Galactic
+  (boosts +23 to +27): World Cup Warriors (squad members of the winning
+  sides, from 1950 to 2022, typed in as a list and checked against the
+  cards; each card is the player's best version from a decade they won it
+  in, or the nearest one, as for Zoff in 1982), Champions of Europe (the
+  clubs that won the European Cup or Champions League, in the decades they
+  won it), Heroes of the Brasileirão (versions at Brazilian clubs), Italian
+  Chefs (Italian midfielders and forwards; a checked-tablecloth finish),
+  and Stars Beyond the Top 5 (versions at clubs outside the English,
+  Spanish, Italian, German, and French leagues). Unlike earlier waves, the
+  third may bring back players from earlier events, since a World Cup
+  event without the greats would be odd, but no player is in two of its
+  five events. It picks one card per event in turn, so the greats are
+  shared out: Maradona leads World Cup Warriors, Messi Champions of Europe,
+  and Pelé the Brasileirão. Italian Chefs sits in Nations; the other four
+  form a new Leagues & Cups group. Long names get a short card ribbon
+  (“Brasileirão Heroes”, “Beyond the Top 5”). New objectives count World
+  Cup winners, players from European Cup-winning sides, players from
+  Brazilian clubs, and players from beyond the top 5 leagues. Their event
+  packs cost 3,000. To keep up, friendly and cup sides now aim up to 116 and
+  challenge sides up to 118, and a challenge side now always fields the
+  event's headline but plays the event's other cards only while they are
+  within six of its target; without that, a club rated 100 won a Hall of
+  Fame challenge about 2% of the time in a simulation (about 20% now, close
+  to the 24% before). Three-digit stats get a tighter stat row so 120 fits.
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
   to 24 characters, spaces trimmed and collapsed), a formation, and an XI.
@@ -361,15 +396,19 @@ football players that depend on the team, era, and nation.”
     (keeper rating against finishing); a keeper staying put stops most centre
     kicks; off-target kicks are 2–16% by finishing. About 80% of kicks score.
     Auto plays the rest. A shootout win counts as a win for rewards.
-  - *Special events.* Fifty events in six groups (the first six came
-    with the Play update; the user then asked to “add way more events”, and
-    later to “add more events”; see “More events”):
-    Legends (Hall of Fame, Kings of the Era), Positions (Golden Boot, Golden
+  - *Special events.* Fifty-five events in seven groups (the first six came
+    with the Play update; the user then asked to “add way more events”,
+    later to “add more events”, and then for five named ones; see “More
+    events” and “Maximum rating 120”):
+    Legends (Hall of Fame, Kings of the Era), Leagues & Cups (World Cup
+    Warriors, Champions of Europe, Heroes of the Brasileirão, Stars Beyond
+    the Top 5), Positions (Golden Boot, Golden
     Gloves, Captains, Playmakers, Wing Wizards, Iron Wall, Engine Room,
     Flying Full-Backs, Number 10s), Nations (Samba Stars, Tango Masters,
     German Steel, Catenaccio, Champagne Football, Albion, Tiki-Taka, Total
     Football, Navigators, Garra Charrúa, World Stars, African Lions, Asian
-    Tigers, Nordic Thunder, Celtic Spirit, Eastern Magic, Las Américas),
+    Tigers, Nordic Thunder, Celtic Spirit, Eastern Magic, Las Américas,
+    Italian Chefs),
     Clubs (Los Blancos, Blaugrana, Bavarian Giants, Rossoneri, Bianconeri,
     Nerazzurri, Anfield Nights, Red Devils, Ajax School), Eras (Golden
     Oldies, ’80s Icons, ’90s Heroes, Millennium Stars, Modern Greats, Next
@@ -379,20 +418,21 @@ football players that depend on the team, era, and nation.”
     finish and ribbon, three objectives, and a challenge match. The first six
     have hand-made finishes; the rest share one card design in their own
     colours with a holographic, striped, glowing, metal, carbon, sparkling,
-    or club-stripe finish. Players are picked in a fixed order: Hall of
+    club-stripe, or checked-tablecloth (gingham) finish. Players are picked in a fixed order: Hall of
     Fame takes the eight best, and each later event skips players already
     used, so every event brings different people (Wonderkids are
     early-career versions, so they may overlap). The original six keep
     their place in that order, and later events pick in later waves, so
-    event cards already in a club keep their ids. New objective kinds count assists, goals by position or nation,
+    event cards already in a club keep their ids (the third wave works
+    differently; see “Maximum rating 120”). New objective kinds count assists, goals by position or nation,
     comebacks, winners after 80 minutes, wins over stronger sides, cup
     wins, players per nation, club, or era, and reaching a cup final. Objectives
     count in every match, cup, evolution, and completed set; each completed
     objective pays one of the event's cards (300 coins if none are left).
     All three unlock the challenge against a side built around the event's
     cards; winning it pays the headline card (the best one) and 1,000 coins.
-    An event pack (now 1,500 coins for three cards; see team and event
-    packs above) gives one of the event's cards. Nothing
+    An event pack (now 1,500 coins for three cards, 3,000 for the third
+    wave; see team and event packs above) gives one of the event's cards. Nothing
     is timed: all events stay open, in line with D01's no artificial waiting.
     Event cards use their base card's nation, era, and club for chemistry,
     count as the same person in the XI, never appear in album sets or

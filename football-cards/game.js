@@ -159,13 +159,21 @@
     speed: '<circle cx="13.5" cy="13.5" r="8"/><path d="M11.5 1.5h4V4h-4z"/><path d="M13.5 8.5v5.2l3 2.1" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/><path d="M1 10h3M.5 14h2.5M1 18h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
     magic: '<path d="M2.5 19.8 14.3 8l1.7 1.7L4.2 21.5z"/><path d="m17 1.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM21 10l.6 1.4 1.4.6-1.4.6L21 14l-.6-1.4-1.4-.6 1.4-.6zM8.5 2l.6 1.4 1.4.6-1.4.6L8.5 6l-.6-1.4-1.4-.6 1.4-.6z"/>',
     power: '<path d="M.8 10.5h2v3h-2zM21.2 10.5h2v3h-2zM2.8 7h3.4v10H2.8zM17.8 7h3.4v10h-3.4zM6.2 9h2v6h-2zM15.8 9h2v6h-2zM8.2 11h7.6v2H8.2z"/>',
-    globetrotters: '<path d="M21.5 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5l-2-1.5v-5.5z"/>'
+    globetrotters: '<path d="M21.5 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5l-2-1.5v-5.5z"/>',
+    // The third wave: a globe-topped cup, a big-eared cup, a rhombus and
+    // band, a chef's hat, and a compass.
+    worldcup: '<circle cx="12" cy="6.5" r="4.8"/><path d="M9.3 4.6c1.8 1 3.6 1 5.4 0M7.9 7.6c2.7 1.3 5.5 1.3 8.2 0" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.2"/><path d="M7.6 10c1.2 1.5 2.7 2.2 4.4 2.2s3.2-.7 4.4-2.2c-.6 3.6-2 5.6-2 9h-4.8c0-3.4-1.4-5.4-2-9z"/><path d="M7.3 19.8h9.4l.9 2.7H6.4z"/>',
+    europe: '<path d="M8.5 2.5h7v7c0 2.6-1.6 4.5-3.5 4.5s-3.5-1.9-3.5-4.5z"/><path d="M8.6 4C3.5 2.6 2.4 9.4 6 11.8c1.1.8 2.3 1 3.3.8M15.4 4c5.1-1.4 6.2 5.4 2.6 7.8-1.1.8-2.3 1-3.3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 13.8h2v4.2h-2zM7.5 18h9l1 4h-11z"/><path d="m12 4.4.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2z" fill="#ffffff" fill-opacity=".7"/>',
+    brasileirao: '<path d="M12 2 23 12 12 22 1 12z"/><circle cx="12" cy="12" r="5" fill="#ffffff" fill-opacity=".55"/><path d="M7.2 11.3c3.2-1.2 6.5-.9 9.6.9" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+    chefs: '<path d="M6 13.5C2.8 13 1.8 10.4 2.8 8.4s3.6-3 5.4-1.8C8.8 4.2 10.3 3 12 3s3.2 1.2 3.8 3.6c1.8-1.2 4.4-.2 5.4 1.8s0 4.6-3.2 5.1z"/><path d="M6.5 15h11v5.6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/><path d="M9.6 15.5v5.5M14.4 15.5v5.5" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.3"/>',
+    beyond: '<circle cx="12" cy="12" r="10.5" fill-opacity=".3"/><path d="m12 1.8 2.6 10.2L12 22.2 9.4 12z"/><path d="m1.8 12 10.2-2.6L22.2 12 12 14.6z" fill-opacity=".65"/><circle cx="12" cy="12" r="1.6" fill="#ffffff" fill-opacity=".8"/>'
   });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Each event's colours (main, dark, light) and the finish of its cards. The
   // first six have hand-made finishes in style.css; the rest share one card
   // design in their own colours, with a holographic, striped, glowing, metal,
-  // carbon, sparkling, or club-stripe (bars) finish.
+  // carbon, sparkling, club-stripe (bars), or checked tablecloth (gingham)
+  // finish.
   const eventLooks = {
     boot: ['#ff8a1f', '#2a1405', '#ffe1a3'], gloves: ['#23b083', '#052a20', '#d6fff0'], kids: ['#2fd6c8', '#1a1440', '#ffd6ea'],
     derby: ['#74acdf', '#f5d000', '#ffffff'], captains: ['#5d7cc4', '#0e1a3a', '#f2f6ff'], fame: ['#d8a93b', '#fbf6ea', '#fff7d6'],
@@ -184,10 +192,12 @@
     ajax: ['#d2122e', '#22070b', '#ffffff', 'stripes'], eighties: ['#ff3ea5', '#12062b', '#7af0ff', 'holo'], nineties: ['#18c3b1', '#21103a', '#ffe14d', 'stripes'],
     millennium: ['#7fb2ff', '#0c1630', '#eaf2ff', 'metal'], modern: ['#5ef0a0', '#0a1f2a', '#e4fff1', 'carbon'], nextgen: ['#a6ff4d', '#0d2a12', '#f0ffd9', 'sparkle'],
     speed: ['#ffe600', '#141414', '#fffbd1', 'stripes'], magic: ['#c56bff', '#1d0833', '#f4e2ff', 'sparkle'], power: ['#ff5a36', '#1a0b05', '#ffd9cc', 'carbon'],
-    globetrotters: ['#ffb347', '#0b2540', '#fff1d6', 'holo']
+    globetrotters: ['#ffb347', '#0b2540', '#fff1d6', 'holo'],
+    worldcup: ['#f2c230', '#062a1c', '#fff4c4', 'metal'], europe: ['#b9c8ff', '#071040', '#ffffff', 'sparkle'], brasileirao: ['#1fb35a', '#06213f', '#ffe14d', 'stripes'],
+    chefs: ['#e8332a', '#1f4d22', '#fff4e0', 'gingham'], beyond: ['#21d4c4', '#160b33', '#e6fffb', 'holo']
   };
   // Events are shown in these groups, in this order.
-  const eventGroups = ['Legends', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
+  const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
   const eventStyle = id => { const [main, dark, light] = eventLooks[id]; return `--sp1:${main};--sp2:${dark};--e1:${main};--e2:${dark};--e3:${light}`; };
   const finishClass = id => eventLooks[id][3] ? ` palette finish-${eventLooks[id][3]}` : '';
   // Original trophy drawings, one shape per cup.
@@ -225,10 +235,10 @@
     const size = card.name.length > 18 ? ' is-longest' : card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : '';
     const special = card.special ? ` special special-${card.special}${finishClass(card.special)}` : '';
     return `<span class="fc-card era-${card.era} rarity-${card.rarity}${special} ${extra}" style="--kit:#${kit.split(' ')[1]}${card.special ? ';' + eventStyle(card.special) : ''}" aria-hidden="true"><span class="fc-card-face">
-      <span class="fc-card-pattern"></span><span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
+      <span class="fc-card-pattern"></span>${card.rarity === 'galactic' ? '<span class="fc-card-stars"></span>' : ''}<span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
       <span class="fc-card-side"><span class="fc-card-ovr${card.ovr >= 100 ? ' is-3' : ''}">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}<span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span></span>
-      ${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
-      <span class="fc-card-stats">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
+      ${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].short || L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
+      <span class="fc-card-stats${card.stats.some(value => value >= 100) ? ' is-3' : ''}">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
       <span class="fc-card-glare"></span>
     </span></span>`;
   }
@@ -361,7 +371,7 @@
   const pitchView = OG.canvasView(pitchCanvas, drawPitch);
 
   // ---- Views ----
-  const chip = (action, value, label, pressed, name = label) => `<button type="button" class="fc-chip" data-action="${action}" data-value="${value}" data-key="${action}-${value}" aria-pressed="${pressed}" aria-label="${esc(name)}">${label}</button>`;
+  const chip = (action, value, label, pressed, name = label) => `<button type="button" class="fc-chip" data-action="${action}" data-value="${esc(value)}" data-key="${esc(action + '-' + value)}" aria-pressed="${pressed}" aria-label="${esc(name)}">${label}</button>`;
   const packTitle = f => f.club ? `${f.club}${f.era && f.era !== 'ANY' ? ' ' + L.eraLabel(f.era) : ''}` : f.era === 'ANY' && f.nation === 'ANY' ? 'Mixed' : f.era === 'ANY' ? L.regionName(f.nation) : f.nation === 'ANY' ? L.eraLabel(f.era) : `${L.regionName(f.nation)} ${L.eraLabel(f.era)}`;
   function packArt(f, tierId) {
     const kit = f.club ? (L.data.clubs[f.club] || 's 8a3b3f fff').split(' ') : f.nation !== 'ANY' && f.nation !== 'WLD' ? L.nations[f.nation][2].split(' ') : null;
@@ -596,7 +606,7 @@
   }
   // The Packs tab's event packs: choose an event, then open its pack.
   function eventPacksView() {
-    const event = L.eventById[packEvent], list = L.eventCards[packEvent], cost = L.eventPack.cost, afford = save.coins >= cost;
+    const event = L.eventById[packEvent], list = L.eventCards[packEvent], cost = event.packCost, afford = save.coins >= cost;
     const groups = eventGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
     const chips = L.events.filter(item => item.group === event.group).map(item => chip('pack-event', item.id, `<span class="fc-chip-icon" style="${eventStyle(item.id)}">${eventIcon(item.id)}</span><span>${esc(item.name)}</span>`, packEvent === item.id, item.name)).join('');
     const cards = list.map(card => owned.has(card.id)
@@ -628,7 +638,7 @@
       <div class="fc-event-head"><button type="button" data-action="event-back" data-key="event-back">← Events</button><p><b>${eventIcon(id)} ${esc(event.name)}</b><span>${esc(event.blurb)} Cards +${event.boost}.</span></p></div>
       <ol class="fc-objectives">${goals}</ol>
       <div class="fc-event-actions">${challenge}
-        <button type="button" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= L.eventPack.cost ? '' : 'disabled'}>Event pack · ${L.eventPack.cost.toLocaleString('en')}</button>
+        <button type="button" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Event pack · ${event.packCost.toLocaleString('en')}</button>
         <p class="fc-note">An event pack holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Event cards can also turn up in Premium and Legend packs.</p></div>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -895,8 +905,8 @@
   }
   // An event pack: one card of the event (a missing one if any) and two others.
   function buyEventPack(id, back = null) {
-    if (!L.eventById[id] || save.coins < L.eventPack.cost) return;
-    save.coins -= L.eventPack.cost;
+    if (!L.eventById[id] || save.coins < L.eventById[id].packCost) return;
+    save.coins -= L.eventById[id].packCost;
     const results = L.openEventPack(id, Math.random, owned).map(claim);
     save.packs++;
     const completed = checkSets();
@@ -1024,7 +1034,7 @@
       button.dataset.value = result.card.id;
       button.setAttribute('aria-label', `${cardLabel(result.card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}`);
     }
-    OGAudio.play(['legend', 'mythic'].includes(result.card.rarity) ? 'success' : 'flip');
+    OGAudio.play(['legend', 'mythic', 'galactic'].includes(result.card.rarity) ? 'success' : 'flip');
     ui.announce(`${result.card.name}, ${result.card.ovr} ${result.card.pos}, ${L.rarityInfo[result.card.rarity].name}${result.isNew ? '' : ', duplicate'}.`);
     if (opening.revealed.size === opening.results.length) {
       const actions = $('fc-opening-actions'), refocus = actions?.contains(document.activeElement);
@@ -1041,7 +1051,7 @@
     });
     const best = opening.results[opening.results.length - 1];
     opening.results.forEach((_, i) => { if (!opening.revealed.has(i)) { opening.revealed.add(i); revealVisual(i); } });
-    OGAudio.play(['legend', 'mythic'].includes(best.card.rarity) ? 'success' : 'flip');
+    OGAudio.play(['legend', 'mythic', 'galactic'].includes(best.card.rarity) ? 'success' : 'flip');
     ui.announce(opening.results.map(result => `${result.card.name} ${result.card.ovr}`).join(', ') + '.');
     const actions = $('fc-opening-actions');
     if (actions) { actions.innerHTML = openingSummary(); actions.querySelector('button')?.focus({ preventScroll: true }); }

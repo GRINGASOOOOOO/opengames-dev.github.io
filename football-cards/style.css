@@ -32,6 +32,7 @@
 .rarity-epic { --frame: linear-gradient(135deg, #b88ae0, #fbeaff 30%, #7b4fa8 52%, #f3c8ff 72%, #6c4196); --face: radial-gradient(120% 90% at 75% 0%, #7a3ba6, #351651 55%, #1c0b2b); --ink2: #f9efff; --soft: #d6b8ef; --plate: #0000003d; --rar: #b37ae0; --frame-ink: #1c0b2b; --warn: #ff9580; --off: #ffffff38; }
 .rarity-legend { --frame: linear-gradient(135deg, #9c6a12, #fbe7a1 24%, #c8922a 44%, #fff4c9 60%, #a8741a 80%, #f0cf73); --face: radial-gradient(120% 90% at 50% 0%, #5a4214, #241a09 55%, #0f0b05); --ink2: #fff6dc; --soft: #e2c98a; --plate: #00000047; --rar: #e0aa3e; --frame-ink: #241a09; --warn: #ff9580; --off: #ffffff38; }
 .rarity-mythic { --frame: linear-gradient(135deg, #ff4fd8, #7af0ff 22%, #fff2a8 44%, #b28cff 66%, #ff4fd8 88%); --face: radial-gradient(120% 90% at 50% 0%, #3b1258, #160628 55%, #07020f); --ink2: #fff4ff; --soft: #f0c8ff; --plate: #00000057; --rar: #ff7be3; --frame-ink: #160628; --warn: #ff9580; --off: #ffffff38; }
+.rarity-galactic { --frame: linear-gradient(135deg, #fff6c8, #7af0ff 20%, #ffffff 38%, #ffd36a 56%, #b28cff 74%, #fff6c8); --face: radial-gradient(120% 90% at 50% 0%, #1d2a6b, #0a0f2e 55%, #02030a); --ink2: #fffdf2; --soft: #cfe6ff; --plate: #00000059; --rar: #ffe27a; --frame-ink: #0a0f2e; --warn: #ff9580; --off: #ffffff38; }
 .fc-card { container-type: inline-size; position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; background: var(--frame); color: var(--ink2); clip-path: polygon(0 0, 86% 0, 100% 10%, 100% 100%, 14% 100%, 0 90%); text-align: left; line-height: 1.1; transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .3s ease-out; }
 .fc-card.is-tilting { transition: transform .06s linear; }
 .fc-card-face { position: absolute; inset: 2.4% 3.4%; overflow: hidden; background: var(--face); clip-path: polygon(0 0, 87.1% 0, 100% 9%, 100% 100%, 12.9% 100%, 0 91%); }
@@ -58,6 +59,12 @@
 .rarity-legend .fc-card-ovr { background: linear-gradient(180deg, #fff6d0, #e8b443 70%, #c98d1e); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rarity-mythic .fc-card-ovr { background: linear-gradient(180deg, #fff, #ffd1f6 40%, #7af0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .fc-card.rarity-mythic { filter: drop-shadow(0 0 5px #ff4fd899); }
+/* Galactic (110+): a gold and starlight glow, a shimmer running round the
+   frame, and twinkling stars on the face, over any event's own colours. */
+.rarity-galactic .fc-card-ovr { background: linear-gradient(180deg, #fff, #fff1b0 40%, #ffd36a 70%, #7af0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.fc-card.rarity-galactic { filter: drop-shadow(0 0 4px #ffe27acc) drop-shadow(0 0 9px #7af0ff80); }
+.fc-card.rarity-galactic::before { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 34%, #fffbe0 46%, #7af0ff 52%, transparent 64%); background-size: 300% 100%; animation: fc-shine 2.8s linear infinite; pointer-events: none; }
+.fc-card-stars { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 12% 18%, #fff 0 .5cqw, transparent .9cqw), radial-gradient(circle at 88% 12%, #ffe9a8 0 .7cqw, transparent 1.3cqw), radial-gradient(circle at 72% 46%, #fff 0 .4cqw, transparent .8cqw), radial-gradient(circle at 20% 64%, #bff6ff 0 .5cqw, transparent 1cqw), radial-gradient(circle at 92% 70%, #fff 0 .45cqw, transparent .9cqw), radial-gradient(circle at 46% 6%, #fff 0 .35cqw, transparent .7cqw), radial-gradient(circle at 6% 42%, #ffe9a8 0 .4cqw, transparent .8cqw); animation: fc-twinkle 1.9s ease-in-out infinite alternate; }
 .fc-card-ovr.is-3 { font-size: 15.5cqw; letter-spacing: -1.4cqw; padding-right: 1.6cqw; }
 .fc-card-pos { font-size: 8.5cqw; font-weight: 800; letter-spacing: .6cqw; color: var(--soft); }
 .fc-card .fc-card-flag { width: 15cqw; box-shadow: 0 0 0 .4cqw #0000004d; }
@@ -72,6 +79,10 @@
 .fc-card-stats { position: absolute; left: 7cqw; right: 6cqw; top: 96cqw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4cqw 2cqw; }
 .fc-card-stats > span { display: flex; align-items: baseline; gap: 1.2cqw; font-size: 5.6cqw; letter-spacing: .3cqw; color: var(--soft); }
 .fc-card-stats b { font-size: 8.6cqw; font-weight: 900; letter-spacing: 0; color: var(--ink2); }
+/* Three-digit stats (event cards) get a slightly tighter row so 120 PAS fits. */
+.fc-card-stats.is-3 { left: 5.5cqw; right: 4.5cqw; column-gap: 1.2cqw; }
+.fc-card-stats.is-3 > span { gap: .8cqw; letter-spacing: 0; }
+.fc-card-stats.is-3 b { font-size: 7.8cqw; letter-spacing: -.2cqw; }
 .fc-card-glare { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff59, transparent 48%); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .fc-card.is-tilting .fc-card-glare { opacity: 1; }
 /* Career evolution: squad players ready to evolve carry a green arrow. */
@@ -177,6 +188,7 @@
 .fc-token-ovr { position: absolute; left: 0; right: 0; top: 17%; color: #fff; font: italic 900 clamp(12px, calc(var(--slot) * .25), 19px)/1 'Trebuchet MS', 'Segoe UI', sans-serif; text-align: center; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000c; transition: translate .15s; }
 .fc-player.rarity-legend .fc-token-ovr { color: #ffe08a; }
 .fc-player.rarity-mythic .fc-token-ovr { color: #ffc4f4; }
+.fc-player.rarity-galactic .fc-token-ovr { color: #ffe9a8; }
 .fc-token-ovr.is-3 { letter-spacing: -1px; font-size: clamp(11px, calc(var(--slot) * .21), 16px); }
 .fc-slot .fc-token-flag { position: absolute; right: -2%; top: 0; width: clamp(12px, calc(var(--slot) * .26), 20px); box-shadow: 0 0 0 1px #0006, 0 1px 2px #0006; }
 .fc-token-plate { position: absolute; left: -6%; right: -6%; bottom: 0; height: 38%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 3px; border-radius: 4px; background: var(--face, #00000059); color: var(--ink2, #fff); box-shadow: 0 0 0 1.5px var(--rar, #ffffff80), 0 3px 6px #00000059; }
@@ -366,7 +378,7 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 @keyframes fc-rays { to { transform: rotate(1turn); } }
 
 /* Events without a hand-made finish share one design in their own colours
-   (--e1 main, --e2 dark, --e3 light) with one of seven finishes. */
+   (--e1 main, --e2 dark, --e3 light) with one of eight finishes. */
 .fc-card.special.palette { --frame: linear-gradient(135deg, var(--e2), var(--e3) 24%, var(--e1) 46%, var(--e3) 68%, var(--e2)); --face: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--e1) 62%, #000), color-mix(in srgb, var(--e2) 85%, #000) 58%, #050505); --ink2: #fff; --soft: color-mix(in srgb, var(--e3) 70%, var(--e1)); --plate: #00000057; --rar: var(--e1); --frame-ink: var(--e2); }
 .fc-card.palette .fc-card-pattern { opacity: .3; }
 .fc-card.finish-stripes .fc-card-pattern { background: repeating-linear-gradient(135deg, var(--e1) 0 2.6cqw, transparent 2.6cqw 8cqw); opacity: .22; }
@@ -380,10 +392,16 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-card.finish-sparkle .fc-card-face::after { background: radial-gradient(circle at 16% 20%, var(--e3) 0 .8cqw, transparent 1.6cqw), radial-gradient(circle at 84% 28%, #fff 0 .6cqw, transparent 1.3cqw), radial-gradient(circle at 74% 62%, var(--e1) 0 .7cqw, transparent 1.5cqw), radial-gradient(circle at 24% 56%, #fff 0 .5cqw, transparent 1.1cqw), radial-gradient(circle at 52% 10%, var(--e3) 0 .6cqw, transparent 1.2cqw); background-size: 100% 100%; mix-blend-mode: screen; animation: fc-twinkle 1.8s ease-in-out infinite alternate; }
 @keyframes fc-twinkle { from { opacity: .3; } to { opacity: 1; } }
 .fc-card.palette .fc-card-ovr { background: linear-gradient(180deg, #fff, var(--e3) 45%, var(--e1)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.fc-card.special.rarity-galactic:not(.special-fame) .fc-card-ovr { background: linear-gradient(180deg, #fff, #fff1b0 40%, #ffd36a 70%, #7af0ff); -webkit-background-clip: text; background-clip: text; }
+.fc-card.finish-gingham .fc-card-pattern { background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--e3) 55%, transparent) 0 4cqw, transparent 4cqw 8cqw), repeating-linear-gradient(90deg, color-mix(in srgb, var(--e3) 55%, transparent) 0 4cqw, transparent 4cqw 8cqw); opacity: .26; -webkit-mask: linear-gradient(180deg, #000 0 52%, transparent 82%); mask: linear-gradient(180deg, #000 0 52%, transparent 82%); }
+.fc-card.finish-gingham .fc-card-face::after { background: radial-gradient(50% 34% at 50% 104%, color-mix(in srgb, var(--e1) 55%, transparent), transparent), linear-gradient(115deg, transparent 40%, #fff4e055 48%, transparent 56%); background-size: 100% 100%, 260% 100%; animation: fc-shine 3.2s linear infinite; }
 .fc-player.special .fc-token-plate { box-shadow: 0 0 0 2px var(--sp1), 0 3px 6px #00000059; }
 .fc-flip.rarity-mythic.is-open:not(.is-settled) .fc-front { animation: fc-glow-mythic 1.6s calc(var(--delay, 0s) + 1.6s) both; }
+.fc-flip.rarity-galactic.is-open:not(.is-settled) .fc-front { animation: fc-glow-galactic 1.8s calc(var(--delay, 0s) + 1.6s) both; }
+@keyframes fc-glow-galactic { from { filter: drop-shadow(0 0 0 #ffe27a00); } 40% { filter: drop-shadow(0 0 26px #ffe27a) drop-shadow(0 0 14px #7af0ff); } to { filter: drop-shadow(0 0 7px #ffe27acc); } }
 @keyframes fc-glow-mythic { from { filter: drop-shadow(0 0 0 #ff4fd800); } 40% { filter: drop-shadow(0 0 20px #ff4fd8) drop-shadow(0 0 10px #7af0ff); } to { filter: drop-shadow(0 0 6px #ff4fd8cc); } }
 .fc-row-ovr.rarity-mythic { color: #160628; }
+.fc-row-ovr.rarity-galactic { color: #0a0f2e; }
 
 /* Squads sheet: create, rename, switch, and delete named squads. */
 .fc-squads { display: flex; flex-direction: column; gap: 10px; }
@@ -685,5 +703,6 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-flip.is-open .fc-teaser { display: none; }
   .fc-token-up { animation: none; }
   .fc-flip::before, .fc-reward-bar, .fc-cup-won { animation: none !important; }
-  .fc-card.rarity-mythic { filter: none; }
+  .fc-card.rarity-mythic, .fc-card.rarity-galactic { filter: none; }
+  .fc-card.rarity-galactic::before, .fc-card-stars { animation: none; }
 }

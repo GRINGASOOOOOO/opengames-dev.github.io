@@ -538,6 +538,52 @@ Passed (Chromium only):
 Not verified: Firefox, Safari, and physical devices; balance of the new
 objectives over real play.
 
+### Football Cards: max rating 120 and five more events (2026-12-05)
+
+Changed: ratings up to 120 with a Galactic rarity (110+); Hall of Fame +23
+and Kings of the Era +17; five third-wave events (World Cup Warriors,
+Champions of Europe, Heroes of the Brasileirão, Italian Chefs, Stars Beyond
+the Top 5) that may reuse earlier players; a Leagues & Cups group; 3,000-coin
+packs for the top tier; opponents aim up to 116 (118 for challenges), and a
+challenge side fields its headline plus only the event cards near its
+target; a tighter stat row for three-digit stats; a gingham finish.
+The asset token stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests. New checks: 55 events in seven
+  groups; 660 event cards, at least 70 Galactic, every card from 110 up
+  Galactic and from 100 to 109 Mythic; Pelé, Maradona, and Messi reach 120
+  in Hall of Fame; every third-wave headline is 120 and its packs cost
+  3,000; every World Cup winner in the list has a card, Pelé's is his 1960s
+  Santos card, Zoff's is from the nearest decade, Zico is not a winner; the
+  Europe, Brasileirão, Italian Chefs, and beyond-the-top-5 events hold the
+  right cards; no player is in two third-wave events; the third wave may
+  reuse a player (Pelé); the new objectives count only wins that meet them;
+  a match summary counts nine World Cup winners, one European champion,
+  and ten beyond-top-5 players in a sample Brazil XI; a Galactic event's
+  challenge side fields its headline and stays between 100 and 106 for a
+  club of 100; a club of 115 meets sides of 110 or more. A one-off
+  comparison with the previous commit found all 600 earlier event card ids
+  and headlines unchanged, with ratings changed only in Hall of Fame and
+  Kings of the Era. A one-off simulation of 300 challenges per case: a club
+  of 100 wins about 20% against Hall of Fame and World Cup Warriors (about
+  2% before the challenge-side change).
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: 55 event tiles under seven
+  headings; seven group chips; the Leagues & Cups group lists its four
+  events; a Brasileirão pack costs 3,000, holds one of its cards, shows
+  Galactic stars, and uses the short ribbon.
+- `tests/focus-browser.cjs` (all seven viewports) and
+  `tests/input-browser.cjs`.
+- Screenshots reviewed: headline and other cards of all five new events,
+  Hall of Fame and Kings of the Era (before and after the stat-row fix), the
+  events list, the World Cup Warriors page, and the Leagues & Cups pack
+  chooser at 390×844.
+
+Not verified: Firefox, Safari, and physical devices; the World Cup winner
+list beyond the card names it was checked against; balance of the new
+objectives and prices over real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

@@ -9,17 +9,18 @@ const FootballLogic = (() => {
     GK: [], RB: ['CB', 'LB'], LB: ['CB', 'RB'], CB: ['RB', 'LB', 'DM'], DM: ['CM', 'CB'],
     CM: ['DM', 'AM'], AM: ['CM', 'ST', 'LW', 'RW'], RW: ['LW', 'AM', 'ST'], LW: ['RW', 'AM', 'ST'], ST: ['AM', 'RW', 'LW']
   };
-  // Ratings run up to 110: base cards stop below 100, and event cards above
-  // 99 are Mythic.
-  const maxOvr = 110;
+  // Ratings run up to 120: base cards stop below 100, event cards above 99
+  // are Mythic, and those of 110 or more are Galactic.
+  const maxOvr = 120;
   const rarities = [
+    { id: 'galactic', name: 'Galactic', min: 110, value: 2500, gem: '✦' },
     { id: 'mythic', name: 'Mythic', min: 100, value: 1000, gem: '❖' },
     { id: 'legend', name: 'Legend', min: 90, value: 400, gem: '★' },
     { id: 'epic', name: 'Epic', min: 86, value: 150, gem: '▲' },
     { id: 'rare', name: 'Rare', min: 82, value: 60, gem: '◆' },
     { id: 'common', name: 'Common', min: 0, value: 25, gem: '●' }
   ];
-  const rank = { common: 0, rare: 1, epic: 2, legend: 3, mythic: 4 };
+  const rank = { common: 0, rare: 1, epic: 2, legend: 3, mythic: 4, galactic: 5 };
   const rarityOf = ovr => rarities.find(rarity => ovr >= rarity.min);
   const rarityInfo = Object.fromEntries(rarities.map(rarity => [rarity.id, rarity]));
   const eraLabel = era => '’' + era;
@@ -287,14 +288,14 @@ const FootballLogic = (() => {
     return { kind, key, name, formation, lineup, ovr: rate(lineup, formation).ovr };
   }
   // Sides for clubs rated above 90 may also field event cards, so even a
-  // Mythic XI meets a match.
+  // Mythic or Galactic XI meets a match.
   const boosted = (target, filter) => target > 90 ? packSpecials.filter(card => fits(card, filter)) : [];
   const difficultyShift = { easy: -4, normal: 0, hard: 3 };
   const difficultyBoost = { easy: -3, normal: 0, hard: 2 };
   function offers(teamOvr, difficulty, rng = Math.random) {
     const shift = difficultyShift[difficulty] ?? 0;
     const list = [-3, 0, 3].map(delta => {
-      const target = Math.max(72, Math.min(106, teamOvr + delta + shift));
+      const target = Math.max(72, Math.min(116, teamOvr + delta + shift));
       if (delta > 0 && target > 94) return opponent('dream', null, target, rng);
       const kind = rng() < .5 ? 'nation' : 'era';
       return opponent(kind, kind === 'nation' ? pick(regions, rng) : pick(eras, rng), target, rng);
@@ -407,7 +408,8 @@ const FootballLogic = (() => {
     rare: { duplicate: 25, dissolve: 40, craft: 160 },
     epic: { duplicate: 60, dissolve: 100, craft: 400 },
     legend: { duplicate: 150, dissolve: 300, craft: 1200 },
-    mythic: { duplicate: 300, dissolve: 600, craft: 3000 }
+    mythic: { duplicate: 300, dissolve: 600, craft: 3000 },
+    galactic: { duplicate: 600, dissolve: 1200, craft: 6000 }
   };
   const matchEssence = { win: 15, draw: 8, loss: 3 };
 
@@ -499,12 +501,12 @@ const FootballLogic = (() => {
   }
   const cupTeam = team => ({ name: team.name, kind: team.kind, key: team.key, formation: team.formation, ids: team.lineup.map(card => card ? card.id : null), ovr: team.ovr });
   function drawCup(id, myOvr, options = {}, rng = Math.random) {
-    const difficulty = options.difficulty || 'normal', target = clamp(myOvr + (difficultyShift[difficulty] ?? 0), 72, 106);
+    const difficulty = options.difficulty || 'normal', target = clamp(myOvr + (difficultyShift[difficulty] ?? 0), 72, 116);
     let rivals;
     if (id === 'challenge') {
       // Seven different Select and All-Star sides, from a little weaker to a little stronger.
       const keys = shuffle([...regions.map(key => ['nation', key]), ...eras.map(key => ['era', key])], rng).slice(0, 7);
-      rivals = [-4, -3, -2, -1, 0, 1, 2].map((delta, i) => opponent(keys[i][0], keys[i][1], clamp(target + delta, 72, 106), rng));
+      rivals = [-4, -3, -2, -1, 0, 1, 2].map((delta, i) => opponent(keys[i][0], keys[i][1], clamp(target + delta, 72, 116), rng));
     } else if (id === 'era') {
       rivals = shuffle(featured, rng).slice(0, 7).map(nation => opponent('classic', [nation, options.era], null, rng));
     } else if (id === 'nations') {
@@ -642,12 +644,17 @@ const FootballLogic = (() => {
     region: (codes, n, who) => goalTask(`Win with ${word(n)} ${who} in your XI`, 1, s => won(s) && sum(s.nations, codes) >= n ? 1 : 0),
     regionGoals: (codes, n, who) => goalTask(`${who} score ${n} goals`, n, s => inMatch(s) ? sum(s.goalsNation, codes) : 0),
     nationsCount: n => goalTask(`Win with players from ${word(n)} nations`, 1, s => won(s) && Object.keys(s.nations || {}).length >= n ? 1 : 0),
+    clubs: (list, n, who) => goalTask(`Win with ${word(n)} ${who} in your XI`, 1, s => won(s) && sum(s.clubs, list) >= n ? 1 : 0),
+    worldCup: n => goalTask(`Win with ${word(n)} World Cup winners in your XI`, 1, s => won(s) && (s.worldCup || 0) >= n ? 1 : 0),
+    europe: n => goalTask(`Win with ${word(n)} players from European Cup-winning sides`, 1, s => won(s) && (s.europe || 0) >= n ? 1 : 0),
+    beyond: n => goalTask(`Win with ${word(n)} players from clubs outside the top 5 leagues`, 1, s => won(s) && (s.beyond || 0) >= n ? 1 : 0),
     cupWins: n => goalTask(`Win ${n} cup matches`, n, s => won(s) && s.mode === 'cup' ? 1 : 0),
     cup: () => goalTask('Win a cup', 1, s => s.type === 'cup' && s.placing === 'champion' ? 1 : 0),
     final: () => goalTask('Reach a cup final', 1, s => s.type === 'cup' && ['champion', 'final'].includes(s.placing) ? 1 : 0),
     set: () => goalTask('Complete an album set', 1, s => s.type === 'set' ? 1 : 0),
     evolve: () => goalTask('Evolve a player', 1, s => s.type === 'evolve' ? 1 : 0)
   };
+  const byRating = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
   // The best free version of each matching player, highest rated first.
   const top = (free, rule, n = 8) => bestOf(card => free(card) && rule(card)).slice(0, n);
   const nationEvent = (id, name, code, blurb, extra) => ({ id, name, boost: 9, blurb, group: 'Nations',
@@ -672,13 +679,78 @@ const FootballLogic = (() => {
   const statEvent = (id, name, stat, blurb, objectives) => ({ id, name, boost: 9, blurb, group: 'Specials', objectives,
     select: (free, n) => bestOf(card => free(card) && card.pos !== 'GK' && card.ovr >= 83)
       .sort((a, b) => b.stats[stat] - a.stats[stat] || b.ovr - a.ovr || a.name.localeCompare(b.name)).slice(0, n) });
+  // Clubs in the five big leagues (England, Spain, Italy, Germany, France).
+  // Every other club in the game counts as beyond the top 5.
+  const top5 = new Set([
+    'Manchester United', 'Liverpool', 'Chelsea', 'Arsenal', 'Manchester City', 'Tottenham', 'Newcastle', 'Everton', 'Leeds United', 'West Ham',
+    'Southampton', 'Crystal Palace', 'Nottingham Forest', 'Aston Villa', 'Leicester City', 'Wolves', 'Wolverhampton', 'Brighton', 'Fulham',
+    'Blackburn Rovers', 'Bournemouth', 'Brentford', 'Blackpool', 'Ipswich', 'Swansea', 'Middlesbrough', 'Bolton Wanderers', 'Derby County',
+    'Birmingham City', 'Portsmouth', 'Preston North End', 'Sheffield Wednesday', 'QPR', 'Sheffield United', 'Stoke City', 'Coventry City', 'Wigan',
+    'Real Madrid', 'Barcelona', 'Atlético Madrid', 'Valencia', 'Real Sociedad', 'Sevilla', 'Deportivo', 'Athletic Club', 'Villarreal', 'Real Betis',
+    'Celta Vigo', 'Zaragoza', 'Girona', 'Mallorca', 'Espanyol', 'Sporting Gijón', 'Tenerife', 'Las Palmas', 'Rayo Vallecano', 'Osasuna', 'Málaga', 'Levante',
+    'Juventus', 'Inter', 'Milan', 'Roma', 'Napoli', 'Lazio', 'Fiorentina', 'Parma', 'Atalanta', 'Sampdoria', 'Torino', 'Cagliari', 'Udinese', 'Genoa',
+    'Bologna', 'Palermo', 'Brescia', 'Verona', 'Vicenza', 'Lecce', 'Como', 'Venezia', 'Perugia',
+    'Bayern', 'Borussia Dortmund', 'Bayer Leverkusen', 'Borussia Mönchengladbach', 'Eintracht Frankfurt', 'Stuttgart', 'Hamburger SV', 'RB Leipzig',
+    'Köln', 'Schalke', 'Werder Bremen', 'Wolfsburg', 'Kaiserslautern', 'Hoffenheim', 'Hertha Berlin', 'Rot-Weiss Essen', 'Nürnberg',
+    'PSG', 'Monaco', 'Marseille', 'Lyon', 'Saint-Étienne', 'Nantes', 'Lille', 'Lille OSC', 'Reims', 'Bordeaux', 'Rennes', 'Auxerre', 'Montpellier',
+    'Lens', 'Racing Paris', 'Nancy', 'Angers', 'Nice', 'Toulouse', 'Metz', 'Caen', 'Guingamp'
+  ]);
+  const beyondTop5 = card => !top5.has(card.club);
+  const brazilClubs = ['Santos', 'Botafogo', 'Palmeiras', 'Vasco da Gama', 'Flamengo', 'Corinthians', 'Fluminense', 'Cruzeiro', 'Grêmio', 'São Paulo',
+    'Atlético Mineiro', 'Internacional', 'Atlético Paranaense'];
+  // European Cup and Champions League winners, by the decade of the win
+  // (the ’60s also cover the ’50s).
+  const europeWinners = {
+    '60s': ['Real Madrid', 'Benfica', 'Milan', 'Inter', 'Celtic', 'Manchester United'],
+    '70s': ['Feyenoord', 'Ajax', 'Bayern', 'Liverpool', 'Nottingham Forest'],
+    '80s': ['Nottingham Forest', 'Liverpool', 'Aston Villa', 'Hamburger SV', 'Juventus', 'Steaua Bucharest', 'Porto', 'PSV', 'Milan'],
+    '90s': ['Milan', 'Red Star Belgrade', 'Barcelona', 'Marseille', 'Ajax', 'Juventus', 'Borussia Dortmund', 'Real Madrid', 'Manchester United'],
+    '00s': ['Real Madrid', 'Bayern', 'Milan', 'Porto', 'Liverpool', 'Barcelona', 'Manchester United'],
+    '10s': ['Inter', 'Barcelona', 'Chelsea', 'Bayern', 'Real Madrid', 'Liverpool'],
+    '20s': ['Bayern', 'Chelsea', 'Real Madrid', 'Manchester City', 'PSG']
+  };
+  const europeSide = card => (europeWinners[card.era] || []).includes(card.club);
+  // World Cup winners in the game (squad members), by nation and the decade
+  // of the win: 1950 to 1966 under the ’60s.
+  const worldCupWinners = `
+    URU 60s: Schiaffino, Obdulio Varela, Ghiggia, Míguez, Máspoli, Rodríguez Andrade, William Martínez
+    GER 60s: Fritz Walter, Rahn, Morlock, Eckel, Schäfer
+    BRA 60s: Pelé, Garrincha, Didi, Nílton Santos, Djalma Santos, Gilmar, Zito, Coutinho, Vavá, Zagallo, Jair da Costa, Pepe, Mauro Ramos, Bellini, Amarildo, Mengálvio
+    ENG 60s: Bobby Charlton, Moore, Banks, Greaves, Hurst, Stiles, Peters, Ball, Ray Wilson, Jack Charlton, Hunt, Cohen, Armfield, Springett
+    BRA 70s: Pelé, Jairzinho, Rivelino, Tostão, Gérson, Carlos Alberto, Clodoaldo, Félix, Everaldo, Brito, Piazza, Paulo César, Leão, Zé Maria
+    GER 70s: Beckenbauer, Gerd Müller, Maier, Breitner, Netzer, Vogts, Heynckes, Overath, Bonhof, Hoeneß, Grabowski, Schwarzenbeck, Hölzenbein, Kleff
+    ARG 70s: Kempes, Passarella, Fillol, Ardiles, Houseman, Luque, Bertoni, Gallego, Tarantini, Galván, Olguín, Norberto Alonso, Ricky Villa
+    ITA 80s: Zoff, Scirea, Baresi, Paolo Rossi, Cabrini, Tardelli, Bruno Conti, Gentile, Altobelli, Bergomi, Vierchowod
+    ARG 80s: Maradona, Passarella, Burruchaga, Valdano, Ruggeri, Batista, Borghi, Pumpido, Brown, Héctor Enrique, Giusti, Olarticoechea, Pasculli
+    GER 90s: Matthäus, Klinsmann, Brehme, Kohler, Möller, Häßler, Köpke, Illgner, Buchwald, Riedle, Reuter, Thon
+    BRA 90s: Romário, Bebeto, Dunga, Taffarel, Aldair, Mauro Silva, Leonardo, Jorginho, Márcio Santos, Zinho, Cafu, Ronaldo, Raí
+    FRA 90s: Zidane, Desailly, Thuram, Deschamps, Blanc, Lizarazu, Barthez, Djorkaeff, Petit, Karembeu, Leboeuf, Dugarry, Henry, Trezeguet, Pires, Vieira
+    BRA 00s: Ronaldo, Rivaldo, Ronaldinho, Roberto Carlos, Cafu, Lúcio, Gilberto Silva, Kléberson, Dida, Kaká, Belletti
+    ITA 00s: Buffon, Cannavaro, Totti, Pirlo, Nesta, Del Piero, Inzaghi, Toni, Zambrotta, Gattuso, De Rossi, Camoranesi, Materazzi, Gilardino, Grosso, Perrotta, Oddo, Iaquinta, Barzagli
+    ESP 10s: Iniesta, Xavi, Sergio Ramos, Busquets, David Silva, Piqué, Casillas, Puyol, Xabi Alonso, David Villa, Fàbregas, Fernando Torres, Pedro, Llorente, Albiol, Jesús Navas, Mata
+    GER 10s: Neuer, Kroos, Lahm, Schweinsteiger, Özil, Thomas Müller, Hummels, Boateng, Götze, Klose, Khedira, Höwedes, Draxler, Schürrle, Podolski
+    FRA 10s: Griezmann, Kanté, Mbappé, Pogba, Varane, Lloris, Matuidi, Umtiti, Giroud, Lucas Hernández, Mandanda, Pavard, Lemar, Mendy, Dembélé
+    ARG 20s: Messi, Lautaro, Julián Álvarez, Emi Martínez, Mac Allister, Cristian Romero, Di María, Enzo Fernández, De Paul, Lisandro, Palacios, Rulli, Paredes, Molina, Tagliafico, Almada`;
+  // Each winner's card is their best version from a decade they won it in,
+  // or from the nearest decade when they have no card from it (Zoff, 1982).
+  const winnerEras = {};
+  for (const line of worldCupWinners.trim().split('\n')) {
+    const [, nation, era, list] = line.trim().match(/^([A-Z]{3}) (\d\ds): (.*)$/);
+    for (const name of list.split(', ')) (winnerEras[nation + ':' + name] ||= []).push(era);
+  }
+  const worldCupCards = Object.entries(winnerEras).filter(([key]) => careers[key]).map(([key, won]) => {
+    const gap = card => Math.min(...won.map(era => Math.abs(eras.indexOf(card.era) - eras.indexOf(era))));
+    const nearest = Math.min(...careers[key].map(gap));
+    return careers[key].filter(card => gap(card) === nearest).sort((a, b) => b.ovr - a.ovr)[0];
+  });
+  const worldCupWinner = card => Boolean(winnerEras[person(card)]);
   // Events are listed in this order. Each one's boost is added to its cards'
-  // ratings and stats, up to the maximum rating of 110.
+  // ratings and stats, up to the maximum rating of 120.
   const events = [
-    { id: 'fame', name: 'Hall of Fame', boost: 13, group: 'Legends', blurb: 'The greatest of all time, beyond 100.',
+    { id: 'fame', name: 'Hall of Fame', boost: 23, group: 'Legends', blurb: 'The greatest of all time, beyond 100.',
       select: (free, n) => top(free, () => true, n),
       objectives: [task.cup(), task.set(), task.wins(10)] },
-    { id: 'kings', name: 'Kings of the Era', boost: 12, group: 'Legends', blurb: 'The best player of every era, and one more.',
+    { id: 'kings', name: 'Kings of the Era', boost: 17, group: 'Legends', blurb: 'The best player of every era, and one more.',
       select: (free, n) => {
         // First the best of each era, then the best of the rest.
         const picks = [], taken = card => picks.some(other => person(other) === person(card));
@@ -765,7 +837,23 @@ const FootballLogic = (() => {
     statEvent('power', 'Powerhouses', 5, 'Strength that won every duel.', [task.clean(2), task.giant(), task.wins(4)]),
     { id: 'globetrotters', name: 'Globetrotters', boost: 9, group: 'Specials', blurb: 'Stars who played for three clubs or more.',
       select: (free, n) => top(free, card => new Set(careers[person(card)].map(version => version.club)).size >= 3, n),
-      objectives: [task.nationsCount(6), task.matches(6), task.cupWins(2)] }
+      objectives: [task.nationsCount(6), task.matches(6), task.cupWins(2)] },
+    // The third wave: the top tier, with headline cards rated 120.
+    { id: 'worldcup', name: 'World Cup Warriors', boost: 20, group: 'Leagues & Cups', blurb: 'Every one of them lifted the World Cup.',
+      select: (free, n) => worldCupCards.filter(free).sort(byRating).slice(0, n),
+      objectives: [task.worldCup(5), task.shootout(), task.cup()] },
+    { id: 'europe', name: 'Champions of Europe', boost: 20, group: 'Leagues & Cups', blurb: 'The clubs that won the European Cup, in the decades they won it.',
+      select: (free, n) => top(free, europeSide, n),
+      objectives: [task.europe(4), task.giant(), task.cupWins(3)] },
+    { id: 'brasileirao', name: 'Heroes of the Brasileirão', short: 'Brasileirão Heroes', boost: 20, group: 'Leagues & Cups', blurb: 'Legends of Brazil’s own league, from Santos to Flamengo.',
+      select: (free, n) => top(free, card => brazilClubs.includes(card.club), n),
+      objectives: [task.clubs(brazilClubs, 3, 'players from Brazilian clubs'), task.goals(10), task.hatTrick()] },
+    { id: 'chefs', name: 'Italian Chefs', boost: 20, group: 'Nations', blurb: 'Italy’s creators, cooking up chances.',
+      select: (free, n) => top(free, card => card.nation === 'ITA' && ['DM', 'CM', 'AM', 'RW', 'LW', 'ST'].includes(card.pos), n),
+      objectives: [task.nation('ITA', 3), task.nationGoals('ITA', 5), task.assists(8)] },
+    { id: 'beyond', name: 'Stars Beyond the Top 5', short: 'Beyond the Top 5', boost: 20, group: 'Leagues & Cups', blurb: 'Stars of the leagues outside England, Spain, Italy, Germany, and France.',
+      select: (free, n) => top(free, beyondTop5, n),
+      objectives: [task.beyond(4), task.matches(6), task.winBy(2)] }
   ];
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
@@ -778,27 +866,38 @@ const FootballLogic = (() => {
   // an earlier one took, so every event brings different people. A new wave
   // only picks after every earlier wave is done, so the event cards a club
   // already owns keep their ids. Wonderkids are early versions, so they may
-  // share a player with another event.
+  // share a player with another event. The first two waves pick in two
+  // passes (eight cards each, then four more each); an event's headline is
+  // the best of its first eight, so it never changes.
+  // The third wave may bring back players from earlier events (a World Cup
+  // event without Pelé would be odd), but no player is in two of its events.
+  // It picks one card per event in turn, twelve times, so the stars are
+  // shared out, and its headlines are the best of all twelve.
   const waves = [
-    ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'],
-    ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen']
+    { ids: ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'], passes: [8, 4], head: 1 },
+    { ids: ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen'], passes: [8, 4], head: 1 },
+    { ids: ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
-  const pickOrder = waves.flat();
-  // Each wave picks in two passes: eight cards each, then four more each.
-  // Every event's best card reaches at least 101.
+  const pickOrder = waves.flatMap(wave => wave.ids);
+  // Every event's best card reaches at least 101; in the third wave, 120.
   const specials = [], eventCards = {}, used = new Set(), picked = {}, firstPass = {};
-  for (const wave of waves) for (const n of [8, 4]) {
-    for (const id of wave) {
-      const own = new Set((picked[id] || []).map(person));
-      const list = eventById[id].select(card => !own.has(person(card)) && (id === 'kids' || !used.has(person(card))), n);
-      if (id !== 'kids') list.forEach(card => used.add(person(card)));
-      (picked[id] ||= []).push(...list);
-    }
-    if (n === 8) for (const id of wave) firstPass[id] = picked[id].length;
+  for (const wave of waves) {
+    const taken = wave.fresh ? new Set() : used;
+    wave.passes.forEach((n, pass) => {
+      for (const id of wave.ids) {
+        const own = new Set((picked[id] || []).map(person));
+        const list = eventById[id].select(card => !own.has(person(card)) && (id === 'kids' || !taken.has(person(card))), n);
+        if (id !== 'kids') list.forEach(card => { taken.add(person(card)); used.add(person(card)); });
+        (picked[id] ||= []).push(...list);
+      }
+      if (pass === wave.head - 1) for (const id of wave.ids) firstPass[id] = picked[id].length;
+    });
+    // Third-wave event packs cost twice as much: their cards are Galactic.
+    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? maxOvr : 101, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
   }
   for (const id of pickOrder) {
     const event = eventById[id];
-    event.boost = Math.max(event.boost, 101 - Math.max(...picked[id].map(card => card.ovr)));
+    event.boost = Math.max(event.boost, event.floor - Math.max(...picked[id].map(card => card.ovr)));
     const made = picked[id].map(base => {
       const ovr = Math.min(maxOvr, base.ovr + event.boost);
       const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(maxOvr, value + event.boost)) };
@@ -806,9 +905,7 @@ const FootballLogic = (() => {
       specials.push(card);
       return card;
     });
-    // The headline (the challenge's prize) is the best of the original eight,
-    // so it never changes; the rest follow by rating.
-    const byRating = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
+    // The headline (the challenge's prize) comes first; the rest follow by rating.
     const headline = made.slice(0, firstPass[id]).sort(byRating)[0];
     eventCards[event.id] = [headline, ...made.filter(card => card !== headline).sort(byRating)];
   }
@@ -830,11 +927,15 @@ const FootballLogic = (() => {
     return done;
   }
   const eventReady = (progress, id) => eventById[id].objectives.every((objective, i) => (progress[id]?.p[i] || 0) >= objective.goal);
-  // The challenge side mixes the event's cards into a side above the club's level.
+  // The challenge side mixes the event's cards into a side above the club's
+  // level. Its headline always plays; the event's other cards play while they
+  // are within six of the target, so a Galactic event stays a step above the
+  // club instead of a wall of 115s.
   function eventOpponent(id, myOvr, rng = Math.random) {
-    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 108);
-    const candidates = eventCards[id].concat(cards.filter(card => Math.abs(card.ovr - target) <= 4), target > 92 ? packSpecials.filter(card => Math.abs(card.ovr - target) <= 5) : []);
-    const lineup = bestXI(candidates, formation, { target, rng, bias: card => card.special === id ? -120 : 0 });
+    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 118);
+    const own = eventCards[id].filter((card, i) => i === 0 || card.ovr <= target + 6);
+    const candidates = own.concat(cards.filter(card => Math.abs(card.ovr - target) <= 4), target > 92 ? packSpecials.filter(card => Math.abs(card.ovr - target) <= 5) : []);
+    const lineup = bestXI(candidates, formation, { target, rng, bias: card => card === own[0] ? -400 : card.special === id ? -120 : 0 });
     return { kind: 'event', key: id, name: `${eventById[id].name} XI`, formation, lineup, ovr: rate(lineup, formation).ovr };
   }
   function matchSummary(match, extra = {}) {
@@ -862,6 +963,8 @@ const FootballLogic = (() => {
       type: 'match', gf, ga, win, hatTrick: Object.values(scored).some(goals => goals >= 3),
       chem: match.home.rating.chem, topNation: Math.max(0, ...Object.values(nationCount)), topClub: Math.max(0, ...Object.values(clubCount)),
       nations: nationCount, eras: eraCount, clubs: clubCount, world: match.home.lineup.filter(card => card && card.region === 'WLD').length,
+      worldCup: match.home.lineup.filter(card => card && worldCupWinner(card)).length, europe: match.home.lineup.filter(card => card && europeSide(card)).length,
+      beyond: match.home.lineup.filter(card => card && beyondTop5(card)).length,
       goalsBy, goalsNation, assists, comeback: win && behind, late: gf > ga && late,
       myOvr: match.home.rating.ovr, oppOvr: match.away.rating.ovr, ...extra
     };
@@ -875,7 +978,8 @@ const FootballLogic = (() => {
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
-    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary
+    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
+    top5, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras)
   };
 })();
 if (typeof module !== 'undefined') module.exports = FootballLogic;
