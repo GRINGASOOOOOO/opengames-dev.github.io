@@ -568,16 +568,18 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 55);
+  assert.equal(await page.locator('.fc-event-tile').count(), 65);
   assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
   assert.equal(await page.locator('[data-action="event-play"]').isDisabled(), true, 'the challenge needs all three objectives');
+  // An earlier pack may have dropped a Golden Boot card, so count the new one.
+  const bootBefore = (await club()).owned.filter(id => id.startsWith('ev-boot-')).length;
   await press(page, '[data-action="event-pack"]');
   cupClub = await club();
   assert.equal(cupClub.coins, 3500);
-  assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, 1);
+  assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + 1);
   assert.equal(await page.locator('.fc-flip').count(), 3, 'an event card and two others');
   await clearRewards();
   assert.equal(await page.locator('[data-action="event-pack"]').count(), 1, 'an event pack returns to the event');
@@ -629,7 +631,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="opening-done"]');
   await press(page, '[data-action="pack-source"][data-value="event"]');
   assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 7);
-  assert.equal(await page.locator('[data-action="pack-event"]').count(), 2, 'the Legends group');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 4, 'the Legends group: Hall of Fame, Kings of the Era, GOATs, and Ballon d’Or Stars');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
   await press(page, '[data-action="open-event"]');
   await press(page, '[data-action="reveal-all"]');
@@ -649,8 +651,18 @@ async function run(browser, label, touch = false) {
   }), 'the chosen event stays in view in its row');
   // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
-  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond']);
+  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1']);
   assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/);
+  await press(page, '[data-action="pack-event"][data-value="ligue1"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /^Ligue 1 Legends pack$/);
+  assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
+    const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
+    return chip.left >= row.left - 1 && chip.right <= row.right + 1;
+  }), 'the last event in a long row stays in view');
+  await press(page, '[data-action="pack-event-group"][data-value="Legends"]');
+  await press(page, '[data-action="pack-event"][data-value="goats"]');
+  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/, 'the GOATs are top tier too');
+  await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   await press(page, '[data-action="pack-event"][data-value="brasileirao"]');
   assert.match(await page.locator('.fc-pack-name').textContent(), /^Heroes of the Brasileirão pack$/);
   const coinsBefore = (await club()).coins;

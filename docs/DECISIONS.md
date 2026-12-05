@@ -340,9 +340,37 @@ football players that depend on the team, era, and nation.”
   packs cost 3,000. To keep up, friendly and cup sides now aim up to 116 and
   challenge sides up to 118, and a challenge side now always fields the
   event's headline but plays the event's other cards only while they are
-  within six of its target; without that, a club rated 100 won a Hall of
+  within six of its target (now four; see “GOATs”); without that, a club rated 100 won a Hall of
   Fame challenge about 2% of the time in a simulation (about 20% now, close
   to the 24% before). Three-digit stats get a tighter stat row so 120 fits.
+- **GOATs, Ballon d’Or Stars, Modern Stars, Magicians, and six more
+  (user request, 2026-12-05).** The user asked to “add these events: goats,
+  modern stars, ballandor stars, magicians ect...”. The “etc.” was read as
+  more events of the same kind, so the four named ones came with a Legends
+  event for each of the five big leagues and Free-Kick Kings: ten events in
+  a fourth wave, rated like the third (every headline at 120, every card
+  Galactic, packs at 3,000). GOATs (Legends) is the best player at each of
+  the ten positions plus the two best of the rest (Cruyff and Cristiano
+  Ronaldo), all at 120; since all twelve tie, the event names its headline,
+  Pelé. Ballon d’Or Stars (Legends) holds winners of the award from 1956 to
+  2025, typed in as a list by decade and checked against the cards, each in
+  the version from the decade they won it, as for World Cup Warriors.
+  Modern Stars (Eras) is the 2020s. Magicians (Specials) ranks midfielders
+  and forwards rated 87 or more by dribbling, counted twice, plus passing.
+  Free-Kick Kings (Specials) takes a typed list of dead-ball specialists in
+  order, the specialists (Juninho, Beckham, Pirlo, Zico) first and the
+  superstars last. Premier League, LaLiga, Serie A, Bundesliga, and Ligue 1
+  Legends (Leagues & Cups) take each player's version at a club in that
+  league; the top 5 club list is now split by league. The GOATs pick
+  alone first, then the other nine share players out one per round as the
+  third wave does, and may bring back players from earlier events, so
+  Messi leads Ballon d’Or Stars, Maradona Magicians, Cristiano Ronaldo
+  LaLiga, and Platini Serie A. New objectives count Ballon d’Or winners and
+  players from one league's clubs. A challenge side now plays the event's
+  other cards only within four of its target (was six), so a strong club
+  does not meet eleven 120-rated GOATs; in a simulation a club of 111 wins
+  a GOATs challenge about 16% of the time (6% with the old rule). All 660
+  earlier event cards keep their ids, ratings, and headlines.
 - **Older event cards raised (user request, 2026-12-05).** The user asked
   to “increase the ratings of some of the older cards”. Base cards from
   older eras are not rated lower than modern ones (the ’60s have the best
@@ -409,13 +437,14 @@ football players that depend on the team, era, and nation.”
     (keeper rating against finishing); a keeper staying put stops most centre
     kicks; off-target kicks are 2–16% by finishing. About 80% of kicks score.
     Auto plays the rest. A shootout win counts as a win for rewards.
-  - *Special events.* Fifty-five events in seven groups (the first six came
+  - *Special events.* Sixty-five events in seven groups (the first six came
     with the Play update; the user then asked to “add way more events”,
-    later to “add more events”, and then for five named ones; see “More
-    events” and “Maximum rating 120”):
-    Legends (Hall of Fame, Kings of the Era), Leagues & Cups (World Cup
-    Warriors, Champions of Europe, Heroes of the Brasileirão, Stars Beyond
-    the Top 5), Positions (Golden Boot, Golden
+    later to “add more events”, and then for named ones; see “More
+    events”, “Maximum rating 120”, and “GOATs”):
+    Legends (Hall of Fame, Kings of the Era, GOATs, Ballon d’Or Stars),
+    Leagues & Cups (World Cup Warriors, Champions of Europe, Heroes of the
+    Brasileirão, Stars Beyond the Top 5, and Premier League, LaLiga, Serie
+    A, Bundesliga, and Ligue 1 Legends), Positions (Golden Boot, Golden
     Gloves, Captains, Playmakers, Wing Wizards, Iron Wall, Engine Room,
     Flying Full-Backs, Number 10s), Nations (Samba Stars, Tango Masters,
     German Steel, Catenaccio, Champagne Football, Albion, Tiki-Taka, Total
@@ -425,8 +454,9 @@ football players that depend on the team, era, and nation.”
     Clubs (Los Blancos, Blaugrana, Bavarian Giants, Rossoneri, Bianconeri,
     Nerazzurri, Anfield Nights, Red Devils, Ajax School), Eras (Golden
     Oldies, ’80s Icons, ’90s Heroes, Millennium Stars, Modern Greats, Next
-    Generation), and Specials (Wonderkids, Derby Day, One-Club Heroes, Speed
-    Demons, Street Magic, Powerhouses, Globetrotters). Each has twelve
+    Generation, Modern Stars), and Specials (Wonderkids, Derby Day, One-Club
+    Heroes, Speed Demons, Street Magic, Powerhouses, Globetrotters,
+    Magicians, Free-Kick Kings). Each has twelve
     boosted special cards (see “Higher ratings on more cards”) in its own
     finish and ribbon, three objectives, and a challenge match. The first six
     have hand-made finishes; the rest share one card design in their own
@@ -436,8 +466,8 @@ football players that depend on the team, era, and nation.”
     used, so every event brings different people (Wonderkids are
     early-career versions, so they may overlap). The original six keep
     their place in that order, and later events pick in later waves, so
-    event cards already in a club keep their ids (the third wave works
-    differently; see “Maximum rating 120”). New objective kinds count assists, goals by position or nation,
+    event cards already in a club keep their ids (the third and fourth
+    waves work differently; see “Maximum rating 120” and “GOATs”). New objective kinds count assists, goals by position or nation,
     comebacks, winners after 80 minutes, wins over stronger sides, cup
     wins, players per nation, club, or era, and reaching a cup final. Objectives
     count in every match, cup, evolution, and completed set; each completed

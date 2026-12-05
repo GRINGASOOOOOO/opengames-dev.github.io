@@ -606,6 +606,36 @@ Passed (Chromium only):
 
 Not verified: Firefox, Safari, and physical devices; balance over real play.
 
+### Football Cards: GOATs, Ballon d’Or Stars, and eight more events (2026-12-05, later)
+
+Changed: ten events in a fourth wave (GOATs, Ballon d’Or Stars, Free-Kick
+Kings, Magicians, Modern Stars, and Premier League, LaLiga, Serie A,
+Bundesliga, and Ligue 1 Legends), 120 more cards, and challenge sides that
+play the event's other cards only within four of their target. The asset
+token stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 29 tests, now checking 65 events and
+  780 cards, that the fourth wave is all Galactic with 120 headlines and
+  3,000 packs, that no player is in two of its nine shared events, that
+  the GOATs cover every position at 120 with Pelé as headline, that all 47
+  Ballon d’Or winners and 33 free-kick takers have cards, that league
+  events hold only that league's clubs, the nine headlines, the new
+  objectives, and that a club of 111 meets one GOAT, not eleven. A one-off
+  comparison with the previous commit found all 660 earlier cards
+  unchanged (ids, ratings, stats, headlines, and order). A one-off
+  simulation of 300 challenges per case: clubs of 91 to 111 win 6% to 39%
+  of top-tier challenges.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1` (twice), `tests/focus-browser.cjs`,
+  and `tests/input-browser.cjs`. One earlier run failed because a pack
+  opened earlier in the test can drop a Golden Boot card; the check now
+  counts the card the event pack adds.
+- Screenshots reviewed: 20 new cards (two per event), the ten new icons at
+  90 and 24 pixels, and the GOATs event page at phone width.
+
+Not verified: Firefox, Safari, and physical devices; balance over real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
