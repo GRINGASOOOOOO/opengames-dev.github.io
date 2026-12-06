@@ -821,6 +821,29 @@ Playwright Chromium (desktop emulation), Python static server.
 
 Not verified: Firefox, Safari, and physical devices.
 
+### Football Cards: cup match wins count for events (2026-12-06, fix)
+
+Scope: a bug report that winning cup matches did not advance "Win N cup
+matches" objectives (Champagne Football, Rossoneri, Millennium Stars,
+Globetrotters, Champions of Europe, Ligue 1 Legends, and Chelsea Legends).
+Cause: the full-time summary in `game.js` never said which competition the
+match was in, and the objective counts only cup-mode wins. Fix: the summary
+now carries the match mode. Environment: Linux container, Playwright Chromium
+(desktop emulation), Python static server.
+
+- `tests/browser.cjs` gained two checks: a won cup group match adds one to
+  every "Win N cup matches" objective, and a knockout decided on penalties
+  adds one only when the club wins the shootout. With the old `game.js` the
+  first check failed (no objective moved); with the fix it passes.
+- `node --test tests/logic.test.cjs`: 33 of 33 passed (the rule was already
+  right; the logic test already covered a cup-mode summary).
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`, `tests/focus-browser.cjs`, and
+  `tests/input-browser.cjs` passed.
+- Cup wins played before this fix were never recorded, so they cannot be
+  credited; progress counts from the next cup win.
+
+Not verified: Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

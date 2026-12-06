@@ -2089,7 +2089,7 @@
         notes.push({ champion: `Champions! +${prize} coins and a ${L.packs[info.pack].name} pack`, final: `Runners-up: +${prize} coins`, semi: `Out in the semi-final: +${prize} coins`, group: 'Out in the group stage' }[placing]);
       } else notes.push(`Next: ${L.cupStages[cup.round]}`);
     }
-    const summary = L.matchSummary(live.match, { kind: opponent.kind, difficulty: live.difficulty, shootout });
+    const summary = L.matchSummary(live.match, { mode: context.mode, kind: opponent.kind, difficulty: live.difficulty, shootout });
     if (summary.hatTrick) save.tally.hat++;
     notes.push(...noteProgress(summary));
     if (placing) notes.push(...noteProgress({ type: 'cup', placing }));

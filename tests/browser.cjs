@@ -651,6 +651,14 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="play-mode"][data-value="cups"]');
   assert.equal(await page.locator('.fc-cup-card').count(), 4);
   await press(page, '[data-action="cup-enter"][data-value="challenge"]');
+  // Every "Win N cup matches" objective, as [event, goal, progress], read from the save.
+  const cupWinProgress = () => page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('opengames:football-cards:save'));
+    return FootballLogic.events.flatMap(event => event.objectives.map((objective, i) => /cup matches$/.test(objective.text) ? [event.id, objective.goal, save.events[event.id]?.p[i] || 0] : null).filter(Boolean));
+  });
+  const cupWinsBefore = await cupWinProgress();
+  assert(cupWinsBefore.length >= 5, 'several events ask for cup match wins');
+  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [2, 0]; return match; }; });
   let cupClub = await club();
   assert.equal(cupClub.coins, 4800);
   assert.equal(cupClub.cup.id, 'challenge');
@@ -665,6 +673,7 @@ async function run(browser, label, touch = false) {
   cupClub = await club();
   assert.equal(cupClub.cup.results.length, 4, 'the whole first round of group matches is played');
   assert.equal(cupClub.cup.round, 1);
+  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBefore.map(([, goal, n]) => Math.min(goal, n + 1)), 'a cup match win counts for every "Win N cup matches" objective');
   await press(page, '#overlay-action');
   await clearRewards();
   assert.equal(await page.locator('#overlay').evaluate(el => el.classList.contains('fc-overlay-bar')), false);
@@ -687,8 +696,11 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="kick"][data-value="1"]');
   await page.clock.runFor(2500);
   assert.match(await page.locator('#fc-shoot-group').getAttribute('aria-label'), /^Dive to stop /);
+  const cupWinsBeforePens = await cupWinProgress();
   await press(page, '[data-action="auto-pens"]');
   assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Loss) 1–1 · \d+–\d+ pens$/);
+  const pensWon = /^Win/.test(await page.locator('#overlay-title').textContent());
+  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBeforePens.map(([, goal, n]) => Math.min(goal, n + (pensWon ? 1 : 0))), 'a knockout won on penalties is a cup match win; one lost is not');
   cupClub = await club();
   const semi = cupClub.cup.results.find(result => result.round === 3 && (result.a === 0 || result.b === 0));
   assert(semi.pens && semi.pens[0] !== semi.pens[1]);
