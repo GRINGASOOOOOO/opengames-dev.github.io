@@ -902,6 +902,35 @@ layers (`isolation: isolate`).
 
 Not verified: Safari on a real iPad.
 
+### Football Cards: squad picker search and filters (2026-12-06)
+
+Scope: the sheet that opens from a squad slot gets a search box, a position
+row (Fits, All, GK, DEF, MID, ATT), rarity and era lists, an Event cards
+toggle, a sort list, a match count, and Clear.
+
+- `node --test tests/logic.test.cjs`: 34 passed. A new test covers
+  `cardMatches` (every word must match; accents and case ignored) and
+  `squadChoices` (fits, position groups, rarity, era, event cards, search,
+  and the four sorts, without changing the list passed in). The market
+  search test still passes with the shared matcher.
+- `tests/browser.cjs` now types in the picker (no matches, then Escape
+  clears it and keeps the sheet open, with focus kept while typing), shows
+  all positions, searches a player's name in capitals, filters by rarity,
+  and checks that Clear brings back the natural fits. It passed, with
+  `tests/focus-browser.cjs` and `tests/input-browser.cjs`.
+- Chromium screenshots at 390×844, 844×390, 1280×900, 320×568, 768×1024,
+  and 568×320, with 566 owned cards: every picker control is at least
+  44 px, nothing scrolls sideways, the search box stays at the top while
+  the list scrolls, and the count reads “Best 150 of 566 players”,
+  “63 players found” for “brazil”, and “6 players found” with Legend added.
+  At 320×568, 844×390, and 568×320 (boards under 430 px tall) the filters
+  fold behind a Filters button and players show without scrolling.
+- The rebuilt hosted page passed its checks (sync, play, squads, market),
+  plus a picker check at 1180×820: search, all positions, and sort by name.
+
+Not verified: Safari or a real iPad (native select lists and the search
+box's own clear button look different there), and screen reader output.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

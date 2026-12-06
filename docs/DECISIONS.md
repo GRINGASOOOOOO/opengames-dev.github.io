@@ -308,6 +308,24 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Squad picker search and filters (user request, 2026-12-06).** The user
+  asked: “Add a search bar and filter to the squad builder”. The sheet that
+  opens from a squad slot now has a search box (name, club, nation, or
+  event; every word must match, case and accents ignored), a position row
+  (Fits, All, GK, DEF, MID, ATT; Fits is the old “Natural fits” toggle and
+  stays the default), rarity and era lists, an Event cards toggle, and a
+  sort list (best in this slot, highest OVR, name, newest). A count shows
+  how many players match, and Clear resets the search and every filter.
+  Position and search start fresh for each slot; rarity, era, events, and
+  sort stay for the session, so a whole XI can be picked from, say, event
+  cards. The rules are in `squadChoices` and `cardMatches` in logic.js
+  (the Market's search uses `cardMatches` too, so it also takes several
+  words now). Typing updates the list in place, so the box keeps focus.
+  The search box stays at the top while the list scrolls; the filters
+  scroll away with it. On boards under 430 px tall (landscape phones, small
+  portrait phones) the filters fold behind a Filters button with a count of
+  those on, so players show without scrolling. Fields use 16 px text so
+  phones do not zoom in on focus.
 - **3D look (user request, 2026-12-06).** The user asked: “can u add like a
   3d vibe to the game”. Matches are filmed through a perspective camera
   (canvas 2D, no WebGL): from the side when the pitch area is wide, from

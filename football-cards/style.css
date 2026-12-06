@@ -323,6 +323,33 @@
 .fc-row-main span { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-row-main .fc-flag { width: 15px; }
 .fc-row-tag { flex: 0 0 auto; font-size: 10px; color: var(--muted); max-width: 70px; text-align: right; }
+/* Squad picker: the search box stays at the top of the list; the filters
+   scroll away with it, so short screens keep room for players. Text is 16px
+   in the fields so phones do not zoom in when they take focus. */
+.fc-pick { padding-top: 0; }
+.fc-pick-search { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; margin: 0 -8px; padding: 8px 8px 6px; background: #fbf9f4; }
+.fc-pick-search input { flex: 1 1 auto; width: 0; min-width: 0; min-height: 44px; padding: 8px 12px 8px 36px; border: 1px solid var(--line); border-radius: 22px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.8' cy='6.8' r='4.8' fill='none' stroke='%237a7466' stroke-width='1.8'/%3E%3Cpath d='M10.4 10.4 14 14' stroke='%237a7466' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 13px 50% / 16px; color: var(--ink); font: inherit; font-size: 16px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06); }
+.fc-pick-search input::placeholder { color: #8b8578; }
+.fc-pick-shows { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 4px; overflow: visible; padding: 0 0 6px; }
+.fc-pick-shows .fc-chip { justify-content: center; padding-inline: 4px; font-size: 13px; }
+.fc-pick-filters { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; }
+.fc-pick-filters .fc-pick-select { flex: 1 1 92px; }
+.fc-pick-filters .fc-chip { flex: 1 0 auto; justify-content: center; font-size: 13px; padding-inline: 12px; }
+.fc-pick-select { min-width: 0; min-height: 44px; padding: 6px 24px 6px 11px; border: 1px solid var(--line); border-radius: 22px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237a7466' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.fc-pick-select.is-set { border-color: var(--fc-accent); background-color: var(--fc-soft); color: var(--fc-accent); }
+.fc-pick-count { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; margin: 4px 0 4px; }
+.fc-pick-count p { flex: 1 1 auto; margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fc-pick-count button { padding: 4px 14px; font-size: 12px; border-radius: 22px; }
+.fc-pick-count button[hidden] { display: none; }
+.fc-pick-count .fc-pick-select { flex: 0 1 auto; font-size: 16px; }
+.fc-pick-more { display: none; flex: 0 0 auto; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 22px; font-size: 13px; }
+.fc-pick-more[aria-expanded="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.fc-pick-on { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--fc-accent); color: #fff; font-size: 11px; }
+@container fcboard (max-height: 430px) {
+  .fc-pick-more { display: inline-flex; }
+  .fc-pick-tools:not(.is-open) { display: none; }
+}
+.fc-pick-search input:focus-visible, .fc-pick-select:focus-visible { outline: 3px solid var(--fc-accent, #2f6b3a); outline-offset: 1px; }
 .fc-detail { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
 .fc-detail .fc-card { width: min(290px, 58cqw); filter: drop-shadow(0 10px 18px #2529213d); }
 /* A player's card can be dragged round to its back; it settles on its front. */

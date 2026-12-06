@@ -343,6 +343,36 @@ async function run(browser, label, touch = false) {
     const box = slot.getBoundingClientRect(), hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return hit && !hit.closest('#fc-sheet');
   }).length), 0, 'no squad player shows through the picker');
+  // Search and filters narrow the picker; typing keeps focus; Clear resets.
+  const pickRows = () => page.locator('#fc-pick-results .fc-row').count();
+  const pickOpen = async () => { if (await page.locator('.fc-pick-more').isVisible() && await page.locator('.fc-pick-more').getAttribute('aria-expanded') === 'false') await press(page, '.fc-pick-more'); };
+  const fitting = await pickRows();
+  assert(fitting > 0);
+  await page.locator('#fc-pick-search').fill('zzqq');
+  assert.equal(await pickRows(), 0);
+  assert.match(await page.locator('#fc-pick-count').textContent(), /No players match/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-pick-search', 'typing keeps the search focused');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#fc-pick-search').inputValue(), '');
+  assert.equal(await pickRows(), fitting, 'Escape clears the search and keeps the sheet');
+  await pickOpen();
+  await press(page, '[data-action="pick-show"][data-value="ALL"]');
+  const everyone = await pickRows();
+  assert(everyone >= fitting);
+  const name = await page.locator('#fc-pick-results .fc-row-main b').last().textContent();
+  await page.locator('#fc-pick-search').fill(name.toUpperCase());
+  const named = await page.locator('#fc-pick-results .fc-row-main b').allTextContents();
+  assert(named.length >= 1 && named.every(text => text.toLowerCase().includes(name.toLowerCase())), 'search finds players by name');
+  await page.locator('#fc-pick-search').fill('');
+  const rarity = (await page.locator('#fc-pick-results .fc-row-ovr').first().getAttribute('class')).match(/rarity-(\w+)/)[1];
+  await pickOpen();
+  await page.selectOption('[data-pick="rarity"]', rarity);
+  const kinds = await page.locator('#fc-pick-results .fc-row-ovr').evaluateAll(els => els.map(el => el.className));
+  assert(kinds.length && kinds.every(text => text.includes('rarity-' + rarity)), 'the rarity filter keeps one rarity');
+  await press(page, '[data-action="pick-clear"]');
+  assert.equal(await pickRows(), fitting, 'Clear goes back to natural fits');
+  assert.equal(await page.locator('[data-pick="rarity"]').inputValue(), 'ALL');
+  assert.equal(await page.locator('#fc-pick-clear').isVisible(), false);
   const swap = page.locator('.fc-row:not(:disabled)').first();
   if (await swap.count()) {
     const id = await swap.getAttribute('data-value');
@@ -897,7 +927,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

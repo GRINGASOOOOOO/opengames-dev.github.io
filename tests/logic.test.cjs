@@ -932,6 +932,37 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   assert(resale < cost * .95, `a Standard pack resells for ${Math.round(resale)} of ${cost}`);
 });
 
+test('Football squad picker: search and filters narrow a slot\'s list', () => {
+  const pool = Football.cards.concat(Football.packSpecials);
+  // Every word must match a name, club, nation, or event, accents ignored.
+  const messi = Football.byId['arg-10s-messi'];
+  assert(Football.cardMatches(messi, '') && Football.cardMatches(messi, 'MESSI') && Football.cardMatches(messi, 'messi argentina'));
+  assert(!Football.cardMatches(messi, 'messi brazil'));
+  assert(pool.filter(card => Football.cardMatches(card, 'pele')).every(card => /Pelé/.test(card.name)));
+  // Fits keeps the slot's own and nearby positions, best in that slot first.
+  const fits = Football.squadChoices(pool, 'ST');
+  assert(fits.length && fits.every(card => Football.fit(card.pos, 'ST') !== 'off'));
+  const here = card => card.ovr * Football.fitMultiplier(card.pos, 'ST');
+  assert(fits.every((card, i) => !i || here(fits[i - 1]) >= here(card)), 'sorted by rating in the slot');
+  // A position group, a rarity, an era, and event cards each narrow it.
+  const keepers = Football.squadChoices(pool, 'ST', { show: 'GK' });
+  assert(keepers.length && keepers.every(card => card.pos === 'GK'));
+  assert.equal(Football.squadChoices(pool, 'ST', { show: 'ALL' }).length, pool.length);
+  const mixed = Football.squadChoices(pool, 'CM', { show: 'ALL', rarity: 'legend', era: '90s' });
+  assert(mixed.length && mixed.every(card => card.rarity === 'legend' && card.era === '90s'));
+  const events = Football.squadChoices(pool, 'CB', { show: 'DEF', events: true });
+  assert(events.length && events.every(card => card.special && Football.positionGroups.DEF.includes(card.pos)));
+  assert(Football.squadChoices(pool, 'LW', { show: 'ALL', query: 'brazil' }).every(card => card.nation === 'BRA'));
+  // Sorts: highest OVR, name, and newest (the reverse of the order won).
+  const byOvr = Football.squadChoices(pool, 'GK', { show: 'ALL', sort: 'ovr' });
+  assert(byOvr.every((card, i) => !i || byOvr[i - 1].ovr >= card.ovr));
+  const byName = Football.squadChoices(pool.slice(0, 40), 'GK', { show: 'ALL', sort: 'name' });
+  assert(byName.every((card, i) => !i || byName[i - 1].name.localeCompare(card.name) <= 0));
+  const won = pool.slice(0, 5);
+  assert.deepEqual(Football.squadChoices(won, 'GK', { show: 'ALL', sort: 'new' }).map(card => card.id), won.map(card => card.id).reverse());
+  assert.deepEqual(won.map(card => card.id), pool.slice(0, 5).map(card => card.id), 'the list itself is left as it was');
+});
+
 test('football club levels, summary, and achievements', () => {
   // Level n + 1 needs 100 + 50(n − 1) more XP than level n.
   assert.deepEqual([1, 2, 3, 5, 10, 20].map(Football.levelStart), [0, 100, 250, 700, 2700, 10450]);

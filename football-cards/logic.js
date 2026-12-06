@@ -1299,11 +1299,38 @@ const FootballLogic = (() => {
   const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // With `events`, event cards only; with `group`, one position group (GK,
   // DEF, MID, ATT). Either one lists the best even with an empty search.
+  // Search text matches when every word in it appears in the player's name,
+  // club, nation, or event, ignoring case and accents, so a surname and a
+  // club together find one player.
+  function cardMatches(card, query) {
+    const words = fold(String(query || '')).split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const fields = [card.name, card.club, nations[card.nation][0], card.special ? eventById[card.special].name : ''].map(fold);
+    return words.every(word => fields.some(text => text.includes(word)));
+  }
   function marketSearch(query, { events = false, group = null, limit = 60 } = {}) {
     const q = fold(String(query || '').trim()), positions = positionGroups[group];
     if (q.length < 2 && !events && !positions) return [];
-    const matches = card => (!positions || positions.includes(card.pos)) && (!q || [card.name, card.club, nations[card.nation][0], card.special ? eventById[card.special].name : ''].some(text => fold(text).includes(q)));
+    const matches = card => (!positions || positions.includes(card.pos)) && cardMatches(card, q);
     return (events ? packSpecials : cards.concat(packSpecials)).filter(matches).sort(byRating).slice(0, limit);
+  }
+  // The squad builder's player list for one slot. show is 'FIT' (the slot's
+  // own and nearby positions), 'ALL', or a position group; rarity and era are
+  // 'ALL' or one of each; events keeps event cards only. Sorts are 'fit'
+  // (rating in this slot: OVR × position fit), 'ovr', 'name', and 'new'
+  // (the reverse of the list's order, which is the order cards were won).
+  const squadSorts = {
+    ovr: () => byRating,
+    name: () => (a, b) => a.name.localeCompare(b.name) || b.ovr - a.ovr,
+    fit: pos => (a, b) => b.ovr * fitMultiplier(b.pos, pos) - a.ovr * fitMultiplier(a.pos, pos) || byRating(a, b)
+  };
+  function squadChoices(list, slotPos, { query = '', show = 'FIT', rarity = 'ALL', era = 'ALL', events = false, sort = 'fit' } = {}) {
+    const group = positionGroups[show];
+    const keep = card => (show === 'FIT' ? fit(card.pos, slotPos) !== 'off' : !group || group.includes(card.pos))
+      && (rarity === 'ALL' || card.rarity === rarity) && (era === 'ALL' || card.era === era)
+      && (!events || Boolean(card.special)) && cardMatches(card, query);
+    const kept = list.filter(keep);
+    return sort === 'new' ? kept.reverse() : kept.sort((squadSorts[sort] || squadSorts.fit)(slotPos));
   }
 
   // ---- Club: level, achievements, and recent form ----
@@ -1392,7 +1419,7 @@ const FootballLogic = (() => {
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
-    market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, positionGroups, niceCoins,
+    market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,
     maxLevel, clubXP, levelStart, clubLevel, levelReward, clubSummary, achievementGroups, achievements, achievementById, achievementProgress

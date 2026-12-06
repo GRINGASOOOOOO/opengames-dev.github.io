@@ -483,6 +483,7 @@
 
   let view = 'club', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
+  let pickFilter = { rarity: 'ALL', era: 'ALL', events: false, sort: 'fit' };
   let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
@@ -1003,11 +1004,37 @@
       <div class="fc-card-grid">${cards}</div>
     </div>`;
   }
+  // The squad builder's picker: search plus position, rarity, era, event,
+  // and sort filters. Position and search start fresh for each slot; the
+  // other filters stay for the session, so a squad can be built from, say,
+  // event cards alone. On short boards the filters fold behind a Filters
+  // button, so the list still shows without scrolling.
+  const pickShows = [['FIT', 'Fits', 'Natural fits'], ['ALL', 'All', 'All positions'], ['GK', 'GK', 'Goalkeepers'], ['DEF', 'DEF', 'Defenders'], ['MID', 'MID', 'Midfielders'], ['ATT', 'ATT', 'Attackers']];
+  const pickSorts = [['fit', 'Best here'], ['ovr', 'Highest OVR'], ['name', 'Name A–Z'], ['new', 'Newest']];
+  const pickFiltered = () => picker.show !== 'FIT' || pickFilter.rarity !== 'ALL' || pickFilter.era !== 'ALL' || pickFilter.events || Boolean(picker.query.trim());
+  const pickSelect = (name, label, value, options) => `<select class="fc-pick-select${value !== 'ALL' && name !== 'sort' ? ' is-set' : ''}" data-pick="${name}" data-key="pick-${name}" aria-label="${label}">${options.map(([id, text]) => `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>`;
   function pickerSheet() {
-    const pos = L.formations[save.formation][picker.slot][0], cards = lineup();
-    let list = save.owned.map(cardOf);
-    if (picker.fitsOnly) list = list.filter(card => L.fit(card.pos, pos) !== 'off');
-    list.sort((a, b) => b.ovr * L.fitMultiplier(b.pos, pos) - a.ovr * L.fitMultiplier(a.pos, pos) || b.ovr - a.ovr);
+    const pos = slotPos();
+    const shows = pickShows.map(([id, label, name]) => chip('pick-show', id, label, picker.show === id, id === 'FIT' ? `Natural fits for ${pos}` : name)).join('');
+    const rarities = pickSelect('rarity', 'Rarity', pickFilter.rarity, [['ALL', 'Rarity'], ...L.rarities.map(rarity => [rarity.id, rarity.name])]);
+    const eras = pickSelect('era', 'Era', pickFilter.era, [['ALL', 'Era'], ...L.eras.map(era => [era, `${L.eraLabel(era)} era`])]);
+    const sorts = pickSelect('sort', 'Sort', pickFilter.sort, pickSorts.map(([id, label]) => [id, id === 'fit' ? `Best at ${pos}` : label]));
+    const { count, rows } = pickerResults();
+    const on = (picker.show !== 'FIT') + (pickFilter.rarity !== 'ALL') + (pickFilter.era !== 'ALL') + pickFilter.events;
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Choose ${pos}</b>
+      <button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-pick">
+        <div class="fc-pick-search"><input id="fc-pick-search" type="search" value="${esc(picker.query)}" placeholder="Search players" aria-label="Search players by name, club, nation, or event" data-key="pick-search" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" class="fc-pick-more" data-action="pick-more" data-key="pick-more" aria-expanded="${picker.more}" aria-controls="fc-pick-tools" aria-label="Filters${on ? `, ${on} on` : ''}">Filters${on ? `<span class="fc-pick-on" aria-hidden="true">${on}</span>` : ''}</button></div>
+        <div id="fc-pick-tools" class="fc-pick-tools${picker.more ? ' is-open' : ''}"><div class="fc-chips fc-pick-shows" role="group" aria-label="Position">${shows}</div>
+        <div class="fc-pick-filters">${rarities}${eras}<button type="button" class="fc-chip" data-action="pick-events" data-key="pick-events" aria-pressed="${pickFilter.events}">Event cards</button></div></div>
+        <div class="fc-pick-count"><p id="fc-pick-count" aria-live="polite">${count}</p><button type="button" id="fc-pick-clear" data-action="pick-clear" data-key="pick-clear" aria-label="Clear search and filters" ${pickFiltered() ? '' : 'hidden'}>Clear</button>${sorts}</div>
+        <div id="fc-pick-results">${rows}</div></div>`;
+  }
+  const slotPos = () => L.formations[save.formation][picker.slot][0];
+  function pickerResults() {
+    const pos = slotPos(), cards = lineup(), filtered = pickFiltered();
+    const list = L.squadChoices(save.owned.map(cardOf), pos, { ...pickFilter, show: picker.show, query: picker.query });
     const shown = list.slice(0, 150);
     const rows = shown.map(card => {
       const at = save.xi.indexOf(card.id), level = L.fit(card.pos, pos);
@@ -1018,10 +1045,18 @@
         <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}${card.special ? ` · ${esc(L.eventById[card.special].name)}` : ''}</span></span>
         <span class="fc-row-tag" aria-hidden="true">${tag}</span></button>`;
     }).join('');
-    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Choose ${pos}</b>
-      <button type="button" data-action="fits" data-key="fits" aria-pressed="${picker.fitsOnly}">Natural fits</button>
-      <button type="button" data-action="close" data-key="close">Close</button></div>
-      <div class="fc-sheet-body">${rows || '<p class="fc-empty">No players for this position yet. Open packs to find some.</p>'}${list.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${list.length}.</p>` : ''}</div>`;
+    const players = n => n === 1 ? '1 player' : `${n.toLocaleString('en')} players`;
+    const count = !list.length ? (filtered ? 'No players match.' : '') : list.length > shown.length ? `Best ${shown.length} of ${players(list.length)}` : filtered ? `${players(list.length)} found` : players(list.length);
+    const empty = filtered ? '<p class="fc-empty">No players match these filters. Try another search, or clear the filters.</p>'
+      : '<p class="fc-empty">No players for this position yet. Open packs to find some, or show all positions.</p>';
+    return { count, rows: rows || empty };
+  }
+  // Typing updates the list and count only, so the search box keeps its place.
+  function updatePicker() {
+    const { count, rows } = pickerResults();
+    $('fc-pick-results').innerHTML = rows;
+    $('fc-pick-count').textContent = count;
+    $('fc-pick-clear').hidden = !pickFiltered();
   }
   // Play styles in the detail sheet: icon, name, and what each does in a match.
   function playStylesHTML(card) {
@@ -2677,8 +2712,11 @@
     card: el => { detail = el.dataset.value; render('close'); },
     formation: el => setFormation(el.dataset.value),
     auto: autoPick,
-    slot: el => { picker = { slot: Number(el.dataset.value), fitsOnly: true }; render('close'); },
-    fits: () => { picker.fitsOnly = !picker.fitsOnly; render('fits'); },
+    slot: el => { picker = { slot: Number(el.dataset.value), show: 'FIT', query: '', more: false }; render('close'); },
+    'pick-more': () => { picker.more = !picker.more; render('pick-more'); },
+    'pick-show': el => { picker.show = el.dataset.value; render(`pick-show-${picker.show}`); },
+    'pick-events': () => { pickFilter.events = !pickFilter.events; render('pick-events'); },
+    'pick-clear': () => { Object.assign(pickFilter, { rarity: 'ALL', era: 'ALL', events: false }); Object.assign(picker, { show: 'FIT', query: '' }); render('pick-show-FIT'); },
     assign: el => assign(el.dataset.value),
     close: closeSheet,
     'album-set': el => { albumSet = el.dataset.value.split('-'); render('album-back'); },
@@ -2753,12 +2791,24 @@
     event.preventDefault();
     actions[form.dataset.action]?.(form, event.submitter);
   });
-  // Market search updates the results only, so typing keeps its place.
+  // Market and picker searches update the results only, so typing keeps its place.
   board.addEventListener('input', event => {
+    if (event.target.id === 'fc-pick-search' && picker) {
+      picker.query = event.target.value.slice(0, 40);
+      updatePicker();
+      return;
+    }
     if (event.target.id !== 'fc-market-search') return;
     marketQuery = event.target.value.slice(0, 40);
     const results = $('fc-market-results');
     if (results) results.innerHTML = marketResults();
+  });
+  // The picker's rarity, era, and sort lists.
+  board.addEventListener('change', event => {
+    const name = event.target.dataset?.pick;
+    if (!name || !picker || !(name in pickFilter)) return;
+    pickFilter[name] = event.target.value;
+    render(`pick-${name}`);
   });
   // Escape in a name field cancels the rename, or closes the sheet.
   board.addEventListener('keydown', event => {
@@ -2769,6 +2819,13 @@
       event.preventDefault();
       event.target.value = marketQuery = '';
       $('fc-market-results').innerHTML = marketResults();
+      return;
+    }
+    if (event.target.id === 'fc-pick-search' && event.target.value) {
+      // Escape clears the picker's search first, then closes the sheet.
+      event.preventDefault();
+      event.target.value = picker.query = '';
+      updatePicker();
       return;
     }
     event.preventDefault();
