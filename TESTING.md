@@ -741,6 +741,54 @@ Passed (Chromium only):
 Not verified: Firefox, Safari, and physical devices; market balance over
 real play.
 
+### Football Cards: Club page, achievements, and motion (2026-12-06, later)
+
+Scope: a Club tab (the new landing view) with an editable original badge and
+name, club level and XP, recent results, record, trophy cabinet, club
+players, collection rings, and 35 achievements; save version 7; tab icons, a
+view-enter slide, a floating coin chip, toasts, and a dot on the Club tab;
+squad line ratings; and a stat hexagon on the card detail sheet. Environment:
+Linux container, Playwright Chromium (desktop emulation), Python static
+server.
+
+- `node --test tests/logic.test.cjs`: 33 of 33 passed. The new test checks
+  the level curve (level 2 at 100 XP, 3 at 250, 5 at 700, 10 at 2,700, 20 at
+  10,450, a cap at 99), level rewards (a Premium pack every fifth level), the
+  club summary (junk numbers count as zero; an incomplete XI rates 0), club
+  XP, unique achievement ids in known groups, progress capped at the goal,
+  claimed and ready states, and nothing ready for a new club.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: passed. New checks: the Club
+  tab opens first, named “My Club” at level 1 with nothing to claim and all
+  35 achievements listed; a version 1 save upgrades to version 7 at its
+  earned level (2) with no back pay; with five wins, First Win is ready, the
+  Club tab's accessible name counts what is ready, recent results list in
+  order, and claiming pays 100 coins once; the badge sheet changes emblem,
+  shape, and colour, and renaming trims and collapses spaces; a 3–0 friendly
+  from 203 XP reaches level 3, paying 300 coins (named in the full-time
+  message), records the result and a clean sheet, and the Club tab then
+  shows level 3 and three results; seven tabs. The test now opens the Packs
+  tab before its first pack. Club shortcut buttons use their own `go` action,
+  because a second `data-action="tab"` button broke the tab selectors.
+- `tests/focus-browser.cjs` passed. `tests/input-browser.cjs` passed after
+  its restricted-storage case was pointed at the Packs tab; it also checks
+  that the Club page renders without storage.
+- Screenshots reviewed at 390×844, 320×568, and 844×390: the Club page top
+  and achievements list, the badge sheet, the Squad tab with line ratings,
+  and a card's detail sheet with the stat hexagon; then an achievement claim
+  at 390×844 showing the toast and the +100 coin chip. Fixes made from them:
+  at 320 wide the Market tab label was cut off, the level pill wrapped, and
+  the badge sheet split “Riverside” mid-word; Claim buttons turned dark on
+  hover; the coin chip sat outside the visible stats.
+- The hosted build passed its checks (`check.cjs`, `sync.cjs`,
+  `hosted-play.cjs`, `hosted-squads.cjs`, `hosted-market.cjs`), after
+  `check.cjs` and `sync.cjs` were pointed at the Packs tab.
+
+- Reduced motion (Chromium emulation of `prefers-reduced-motion: reduce`): no
+  view slide, no coin chip or bump after a claim, and no animation on the XP
+  bar, results, rings, Claim buttons, the tab dot, toasts, or line bars.
+
+Not verified: Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

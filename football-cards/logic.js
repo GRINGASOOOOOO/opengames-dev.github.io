@@ -1306,6 +1306,83 @@ const FootballLogic = (() => {
     return (events ? packSpecials : cards.concat(packSpecials)).filter(matches).sort(byRating).slice(0, limit);
   }
 
+  // ---- Club: level, achievements, and recent form ----
+  // Club XP comes from matches alone, so a club levels up only at full time:
+  // 20 a game, 20 more for a win, 3 a goal, 150 a cup won, and 200 an event
+  // won. Level n + 1 needs 100 + 50(n − 1) more XP than level n.
+  const maxLevel = 99;
+  const clubXP = club => 20 * club.played + 20 * club.wins + 3 * club.gf + 150 * club.trophies + 200 * club.eventsWon;
+  const levelStart = n => 100 * (n - 1) + 25 * (n - 1) * (n - 2);
+  function clubLevel(xp) {
+    let level = 1;
+    while (level < maxLevel && xp >= levelStart(level + 1)) level++;
+    return { level, xp, from: levelStart(level), to: level < maxLevel ? levelStart(level + 1) : null };
+  }
+  // Each new level pays 100 coins a level; every fifth adds a Premium pack.
+  const levelReward = level => ({ coins: 100 * level, pack: level % 5 === 0 ? 'premium' : null });
+  // A club's numbers, worked out from a saved club (and the XI's rating).
+  function clubSummary(save, rating = null) {
+    const ownedCards = (save.owned || []).map(id => byId[id]).filter(Boolean), record = save.record || {}, tally = save.tally || {};
+    const n = value => Number.isFinite(value) && value > 0 ? value : 0;
+    return {
+      played: n(record.w) + n(record.d) + n(record.l), wins: n(record.w), draws: n(record.d), losses: n(record.l), gf: n(record.gf), ga: n(record.ga),
+      trophies: Object.values(save.trophies || {}).reduce((sum, count) => sum + n(count), 0), cupsWon: cupIds.filter(id => n(save.trophies?.[id]) > 0).length,
+      eventsWon: Object.values(save.events || {}).filter(state => state?.won).length,
+      cards: ownedCards.length, baseCards: ownedCards.filter(card => !card.special).length, eventCards: ownedCards.filter(card => card.special).length,
+      galactic: ownedCards.filter(card => card.rarity === 'galactic').length, sets: (save.sets || []).length, packs: n(save.packs), squads: (save.squads || []).length,
+      clean: n(tally.clean), hatTricks: n(tally.hat), bigWin: n(tally.big), shootouts: n(tally.pens),
+      bought: n(tally.bought), sold: n(tally.sold), crafted: n(tally.crafted), evolved: n(tally.evolved),
+      ovr: rating?.complete ? rating.ovr : 0, chem: rating?.complete ? rating.chem : 0
+    };
+  }
+  // Achievements: one-off goals that pay coins once claimed.
+  const achievementGroups = ['Matches', 'Cups & events', 'Collection', 'Market & Lab', 'Squad'];
+  const achievement = (group, id, name, text, goal, reward, value) => ({ group, id, name, text, goal, reward, value });
+  const achievements = [
+    achievement('Matches', 'first-win', 'First Win', 'Win a match', 1, 100, c => c.wins),
+    achievement('Matches', 'wins-10', 'Winning Habit', 'Win 10 matches', 10, 300, c => c.wins),
+    achievement('Matches', 'wins-50', 'Contenders', 'Win 50 matches', 50, 1000, c => c.wins),
+    achievement('Matches', 'wins-200', 'Dynasty', 'Win 200 matches', 200, 3000, c => c.wins),
+    achievement('Matches', 'goals-50', 'Goal Machine', 'Score 50 goals', 50, 300, c => c.gf),
+    achievement('Matches', 'goals-250', 'Goal Factory', 'Score 250 goals', 250, 1200, c => c.gf),
+    achievement('Matches', 'goals-1000', 'Thousand Club', 'Score 1,000 goals', 1000, 4000, c => c.gf),
+    achievement('Matches', 'clean-10', 'Brick Wall', 'Keep 10 clean sheets', 10, 500, c => c.clean),
+    achievement('Matches', 'hat-trick', 'Hat-Trick Hero', 'Score a hat-trick', 1, 250, c => c.hatTricks),
+    achievement('Matches', 'thrashing', 'Thrashing', 'Win by five goals or more', 5, 400, c => c.bigWin),
+    achievement('Matches', 'ice-cold', 'Ice Cold', 'Win a penalty shootout', 1, 250, c => c.shootouts),
+    achievement('Cups & events', 'silverware', 'Silverware', 'Win a cup', 1, 500, c => c.trophies),
+    achievement('Cups & events', 'cabinet', 'Trophy Cabinet', 'Win 10 cups', 10, 2500, c => c.trophies),
+    achievement('Cups & events', 'sweep', 'Clean Sweep', `Win all ${cupIds.length} cups`, cupIds.length, 3000, c => c.cupsWon),
+    achievement('Cups & events', 'special-guest', 'Special Guest', 'Complete an event', 1, 400, c => c.eventsWon),
+    achievement('Cups & events', 'event-regular', 'Event Regular', 'Complete 10 different events', 10, 2000, c => c.eventsWon),
+    achievement('Cups & events', 'event-master', 'Event Master', 'Complete 25 different events', 25, 5000, c => c.eventsWon),
+    achievement('Collection', 'collector', 'Collector', 'Own 100 cards', 100, 300, c => c.cards),
+    achievement('Collection', 'curator', 'Curator', 'Own 500 cards', 500, 1500, c => c.cards),
+    achievement('Collection', 'museum', 'Museum', 'Own 1,000 cards', 1000, 4000, c => c.cards),
+    achievement('Collection', 'full-set', 'Full Set', 'Complete an album set', 1, 200, c => c.sets),
+    achievement('Collection', 'set-builder', 'Set Builder', 'Complete 10 album sets', 10, 1000, c => c.sets),
+    achievement('Collection', 'specials', 'Special Collection', 'Own 25 event cards', 25, 1500, c => c.eventCards),
+    achievement('Collection', 'galactic', 'Out of This World', 'Own a Galactic card', 1, 500, c => c.galactic),
+    achievement('Collection', 'packs-25', 'Pack Addict', 'Open 25 packs', 25, 300, c => c.packs),
+    achievement('Collection', 'packs-100', 'Pack Hoarder', 'Open 100 packs', 100, 1200, c => c.packs),
+    achievement('Market & Lab', 'first-signing', 'First Signing', 'Buy a player on the market', 1, 100, c => c.bought),
+    achievement('Market & Lab', 'big-spender', 'Big Spender', 'Buy 25 players on the market', 25, 800, c => c.bought),
+    achievement('Market & Lab', 'dealer', 'Wheeler-Dealer', 'Sell 10 players', 10, 400, c => c.sold),
+    achievement('Market & Lab', 'craftsman', 'Craftsman', 'Craft 5 cards in the Lab', 5, 400, c => c.crafted),
+    achievement('Market & Lab', 'late-bloomer', 'Late Bloomer', 'Evolve 3 players', 3, 500, c => c.evolved),
+    achievement('Squad', 'rotation', 'Squad Rotation', 'Have 3 squads', 3, 150, c => c.squads),
+    achievement('Squad', 'elite', 'Elite XI', 'Field an XI rated 90 or more', 90, 600, c => c.ovr),
+    achievement('Squad', 'galactic-xi', 'Galactic XI', 'Field an XI rated 110 or more', 110, 2500, c => c.ovr),
+    achievement('Squad', 'chemistry', 'Perfect Chemistry', 'Reach 33 chemistry in your XI', 33, 600, c => c.chem)
+  ];
+  const achievementById = Object.fromEntries(achievements.map(item => [item.id, item]));
+  function achievementProgress(club, claimed = []) {
+    return achievements.map(item => {
+      const value = Math.min(item.goal, Math.max(0, Math.floor(item.value(club) || 0)));
+      return { ...item, value, done: value >= item.goal, claimed: claimed.includes(item.id) };
+    });
+  }
+
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
@@ -1317,7 +1394,8 @@ const FootballLogic = (() => {
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
-    ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers
+    ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,
+    maxLevel, clubXP, levelStart, clubLevel, levelReward, clubSummary, achievementGroups, achievements, achievementById, achievementProgress
   };
 })();
 if (typeof module !== 'undefined') module.exports = FootballLogic;

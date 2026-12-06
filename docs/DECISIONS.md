@@ -308,6 +308,31 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Club page, achievements, and motion (user request, 2026-12-06).** After
+  match detail, the user explained: “i meant the entire game like make it
+  more dynamic and cool and detailed.” A Club tab, now the first tab and the
+  landing view, shows the club's own badge (five shapes, five patterns, six
+  emblems, and two of thirteen colours, with initials from the club name: all
+  original geometric art, no real crest) and its name (up to 24 characters),
+  edited in a Club badge sheet; a club level with an XP bar; the last five
+  results; the record (played, won, drawn, lost, win rate, goals, clean
+  sheets, biggest win, trophies, events, packs); the trophy cabinet; the best
+  player, top scorer, most assists, and most games; collection rings; and 35
+  achievements in five groups (Matches, Cups & events, Collection, Market &
+  Lab, Squad), each paying 100 to 5,000 coins once claimed (41,250 in all).
+  Club XP comes only at full time (20 a game, 20 more a win, 3 a goal, 150 a
+  cup, 200 an event), so a level-up never changes coins in the middle of a
+  purchase; level n + 1 needs 100 + 50(n − 1) more XP, pays 100 coins a level,
+  and every fifth level adds a Premium pack. An older save starts at the level
+  it has earned without back pay, but can claim the achievements it already
+  meets. Motion and detail across the game: tabs gain icons, a new view slides
+  in, the coins stat shows a floating +/− chip, short toasts announce
+  level-ups, claims, and achievements newly ready, and the Club tab carries a
+  dot (and says so in its accessible name) while something is ready to claim.
+  The Squad tab shows attack, midfield, defence, and goalkeeper ratings as
+  bars, and a card's detail sheet draws its six stats as a hexagon. With
+  reduced motion, nothing slides, floats, pulses, or shines, and the coins
+  text always shows the exact amount at once.
 - **Maximum rating 120, Galactic cards, and five named events (user
   request, 2026-12-05).** The user asked to “increase the max ovr and add
   these events: hero's of the brasileirão, World Cup warriors, Italian
@@ -608,7 +633,11 @@ football players that depend on the team, era, and nation.”
   added the transfer market (the listings; listings that fail validation are
   drawn again; the transfer list that early version 6 saves kept for bids is
   dropped, and its players simply stay owned), each card's
-  games, goals, and assists, and goals for and against. Older saves are upgraded in place, so
+  games, goals, and assists, and goals for and against; version 7 added the
+  club's name and badge, its last ten results, claimed achievements, the
+  level already paid for, and counts of clean sheets, hat-tricks, the biggest
+  win, shootouts won, players bought and sold, and cards crafted and evolved.
+  Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays

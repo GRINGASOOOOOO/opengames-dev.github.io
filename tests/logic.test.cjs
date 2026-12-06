@@ -931,3 +931,57 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   const resale = size * Object.entries(odds).reduce((sum, [rarity, n]) => sum + n / total * meanSale(rarity), 0);
   assert(resale < cost * .95, `a Standard pack resells for ${Math.round(resale)} of ${cost}`);
 });
+
+test('football club levels, summary, and achievements', () => {
+  // Level n + 1 needs 100 + 50(n − 1) more XP than level n.
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map(Football.levelStart), [0, 100, 250, 700, 2700, 10450]);
+  assert.equal(Football.clubLevel(0).level, 1);
+  assert.equal(Football.clubLevel(99).level, 1);
+  assert.equal(Football.clubLevel(100).level, 2);
+  assert.deepEqual(Football.clubLevel(260), { level: 3, xp: 260, from: 250, to: 450 });
+  const top = Football.clubLevel(1e9);
+  assert.equal(top.level, Football.maxLevel);
+  assert.equal(top.to, null);
+  assert.deepEqual(Football.levelReward(4), { coins: 400, pack: null });
+  assert.deepEqual(Football.levelReward(10), { coins: 1000, pack: 'premium' });
+  // The summary reads a save; junk values count as zero.
+  const xi = Football.starterXI(seeded(4)).lineup.map(card => card.id);
+  const save = {
+    owned: [...xi, 'arg-10s-messi', 'not-a-card'], record: { w: 3, d: 1, l: 2, gf: 11, ga: 'x' }, trophies: { nations: 2, era: 1 },
+    events: { goats: { won: true }, magicians: { won: false } }, sets: ['SAM-10s'], packs: 7, squads: [{}, {}],
+    tally: { clean: 2, hat: 1, big: 4, pens: -3, bought: 1, sold: 0, crafted: 0, evolved: 0 }
+  };
+  const club = Football.clubSummary(save, { complete: true, ovr: 84, chem: 30 });
+  assert.equal(club.played, 6);
+  assert.equal(club.ga, 0);
+  assert.equal(club.trophies, 3);
+  assert.equal(club.cupsWon, 2);
+  assert.equal(club.eventsWon, 1);
+  assert.equal(club.cards, 12);
+  assert.equal(club.shootouts, 0);
+  assert.equal(club.ovr, 84);
+  assert.equal(Football.clubSummary(save, { complete: false, ovr: 84, chem: 30 }).ovr, 0, 'an incomplete XI counts for nothing');
+  assert.equal(Football.clubXP(club), 20 * 6 + 20 * 3 + 3 * 11 + 150 * 3 + 200);
+  assert.equal(Football.clubXP(Football.clubSummary({})), 0);
+  // Achievements: unique ids, known groups, a positive goal and reward each.
+  const ids = new Set(Football.achievements.map(item => item.id));
+  assert.equal(ids.size, Football.achievements.length);
+  assert(Football.achievements.length >= 30);
+  for (const item of Football.achievements) {
+    assert(Football.achievementGroups.includes(item.group), item.id);
+    assert(item.goal >= 1 && item.reward > 0 && item.name && item.text, item.id);
+    assert.equal(Football.achievementById[item.id], item);
+  }
+  const progress = Football.achievementProgress(club, ['first-win']);
+  const get = id => progress.find(item => item.id === id);
+  assert.equal(get('first-win').claimed, true);
+  assert.equal(get('hat-trick').done, true);
+  assert.equal(get('hat-trick').claimed, false);
+  assert.equal(get('wins-10').value, 3);
+  assert.equal(get('wins-10').done, false);
+  assert.equal(get('special-guest').done, true);
+  // Progress never shows more than the goal.
+  assert.equal(Football.achievementProgress({ ...club, wins: 999 }).find(item => item.id === 'wins-10').value, 10);
+  // A fresh club has nothing to claim.
+  assert(Football.achievementProgress(Football.clubSummary({})).every(item => !item.done));
+});

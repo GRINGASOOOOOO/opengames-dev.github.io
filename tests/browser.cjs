@@ -300,6 +300,13 @@ async function run(browser, label, touch = false) {
   assert.equal((await club()).xi.filter(Boolean).length, 11, 'a new club starts with a full XI');
   assert.equal(await page.locator('#pause').isDisabled(), true);
   assert.equal(await page.locator('#restart').isDisabled(), true);
+  // The club page comes first: badge, level, record, and achievements.
+  assert.equal(await page.locator('#fc-tab-club').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('.fc-club-name').textContent(), 'My Club');
+  assert.match(await page.locator('.fc-club-level b').textContent(), /^Level 1$/);
+  assert.equal(await page.locator('.fc-ach-claim').count(), 0, 'a new club has nothing to claim');
+  assert.equal(await page.locator('.fc-ach').count(), await page.evaluate(() => FootballLogic.achievements.length));
+  await press(page, '[data-action="tab"][data-value="packs"]');
   await press(page, '[data-action="nation"][data-value="BRA"]');
   await press(page, '[data-action="era"][data-value="70s"]');
   assert.match(await page.locator('.fc-pack-name').textContent(), /Brazil ’70s/);
@@ -412,7 +419,11 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   let lab = await club();
-  assert.equal(lab.v, 6);
+  assert.equal(lab.v, 7);
+  // Two wins and a loss make 100 club XP: level 2, without back pay (coins stay 2,345 below).
+  assert.deepEqual([lab.form, lab.claimed, lab.level], [[], [], 2], 'an older save starts at its earned level');
+  assert.equal(lab.club.name, 'My Club');
+  assert.deepEqual(lab.tally, { clean: 0, hat: 0, big: 0, pens: 0, bought: 0, sold: 0, crafted: 0, evolved: 0 });
   assert.equal(lab.market.items.length, 24, 'an older save gets a market list');
   assert.deepEqual(lab.market, { items: lab.market.items }, 'the market keeps only its listings');
   assert.deepEqual(lab.stats, {});
@@ -509,6 +520,53 @@ async function run(browser, label, touch = false) {
     save.savedAt = Date.now() + 60000;
     localStorage.setItem(key, JSON.stringify(save));
   }, change);
+  // Club: achievements to claim, the badge and name, recent results, and level-ups.
+  await edit(`save.record = { w: 5, d: 0, l: 0, gf: 1, ga: 0 }; save.level = 2; save.claimed = [];
+    save.form = [{ r: 'w', s: [1, 0], o: 'Harbour City', p: null }, { r: 'l', s: [0, 2], o: 'Northgate', p: null }];`);
+  await page.reload();
+  await page.clock.runFor(40);
+  assert.equal(await page.locator('#fc-tab-club').getAttribute('aria-selected'), 'true', 'the club page opens first');
+  const claims = await page.locator('.fc-ach-claim').count();
+  assert(claims >= 1 && await page.locator('[data-action="claim"][data-value="first-win"]').count() === 1, 'a win makes First Win ready');
+  assert.equal(await page.locator('#fc-tab-club').getAttribute('aria-label'), `Club, ${claims} achievement${claims > 1 ? 's' : ''} to claim`);
+  assert.deepEqual(await page.locator('.fc-result .fc-result-team').allTextContents(), ['Harbour City', 'Northgate']);
+  let clubSave = await club();
+  await press(page, '[data-action="claim"][data-value="first-win"]');
+  assert.equal((await club()).coins, clubSave.coins + 100);
+  assert.deepEqual((await club()).claimed, ['first-win']);
+  assert.equal(await page.locator('[data-action="claim"][data-value="first-win"]').count(), 0, 'an achievement pays once');
+  assert.equal(await page.locator('.fc-ach-claim').count(), claims - 1);
+  // The badge editor: shape, emblem, colours, and the club's name.
+  await press(page, '[data-action="badge-open"]');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Club badge');
+  await press(page, '[data-action="badge-emblem"][data-value="crown"]');
+  await press(page, '[data-action="badge-shape"][data-value="round"]');
+  await press(page, '[data-action="badge-c1"][data-value="3"]');
+  assert.equal(await page.locator('[data-action="badge-c1"][data-value="3"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('#fc-club-name').fill('  Harbour   Lions ');
+  await press(page, '[data-key="club-name-save"]');
+  clubSave = await club();
+  assert.deepEqual([clubSave.club.name, clubSave.club.shape, clubSave.club.emblem, clubSave.club.c1], ['Harbour Lions', 'round', 'crown', 3]);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#fc-sheet').isVisible(), false);
+  assert.equal(await page.locator('.fc-club-name').textContent(), 'Harbour Lions');
+  // Club XP comes at full time: 203 XP plus 49 for a 3–0 win passes level 3 (250 XP), which pays 300 coins.
+  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [3, 0]; return match; }; });
+  await press(page, '[data-action="go"][data-value="match"]');
+  assert.equal(await page.locator('#fc-tab-match').getAttribute('aria-selected'), 'true');
+  await press(page, '[data-action="play"][data-value="0"]');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Club level 3! \+300 coins/);
+  clubSave = await club();
+  assert.equal(clubSave.level, 3);
+  assert.deepEqual(clubSave.form[0], { ...clubSave.form[0], r: 'w', s: [3, 0] });
+  assert.equal(clubSave.form.length, 3);
+  assert(clubSave.tally.clean >= 1, 'a clean sheet is counted');
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await press(page, '[data-action="tab"][data-value="club"]');
+  assert.match(await page.locator('.fc-club-level b').textContent(), /^Level 3$/);
+  assert.equal(await page.locator('.fc-result').count(), 3);
   // Market: buy a listing, filter by position, search and buy, and sell directly.
   // An early version 6 save's transfer list is dropped; its players stay owned.
   await edit(`save.coins = 60000; const messi = L.packSpecials.find(card => card.base === 'arg-10s-messi').id;
@@ -519,7 +577,7 @@ async function run(browser, label, touch = false) {
   let market = await club();
   assert.equal(market.market.listed, undefined, 'the old transfer list is dropped');
   await press(page, '[data-action="tab"][data-value="market"]');
-  assert.equal(await page.locator('.fc-tabs [role="tab"]').count(), 6);
+  assert.equal(await page.locator('.fc-tabs [role="tab"]').count(), 7);
   assert.equal(await page.locator('.fc-listing').count(), 24);
   assert.equal(await page.locator('.fc-listing').first().locator('.fc-card-styles i').count(), 3, 'play styles on the card face');
   const messiPrice = await page.evaluate(() => FootballLogic.listingPrice({ id: 'arg-10s-messi', r: .85 }));
@@ -810,7 +868,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

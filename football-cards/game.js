@@ -4,7 +4,17 @@
   const board = $('board');
   const pauseButton = $('pause'), restartButton = $('restart'), resetButton = $('fc-reset');
   const saveKey = 'football-cards:save';
-  const tabs = [['packs', 'Packs'], ['market', 'Market'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Play']];
+  const tabs = [['club', 'Club'], ['packs', 'Packs'], ['market', 'Market'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Play']];
+  // Tab icons: original line drawings on a 24 by 24 grid.
+  const tabIcons = {
+    club: '<path d="M12 3 19.5 5.6v6.2c0 4.7-3.1 7.9-7.5 9.4-4.4-1.5-7.5-4.7-7.5-9.4V5.6Z"/><path d="m12 8.6 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4Z"/>',
+    packs: '<rect x="4" y="6" width="11" height="15" rx="1.6" transform="rotate(-8 9.5 13.5)"/><rect x="9" y="3.5" width="11" height="15" rx="1.6"/><path d="M12.5 8.5h4M12.5 11.5h4"/>',
+    market: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.2" cy="8.2" r="1.6"/>',
+    squad: '<path d="M8 3.5 4 5.5 2.5 10l3 1.2V20.5h13V11.2l3-1.2L20 5.5l-4-2c-.6 1.8-2.1 2.8-4 2.8S8.6 5.3 8 3.5Z"/>',
+    album: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12 3.5v17M3.5 12h17"/>',
+    lab: '<path d="M9.5 3.5h5M10.5 3.5v5.6L4.8 18.4a1.4 1.4 0 0 0 1.2 2.1h12a1.4 1.4 0 0 0 1.2-2.1l-5.7-9.3V3.5"/><path d="M7.6 14.5h8.8"/>',
+    match: '<circle cx="12" cy="12" r="8.5"/><path d="m12 8.2 3.6 2.6-1.4 4.2H9.8l-1.4-4.2Z"/><path d="M12 8.2V3.5M15.6 10.8l4.4-1.4M14.2 15l2.7 3.8M9.8 15l-2.7 3.8M8.4 10.8 4 9.4"/>'
+  };
   const gemIcon = '✦';
   const tierIds = Object.keys(L.packs);
   const formationNames = Object.keys(L.formations);
@@ -13,7 +23,7 @@
   const esc = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
   board.innerHTML = `
-    <div class="fc-tabs" role="tablist" aria-label="Club">${tabs.map(([id, label]) => `<button type="button" role="tab" id="fc-tab-${id}" aria-controls="fc-view" data-action="tab" data-value="${id}" data-key="tab-${id}">${label}</button>`).join('')}</div>
+    <div class="fc-tabs" role="tablist" aria-label="Club">${tabs.map(([id, label]) => `<button type="button" role="tab" id="fc-tab-${id}" aria-controls="fc-view" data-action="tab" data-value="${id}" data-key="tab-${id}"><svg class="fc-tab-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${tabIcons[id]}</svg><span class="fc-tab-label">${label}</span></button>`).join('')}</div>
     <div id="fc-view" class="fc-view" role="tabpanel"></div>
     <section id="fc-live" class="fc-live" aria-label="Live match" hidden>
       <div class="fc-scoreline"><span class="fc-bug-team"><span id="fc-home-kit" class="fc-bug-kit"></span><span class="fc-side">You</span></span><b id="fc-score" class="fc-score">0–0</b><span class="fc-bug-team fc-bug-away"><span id="fc-away" class="fc-side fc-away"></span><span id="fc-away-kit" class="fc-bug-kit"></span></span><span id="fc-clock" class="fc-clock">0′</span></div>
@@ -324,12 +334,26 @@
   // Squads: up to twelve, each with a name of up to 24 characters.
   const maxSquads = 12;
   const cleanName = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  // The club's badge: a shape, a pattern, an emblem, and two colours.
+  const badgeShapes = ['shield', 'crest', 'round', 'diamond', 'hexagon'];
+  const badgePatterns = ['plain', 'halves', 'stripes', 'band', 'sash'];
+  const badgeEmblems = ['star', 'ball', 'crown', 'bolt', 'tower', 'sun'];
+  const badgeColours = ['#bd411c', '#d9182b', '#8a3b3f', '#ff7a00', '#f2c230', '#2fbf71', '#0f6b3e', '#6cabdd', '#1e63d6', '#24425c', '#7b2cbf', '#111111', '#f4f1e8'];
+  const tallyKeys = ['clean', 'hat', 'big', 'pens', 'bought', 'sold', 'crafted', 'evolved'];
+  const freshTally = () => Object.fromEntries(tallyKeys.map(key => [key, 0]));
+  function freshClub(rng = Math.random) {
+    const pick = list => Math.floor(rng() * list.length), c1 = pick(badgeColours.slice(0, -1));
+    let c2 = pick(badgeColours);
+    if (c2 === c1) c2 = badgeColours.length - 1;
+    return { name: 'My Club', shape: badgeShapes[pick(badgeShapes)], pattern: badgePatterns[pick(badgePatterns)], emblem: badgeEmblems[pick(badgeEmblems)], c1, c2 };
+  }
   function freshSave() {
     const { formation, lineup } = L.starterXI(Math.random);
     const xi = lineup.map(card => card.id);
     return {
-      v: 6, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
-      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, market: { items: L.marketListings(Math.random) }
+      v: 7, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
+      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, market: { items: L.marketListings(Math.random) },
+      club: freshClub(), form: [], claimed: [], level: 1, tally: freshTally()
     };
   }
   function load() {
@@ -338,7 +362,7 @@
     return normalize(raw) || freshSave();
   }
   function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6].includes(raw.v) || !Array.isArray(raw.owned)) return null;
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
     if (!ownedIds.length) return null;
@@ -391,12 +415,29 @@
     let items = (Array.isArray(raw.market?.items) ? raw.market.items : []).filter(item => item && L.tradeable(L.byId[item.id]) && !seen.has(item.id) && seen.add(item.id)
       && Number.isFinite(item.r) && item.r >= .8 && item.r <= 1.05).slice(0, L.market.size).map(item => ({ id: item.id, r: item.r }));
     if (!items.length) items = L.marketListings(Math.random);
+    // Version 7 added the club's name and badge, its last ten results,
+    // claimed achievements, the club level already paid out, and counters
+    // for achievements. An older club starts at the level its record earns,
+    // without back pay, and can claim the achievements it already meets.
+    const badge = raw.club && typeof raw.club === 'object' ? raw.club : null, colour = value => Number.isInteger(value) && value >= 0 && value < badgeColours.length;
+    const club = badge ? {
+      name: cleanName(badge.name) || 'My Club', shape: badgeShapes.includes(badge.shape) ? badge.shape : 'shield', pattern: badgePatterns.includes(badge.pattern) ? badge.pattern : 'plain',
+      emblem: badgeEmblems.includes(badge.emblem) ? badge.emblem : 'star', c1: colour(badge.c1) ? badge.c1 : 0, c2: colour(badge.c2) ? badge.c2 : badgeColours.length - 1
+    } : freshClub();
+    const goalPair = value => Array.isArray(value) && value.length === 2 && value.every(n => Number.isInteger(n) && n >= 0 && n <= 99);
+    const form = (Array.isArray(raw.form) ? raw.form : []).filter(entry => entry && ['w', 'd', 'l'].includes(entry.r) && goalPair(entry.s)).slice(0, 10)
+      .map(entry => ({ r: entry.r, s: [...entry.s], o: typeof entry.o === 'string' ? entry.o.slice(0, 40) : '', p: goalPair(entry.p) ? [...entry.p] : null }));
+    const claimed = [...new Set(Array.isArray(raw.claimed) ? raw.claimed : [])].filter(id => L.achievementById[id]);
+    const tally = Object.fromEntries(tallyKeys.map(key => [key, Math.min(count(raw.tally?.[key]), 99999)]));
+    const record = { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l), gf: count(raw.record?.gf), ga: count(raw.record?.ga) };
+    const earned = L.clubLevel(L.clubXP(L.clubSummary({ record, trophies, events }))).level;
+    const level = raw.v === 7 && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= L.maxLevel ? Math.min(raw.level, earned) : earned;
     return {
-      v: 6, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      v: 7, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
       coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
-      record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l), gf: count(raw.record?.gf), ga: count(raw.record?.ga) }, packs: count(raw.packs),
-      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, market: { items }
+      record, packs: count(raw.packs),
+      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, market: { items }, club, form, claimed, level, tally
     };
   }
   // A saved cup is used only if every part of it checks out; otherwise it is dropped.
@@ -439,9 +480,9 @@
   // Cards in any squad (the working XI included) stay out of dissolving and selling.
   const inSquads = () => new Set([...save.xi, ...save.squads.flatMap(squad => squad.xi)].filter(Boolean));
 
-  let view = 'packs', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
+  let view = 'club', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
-  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null;
+  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
   let marketMode = 'buy', marketQuery = '', marketEvents = false, marketGroup = 'ALL';
@@ -521,6 +562,12 @@
       <div id="fc-opening-actions" class="fc-opening-actions">${openingSummary()}</div>
     </div>`;
   }
+  // Attack, midfield, defence, and goalkeeper strength, as the match model sees them.
+  function teamLines(rating) {
+    const lines = [['ATT', 'Attack', rating.att], ['MID', 'Midfield', rating.mid], ['DEF', 'Defence', rating.def], ['GK', 'Goalkeeper', rating.gk]];
+    return `<div class="fc-lines" role="img" aria-label="Team ratings: ${lines.map(([, name, value]) => `${name} ${Math.round(value)}`).join(', ')}">${lines.map(([short, , value]) =>
+      `<span class="fc-line"><b>${short}</b><span class="fc-line-bar"><i style="width:${Math.min(100, value / L.maxOvr * 100).toFixed(1)}%"></i></span><em>${Math.round(value)}</em></span>`).join('')}</div>`;
+  }
   function squadView() {
     const cards = lineup(), rating = L.rate(cards, save.formation), slots = L.formations[save.formation];
     const formationsHTML = formationNames.map(name => `<button type="button" data-action="formation" data-value="${name}" data-key="formation-${name}" aria-pressed="${name === save.formation}">${name}</button>`).join('');
@@ -543,6 +590,7 @@
       <button type="button" class="fc-squad-switch" data-action="squads" data-key="squad-name" aria-label="Squad: ${esc(squadName())}. ${save.squads.length} squad${save.squads.length > 1 ? 's' : ''}. Switch, create, or rename"><span class="fc-squad-kit" aria-hidden="true">${shirt(myKit())}</span><b aria-hidden="true">${esc(squadName())}</b><small aria-hidden="true">${save.squads.length} squad${save.squads.length > 1 ? 's' : ''} ▾</small></button>
       <div class="fc-squad-bar"><div class="fc-seg" role="group" aria-label="Formation">${formationsHTML}</div><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
       <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
+      ${teamLines(rating)}
       <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}"><span class="fc-pitch-lines" aria-hidden="true"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span>${slotsHTML}</div>
       <aside class="fc-links" aria-label="Chemistry links"><p class="fc-links-title">Links</p><ul>${links || '<li>Pair players from the same nation, era, or club.</li>'}</ul></aside>
     </div>`;
@@ -583,6 +631,151 @@
       <div class="fc-card-grid">${cards}</div>
     </div>`;
   }
+  // ---- Club: badge, level, recent results, numbers, and achievements ----
+  const badgeOutline = {
+    shield: 'M20 2 37 7v14c0 11-7.5 18.5-17 23C10.5 39.5 3 32 3 21V7Z',
+    crest: 'M3 3h34v18c0 12-8 19-17 23C11 40 3 33 3 21Z',
+    round: 'M20 3.5a19 19 0 1 1 0 38 19 19 0 0 1 0-38Z',
+    diamond: 'M20 1 39 23 20 45 1 23Z',
+    hexagon: 'M20 2 38 12.5v21L20 44 2 33.5v-21Z'
+  };
+  const badgePattern = {
+    plain: '', halves: '<path d="M20 0h21v46H20z"/>', stripes: '<path d="M7 0h5v46H7zM17.5 0h5v46h-5zM28 0h5v46h-5z"/>',
+    band: '<path d="M0 17h40v11H0z"/>', sash: '<path d="M-6 6 6-6 46 34 34 46z"/>'
+  };
+  function sunPath(x, y, outer, inner, points) {
+    let d = '';
+    for (let i = 0; i < points * 2; i++) {
+      const radius = i % 2 ? inner : outer, angle = -Math.PI / 2 + i * Math.PI / points;
+      d += (i ? 'L' : 'M') + (x + Math.cos(angle) * radius).toFixed(2) + ' ' + (y + Math.sin(angle) * radius).toFixed(2);
+    }
+    return d + 'Z';
+  }
+  const badgeEmblem = {
+    star: `<path d="${starPath(20, 23.2, 6.6)}"/>`,
+    ball: '<circle cx="20" cy="23" r="5.8"/><path d="m20 20.2 2.7 1.9-1 3.1h-3.4l-1-3.1Z" fill="var(--medal)"/>',
+    crown: '<path d="M14 27.2h12v2H14ZM14 26.2l-1-7.6 4 3.4 3-5.4 3 5.4 4-3.4-1 7.6Z"/>',
+    bolt: '<path d="M21.8 15.6 15.4 24.4h4.4L18.2 30.6l6.4-8.8h-4.4Z"/>',
+    tower: '<path d="M16.2 30v-8.6h-1.1v-4.6h2.1v1.6h1.6v-1.6h2.4v1.6h1.6v-1.6h2.1v4.6h-1.1V30Z"/>',
+    sun: `<path d="${sunPath(20, 23, 6.8, 4.4, 12)}"/>`
+  };
+  const badgeColourNames = ['Brick', 'Red', 'Maroon', 'Orange', 'Gold', 'Green', 'Forest', 'Sky blue', 'Blue', 'Navy', 'Purple', 'Black', 'Cream'];
+  let badgeIds = 0;
+  const initials = name => { const words = name.split(' ').filter(Boolean); return (words.length > 1 ? words.map(word => word[0]).join('') : words[0] || '').slice(0, 3).toUpperCase(); };
+  // An original badge drawn from the club's choices: no real crest is copied.
+  function clubBadge(club = save.club, extra = '') {
+    const id = `fc-badge-clip-${++badgeIds}`, c1 = badgeColours[club.c1], c2 = badgeColours[club.c2], outline = badgeOutline[club.shape];
+    const emblemColour = club.c1 === club.c2 ? '#ffffff' : c1;
+    return `<svg class="fc-badge-art ${extra}" viewBox="0 0 40 46" aria-hidden="true" style="--medal:${c2}">
+      <defs><clipPath id="${id}"><path d="${outline}"/></clipPath></defs>
+      <path d="${outline}" fill="${c1}"/><g clip-path="url(#${id})" fill="${c2}">${badgePattern[club.pattern]}<path d="M0 0h40v3H0z" fill="#ffffff" fill-opacity=".18"/></g>
+      <circle cx="20" cy="23" r="9.2" fill="${c2}" stroke="#ffffff" stroke-width="1.6"/><g fill="${emblemColour}">${badgeEmblem[club.emblem]}</g>
+      <text x="20" y="11.6" text-anchor="middle" font-size="6.4" font-weight="800" letter-spacing=".4" fill="#ffffff" stroke="#00000080" stroke-width=".9" paint-order="stroke">${esc(initials(club.name))}</text>
+      <path d="${outline}" fill="none" stroke="#00000040" stroke-width="1.2"/></svg>`;
+  }
+  const clubInfo = () => {
+    const rating = myRating(), summary = L.clubSummary(save, rating);
+    return { rating, summary, level: L.clubLevel(L.clubXP(summary)), progress: L.achievementProgress(summary, save.claimed) };
+  };
+  const readyAchievements = () => clubInfo().progress.filter(item => item.done && !item.claimed);
+  function ring(value, total, label) {
+    const share = total ? Math.min(1, value / total) : 0, r = 15.5, c = 2 * Math.PI * r;
+    return `<div class="fc-ring" role="img" aria-label="${label}: ${value} of ${total}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="fc-ring-back" cx="18" cy="18" r="${r}"/>
+      <circle class="fc-ring-fill" cx="18" cy="18" r="${r}" stroke-dasharray="${(share * c).toFixed(2)} ${c.toFixed(2)}" style="--len:${c.toFixed(2)}"/></svg>
+      <b aria-hidden="true">${Math.floor(share * 100)}%</b><span aria-hidden="true">${label}<small>${value.toLocaleString('en')} / ${total.toLocaleString('en')}</small></span></div>`;
+  }
+  const resultWord = { w: 'Win', d: 'Draw', l: 'Loss' };
+  function clubPlayer(id, title, text) {
+    const card = cardOf(id);
+    return `<button type="button" class="fc-club-player" data-action="card" data-value="${id}" data-key="club-${title.toLowerCase().replace(/\W+/g, '-')}" aria-label="${title}: ${esc(card.name)}, ${text}">
+      ${rowOvr(card)}<span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span><span class="fc-row-main" aria-hidden="true"><small>${title}</small><b>${esc(card.name)}</b><span>${text}</span></span></button>`;
+  }
+  function clubView() {
+    const { summary, level, progress } = clubInfo(), ready = progress.filter(item => item.done && !item.claimed);
+    const top = level.to == null, into = top ? 1 : (level.xp - level.from) / (level.to - level.from), next = L.levelReward(level.level + 1);
+    const hero = `<section class="fc-club-hero" style="--c1:${badgeColours[save.club.c1]};--c2:${badgeColours[save.club.c2]}">
+      <button type="button" class="fc-club-badge" data-action="badge-open" data-key="badge-open" aria-label="${esc(save.club.name)} badge. Edit the club's name and badge">${clubBadge()}</button>
+      <div class="fc-club-id"><h2 class="fc-club-name">${esc(save.club.name)}</h2>
+        <p class="fc-club-level"><b>Level ${level.level}</b><span>${top ? 'Top level' : `${(level.xp - level.from).toLocaleString('en')} / ${(level.to - level.from).toLocaleString('en')} XP`}</span></p>
+        <span class="fc-xp fc-club-xp" role="img" aria-label="${top ? 'Top level reached' : `${Math.round(into * 100)}% of the way to level ${level.level + 1}`}"><i style="width:${(into * 100).toFixed(1)}%"></i></span>
+        <p class="fc-club-next">${top ? 'The top level.' : `Level ${level.level + 1}: +${next.coins.toLocaleString('en')} coins${next.pack ? ' and a Premium pack' : ''}. XP comes from matches, cups, and events.`}</p></div></section>`;
+    const quick = `<div class="fc-club-quick">${ready.length ? `<button type="button" class="primary fc-club-claims" data-action="club-claims" data-key="club-claims">Claim ${ready.length} achievement${ready.length > 1 ? 's' : ''}</button>` : ''}
+      <button type="button" data-action="go" data-value="match" data-key="club-go-match">Play a match</button><button type="button" data-action="go" data-value="packs" data-key="club-go-packs">Open packs</button><button type="button" data-action="go" data-value="squad" data-key="club-go-squad">Squad</button></div>`;
+    const recent = save.form.slice(0, 5).map(entry => `<li class="fc-result is-${entry.r}"><b class="fc-result-mark" aria-hidden="true">${entry.r.toUpperCase()}</b><span class="sr-only">${resultWord[entry.r]}</span>
+      <span class="fc-result-team">${esc(entry.o)}</span><b class="fc-result-score">${entry.s[0]}–${entry.s[1]}${entry.p ? `<small>${entry.p[0]}–${entry.p[1]} pens</small>` : ''}</b></li>`).join('');
+    const formHTML = `<section class="fc-club-card"><h3>Recent results</h3>${recent ? `<ol class="fc-results">${recent}</ol>` : '<p class="fc-note">No matches yet. Your results will show here.</p>'}</section>`;
+    const numbers = [['Played', summary.played], ['Won', summary.wins], ['Drawn', summary.draws], ['Lost', summary.losses],
+      ['Win rate', summary.played ? Math.round(summary.wins / summary.played * 100) + '%' : '–'], ['Scored', summary.gf], ['Conceded', summary.ga], ['Clean sheets', summary.clean],
+      ['Biggest win', summary.bigWin > 0 ? `+${summary.bigWin}` : '–'], ['Trophies', summary.trophies], ['Events', `${summary.eventsWon}/${L.events.length}`], ['Packs', summary.packs]];
+    const cabinet = L.cupIds.map(id => { const n = save.trophies[id] || 0; return `<li class="fc-cab${n ? ' is-won' : ''}">${trophy(id)}<span>${esc(L.cups[id].name)}</span><b>${n ? '×' + n : '–'}</b></li>`; }).join('');
+    const record = `<section class="fc-club-card"><h3>Record</h3><dl class="fc-club-numbers">${numbers.map(([name, value]) => `<div><dt>${name}</dt><dd>${typeof value === 'number' ? value.toLocaleString('en') : value}</dd></div>`).join('')}</dl>
+      <ul class="fc-cabinet" aria-label="Trophy cabinet">${cabinet}</ul></section>`;
+    const lines = Object.entries(save.stats).filter(([id]) => owned.has(id));
+    const leader = index => lines.filter(([, line]) => line[index] > 0).sort((a, b) => b[1][index] - a[1][index] || cardOf(b[0]).ovr - cardOf(a[0]).ovr)[0];
+    const scorer = leader(1), maker = leader(2), regular = leader(0);
+    const best = save.owned.map(cardOf).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name))[0];
+    const people = [best && clubPlayer(best.id, 'Best player', `${best.ovr} ${best.pos} · ${esc(best.club)}`),
+      scorer && clubPlayer(scorer[0], 'Top scorer', `${scorer[1][1]} goal${scorer[1][1] > 1 ? 's' : ''} in ${scorer[1][0]} game${scorer[1][0] > 1 ? 's' : ''}`),
+      maker && clubPlayer(maker[0], 'Most assists', `${maker[1][2]} assist${maker[1][2] > 1 ? 's' : ''}`),
+      regular && clubPlayer(regular[0], 'Most games', `${regular[1][0]} game${regular[1][0] > 1 ? 's' : ''}`)].filter(Boolean).join('');
+    const playersHTML = `<section class="fc-club-card"><h3>Club players</h3><div class="fc-club-players">${people}</div>${scorer ? '' : '<p class="fc-note">Goals and assists are counted from your next match.</p>'}</section>`;
+    const collection = `<section class="fc-club-card"><h3>Collection</h3><div class="fc-rings">${ring(summary.baseCards, L.cards.length, 'Album')}${ring(summary.sets, L.setKeys.length, 'Sets')}
+      ${ring(summary.eventCards, L.specials.length, 'Event cards')}${ring(summary.eventsWon, L.events.length, 'Events won')}</div></section>`;
+    const claimedCount = progress.filter(item => item.claimed).length;
+    const row = item => {
+      const share = item.value / item.goal;
+      const end = item.claimed ? '<span class="fc-ach-end is-claimed">Claimed</span>'
+        : item.done ? `<button type="button" class="primary fc-ach-claim" data-action="claim" data-value="${item.id}" data-key="claim-${item.id}" aria-label="Claim ${esc(item.name)}: ${item.reward} coins">Claim<small>+${item.reward.toLocaleString('en')}</small></button>`
+        : `<span class="fc-ach-end">${item.value.toLocaleString('en')}/${item.goal.toLocaleString('en')}<small>+${item.reward.toLocaleString('en')}</small></span>`;
+      return `<li class="fc-ach${item.done ? ' is-done' : ''}${item.claimed ? ' is-claimed' : ''}"><span class="fc-ach-icon" aria-hidden="true">${item.claimed ? '✓' : item.done ? '★' : '☆'}</span>
+        <span class="fc-ach-main"><b>${esc(item.name)}</b><span>${esc(item.text)}${item.done || item.claimed ? '' : ` · ${item.value.toLocaleString('en')} of ${item.goal.toLocaleString('en')}`}</span><span class="fc-ach-bar" aria-hidden="true"><i style="width:${(share * 100).toFixed(1)}%"></i></span></span>${end}</li>`;
+    };
+    const groups = L.achievementGroups.map(group => `<li class="fc-ach-group"><p>${group}</p><ul>${progress.filter(item => item.group === group && !(item.done && !item.claimed)).map(row).join('')}</ul></li>`).join('');
+    const achievementsHTML = `<section class="fc-club-card fc-achievements"><h3 tabindex="-1" data-key="club-achievements">Achievements <span>${claimedCount} / ${progress.length} claimed</span></h3>
+      ${ready.length ? `<ul class="fc-ach-list fc-ach-ready" aria-label="Ready to claim">${ready.map(row).join('')}</ul>` : ''}<ul class="fc-ach-list">${groups}</ul></section>`;
+    return `<div class="fc-club">${hero}${quick}<div class="fc-club-grid">${formHTML}${record}${playersHTML}${collection}</div>${achievementsHTML}</div>`;
+  }
+  function badgeSheet() {
+    const c = save.club, preview = changes => clubBadge({ ...c, ...changes }, 'is-mini');
+    const options = (key, list, name) => `<div class="fc-badge-row"><span class="fc-filter-label" id="fc-badge-${key}">${name}</span><div class="fc-chips" role="group" aria-labelledby="fc-badge-${key}">${list.map(value => { const label = value[0].toUpperCase() + value.slice(1); return chip(`badge-${key}`, value, `${preview({ [key]: value })}<span>${label}</span>`, c[key] === value, label); }).join('')}</div></div>`;
+    const swatches = (key, name) => `<div class="fc-badge-row"><span class="fc-filter-label" id="fc-badge-${key}">${name}</span><div class="fc-chips fc-swatches" role="group" aria-labelledby="fc-badge-${key}">${badgeColours.map((hex, i) =>
+      `<button type="button" class="fc-swatch" style="--sw:${hex}" data-action="badge-${key}" data-value="${i}" data-key="badge-${key}-${i}" aria-pressed="${c[key] === i}" aria-label="${badgeColourNames[i]}"></button>`).join('')}</div></div>`;
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Club badge</b><button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-badge-edit">
+        <div class="fc-badge-preview">${clubBadge(c, 'is-big')}<b>${esc(c.name)}</b></div>
+        <form class="fc-name-form" data-action="club-name"><label for="fc-club-name">Club name</label><input id="fc-club-name" name="name" maxlength="24" value="${esc(c.name)}" data-key="club-name" autocomplete="off" required>
+          <button type="submit" class="primary" data-key="club-name-save">Save name</button></form>
+        ${options('shape', badgeShapes, 'Shape')}${options('pattern', badgePatterns, 'Pattern')}${options('emblem', badgeEmblems, 'Emblem')}${swatches('c1', 'Main colour')}${swatches('c2', 'Second colour')}
+        <p class="fc-note">Your badge is drawn from these shapes and colours. Initials come from the club name.</p>
+      </div>`;
+  }
+  function setBadge(key, value) {
+    if (key === 'c1' || key === 'c2') value = Number(value);
+    save.club[key] = value;
+    persist();
+    render(`badge-${key}-${value}`);
+  }
+  function renameClub(name) {
+    const clean = cleanName(name);
+    if (!clean) return;
+    save.club.name = clean;
+    persist();
+    render('club-name-save');
+    ui.announce(`Club renamed ${clean}.`);
+  }
+  function claimAchievement(id) {
+    const item = clubInfo().progress.find(entry => entry.id === id);
+    if (!item || !item.done || item.claimed) return;
+    save.claimed.push(id);
+    save.coins += item.reward;
+    persist();
+    OGAudio.play('success');
+    const next = readyAchievements()[0];
+    render(next ? `claim-${next.id}` : 'club-achievements');
+    toast(`${item.name}: +${item.reward.toLocaleString('en')} coins`, 'is-gold');
+    ui.announce(`${item.name} claimed: +${item.reward} coins.`);
+  }
+
   // ---- Play: friendlies, cups, and special events ----
   const myKit = () => teamKit({ kind: 'club', lineup: lineup() });
   function rewardBar() {
@@ -762,6 +955,15 @@
     return `<ol class="fc-career-path" aria-label="Career">${career.map(version => `<li><button type="button" class="fc-career-step${version.id === self ? ' is-current' : ''}${owned.has(version.id) ? ' is-owned' : ''}${version === next ? ' is-next' : ''}" data-action="card" data-value="${version.id}" data-key="career-${version.id}" aria-label="${esc(version.club)}, ${version.year}, rated ${version.ovr}${version.id === self ? ', this card' : owned.has(version.id) ? ', in your collection' : ''}${version === next ? ', next evolution' : ''}">
       <span class="fc-row-ovr rarity-${version.rarity}" aria-hidden="true">${version.ovr}</span><span class="fc-career-club" aria-hidden="true">${esc(version.club)}</span><small aria-hidden="true">${version.year}</small></button></li>`).join('')}</ol>`;
   }
+  // The six stats as a hexagon, on a scale of 0 to 100 (higher stats reach the edge).
+  function statRadar(card, names) {
+    const point = (i, share) => { const angle = -Math.PI / 2 + i * Math.PI / 3; return `${(60 + Math.cos(angle) * 44 * share).toFixed(1)},${(60 + Math.sin(angle) * 44 * share).toFixed(1)}`; };
+    const grid = [1, .75, .5, .25].map(share => `<polygon points="${names.map((_, i) => point(i, share)).join(' ')}"/>`).join('');
+    const spokes = names.map((_, i) => `<line x1="60" y1="60" x2="${point(i, 1).split(',')[0]}" y2="${point(i, 1).split(',')[1]}"/>`).join('');
+    const shape = card.stats.map((value, i) => point(i, Math.max(.06, Math.min(100, value) / 100))).join(' ');
+    const labels = names.map((name, i) => { const [x, y] = point(i, 1.24).split(','); return `<text x="${x}" y="${Number(y) + 3}">${name}</text>`; }).join('');
+    return `<svg class="fc-radar rarity-${card.rarity}" viewBox="0 0 120 120" aria-hidden="true"><g class="fc-radar-grid">${grid}${spokes}</g><polygon class="fc-radar-shape" points="${shape}"/>${labels}</svg>`;
+  }
   function detailSheet() {
     const card = L.byId[detail], have = owned.has(detail);
     const names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield, inXI = save.xi.includes(card.id);
@@ -794,7 +996,7 @@
     const from = evolvedFrom && flash === card.id ? `<p class="fc-evolved-from">Evolved from ${esc(evolvedFrom.club)} ${esc(evolvedFrom.name)} · ${evolvedFrom.ovr}</p>` : '';
     return `<div class="fc-sheet-head"><b id="fc-sheet-title">${esc(card.name)}</b><button type="button" data-action="close" data-key="close">Close</button></div>
       <div class="fc-sheet-body fc-detail">${cardFace(card, `is-big${have ? '' : ' is-ghost'}${flash === card.id ? ' is-flash' : ''}`)}
-        <div class="fc-detail-info">${from}<dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl>
+        <div class="fc-detail-info">${from}<div class="fc-stat-block">${statRadar(card, names)}<dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl></div>
         <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)} · ${card.year}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p>
         ${have ? clubStats(card) : ''}${playStylesHTML(card)}${actionsHTML}</div>
       </div>`;
@@ -953,6 +1155,7 @@
     const base = L.byId[id];
     if (!base || base.special || owned.has(id) || save.essence < L.essence[base.rarity].craft) return;
     save.essence -= L.essence[base.rarity].craft;
+    save.tally.crafted++;
     owned.add(id);
     save.owned.push(id);
     const completed = checkSets();
@@ -968,6 +1171,7 @@
     if (!owned.has(id) || !ready || save.essence < evo.cost) return;
     const target = evo.target;
     save.essence -= evo.cost;
+    save.tally.evolved++;
     owned.delete(id);
     owned.add(target.id);
     save.owned = save.owned.map(other => other === id ? target.id : other);
@@ -1051,6 +1255,7 @@
   function buy(card, price, listing = -1) {
     if (!card || !L.tradeable(card) || owned.has(card.id) || save.coins < price) return;
     save.coins -= price;
+    save.tally.bought++;
     addCard(card);
     if (listing >= 0) save.market.items.splice(listing, 1);
     const completed = checkSets();
@@ -1074,6 +1279,7 @@
     if (!card || !canSell(card) || owned.size <= 11) return;
     const coins = L.salePrice(card), fromSheet = detail === id;
     save.coins += coins;
+    save.tally.sold++;
     removeCard(id);
     persist();
     OGAudio.play('success');
@@ -1144,7 +1350,7 @@
     if (live && !target?.closest('#fc-live')) return liveEl.querySelector('.fc-live-controls:not([hidden]) button')?.focus({ preventScroll: true });
     (target || board).focus({ preventScroll: true });
   }
-  const renderers = { packs: packsView, market: marketView, squad: squadView, album: albumView, lab: labView, match: matchView };
+  const renderers = { club: clubView, packs: packsView, market: marketView, squad: squadView, album: albumView, lab: labView, match: matchView };
   const chipRowKey = row => row.getAttribute('aria-labelledby') || row.getAttribute('aria-label') || '';
   function render(key = focusKey()) {
     tabList.hidden = viewEl.hidden = Boolean(live);
@@ -1156,6 +1362,9 @@
     });
     if (!live) {
       const same = viewEl.firstElementChild && viewEl.dataset.view === view, scroll = same ? viewEl.scrollTop : 0, rows = {};
+      // A new view slides in; a re-render of the same view stays still.
+      viewEl.classList.remove('is-entering');
+      if (!same && !reduced()) { void viewEl.offsetWidth; viewEl.classList.add('is-entering'); }
       if (same) viewEl.querySelectorAll('.fc-chips').forEach(row => { rows[chipRowKey(row)] = row.scrollLeft; });
       viewEl.innerHTML = rewardBar() + renderers[view]();
       viewEl.dataset.view = view;
@@ -1171,21 +1380,63 @@
         else if (chip.right > box.right) row.scrollLeft += chip.right - box.right + 8;
       });
     }
-    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : '');
+    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : '');
     sheetEl.hidden = !sheet;
     sheetEl.innerHTML = sheet || '';
     if (sheet) sheetEl.setAttribute('aria-labelledby', 'fc-sheet-title');
     viewEl.inert = tabList.inert = Boolean(sheet);
     updateStats();
+    updateClubTab();
     updateControls();
     restoreFocus(key);
     flash = evolvedFrom = null;
   }
+  // Coin changes float up from the Coins figure; the figure itself is always exact.
+  let shownCoins = null;
   function updateStats() {
     const rating = myRating();
     $('coins').textContent = save.coins.toLocaleString('en');
     $('ovr').textContent = rating.ovr || '–';
     $('chem').textContent = rating.chem;
+    if (shownCoins != null && shownCoins !== save.coins && !reduced()) coinDelta(save.coins - shownCoins);
+    shownCoins = save.coins;
+  }
+  function coinDelta(change) {
+    const value = $('coins'), stat = value.closest('.stat'), note = document.createElement('span');
+    note.className = `fc-coin-delta ${change > 0 ? 'is-up' : 'is-down'}`;
+    note.setAttribute('aria-hidden', 'true');
+    note.textContent = (change > 0 ? '+' : '−') + Math.abs(change).toLocaleString('en');
+    stat.querySelectorAll('.fc-coin-delta').forEach(old => old.remove());
+    stat.append(note);
+    setTimeout(() => note.remove(), 1500);
+    value.classList.remove('is-bump');
+    void value.offsetWidth;
+    value.classList.add('is-bump');
+  }
+  // Short notes at the top of the board: level-ups, claims, and achievements
+  // newly ready. Screen readers hear the same news from ui.announce or the
+  // Club tab's label.
+  const toastEl = document.createElement('div');
+  toastEl.className = 'fc-toasts';
+  toastEl.setAttribute('aria-hidden', 'true');
+  board.append(toastEl);
+  function toast(text, extra = '') {
+    const item = document.createElement('p');
+    item.className = `fc-toast ${extra}`;
+    item.textContent = text;
+    toastEl.append(item);
+    while (toastEl.children.length > 3) toastEl.firstElementChild.remove();
+    setTimeout(() => item.classList.add('is-out'), 2800);
+    setTimeout(() => item.remove(), 3300);
+  }
+  let knownReady = null;
+  function updateClubTab() {
+    const ready = readyAchievements(), tab = $('fc-tab-club');
+    tab.classList.toggle('has-dot', ready.length > 0);
+    if (ready.length) tab.setAttribute('aria-label', `Club, ${ready.length} achievement${ready.length > 1 ? 's' : ''} to claim`);
+    else tab.removeAttribute('aria-label');
+    if (knownReady && !live) ready.filter(item => !knownReady.has(item.id)).slice(0, 2).forEach(item => toast(`Achievement ready: ${item.name}`, 'is-gold'));
+    if (!live) knownReady = new Set(ready.map(item => item.id));
   }
   function updateControls() {
     pauseButton.disabled = !live || live.done;
@@ -1194,7 +1445,7 @@
   function setView(next) {
     view = next;
     picker = detail = null;
-    squadsOpen = false;
+    squadsOpen = badgeOpen = false;
     renaming = null;
     if (next !== 'album') albumSet = null;
     render(`tab-${next}`);
@@ -1675,6 +1926,20 @@
     if (!owned.has(head.id)) { addCard(head); rewardQueue.push({ title: `${info.name} challenge`, cards: [head] }); }
     return [`${info.name} complete: ${head.name} and +1,000 coins`];
   }
+  // The club levels up only at full time; each new level pays out once.
+  function levelUp() {
+    const { level } = L.clubLevel(L.clubXP(L.clubSummary(save)));
+    if (save.level >= level) return [];
+    let coins = 0, packs = 0;
+    while (save.level < level) {
+      const reward = L.levelReward(++save.level);
+      coins += reward.coins;
+      if (reward.pack) { packs++; rewardQueue.push({ pack: reward.pack, filter: { era: 'ANY', nation: 'ANY' }, title: `Level ${save.level} reward` }); }
+    }
+    save.coins += coins;
+    toast(`Club level ${save.level}!`, 'is-level');
+    return [`Club level ${save.level}! +${coins.toLocaleString('en')} coins${packs ? ` and ${packs > 1 ? packs + ' Premium packs' : 'a Premium pack'}` : ''}`];
+  }
   function settle() {
     if (!live || live.done) return;
     live.done = true;
@@ -1693,6 +1958,12 @@
     save.record[outcome[0]]++;
     save.record.gf += goals;
     save.record.ga += against;
+    // Recent form, newest first, and the counters behind achievements.
+    save.form.unshift({ r: outcome[0], s: [Math.min(goals, 99), Math.min(against, 99)], o: opponent.name.slice(0, 40), p: pens?.done ? [...pens.score] : null });
+    save.form.length = Math.min(save.form.length, 10);
+    if (!against) save.tally.clean++;
+    save.tally.big = Math.max(save.tally.big, Math.min(99, goals - against));
+    if (shootout === 'won') save.tally.pens++;
     // Club stats for each card that played: games, goals, assists.
     live.ids.forEach(id => { if (id && owned.has(id)) (save.stats[id] ||= [0, 0, 0])[0]++; });
     for (const event of live.match.events) {
@@ -1735,8 +2006,11 @@
         notes.push({ champion: `Champions! +${prize} coins and a ${L.packs[info.pack].name} pack`, final: `Runners-up: +${prize} coins`, semi: `Out in the semi-final: +${prize} coins`, group: 'Out in the group stage' }[placing]);
       } else notes.push(`Next: ${L.cupStages[cup.round]}`);
     }
-    notes.push(...noteProgress(L.matchSummary(live.match, { kind: opponent.kind, difficulty: live.difficulty, shootout })));
+    const summary = L.matchSummary(live.match, { kind: opponent.kind, difficulty: live.difficulty, shootout });
+    if (summary.hatTrick) save.tally.hat++;
+    notes.push(...noteProgress(summary));
     if (placing) notes.push(...noteProgress({ type: 'cup', placing }));
+    notes.push(...levelUp());
     persist();
     updateStats();
     const title = shootout ? `${outcome === 'win' ? 'Win' : 'Loss'} ${goals}–${against} · ${pens.score[0]}–${pens.score[1]} pens` : `${{ win: 'Win', draw: 'Draw', loss: 'Loss' }[outcome]} ${goals}–${against}`;
@@ -2081,18 +2355,19 @@
     else if (live) kickOff(live.opponent, live.context);
   }
   function closeSheet() {
-    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : null;
+    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : badgeOpen ? 'badge-open' : null;
     picker = detail = null;
-    squadsOpen = false;
+    squadsOpen = badgeOpen = false;
     renaming = null;
     render(key);
   }
   function escape() {
-    if (picker || detail || squadsOpen) closeSheet();
+    if (picker || detail || squadsOpen || badgeOpen) closeSheet();
     else if (live && !live.done) togglePause();
   }
   const actions = {
     tab: el => setView(el.dataset.value),
+    go: el => setView(el.dataset.value),
     era: el => { filter.era = el.dataset.value; render(); },
     nation: el => { filter.nation = el.dataset.value; render(); },
     tier: el => { tier = el.dataset.value; render(); },
@@ -2158,6 +2433,15 @@
     'buy-now': el => { const card = cardOf(el.dataset.value); if (card) buy(card, L.buyNowPrice(card)); },
     sell: el => confirmFirst(el, 'sell-' + el.dataset.value, () => sellNow(el.dataset.value)),
     squads: () => { squadsOpen = true; renaming = null; render('close'); },
+    'badge-open': () => { badgeOpen = true; render('close'); },
+    'badge-shape': el => setBadge('shape', el.dataset.value),
+    'badge-pattern': el => setBadge('pattern', el.dataset.value),
+    'badge-emblem': el => setBadge('emblem', el.dataset.value),
+    'badge-c1': el => setBadge('c1', el.dataset.value),
+    'badge-c2': el => setBadge('c2', el.dataset.value),
+    'club-name': form => renameClub(form.elements.name.value),
+    claim: el => claimAchievement(el.dataset.value),
+    'club-claims': () => { const first = readyAchievements()[0]; if (first) restoreFocus(`claim-${first.id}`); viewEl.querySelector('.fc-ach-ready')?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }); },
     'squad-pick': el => switchSquad(Number(el.dataset.value)),
     'squad-rename': el => { renaming = Number(el.dataset.value); render('rename-input'); },
     'squad-cancel': () => { const key = `squad-rename-${renaming}`; renaming = null; render(key); },
@@ -2247,6 +2531,7 @@
     save = freshSave();
     owned = new Set(save.owned);
     opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
+    squadsOpen = badgeOpen = false;
     rewardQueue = [];
     view = 'squad';
     persist();
@@ -2265,6 +2550,8 @@
       save = remote;
       owned = new Set(save.owned);
       opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
+      squadsOpen = badgeOpen = false;
+    squadsOpen = badgeOpen = false;
       rewardQueue = [];
       persist(false);
       render(null);

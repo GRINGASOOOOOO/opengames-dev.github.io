@@ -166,6 +166,9 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
       // Football Cards' Restart only replays a live match, so it starts disabled.
       if(game !== 'football-cards') await restrictedPage.locator('#restart').click();
       if(game === 'football-cards') {
+        // Without storage the club page still opens first, and the packs work.
+        assert.equal(await restrictedPage.locator('.fc-club-name').textContent(),'My Club');
+        await restrictedPage.locator('[data-action="tab"][data-value="packs"]').click();
         await restrictedPage.locator('[data-action="open"]').click();
         assert.equal(await restrictedPage.locator('.fc-flip').count(),5);
         await restrictedPage.locator('[data-action="reveal-all"]').click();
