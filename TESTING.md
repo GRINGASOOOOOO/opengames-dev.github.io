@@ -683,6 +683,64 @@ Passed (Chromium only):
 Not verified: Firefox, Safari, and physical devices; market balance over
 real play.
 
+### Football Cards: fifth event wave, eight play styles, and a direct market (2026-12-06)
+
+Changed: ten more events (75 in all, 900 event cards): Tricksters, Kings of
+the Air, Long-Range Snipers, El Clásico, and Chelsea, Arsenal, Manchester
+City, PSG, Dortmund, and Portuguese Giants legends, with new objectives
+(headers, long-range goals, fouls won in range, play styles in the XI),
+icons, colours, and finishes; eight more play styles (Trickster, Poacher,
+Clutch, Enforcer, Interceptor, Technician, Sweeper Keeper, Distributor),
+with match effects and icons; the market remade for direct buying and
+selling: 24 listings with six event cards, position chips (All, GK, DEF,
+MID, ATT) on listings, search, and the sell list, up to 60 search results,
+and selling at 85% of value straight away instead of a transfer list with
+bids. Save stays version 6; an early version 6 transfer list is dropped on
+load. The asset token stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 32 tests. Updated: 75 events and 900
+  event cards, with the fifth wave Galactic at 3,000 a pack, headlines at
+  120, style events holding only that style, club events only those clubs,
+  and named headlines (Messi, Hazard, Henry, Haaland); all 780 earlier event
+  cards were also compared one by one with a snapshot from before the wave
+  (ids, ratings, and stats unchanged). Fifth-wave objectives count fouls
+  won, headers, long-range goals, and play styles in the XI. Play styles: 23
+  styles, keeper styles only on keepers, every style on at least 10 base
+  cards and under a quarter of them, Neymar a Trickster, Neuer a Sweeper
+  Keeper, Ramos an Enforcer, Messi still Dribbler, Rapid, Dead Ball;
+  Penalty Saver now checked on Buffon. Market: 24 listings with six event
+  cards; for every card the cheapest listing costs more than a sale pays
+  and a sale never pays more than value; search returns up to 60, a
+  position group alone lists its 60 best and narrows a text search; every
+  position is in one group; no bids exist; selling a Standard pack's cards
+  returns about 260 coins on average against its 300 price.
+- A one-off simulation of 600 matches per level after the new styles: 2.36,
+  2.78, and 3.66 goals a match at 76, 86, and 95; about 14.5 shots, 3.5
+  corners, 2.4 to 3.0 fouls, 1.1 to 1.5 yellow cards; penalties scored 69%,
+  72%, and 85%.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`, run four times, all passed
+  after one fix below: 24 listings; an early version 6 transfer list dropped
+  on load; buying a listing; the GK chip showing only keepers in the
+  listings and the 60 best keepers in search; buying from search while
+  filtered; no list, accept, or remove buttons; a two-tap sale from the Sell
+  list and from the detail sheet, paying the sale price; squad players not
+  for sale; 24 new listings after a match; 75 event tiles; sixteen Clubs
+  event packs, Portuguese Giants at 3,000. One run failed on an album count
+  that assumed no earlier Golden Boot card, although an earlier random pack
+  can drop one (the test's own comment says so); the check now counts from
+  what the club already had. `tests/focus-browser.cjs` and
+  `tests/input-browser.cjs` also passed.
+- Screenshots reviewed: the Market (buy, the ATT filter, sell) at 390×860
+  and 320×860, with no row overflow and no horizontal scroll; Neymar's
+  detail sheet listing Trickster; one card from each new event at 1100
+  wide; the Clubs event tiles; and the ten event icons and eight style
+  icons at full size and at 24 and 11 pixels.
+
+Not verified: Firefox, Safari, and physical devices; market balance over
+real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

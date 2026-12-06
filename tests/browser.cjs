@@ -413,8 +413,9 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   let lab = await club();
   assert.equal(lab.v, 6);
-  assert.equal(lab.market.items.length, 12, 'an older save gets a market list');
-  assert.deepEqual([lab.market.listed, lab.stats], [[], {}]);
+  assert.equal(lab.market.items.length, 24, 'an older save gets a market list');
+  assert.deepEqual(lab.market, { items: lab.market.items }, 'the market keeps only its listings');
+  assert.deepEqual(lab.stats, {});
   assert.deepEqual(lab.squads.map(squad => [squad.name, squad.formation]), [['My XI', '4-3-3']], 'an older save gets one squad, My XI');
   assert.equal(lab.active, 0);
   assert.equal(lab.cup, null);
@@ -508,70 +509,74 @@ async function run(browser, label, touch = false) {
     save.savedAt = Date.now() + 60000;
     localStorage.setItem(key, JSON.stringify(save));
   }, change);
-  // Market: buy a listing, search and buy, list for bids, sell now, and accept a bid.
+  // Market: buy a listing, filter by position, search and buy, and sell directly.
+  // An early version 6 save's transfer list is dropped; its players stay owned.
   await edit(`save.coins = 60000; const messi = L.packSpecials.find(card => card.base === 'arg-10s-messi').id;
-    save.market.items = [{ id: 'arg-10s-messi', r: .85 }, { id: messi, r: 1 }, ...save.market.items.filter(item => !/messi/.test(item.id)).slice(0, 10)];`);
+    save.market.items = [{ id: 'arg-10s-messi', r: .85 }, { id: messi, r: 1 }, ...L.marketListings(L.seeded(9)).filter(item => !/messi/.test(item.id)).slice(0, 22)];
+    save.market.listed = [{ id: save.owned[0], offer: { club: L.teams[0], price: 900 } }];`);
   await page.reload();
   await page.clock.runFor(40);
+  let market = await club();
+  assert.equal(market.market.listed, undefined, 'the old transfer list is dropped');
   await press(page, '[data-action="tab"][data-value="market"]');
   assert.equal(await page.locator('.fc-tabs [role="tab"]').count(), 6);
-  assert.equal(await page.locator('.fc-listing').count(), 12);
+  assert.equal(await page.locator('.fc-listing').count(), 24);
   assert.equal(await page.locator('.fc-listing').first().locator('.fc-card-styles i').count(), 3, 'play styles on the card face');
   const messiPrice = await page.evaluate(() => FootballLogic.listingPrice({ id: 'arg-10s-messi', r: .85 }));
   await press(page, '[data-action="buy"][data-value="0"]');
-  let market = await club();
+  market = await club();
   assert(market.owned.includes('arg-10s-messi'));
   assert.equal(market.coins, 60000 - messiPrice);
-  assert.equal(market.market.items.length, 11, 'a bought listing leaves the list');
+  assert.equal(market.market.items.length, 23, 'a bought listing leaves the list');
   assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Messi');
   assert.equal(await page.locator('.fc-playstyles li').count(), 3);
   assert.match(await page.locator('.fc-playstyles').textContent(), /Dribbler.*Rapid.*Dead Ball/);
   await page.keyboard.press('Escape');
+  // Position chips narrow the listings, and on their own list that position's best players.
+  await press(page, '[data-action="market-group"][data-value="GK"]');
+  const positionsShown = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].map(el => FootballLogic.byId[el.dataset.value].pos), selector);
+  assert((await positionsShown('.fc-listing [data-action="card"]')).every(pos => pos === 'GK'), 'only keepers listed');
+  const keepers = await positionsShown('#fc-market-results [data-action="card"]');
+  assert(keepers.length === 60 && keepers.every(pos => pos === 'GK'), 'the 60 best keepers');
   await page.locator('#fc-market-search').fill('yashin');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-market-search', 'typing keeps focus in the search');
   await press(page, '#fc-market-results [data-action="buy-now"][data-value="urs-60s-yashin"]');
   assert((await club()).owned.includes('urs-60s-yashin'));
   await page.keyboard.press('Escape');
+  await press(page, '[data-action="market-group"][data-value="ALL"]');
   const prize = await page.evaluate(() => FootballLogic.eventCards.goats[0].id);
   await page.locator('#fc-market-search').fill('pele');
   assert(await page.locator('#fc-market-results .fc-lab-row').count() >= 3);
   assert.equal(await page.locator(`#fc-market-results [data-value="${prize}"]`).count(), 0, 'challenge prizes are not for sale');
+  // Selling is direct: two taps, and the coins arrive at once. No lists or bids.
   await press(page, '[data-action="market-mode"][data-value="sell"]');
-  await press(page, '[data-action="list"][data-value="arg-10s-messi"]');
+  assert.equal(await page.locator('[data-action="list"], [data-action="accept"], [data-action="unlist"]').count(), 0, 'no transfer list or bids');
+  const sale = id => page.evaluate(id => FootballLogic.salePrice(FootballLogic.byId[id]), id);
   market = await club();
-  assert.deepEqual(market.market.listed, [{ id: 'arg-10s-messi', offer: null }]);
-  const quick = await page.evaluate(() => FootballLogic.quickSale(FootballLogic.byId['urs-60s-yashin']));
   await press(page, '[data-action="sell"][data-value="urs-60s-yashin"]');
   assert((await club()).owned.includes('urs-60s-yashin'), 'one tap only arms a sale');
   await press(page, '[data-action="sell"][data-value="urs-60s-yashin"]');
   assert(!(await club()).owned.includes('urs-60s-yashin'));
-  assert.equal((await club()).coins, market.coins + quick);
-  await press(page, '[data-action="tab"][data-value="lab"]');
-  await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
-  assert.equal(await page.locator('[data-action="dissolve"][data-value="arg-10s-messi"]').count(), 0, 'a listed card cannot be dissolved');
+  assert.equal((await club()).coins, market.coins + await sale('urs-60s-yashin'));
+  // From the player's sheet too.
+  market = await club();
+  await press(page, '.fc-lab-row [data-action="card"][data-value="arg-10s-messi"]');
+  assert.match(await page.locator('[data-key="sell"]').textContent(), /^Sell · /);
+  await press(page, '[data-key="sell"]');
+  await press(page, '[data-key="sell"]');
+  assert(!(await club()).owned.includes('arg-10s-messi'));
+  assert.equal((await club()).coins, market.coins + await sale('arg-10s-messi'));
+  // Squad players are not for sale.
+  assert.equal(await page.locator(`[data-action="sell"][data-value="${market.xi[0]}"]`).count(), 0, 'squad players stay');
   const listedBefore = JSON.stringify((await club()).market.items);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play"][data-value="0"]');
   await press(page, '[data-action="skip"]');
   market = await club();
   assert.notEqual(JSON.stringify(market.market.items), listedBefore, 'new listings after a match');
-  assert.equal(market.market.items.length, 12);
+  assert.equal(market.market.items.length, 24);
   await press(page, '#overlay-action');
   await clearRewards();
-  // A bid can be accepted; a listed card that is in a squad is dropped from the list.
-  await edit(`save.market.listed = [{ id: 'arg-10s-messi', offer: { club: L.teams[0], price: 2000 } }, { id: save.xi[0], offer: null }];`);
-  await page.reload();
-  await page.clock.runFor(40);
-  market = await club();
-  assert.deepEqual(market.market.listed.map(entry => entry.id), ['arg-10s-messi']);
-  await press(page, '[data-action="tab"][data-value="market"]');
-  await press(page, '[data-action="market-mode"][data-value="sell"]');
-  await press(page, '[data-action="accept"][data-value="arg-10s-messi"]');
-  await press(page, '[data-action="accept"][data-value="arg-10s-messi"]');
-  const sold = await club();
-  assert(!sold.owned.includes('arg-10s-messi'));
-  assert.equal(sold.coins, market.coins + 2000);
-  assert.deepEqual(sold.market.listed, []);
   // Cups: the entry fee, group matches and tables, penalties in a knockout, and withdrawing.
   await edit('save.coins = 5000;');
   await page.reload();
@@ -640,7 +645,7 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 65);
+  assert.equal(await page.locator('.fc-event-tile').count(), 75);
   assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
@@ -673,7 +678,7 @@ async function run(browser, label, touch = false) {
   await press(page, '#overlay-action');
   await clearRewards();
   await press(page, '[data-action="tab"][data-value="album"]');
-  assert.match(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), /^Golden Boot event cards: 2 of 12$/);
+  assert.equal(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), `Golden Boot event cards: ${bootBefore + 2} of 12`, 'the pack card and the headline');
   await press(page, '[data-key="cell-EV-boot"]');
   await press(page, `[data-key="card-${headline}"]`);
   assert.equal(await page.locator('[data-action="dissolve"]').count(), 0, 'event cards cannot be dissolved');
@@ -713,7 +718,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 1, 'back to the event packs');
   await press(page, '[data-action="pack-event-group"][data-value="Clubs"]');
-  assert.equal(await page.locator('[data-action="pack-event"]').count(), 9, 'nine club events');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 16, 'sixteen club events');
   assert.equal(await page.locator('[data-action="pack-event"][aria-pressed="true"]').getAttribute('data-value'), 'madrid', 'a group opens on its first event');
   await press(page, '[data-action="pack-event"][data-value="ajax"]');
   assert.match(await page.locator('.fc-pack-name').textContent(), /^Ajax School pack$/);
@@ -721,6 +726,10 @@ async function run(browser, label, touch = false) {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
     return chip.left >= row.left - 1 && chip.right <= row.right + 1;
   }), 'the chosen event stays in view in its row');
+  // Fifth-wave club events are top tier too.
+  await press(page, '[data-action="pack-event"][data-value="giants"]');
+  assert.match(await page.locator('.fc-pack-name').textContent(), /^Portuguese Giants pack$/);
+  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/);
   // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1']);
@@ -801,7 +810,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the transfer market (buy, search, list, sell, bids), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

@@ -371,6 +371,26 @@ football players that depend on the team, era, and nation.”
   does not meet eleven 120-rated GOATs; in a simulation a club of 111 wins
   a GOATs challenge about 16% of the time (6% with the old rule). All 660
   earlier event cards keep their ids, ratings, and headlines.
+- **Tricksters, Kings of the Air, Long-Range Snipers, and seven club
+  events (user request, 2026-12-06).** The user asked to “add more events”.
+  Ten more came in a fifth wave (75 events, 900 event cards), rated like the
+  third and fourth (every headline at 120, every card Galactic, packs at
+  3,000) and picked after them, so all 780 earlier event cards keep their
+  ids, ratings, and headlines. Three Specials follow the new play styles:
+  Tricksters holds players with the Trickster style, best at it first;
+  Kings of the Air the Aerial style; Long-Range Snipers the Long Range
+  style. Seven Clubs events take the best versions of players at El
+  Clásico (Real Madrid and Barcelona), Chelsea, Arsenal, Manchester City,
+  PSG, Borussia Dortmund, and Portugal's big three (Benfica, Porto, and
+  Sporting CP). Like the third wave, the ten share players out one per
+  round and may bring back players from earlier events (Messi heads El
+  Clásico, Henry Arsenal, Haaland City). New objectives count headers,
+  long-range goals, free kicks and penalties won in shooting range, and
+  wins with a number of players of one play style in the XI. Each has an
+  original icon (two curling arrows round a ball, a ball over rising
+  chevrons, a crosshair, two facing shields, a bridge, a clock face, a
+  worker bee, a stadium bowl, a stepped terrace, and three towers) and its
+  own colours and finish; none is a club crest.
 - **Older event cards raised (user request, 2026-12-05).** The user asked
   to “increase the ratings of some of the older cards”. Base cards from
   older eras are not rated lower than modern ones (the ’60s have the best
@@ -384,48 +404,64 @@ football players that depend on the team, era, and nation.”
   prices, and objectives. Challenge sides already play only event cards
   near their target, so a club of 95 still wins an older challenge about
   20 to 40% of the time in a simulation.
-- **Transfer market (user request, 2026-12-05).** The user asked for “a
-  market system (including event cards)”. A Market tab, after Packs, lists
-  twelve players for sale: three event cards and nine others, mostly Rare and
-  Epic, each at 80% to 105% of its price (marked “Bargain” at 88% or less). A
-  bought player leaves the list; the list is redrawn after every match, or at
-  once for 150 coins. Search finds any card by player, club, nation, or event
-  name, accents ignored, and buys it at 110% of its price, never less than a
-  listing, so the list stays worth checking. Prices: a base card costs the
-  larger of 2.2 times its rarity value and 70 × 1.18^(rating − 75) (Commons
-  60–190, Rares 220–370, Epics 430–710, Legends 880–2,650); an event card
-  costs its event pack's price times 1.4 plus 0.08 per rating point above
-  100 (2,350–9,000). Selling: up to five cards on a transfer list each get a
-  bid after about 70% of matches, from one of the game's clubs, at 90% to
-  160% of the card's value (a lower bid never replaces a higher one); “Sell
-  now” pays 75% of the value. A card's value is its rarity value, at least
-  30% of its price for Legends (400–800), and at most 60% of its event pack
-  for event cards (900–1,800); duplicates from packs now pay this value too,
-  so a duplicate 120 event card pays 1,800 coins, not 2,500. The cheapest
-  listing always costs more than the best possible bid, so buying and
-  selling cannot make coins; and because a Standard pack's cards are worth
-  about 339 coins on average against its 300 price, selling at once pays
-  only three quarters. Challenge prizes (each event's headline card) cannot
-  be bought or sold. Listed cards stay out of squads, Best XI, dissolving,
-  and evolving; cards in a squad cannot be sold; a club keeps at least
-  eleven cards. Selling and accepting a bid need a second tap, like
-  dissolving.
-- **Play styles (user request, 2026-12-05).** The user asked for “playstyles
-  for the cards”. Fifteen original styles are worked out from each card's
-  stats and position, so no card data was added: Finisher, Dribbler,
-  Playmaker, Rapid, Dead Ball, Long Range, Aerial, Crosser, Ball Winner,
-  Engine, Leader, Spot-Kick, and, for keepers, Shot Stopper, Penalty Saver,
-  and Commander. A card keeps its three strongest (Legends have about three,
-  Epics two, Rares under one, Commons almost none), and the named free-kick
-  takers rank first for Dead Ball. Event cards have their base card's styles
-  as plus styles, with 1.6 times the effect and gold badges. Each style
+- **Transfer market (user requests, 2026-12-05 and 2026-12-06).** The user
+  asked for “a market system (including event cards)”, then for “more
+  players to the market”, and then to “remake the market, instead of bids,
+  just make it so that I can buy and sell them directly”. A Market tab,
+  after Packs, lists 24 players for sale (was twelve): six event cards and
+  eighteen others, mostly Rare and Epic, each at 80% to 105% of its price
+  (marked “Bargain” at 88% or less). A bought player leaves the list; the
+  list is redrawn after every match, or at once for 150 coins. Position
+  chips (All, GK, DEF, MID, ATT) narrow the listings, the search, and the
+  players you can sell; a position on its own lists its 60 best players.
+  Search finds any card by player, club, nation, or event name, accents
+  ignored, up to 60 results (was 30), and buys it at 110% of its price,
+  never less than a listing, so the list stays worth checking. Prices: a
+  base card costs the larger of 2.2 times its rarity value and 70 ×
+  1.18^(rating − 75) (Commons 60–190, Rares 220–370, Epics 430–710, Legends
+  880–2,650); an event card costs its event pack's price times 1.4 plus 0.08
+  per rating point above 100 (2,350–9,000). Selling is direct: Sell, then a
+  second tap, pays 85% of the card's value at once, from the Sell list or
+  the card's sheet. This replaced a transfer list where up to five cards
+  waited for bids after matches (90% to 160% of value) beside a “Sell now”
+  at 75%; with bids gone, one fixed price sits between the two. A card's
+  value is its rarity value, at least 30% of its price for Legends
+  (400–800), and at most 60% of its event pack for event cards
+  (900–1,800); duplicates from packs pay this value, so a duplicate 120
+  event card pays 1,800 coins. The cheapest listing always costs more than
+  a sale pays, so buying and selling cannot make coins, and selling a
+  whole Standard pack returns about 260 coins on average, less than its
+  300 price. Challenge prizes (each event's headline card) cannot be
+  bought or sold; cards in a squad cannot be sold; a club keeps at least
+  eleven cards.
+- **Play styles (user requests, 2026-12-05 and 2026-12-06).** The user
+  asked for “playstyles for the cards”, then to “add playstyles like
+  trickster, and more”. Twenty-three original styles are worked out from
+  each card's stats and position, so no card data was added: Finisher,
+  Dribbler, Playmaker, Rapid, Dead Ball, Long Range, Aerial, Crosser, Ball
+  Winner, Engine, Leader, Spot-Kick, Trickster, Poacher, Clutch, Enforcer,
+  Interceptor, Technician, and, for keepers, Shot Stopper, Penalty Saver,
+  Commander, Sweeper Keeper, and Distributor. A card keeps its three
+  strongest (Legends have about three, Epics two, Rares under one, Commons
+  almost none), and the named free-kick takers rank first for Dead Ball.
+  Each score is capped, so a new style does not push out an older one a
+  card is clearly known for (Messi stays Dribbler, Rapid, Dead Ball;
+  Neymar gains Trickster). Every style is on at least 10 base cards and
+  under a quarter of them. Event cards have their base card's styles as
+  plus styles, with 1.6 times the effect and gold badges. Each style
   changes one thing in the match model: Finisher scores more open chances,
-  Rapid breaks clear for one-on-ones, Dribbler and Playmaker keep moves alive, Dead Ball
-  takes and scores more free kicks, Long Range and Aerial score more long
-  shots and headers, Crosser sets up more headers, Ball Winner wins the ball
-  more, Engine helps midfield after 70 minutes, Leader lifts a side that is
-  behind, Spot-Kick and Penalty Saver change penalties (shootouts too), Shot
-  Stopper saves more, and Commander stops more headers. Card faces show the
+  Rapid breaks clear for one-on-ones, Dribbler and Playmaker keep moves
+  alive, Dead Ball takes and scores more free kicks, Long Range and Aerial
+  score more long shots and headers, Crosser sets up more headers, Ball
+  Winner wins the ball more, Engine helps midfield after 70 minutes,
+  Leader lifts a side that is behind, Spot-Kick and Penalty Saver change
+  penalties (shootouts too), Shot Stopper saves more, and Commander stops
+  more headers. Of the new ones, Trickster draws more fouls in shooting
+  range (more free kicks and penalties), Poacher gets more of the open-play
+  shots, Clutch finishes better after 80 minutes and in shootouts, Enforcer
+  wins the ball more but is booked more, Interceptor cuts out longer
+  moves, Technician links play and keeps the ball, Sweeper Keeper stops
+  breakaways, and Distributor adds a little midfield. Card faces show the
   badges (hidden on cards under 80 pixels wide, where they would be
   unreadable); the detail sheet lists each style with what it does.
 - **Match detail (user request, 2026-12-05).** The user asked to “add more
@@ -441,9 +477,10 @@ football players that depend on the team, era, and nation.”
   and a win; down for bookings, goals conceded, and a loss). Each card keeps
   games, goals, and assists for the club, shown in its detail sheet, and the
   record adds goals for and against. Tuned in simulation (600 matches per
-  level): 2.4 goals a match between sides rated 76, 2.8 at 86, and 3.4 at 95
-  (2.2, 3.0, and 3.8 before), about 14 shots, 3.5 corners, 2.4 fouls, and
-  1.1 yellow cards; penalties go in about three times in four.
+  level, rerun with the 23 play styles): 2.4 goals a match between sides
+  rated 76, 2.8 at 86, and 3.7 at 95 (2.2, 3.0, and 3.8 before match
+  detail), about 14.5 shots, 3.5 corners, 2.4 to 3.0 fouls, and 1.1 to 1.5
+  yellow cards; penalties go in 70% to 85% of the time, rising with rating.
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
   to 24 characters, spaces trimmed and collapsed), a formation, and an XI.
@@ -568,8 +605,9 @@ football players that depend on the team, era, and nation.”
   validation is dropped), trophies, and event progress; version 5 added named
   squads and the active one (an older save gets one squad, “My XI”; the
   saved formation and XI stay the active squad's working copy); version 6
-  added the transfer market (the twelve listings and the transfer list with
-  its bids; listings that fail validation are drawn again), each card's
+  added the transfer market (the listings; listings that fail validation are
+  drawn again; the transfer list that early version 6 saves kept for bids is
+  dropped, and its players simply stay owned), each card's
   games, goals, and assists, and goals for and against. Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad

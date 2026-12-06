@@ -181,6 +181,22 @@
     bundesliga: '<path d="M12 1.6c1.6 1.3 2.2 2.8 1.6 4.3 1.6-.6 3 .1 3.4 1.6-1.2.4-1.8 1.3-1.6 2.4 1.6-.5 3 .3 3.3 1.8-1.4.4-2.2 1.3-2 2.6 1.3.1 2 .9 2 2-2.4.8-4.8.3-6.6-1.2L12 22.4l-.1-6.4c-1.8 1.5-4.2 2-6.6 1.2 0-1.1.7-1.9 2-2-.2-1.3-.6-2.2-2-2.6.3-1.5 1.7-2.3 3.3-1.8.2-1.1-.4-2-1.6-2.4.4-1.5 1.8-2.2 3.4-1.6C9.8 4.4 10.4 2.9 12 1.6z"/><path d="M12 5v16M12 10.5l2.6-1.8M12 10.5 9.4 8.7M12 14.2l3-1.8M12 14.2l-3-1.8" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.1"/>',
     ligue1: '<path d="m12 .8 1 5.2h-2z"/><path d="M10.2 6h3.6v1.3h-3.6zM8.6 12.3h6.8v1.5H8.6z"/><path d="M10.6 7.3h2.8l1 5h-4.8zM9.2 13.8h5.6l4 8.6h-3.4c-.6-2.6-1.8-4-3.4-4s-2.8 1.4-3.4 4H5.2z"/><path d="M5 22.4h14v.8H5z" fill-opacity=".6"/>'
   });
+  // The fifth wave: a ball with two curling arrows, a ball over rising
+  // chevrons, a crosshair, two facing shields, a bridge with two towers, a
+  // clock face, a worker bee, a stadium bowl with floodlights, a stepped
+  // terrace, and three towers.
+  Object.assign(eventPaths, {
+    tricksters: '<circle cx="12" cy="12" r="4.4"/><path d="M3.2 10.4C4 5.6 8.6 2.6 13.6 3.4M20.8 13.6c-.8 4.8-5.4 7.8-10.4 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m13 .9 4 2.7-4.2 2.3zM11 23.1l-4-2.7 4.2-2.3z"/>',
+    aerial: '<circle cx="12" cy="4.6" r="3.4"/><path d="m12 9.6 9 7.2-2.2 2.6L12 14l-6.8 5.4L3 16.8z"/><path d="m12 15.6 7 5.6-1.6 1.9-5.4-4.3-5.4 4.3L5 21.2z" fill-opacity=".6"/>',
+    snipers: '<path fill-rule="evenodd" d="M12 2.6a9.4 9.4 0 1 1 0 18.8 9.4 9.4 0 0 1 0-18.8zm0 2.2a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4z"/><path d="M11 .6h2v6h-2zM11 17.4h2v6h-2zM.6 11h6v2h-6zM17.4 11h6v2h-6z"/><circle cx="12" cy="12" r="2"/>',
+    clasico: '<path d="M1.8 4.6 10.6 3v9.4c0 4.6-3.4 7.6-4.4 8.6-1-1-4.4-4-4.4-8.6z"/><path d="M22.2 4.6 13.4 3v9.4c0 4.6 3.4 7.6 4.4 8.6 1-1 4.4-4 4.4-8.6z" fill-opacity=".6"/><path d="m12 18.6 1.2 2.2L12 23l-1.2-2.2z"/>',
+    chelsea: '<path d="M3 5.2 6 2l3 3.2v3.4H3zM15 5.2 18 2l3 3.2v3.4h-6z"/><path d="M1 8.6h22V11H1zM2 11h2.4v10H2zM19.6 11H22v10h-2.4z"/><path d="M4.4 11h15.2v3.4c-2.2-1.8-4.8-2.6-7.6-2.6s-5.4.8-7.6 2.6z" fill-opacity=".7"/><path d="M1 21h22v1.6H1z" fill-opacity=".5"/>',
+    arsenal: '<path fill-rule="evenodd" d="M12 1.6a10.4 10.4 0 1 1 0 20.8 10.4 10.4 0 0 1 0-20.8zm0 2.4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"/><path d="M11 5.6h2V12h-2zM11.3 12.9l4.6 2.8 1-1.7-4.6-2.8z"/><circle cx="12" cy="12" r="1.6"/>',
+    city: '<ellipse cx="7.4" cy="8" rx="4.6" ry="3.2" transform="rotate(-30 7.4 8)" fill-opacity=".55"/><ellipse cx="16.6" cy="8" rx="4.6" ry="3.2" transform="rotate(30 16.6 8)" fill-opacity=".55"/><ellipse cx="12" cy="15" rx="5" ry="6.6"/><path d="M7.2 13h9.6v1.8H7.2zM7.4 16.6h9.2v1.8H7.4z" fill="#ffffff" fill-opacity=".5"/><circle cx="12" cy="7.2" r="2.6"/><path d="M12 21.6 11 23.4h2z"/>',
+    psg: '<path d="M2.6 1h2.6v1.8H2.6zM18.8 1h2.6v1.8h-2.6zM3.4 2.8h1v5h-1zM19.6 2.8h1v5h-1z"/><path d="M12 6C5.9 6 1 9.2 1 13.2v2.6C1 19.6 5.9 22.6 12 22.6s11-3 11-6.8v-2.6C23 9.2 18.1 6 12 6z"/><ellipse cx="12" cy="13" rx="7.6" ry="4.4" fill="#ffffff" fill-opacity=".4"/><path d="M12 8.6v8.8M4.4 13h15.2" stroke="#ffffff" stroke-opacity=".55" stroke-width="1"/>',
+    dortmund: '<path d="M1 22.4h22V19H1zM3 18h18v-3.4H3zM5 13.6h14v-3.4H5zM7 9.2h10V5.8H7z"/><circle cx="9" cy="3.8" r="1.3"/><circle cx="12" cy="3.8" r="1.3"/><circle cx="15" cy="3.8" r="1.3"/>',
+    giants: '<path d="M1.6 11h5.6v11.4H1.6zM1.6 9.2h1.6V11H1.6zM3.6 9.2h1.6V11H3.6zM5.6 9.2h1.6V11H5.6zM16.8 11h5.6v11.4h-5.6zM16.8 9.2h1.6V11h-1.6zM18.8 9.2h1.6V11h-1.6zM20.8 9.2h1.6V11h-1.6z" fill-opacity=".7"/><path d="M8.6 6h6.8v16.4H8.6zM8.6 4.2h1.6V6H8.6zM11.2 4.2h1.6V6h-1.6zM13.8 4.2h1.6V6h-1.6z"/><path d="M10.6 22.4v-3.6a1.4 1.4 0 0 1 2.8 0v3.6z" fill="#ffffff" fill-opacity=".5"/>'
+  });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Play-style icons: original line drawings on a 24 by 24 grid.
   const stylePaths = {
@@ -198,7 +214,15 @@
     spotkick: '<path d="M3 13V5h18v8"/><path d="M8 5v8M12 5v8M16 5v8" stroke-width="1" opacity=".6"/><circle cx="12" cy="19" r="2.5"/>',
     shotstopper: '<path d="M7 21v-5l-2.6-3.4a1.4 1.4 0 0 1 2.2-1.8L8 12V5.5a1.3 1.3 0 0 1 2.6 0V11V4.3a1.3 1.3 0 0 1 2.6 0V11V5.3a1.3 1.3 0 0 1 2.6 0V12V7.8a1.3 1.3 0 0 1 2.6 0V15c0 3.5-2.4 6-5.6 6Z"/>',
     spotsaver: '<path d="M3 14V5h18v9"/><path d="m9 7.5 6 5m0-5-6 5"/><circle cx="12" cy="19.5" r="2"/>',
-    commander: '<path d="M3 10v4h4l9 5V5l-9 5Z"/><path d="M19 9c1.2 1.9 1.2 4.1 0 6"/>'
+    commander: '<path d="M3 10v4h4l9 5V5l-9 5Z"/><path d="M19 9c1.2 1.9 1.2 4.1 0 6"/>',
+    trickster: '<path d="M4 17c2-6 6-6 7-3s-2 5-3 2 2-9 9-9"/><path d="m14 4 3 3-3 3"/>',
+    poacher: '<path d="M3 4h18v12H3z"/><path d="M8 4v5h8V4"/><circle cx="12" cy="12.5" r="1.8" fill="currentColor"/>',
+    clutch: '<circle cx="12" cy="14" r="7"/><path d="M12 14v-4M10 3h4M12 3v4M18 6l1.5-1.5"/>',
+    enforcer: '<path d="m3 6 6 6-6 6M21 6l-6 6 6 6"/><path d="M12 3v4M12 17v4"/>',
+    interceptor: '<path d="M2 12h7"/><path d="m6 9 3 3-3 3"/><path d="M13 4v16"/><path d="M17 12h5" stroke-dasharray="1.5 2"/>',
+    technician: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+    sweeper: '<path d="M4 9V4h16v5"/><path d="M12 7v13m-4-4 4 4 4-4"/>',
+    distributor: '<circle cx="12" cy="19" r="2.5"/><path d="M12 16V5M10.5 16.5 4 9M13.5 16.5 20 9"/><path d="m9 6 3-3 3 3"/>'
   };
   const styleIcon = (id, extra = '') => `<svg class="fc-style-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${stylePaths[id]}</svg>`;
   const styleNames = card => L.stylesOf(card).map(style => L.playStyleById[style.id].name + (style.plus ? '+' : ''));
@@ -231,7 +255,11 @@
     goats: ['#ffcf3f', '#1a1200', '#fff6cf', 'sparkle'], ballon: ['#f0c24b', '#3a0d16', '#ffe9a8', 'glow'], freekick: ['#3ddc84', '#05220f', '#eafff1', 'stripes'],
     magicians: ['#7c4dff', '#0d0626', '#ffd86b', 'holo'], stars: ['#00e0ff', '#0a0f2c', '#e0fbff', 'carbon'], premier: ['#d62246', '#14081f', '#ffe3ea', 'glow'],
     laliga: ['#ff5a1f', '#25060a', '#ffe0b8', 'stripes'], seriea: ['#1e88e5', '#04122a', '#d7ecff', 'metal'], bundesliga: ['#e10600', '#111111', '#ffd43b', 'carbon'],
-    ligue1: ['#3a6dff', '#060d24', '#ffffff', 'bars']
+    ligue1: ['#3a6dff', '#060d24', '#ffffff', 'bars'],
+    tricksters: ['#ff7a2f', '#1c0b2e', '#ffe3c9', 'sparkle'], aerial: ['#6ec8ff', '#0b1636', '#eaf7ff', 'glow'], snipers: ['#ff3b30', '#0d0d10', '#ffe0dc', 'metal'],
+    clasico: ['#c9a227', '#1a0f3a', '#fff4d0', 'holo'], chelsea: ['#2a5bea', '#061033', '#e6edff', 'glow'], arsenal: ['#e8202a', '#14213d', '#ffffff', 'sparkle'],
+    city: ['#6cabdd', '#0b1f33', '#ffffff', 'holo'], psg: ['#e3263b', '#071038', '#ffffff', 'bars'], dortmund: ['#fde100', '#0c0c0c', '#fffbd0', 'glow'],
+    giants: ['#d81e2c', '#0a2a3f', '#ffffff', 'stripes']
   };
   // Events are shown in these groups, in this order.
   const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
@@ -301,7 +329,7 @@
     const xi = lineup.map(card => card.id);
     return {
       v: 6, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
-      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, market: { items: L.marketListings(Math.random), listed: [] }
+      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, market: { items: L.marketListings(Math.random) }
     };
   }
   function load() {
@@ -353,8 +381,9 @@
     }
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
     // Version 6 added the transfer market and club stats for each card
-    // (games, goals, assists). Listings that do not check out are drawn again;
-    // a listed card must be owned, tradeable, and in no squad.
+    // (games, goals, assists). Listings that do not check out are drawn again.
+    // Early version 6 saves also kept a transfer list for bids; selling is
+    // direct now, so that list is dropped and its players simply stay owned.
     const stats = Object.fromEntries(Object.entries(raw.stats && typeof raw.stats === 'object' ? raw.stats : {})
       .filter(([id, line]) => ownedSet.has(id) && Array.isArray(line) && line.length === 3 && line.every(n => Number.isInteger(n) && n >= 0))
       .map(([id, line]) => [id, line.map(n => Math.min(n, 99999))]));
@@ -362,17 +391,12 @@
     let items = (Array.isArray(raw.market?.items) ? raw.market.items : []).filter(item => item && L.tradeable(L.byId[item.id]) && !seen.has(item.id) && seen.add(item.id)
       && Number.isFinite(item.r) && item.r >= .8 && item.r <= 1.05).slice(0, L.market.size).map(item => ({ id: item.id, r: item.r }));
     if (!items.length) items = L.marketListings(Math.random);
-    const locked = new Set(squads.flatMap(squad => squad.xi).filter(Boolean)), listedIds = new Set();
-    const offerOk = offer => offer && typeof offer === 'object' && L.teams.includes(offer.club) && Number.isInteger(offer.price) && offer.price > 0 && offer.price <= 1e6;
-    const listed = (Array.isArray(raw.market?.listed) ? raw.market.listed : []).filter(entry => entry && ownedSet.has(entry.id) && L.tradeable(L.byId[entry.id])
-      && !locked.has(entry.id) && !listedIds.has(entry.id) && listedIds.add(entry.id)).slice(0, L.market.listMax)
-      .map(entry => ({ id: entry.id, offer: offerOk(entry.offer) ? { club: entry.offer.club, price: entry.offer.price } : null }));
     return {
       v: 6, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
       coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record: { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l), gf: count(raw.record?.gf), ga: count(raw.record?.ga) }, packs: count(raw.packs),
-      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, market: { items, listed }
+      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, market: { items }
     };
   }
   // A saved cup is used only if every part of it checks out; otherwise it is dropped.
@@ -412,18 +436,15 @@
   const lineup = () => save.xi.map(id => id ? cardOf(id) : null);
   const myRating = () => L.rate(lineup(), save.formation);
   const squadName = () => save.squads[save.active].name;
-  // Cards in any squad (the working XI included) stay out of dissolving.
+  // Cards in any squad (the working XI included) stay out of dissolving and selling.
   const inSquads = () => new Set([...save.xi, ...save.squads.flatMap(squad => squad.xi)].filter(Boolean));
-  // Cards on the transfer list stay out of squads, dissolving, and evolving.
-  const listedIds = () => new Set(save.market.listed.map(entry => entry.id));
-  const lockedIds = () => new Set([...inSquads(), ...listedIds()]);
 
   let view = 'packs', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
   let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
-  let marketMode = 'buy', marketQuery = '', marketEvents = false;
+  let marketMode = 'buy', marketQuery = '', marketEvents = false, marketGroup = 'ALL';
   let playMode = 'friendly', cupEra = '70s', eventOpen = null, rewardQueue = [], rewardReturn = null, progressNotes = [];
   const takeNotes = () => { const text = progressNotes.length ? ' Objective complete: ' + progressNotes.join('; ') + '.' : ''; progressNotes = []; return text; };
     const ui = OG.createUI({ restart, togglePause });
@@ -705,8 +726,7 @@
   }
   function pickerSheet() {
     const pos = L.formations[save.formation][picker.slot][0], cards = lineup();
-    const listed = listedIds();
-    let list = save.owned.filter(id => !listed.has(id)).map(cardOf);
+    let list = save.owned.map(cardOf);
     if (picker.fitsOnly) list = list.filter(card => L.fit(card.pos, pos) !== 'off');
     list.sort((a, b) => b.ovr * L.fitMultiplier(b.pos, pos) - a.ovr * L.fitMultiplier(a.pos, pos) || b.ovr - a.ovr);
     const shown = list.slice(0, 150);
@@ -768,7 +788,7 @@
           <p class="fc-note">${owned.has(target.id) ? `You already have ${esc(target.club)} ${esc(target.name)}.` : xp < evo.xpNeeded ? `${evo.xpNeeded - xp} more XP needed. Players earn XP in your XI.` : affordable ? 'Ready to evolve.' : `${evo.cost - save.essence} more essence needed.`}</p>`;
       }
       const dissolveHTML = inSquads().has(card.id) ? `<p class="fc-note">Players in a squad cannot be dissolved.${inXI ? '' : ' This one is in another of your squads.'}</p>`
-        : listedIds().has(card.id) ? '' : `<button type="button" class="fc-dissolve" data-action="dissolve" data-value="${card.id}" data-key="dissolve" ${owned.size <= 11 ? 'disabled' : ''}>Dissolve · +${L.essence[card.rarity].dissolve} ${gemIcon}</button>`;
+        : `<button type="button" class="fc-dissolve" data-action="dissolve" data-value="${card.id}" data-key="dissolve" ${owned.size <= 11 ? 'disabled' : ''}>Dissolve · +${L.essence[card.rarity].dissolve} ${gemIcon}</button>`;
       actionsHTML = `<div class="fc-detail-actions"><div class="fc-evo"><p><b>Career</b><span>${evo ? `XP ${Math.min(xp, evo.xpNeeded)} / ${evo.xpNeeded}` : ''}</span></p>${careerPath(card)}${evolveHTML}</div>${marketBlock(card, have)}${dissolveHTML}</div>`;
     }
     const from = evolvedFrom && flash === card.id ? `<p class="fc-evolved-from">Evolved from ${esc(evolvedFrom.club)} ${esc(evolvedFrom.name)} · ${evolvedFrom.ovr}</p>` : '';
@@ -897,14 +917,14 @@
       ${missing.length > shown.length ? `<p class="fc-empty">Showing the best ${shown.length} of ${missing.length} missing cards. Pick an era or a nation to see more.</p>` : ''}`;
   }
   function dissolveList() {
-    const inXI = lockedIds();
+    const inXI = inSquads();
     const spares = save.owned.filter(id => !inXI.has(id) && !L.byId[id].special).map(cardOf).sort((a, b) => a.ovr - b.ovr || a.name.localeCompare(b.name));
     const commons = spares.filter(card => card.rarity === 'common');
     const bulk = commons.length > 1 && owned.size - commons.length >= 11
       ? `<button type="button" class="fc-bulk" data-action="dissolve-commons" data-key="dissolve-commons">Dissolve all ${commons.length} spare Commons · +${commons.length * L.essence.common.dissolve} ${gemIcon}</button>` : '';
     const rows = spares.map(card => labRow(card, `<button type="button" class="fc-lab-action" data-action="dissolve" data-value="${card.id}" data-key="dissolve-${card.id}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Dissolve ${esc(card.name)} for ${L.essence[L.byId[card.id].rarity].dissolve} essence">Dissolve<small>+${L.essence[L.byId[card.id].rarity].dissolve} ${gemIcon}</small></button>`,
       `${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}`)).join('');
-    return `<p class="fc-lab-note">Dissolving removes a card from your album for essence. Players in any of your squads, or on your transfer list, are kept.</p>${bulk}
+    return `<p class="fc-lab-note">Dissolving removes a card from your album for essence. Players in any of your squads are kept.</p>${bulk}
       <div class="fc-lab-list">${rows || '<p class="fc-empty">No spare cards. Everyone you own is in one of your squads.</p>'}</div>`;
   }
   // Destructive Lab actions need a second tap within four seconds.
@@ -917,7 +937,7 @@
     armTimer = setTimeout(() => { armed = null; render(); }, 4000);
   }
   function dissolve(ids) {
-    const locked = lockedIds(), keep = ids.filter(id => owned.has(id) && !locked.has(id) && !L.byId[id].special);
+    const locked = inSquads(), keep = ids.filter(id => owned.has(id) && !locked.has(id) && !L.byId[id].special);
     if (!keep.length || owned.size - keep.length < 11) return;
     const gained = keep.reduce((sum, id) => sum + L.essence[L.byId[id].rarity].dissolve, 0);
     keep.forEach(id => { owned.delete(id); delete save.xp[id]; });
@@ -953,7 +973,6 @@
     save.owned = save.owned.map(other => other === id ? target.id : other);
     save.xi = save.xi.map(other => other === id ? target.id : other);
     save.squads.forEach(squad => { squad.xi = squad.xi.map(other => other === id ? target.id : other); });
-    save.market.listed = save.market.listed.filter(entry => entry.id !== id);
     if (save.stats[id]) { save.stats[target.id] = save.stats[id]; delete save.stats[id]; }
     delete save.xp[id];
     if (xp > evo.xpNeeded) save.xp[target.id] = xp - evo.xpNeeded;
@@ -969,42 +988,51 @@
     ui.announce(`${card.club} ${card.name} evolved into ${target.club} ${target.name}, rated ${target.ovr}.${completed.length ? ` Set complete: +${L.setBonus * completed.length} coins.` : ''}${takeNotes()}`);
   }
 
-  // ---- Transfer market: buy listed or searched players; list or sell your own ----
+  // ---- Transfer market: buy listed or searched players, and sell your own ----
   const coinsText = n => n.toLocaleString('en');
   const rowOvr = card => `<span class="fc-row-ovr rarity-${card.rarity}${card.special ? ` special special-${card.special}` : ''}" aria-hidden="true">${card.ovr}<i>${card.special ? eventIcon(card.special) : L.rarityInfo[card.rarity].gem}</i></span>`;
   const rowText = card => `${flag(card.nation)} ${card.pos} · ${L.eraLabel(card.era)} · ${esc(card.club)}${card.special ? ` · ${esc(L.eventById[card.special].name)}` : ''}`;
   function marketRow(card, action, text = rowText(card)) {
-    return `<div class="fc-lab-row${action.includes('fc-market-acts') ? ' has-acts' : ''}"><button type="button" class="fc-lab-card" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">
+    return `<div class="fc-lab-row"><button type="button" class="fc-lab-card" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">
       ${rowOvr(card)}<span class="fc-row-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
       <span class="fc-row-main" aria-hidden="true"><b>${esc(card.name)}</b><span>${text}</span></span></button>${action}</div>`;
   }
-  // A card can be sold if it is owned, tradeable, in no squad, and not listed already.
-  const canSell = card => owned.has(card.id) && L.tradeable(card) && !lockedIds().has(card.id);
+  // Position chips narrow listings, search, and your players to sell.
+  const marketGroups = [['ALL', 'All', 'All positions'], ['GK', 'GK', 'Goalkeepers'], ['DEF', 'DEF', 'Defenders'], ['MID', 'MID', 'Midfielders'], ['ATT', 'ATT', 'Attackers']];
+  const inGroup = card => marketGroup === 'ALL' || L.positionGroups[marketGroup].includes(card.pos);
+  const groupName = () => marketGroups.find(([id]) => id === marketGroup)[2].toLowerCase();
+  // A card can be sold if it is owned, tradeable, and in none of your squads.
+  const canSell = card => owned.has(card.id) && L.tradeable(card) && !inSquads().has(card.id);
+  const sellButton = (card, key, label) => `<button type="button" class="${label ? 'fc-dissolve' : 'fc-lab-action'}" data-action="sell" data-value="${card.id}" data-key="${key}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Sell ${esc(card.name)} for ${L.salePrice(card)} coins">${label || `Sell<small>${coinsText(L.salePrice(card))}</small>`}</button>`;
   function marketView() {
     const modes = [['buy', 'Buy'], ['sell', 'Sell']].map(([id, label]) => `<button type="button" data-action="market-mode" data-value="${id}" data-key="market-mode-${id}" aria-pressed="${marketMode === id}">${label}</button>`).join('');
-    const head = marketMode === 'sell' ? `Transfer list <b>${save.market.listed.length}</b>/${L.market.listMax}` : `<b>${save.market.items.length}</b> players for sale`;
-    return `<div class="fc-lab fc-market"><div class="fc-lab-head"><p class="fc-essence">${head}</p><div class="fc-seg" role="group" aria-label="Market">${modes}</div></div>${marketMode === 'sell' ? sellView() : buyView()}</div>`;
+    const head = marketMode === 'sell' ? `Sell for <b>${Math.round(L.market.sale * 100)}%</b> of value` : `<b>${save.market.items.length}</b> players for sale`;
+    const groups = marketGroups.map(([id, label, name]) => chip('market-group', id, label, marketGroup === id, name)).join('');
+    return `<div class="fc-lab fc-market"><div class="fc-lab-head"><p class="fc-essence">${head}</p><div class="fc-seg" role="group" aria-label="Market">${modes}</div></div>
+      <div class="fc-chips fc-market-groups" role="group" aria-label="Position">${groups}</div>${marketMode === 'sell' ? sellView() : buyView()}</div>`;
   }
   function buyView() {
     const tiles = save.market.items.map((item, i) => {
       const card = cardOf(item.id), price = L.listingPrice(item), have = owned.has(card.id), deal = item.r <= .88;
+      if (!inGroup(card)) return '';
       return `<div class="fc-listing${have ? ' is-owned' : ''}"><button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>
         ${deal && !have ? '<span class="fc-listing-tag" aria-hidden="true">Bargain</span>' : ''}
         <button type="button" class="fc-buy${have ? '' : ' primary'}" data-action="buy" data-value="${i}" data-key="buy-${i}" ${have || save.coins < price ? 'disabled' : ''} aria-label="${have ? `${esc(card.name)}: already in your club` : `Buy ${esc(card.name)} for ${price} coins${deal ? ', a bargain' : ''}`}">${have ? 'Owned' : coinsText(price)}</button></div>`;
     }).join('');
     const scopes = [['0', 'All players'], ['1', 'Event cards']].map(([value, label]) => `<button type="button" data-action="market-events" data-value="${value}" data-key="market-events-${value}" aria-pressed="${marketEvents === (value === '1')}">${label}</button>`).join('');
-    return `<div class="fc-market-bar"><p class="fc-lab-note">New players arrive after every match. Event cards are on sale too.</p>
+    return `<div class="fc-market-bar"><p class="fc-lab-note">Tap a price to buy. New players arrive after every match, event cards among them.</p>
         <button type="button" data-action="market-refresh" data-key="market-refresh" ${save.coins >= L.market.refresh ? '' : 'disabled'}>New list · ${L.market.refresh}</button></div>
-      <div class="fc-listings">${tiles}</div>
+      ${tiles ? `<div class="fc-listings">${tiles}</div>` : `<p class="fc-empty">No ${groupName()} in this list. Search below, or get a new list.</p>`}
       <div class="fc-market-search"><label for="fc-market-search">Search every player</label>
         <input id="fc-market-search" type="search" value="${esc(marketQuery)}" placeholder="Player, club, nation, or event" data-key="market-search" autocomplete="off" spellcheck="false">
         <div class="fc-seg" role="group" aria-label="Search in">${scopes}</div></div>
-      <p class="fc-lab-note">A player you search for costs 10% more than a listing.</p>
+      <p class="fc-lab-note">Players you search for cost 10% more than a listing.</p>
       <div id="fc-market-results" class="fc-lab-list">${marketResults()}</div>`;
   }
   function marketResults() {
-    const list = L.marketSearch(marketQuery, { events: marketEvents, limit: 30 });
-    if (!list.length) return `<p class="fc-empty">${marketQuery.trim().length < 2 && !marketEvents ? 'Type two letters or more.' : 'No players found.'}</p>`;
+    const group = marketGroup === 'ALL' ? null : marketGroup;
+    const list = L.marketSearch(marketQuery, { events: marketEvents, group });
+    if (!list.length) return `<p class="fc-empty">${marketQuery.trim().length < 2 && !marketEvents && !group ? 'Type two letters or more, or pick a position.' : 'No players found.'}</p>`;
     return list.map(card => {
       const price = L.buyNowPrice(card);
       return marketRow(card, owned.has(card.id) ? '<span class="fc-lab-tag">Owned</span>'
@@ -1012,24 +1040,11 @@
     }).join('');
   }
   function sellView() {
-    const full = save.market.listed.length >= L.market.listMax;
-    const listed = save.market.listed.map(entry => {
-      const card = cardOf(entry.id), offer = entry.offer;
-      const accept = offer ? `<button type="button" class="fc-lab-action is-ready" data-action="accept" data-value="${card.id}" data-key="accept-${card.id}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Accept ${offer.price} coins from ${esc(offer.club)} for ${esc(card.name)}">Accept<small>${coinsText(offer.price)}</small></button>` : '';
-      return marketRow(card, `<span class="fc-market-acts">${accept}<button type="button" class="fc-lab-action" data-action="unlist" data-value="${card.id}" data-key="unlist-${card.id}" aria-label="Take ${esc(card.name)} off the transfer list">Remove</button></span>`,
-        offer ? `Bid from ${esc(offer.club)}: <b>${coinsText(offer.price)}</b>` : `Value ${coinsText(L.sellValue(card))} · waiting for bids`);
-    }).join('');
-    const spares = save.owned.map(cardOf).filter(canSell).sort((a, b) => L.sellValue(b) - L.sellValue(a) || b.ovr - a.ovr), shown = spares.slice(0, 80);
-    const rows = shown.map(card => {
-      const quick = L.quickSale(card);
-      return marketRow(card, `<span class="fc-market-acts"><button type="button" class="fc-lab-action" data-action="list" data-value="${card.id}" data-key="list-${card.id}" ${full ? 'disabled' : ''} aria-label="Put ${esc(card.name)} on the transfer list">List</button>
-        <button type="button" class="fc-lab-action" data-action="sell" data-value="${card.id}" data-key="sell-${card.id}" ${owned.size <= 11 ? 'disabled' : ''} aria-label="Sell ${esc(card.name)} now for ${quick} coins">Sell<small>${coinsText(quick)}</small></button></span>`,
-        `${card.pos} · ${L.eraLabel(card.era)} · value ${coinsText(L.sellValue(card))}`);
-    }).join('');
-    return `<p class="fc-lab-note">Clubs bid for listed players after most matches, up to 1.6 times a card's value. Selling now pays three quarters of its value.</p>
-      <div class="fc-lab-list fc-transfer-list">${listed || '<p class="fc-empty">Nobody listed. List up to five players below.</p>'}</div>
-      <p class="fc-market-sub">Your players</p>
-      <div class="fc-lab-list">${rows || '<p class="fc-empty">No players to sell. Players in your squads stay, and challenge prizes cannot be sold.</p>'}</div>
+    const spares = save.owned.map(cardOf).filter(card => canSell(card) && inGroup(card)).sort((a, b) => L.salePrice(b) - L.salePrice(a) || b.ovr - a.ovr), shown = spares.slice(0, 120);
+    const rows = shown.map(card => marketRow(card, sellButton(card, `sell-${card.id}`), `${card.pos} · ${L.eraLabel(card.era)} · value ${coinsText(L.sellValue(card))}`)).join('');
+    const none = marketGroup === 'ALL' ? 'No spare players to sell yet. Challenge prizes cannot be sold.' : `No spare ${groupName()} to sell.`;
+    return `<p class="fc-lab-note">Sell any spare player straight away: tap Sell, then tap again to confirm. Players in your squads stay, and you keep at least eleven.</p>
+      <div class="fc-lab-list">${rows || `<p class="fc-empty">${none}</p>`}</div>
       ${spares.length > shown.length ? `<p class="fc-empty">Showing the ${shown.length} most valuable of ${spares.length}.</p>` : ''}`;
   }
   // Buying from a listing (by its place) or from search (by card id).
@@ -1049,48 +1064,21 @@
   function removeCard(id) {
     owned.delete(id);
     save.owned = save.owned.filter(other => other !== id);
-    save.market.listed = save.market.listed.filter(entry => entry.id !== id);
     delete save.xp[id];
     delete save.stats[id];
     if (detail === id) detail = null;
   }
+  // Selling is direct: the coins arrive at once.
   function sellNow(id) {
     const card = cardOf(id);
     if (!card || !canSell(card) || owned.size <= 11) return;
-    const coins = L.quickSale(card);
+    const coins = L.salePrice(card), fromSheet = detail === id;
     save.coins += coins;
     removeCard(id);
     persist();
-    OGAudio.play('move');
-    render();
-    ui.announce(`${card.name} sold for ${coins} coins.`);
-  }
-  function listCard(id) {
-    const card = cardOf(id);
-    if (!card || !canSell(card) || save.market.listed.length >= L.market.listMax) return;
-    save.market.listed.push({ id, offer: null });
-    persist();
-    OGAudio.play('move');
-    render(detail ? 'unlist' : `unlist-${id}`);
-    ui.announce(`${card.name} is on your transfer list. Clubs bid after matches.`);
-  }
-  function unlist(id) {
-    if (!save.market.listed.some(entry => entry.id === id)) return;
-    save.market.listed = save.market.listed.filter(entry => entry.id !== id);
-    persist();
-    render(detail ? 'list' : `list-${id}`);
-    ui.announce(`${cardOf(id).name} is off the transfer list.`);
-  }
-  function acceptOffer(id) {
-    const entry = save.market.listed.find(other => other.id === id), card = cardOf(id);
-    if (!entry?.offer || !owned.has(id) || owned.size <= 11) return;
-    const { club, price } = entry.offer;
-    save.coins += price;
-    removeCard(id);
-    persist();
     OGAudio.play('success');
-    render();
-    ui.announce(`${card.name} sold to ${club} for ${price} coins.`);
+    render(fromSheet ? null : 'market-mode-sell');
+    ui.announce(`${card.name} sold for ${coins} coins.`);
   }
   function refreshMarket() {
     if (save.coins < L.market.refresh) return;
@@ -1101,22 +1089,17 @@
     render('market-refresh');
     ui.announce(`${save.market.items.length} new players for sale.`);
   }
-  // The detail sheet's market part: buy, list, or sell this card.
+  // The detail sheet's market part: buy or sell this card.
   function marketBlock(card, have) {
     if (!L.tradeable(card)) return '<p class="fc-note">Challenge prize: it cannot be bought or sold.</p>';
     if (!have) {
       const price = L.buyNowPrice(card), afford = save.coins >= price;
       return `<button type="button" class="${afford ? 'primary' : ''}" data-action="buy-now" data-value="${card.id}" data-key="buy-now" ${afford ? '' : 'disabled'} aria-label="Buy for ${price} coins${afford ? '' : `, ${price - save.coins} more coins needed`}">Buy · ${coinsText(price)}</button>`;
     }
-    const value = L.sellValue(card), entry = save.market.listed.find(other => other.id === card.id);
-    if (entry) {
-      return `<p class="fc-note">On your transfer list${entry.offer ? `: ${esc(entry.offer.club)} bid ${coinsText(entry.offer.price)} coins.` : '. Clubs bid after matches.'}</p>
-        <div class="fc-market-buttons">${entry.offer ? `<button type="button" class="primary" data-action="accept" data-value="${card.id}" data-key="accept" ${owned.size <= 11 ? 'disabled' : ''}>Accept · ${coinsText(entry.offer.price)}</button>` : ''}<button type="button" data-action="unlist" data-value="${card.id}" data-key="unlist">Take off the list</button></div>`;
-    }
+    const value = L.sellValue(card);
     if (inSquads().has(card.id)) return `<p class="fc-note">Value ${coinsText(value)} coins. Players in a squad cannot be sold.</p>`;
-    return `<p class="fc-note">Value ${coinsText(value)} coins. Market price about ${coinsText(L.marketPrice(card))}.</p>
-      <div class="fc-market-buttons"><button type="button" data-action="list" data-value="${card.id}" data-key="list" ${save.market.listed.length >= L.market.listMax ? 'disabled' : ''}>List for bids</button>
-      <button type="button" class="fc-dissolve" data-action="sell" data-value="${card.id}" data-key="sell" ${owned.size <= 11 ? 'disabled' : ''}>Sell now · ${coinsText(L.quickSale(card))}</button></div>`;
+    return `<p class="fc-note">Value ${coinsText(value)} coins. Selling pays ${coinsText(L.salePrice(card))} straight away.</p>
+      <div class="fc-market-buttons">${sellButton(card, 'sell', `Sell · ${coinsText(L.salePrice(card))}`)}</div>`;
   }
 
   // ---- Cups and event packs ----
@@ -1318,8 +1301,7 @@
     render(`formation-${name}`);
   }
   function autoPick() {
-    const listed = listedIds();
-    save.xi = L.bestXI(save.owned.filter(id => !listed.has(id)).map(cardOf), save.formation).map(card => card ? card.id : null);
+    save.xi = L.bestXI(save.owned.map(cardOf), save.formation).map(card => card ? card.id : null);
     offerList = null;
     persist();
     OGAudio.play('move');
@@ -1719,13 +1701,8 @@
       if (save.stats[scorer]) save.stats[scorer][1]++;
       if (helper && save.stats[helper]) save.stats[helper][2]++;
     }
-    // The market: new listings, and bids for listed players.
+    // New players come on the market after every match.
     save.market.items = L.marketListings(Math.random);
-    let bids = 0;
-    for (const entry of save.market.listed) {
-      const bid = L.marketOffer(cardOf(entry.id), Math.random);
-      if (bid && (!entry.offer || bid.price > entry.offer.price)) { entry.offer = bid; bids++; }
-    }
     const xp = L.matchXP(live.match), gained = L.matchEssence[outcome];
     let ready = 0;
     live.ids.forEach((id, slot) => {
@@ -1763,7 +1740,6 @@
     persist();
     updateStats();
     const title = shootout ? `${outcome === 'win' ? 'Win' : 'Loss'} ${goals}–${against} · ${pens.score[0]}–${pens.score[1]} pens` : `${{ win: 'Win', draw: 'Draw', loss: 'Loss' }[outcome]} ${goals}–${against}`;
-    if (bids) notes.push(`${bids} new transfer bid${bids > 1 ? 's' : ''}`);
     const message = [`${opponent.name} · +${coins} coins · +${gained} essence${ready ? ` · ${ready} ready to evolve` : ''}`, ...notes].join(' · ');
     setCommentary(`Full time. ${scoreText()}${shootout ? `, ${pens.score[0]}–${pens.score[1]} on penalties` : ''}.`);
     $('fc-play-controls').hidden = false;
@@ -2176,12 +2152,10 @@
     dissolve: el => confirmFirst(el, 'dissolve-' + el.dataset.value, () => dissolve([el.dataset.value])),
     'market-mode': el => { marketMode = el.dataset.value; render(`market-mode-${marketMode}`); },
     'market-events': el => { marketEvents = el.dataset.value === '1'; render(); },
+    'market-group': el => { marketGroup = el.dataset.value; render(`market-group-${marketGroup}`); },
     'market-refresh': refreshMarket,
     buy: el => { const i = Number(el.dataset.value), item = save.market.items[i]; if (item) buy(cardOf(item.id), L.listingPrice(item), i); },
     'buy-now': el => { const card = cardOf(el.dataset.value); if (card) buy(card, L.buyNowPrice(card)); },
-    list: el => listCard(el.dataset.value),
-    unlist: el => unlist(el.dataset.value),
-    accept: el => confirmFirst(el, 'accept-' + el.dataset.value, () => acceptOffer(el.dataset.value)),
     sell: el => confirmFirst(el, 'sell-' + el.dataset.value, () => sellNow(el.dataset.value)),
     squads: () => { squadsOpen = true; renaming = null; render('close'); },
     'squad-pick': el => switchSquad(Number(el.dataset.value)),
@@ -2191,7 +2165,7 @@
     'squad-new': (form, submitter) => createSquad(form.elements.name.value, submitter?.value === 'empty' ? 'empty' : 'copy'),
     'squad-delete': el => confirmFirst(el, 'squad-delete-' + el.dataset.value, () => deleteSquad(Number(el.dataset.value))),
     'dissolve-commons': el => confirmFirst(el, 'commons', () => {
-      const inXI = lockedIds();
+      const inXI = inSquads();
       dissolve(save.owned.filter(id => !inXI.has(id) && L.byId[id].rarity === 'common'));
     })
   };

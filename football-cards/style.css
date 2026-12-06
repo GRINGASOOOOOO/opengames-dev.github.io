@@ -660,10 +660,8 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-market-search input { flex: 1 1 160px; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
 .fc-market-search .fc-seg { flex: 0 1 auto; }
 .fc-market-search .fc-seg button { padding-inline: 10px; font-size: 12px; }
-.fc-market-acts { flex: 0 0 auto; display: flex; gap: 4px; }
-.fc-market-acts .fc-lab-action { min-width: 62px; }
-.fc-market-sub { margin: 4px 0 0; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
-.fc-transfer-list .fc-row-main b + span b { color: #2f7d46; }
+/* Position chips share the row's width; they scroll only if they must. */
+.fc-market-groups .fc-chip { flex: 1 0 auto; justify-content: center; min-height: 34px; }
 .fc-market-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .fc-market-buttons > button { flex: 1 1 110px; }
 .game-page[data-game="football-cards"] .overlay.fc-overlay-bar { inset: auto 8px 8px; padding: 8px 12px; border-radius: 12px; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; background: #f8f7f2f5; box-shadow: 0 6px 20px #0000004d; }
@@ -720,12 +718,6 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-cups, .fc-events { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fc-cabinet .fc-trophy { width: 48px; height: 48px; }
 }
-@container fcboard (max-width: 380px) {
-  .fc-lab-row.has-acts { flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-  .fc-lab-row.has-acts .fc-lab-card { flex-basis: 100%; }
-  .fc-lab-row.has-acts .fc-market-acts { flex: 1 1 100%; justify-content: flex-end; }
-  .fc-market-acts .fc-lab-action { min-height: 38px; }
-}
 @container fcboard (max-width: 300px) {
   .fc-view { padding: 8px; }
   .fc-filter-label { flex-basis: 0; width: 0; overflow: hidden; }
@@ -738,7 +730,6 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-lab-card { gap: 8px; padding-inline: 6px; }
   .fc-lab-action, .fc-lab-tag { min-width: 66px; flex-basis: auto; padding-inline: 6px; }
   .fc-tabs button { font-size: 11px; }
-  .fc-market-acts .fc-lab-action { min-width: 52px; }
   .fc-listings { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .fc-cup-art { display: none; }
   .fc-fix-side b { white-space: normal; line-height: 1.15; text-align: center; }

@@ -318,7 +318,7 @@ const FootballLogic = (() => {
   // its threshold, as a share of the way to 99; a card keeps its three best,
   // ties going to the earlier style. Event cards carry their base card's
   // styles as plus styles, which count 1.6 times.
-  const above = (value, min, top = 99) => value >= min ? (value - min) / Math.max(1, top - min) : -1;
+  const above = (value, min, top = 99) => value >= min ? Math.min(1, (value - min) / Math.max(1, top - min)) : -1;
   const outfield = card => card.pos !== 'GK';
   const playStyles = [
     { id: 'finisher', name: 'Finisher', text: 'Scores more of the chances that fall to them.', score: card => ['ST', 'RW', 'LW', 'AM'].includes(card.pos) ? above(card.stats[1], 88) : -1 },
@@ -331,11 +331,20 @@ const FootballLogic = (() => {
     { id: 'crosser', name: 'Crosser', text: 'Whips in crosses for headers.', score: card => ['RB', 'LB'].includes(card.pos) ? above(card.stats[2], 80) : ['RW', 'LW'].includes(card.pos) ? above(card.stats[2], 86) : -1 },
     { id: 'tackler', name: 'Ball Winner', text: 'Wins the ball back more often.', score: card => card.pos === 'CB' ? above(card.stats[4], 90) : ['DM', 'CM', 'RB', 'LB'].includes(card.pos) ? above(card.stats[4], 86) : -1 },
     { id: 'engine', name: 'Engine', text: 'Keeps running when others tire, after 70 minutes.', score: card => ['DM', 'CM', 'RB', 'LB'].includes(card.pos) ? Math.min(above(card.stats[5], 82), above(card.stats[0], 78)) : -1 },
-    { id: 'leader', name: 'Leader', text: 'Lifts the team when it is behind.', score: card => ['CB', 'DM', 'CM', 'GK'].includes(card.pos) ? above(card.ovr, 90) : -1 },
+    { id: 'leader', name: 'Leader', text: 'Lifts the team when it is behind.', score: card => ['CB', 'DM', 'CM', 'GK'].includes(card.pos) ? above(card.ovr, 89, 95) : -1 },
     { id: 'spotkick', name: 'Spot-Kick', text: 'Scores more penalties.', score: card => outfield(card) ? above(card.stats[1], 91) : -1 },
     { id: 'shotstopper', name: 'Shot Stopper', text: 'Saves more shots.', score: card => card.pos === 'GK' ? above(card.stats[3], 89) : -1 },
     { id: 'spotsaver', name: 'Penalty Saver', text: 'Saves more penalties.', score: card => card.pos === 'GK' ? above(card.stats[0], 90) : -1 },
-    { id: 'commander', name: 'Commander', text: 'Claims crosses, so fewer headers go in.', score: card => card.pos === 'GK' ? above(card.stats[5], 88) : -1 }
+    { id: 'commander', name: 'Commander', text: 'Claims crosses, so fewer headers go in.', score: card => card.pos === 'GK' ? above(card.stats[5], 88) : -1 },
+    // Added later; a card still keeps only its three best styles.
+    { id: 'trickster', name: 'Trickster', text: 'Skill moves that draw fouls: more free kicks and penalties.', score: card => ['RW', 'LW', 'AM', 'ST', 'CM'].includes(card.pos) ? Math.min(above(card.stats[3], 88), above(card.stats[0], 86)) : -1 },
+    { id: 'poacher', name: 'Poacher', text: 'Finds space in the box, so more chances fall to them.', score: card => card.pos === 'ST' && card.stats[2] <= 80 ? .9 * above(card.stats[1], 88) : -1 },
+    { id: 'clutch', name: 'Clutch', text: 'Finishes better after 80 minutes and in shootouts.', score: card => ['ST', 'AM', 'RW', 'LW', 'CM'].includes(card.pos) ? above(card.ovr, 89, 95) : -1 },
+    { id: 'enforcer', name: 'Enforcer', text: 'Wins hard tackles, but picks up more yellow cards.', score: card => ['CB', 'DM', 'CM'].includes(card.pos) ? Math.min(above(card.stats[5], 89), above(card.stats[4], 82)) : -1 },
+    { id: 'interceptor', name: 'Interceptor', text: 'Reads passes and cuts out longer moves.', score: card => ['CB', 'DM', 'RB', 'LB'].includes(card.pos) ? Math.min(above(card.stats[4], 86), above(card.stats[2], 76)) : -1 },
+    { id: 'technician', name: 'Technician', text: 'Keeps the ball under pressure and links the play.', score: card => ['DM', 'CM', 'AM', 'RW', 'LW', 'ST'].includes(card.pos) ? Math.min(above(card.stats[3], 87), above(card.stats[2], 87)) : -1 },
+    { id: 'sweeper', name: 'Sweeper Keeper', text: 'Rushes out to stop breakaways.', score: card => card.pos === 'GK' ? .8 * above(card.stats[4], 52, 61) : -1 },
+    { id: 'distributor', name: 'Distributor', text: 'Starts attacks from the back: a little more of the ball.', score: card => card.pos === 'GK' ? .8 * above(card.stats[2], 75, 81) : -1 }
   ];
   const playStyleById = Object.fromEntries(playStyles.map(style => [style.id, style]));
   const styleCache = {};
@@ -435,29 +444,34 @@ const FootballLogic = (() => {
     if (roll < header) { kind = 'header'; shooter = choose(attackers, headWeight, rng, [], c => (c.stats[5] / 75) ** 3 * (1 + 1.5 * styleOf(c, 'aerial'))); }
     else if (roll < header + long) { kind = 'long'; shooter = choose(attackers, longWeight, rng, [], c => (shooting(c) / 75) ** 3 * (1 + 1.5 * styleOf(c, 'longshot'))); }
     else {
-      shooter = choose(attackers, shootWeight, rng, [], c => (shooting(c) / 75) ** 4);
-      if (rng() < .2 * styleOf(card(shooter), 'rapid')) kind = 'breakaway';
+      shooter = choose(attackers, shootWeight, rng, [], c => (shooting(c) / 75) ** 4 * (1 + .5 * styleOf(c, 'poacher')));
+      if (rng() < .2 * styleOf(card(shooter), 'rapid') * (1 - .3 * styleOf(keeper, 'sweeper'))) kind = 'breakaway';
     }
     // The build-up: one or two passes; a header comes from a cross.
-    const chain = [kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser')) : choose(attackers, passWeight, rng, [shooter], c => 1 + .6 * styleOf(c, 'playmaker'))];
-    if (rng() < .5) chain.unshift(choose(attackers, passWeight, rng, [shooter, chain[0]], c => 1 + .6 * styleOf(c, 'playmaker')));
+    const passer = c => 1 + .6 * styleOf(c, 'playmaker') + .4 * styleOf(c, 'technician');
+    const chain = [kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser')) : choose(attackers, passWeight, rng, [shooter], passer)];
+    if (rng() < .5) chain.unshift(choose(attackers, passWeight, rng, [shooter, chain[0]], passer));
     chain.push(shooter);
     const event = { minute: match.minute, side: sideName, chain, player: shooter, other: null, type: 'miss', kind, xg: 0 };
-    // The defence may win the ball first: dribblers, playmakers, and rapid
-    // players in the move make that harder, ball winners easier.
-    const carry = Math.min(.08, chain.reduce((sum, slot) => sum + .025 * styleOf(card(slot), 'dribbler') + .02 * styleOf(card(slot), 'playmaker') + .015 * styleOf(card(slot), 'rapid'), 0));
-    const press = Math.min(.06, .02 * (defenders.styles.tackler || 0));
+    // The defence may win the ball first: dribblers, playmakers, technicians,
+    // and rapid players in the move make that harder; ball winners,
+    // enforcers, and (against longer moves) interceptors make it easier.
+    const carry = Math.min(.08, chain.reduce((sum, slot) => sum + .025 * styleOf(card(slot), 'dribbler') + .02 * styleOf(card(slot), 'playmaker') + .015 * styleOf(card(slot), 'rapid') + .02 * styleOf(card(slot), 'technician'), 0));
+    const styles = defenders.styles, press = Math.min(.08, .02 * (styles.tackler || 0) + .015 * (styles.enforcer || 0) + (chain.length > 2 ? .03 : .01) * (styles.interceptor || 0));
     if (rng() < clamp(.37 - .016 * edge + press - carry, .12, .64)) {
-      const defender = choose(defenders, defendWeight, rng, [], c => (defending(c) / 70) ** 2 * (1 + styleOf(c, 'tackler')));
+      const defender = choose(defenders, defendWeight, rng, [], c => (defending(c) / 70) ** 2 * (1 + styleOf(c, 'tackler') + .6 * styleOf(c, 'enforcer') + .4 * styleOf(c, 'interceptor')));
       event.other = defender;
-      if (rng() < .3) {
-        // A foul: sometimes a booking, and sometimes a set piece in range.
+      // Tricksters in the move draw fouls; enforcers commit more of them.
+      const tricks = chain.reduce((sum, slot) => sum + styleOf(card(slot), 'trickster'), 0), hard = styleOf(defenders.lineup[defender], 'enforcer');
+      if (rng() < .3 + Math.min(.1, .04 * tricks) + .04 * hard) {
+        // A foul: sometimes a booking, and sometimes a set piece in range
+        // (more often when a trickster is brought down).
         event.foul = defender;
         event.fouled = shooter;
-        if (rng() < .45) event.booking = defender;
-        const set = rng();
-        if (set < .11) kind = 'penalty';
-        else if (set < .52) kind = 'freekick';
+        if (rng() < .45 + .15 * hard) event.booking = defender;
+        const set = rng(), trick = styleOf(card(shooter), 'trickster');
+        if (set < .11 + .03 * trick) kind = 'penalty';
+        else if (set < .52 + .05 * trick) kind = 'freekick';
         else event.type = 'foul';
         if (event.type !== 'foul') {
           const kicker = kind === 'penalty' ? taker(attackers, 'spotkick', c => c.stats[1]) : taker(attackers, 'deadball', c => c.stats[1] + c.stats[2]);
@@ -473,9 +487,10 @@ const FootballLogic = (() => {
       const stopper = .04 * styleOf(keeper, 'shotstopper');
       let onTarget = clamp(.47 + .012 * (finish - 78), .28, .72), chance = clamp(.37 + .014 * (finish - defenders.gk) + .006 * edge, .1, .7);
       if (kind === 'open') chance += .06 * styleOf(shot, 'finisher') - stopper;
+      if (match.minute >= 80 && kind !== 'penalty') chance += .06 * styleOf(shot, 'clutch');
       if (kind === 'long') { onTarget += -.12 + .06 * styleOf(shot, 'longshot'); chance += -.12 + .06 * styleOf(shot, 'longshot') - stopper; }
       if (kind === 'header') { onTarget -= .05; chance += -.04 + .06 * styleOf(shot, 'aerial') - .05 * styleOf(keeper, 'commander'); }
-      if (kind === 'breakaway') { onTarget += .1; chance += .1 + .06 * styleOf(shot, 'finisher') - stopper; }
+      if (kind === 'breakaway') { onTarget += .1; chance += .1 + .06 * styleOf(shot, 'finisher') - stopper - .06 * styleOf(keeper, 'sweeper'); }
       if (kind === 'freekick') { onTarget = .4 + .08 * styleOf(shot, 'deadball'); chance = .24 + .12 * styleOf(shot, 'deadball') - stopper; }
       if (kind === 'penalty') { onTarget = .9 + .03 * styleOf(shot, 'spotkick'); chance = .82 + .06 * styleOf(shot, 'spotkick') - .08 * styleOf(keeper, 'spotsaver'); }
       onTarget = clamp(onTarget, .2, .97);
@@ -509,8 +524,9 @@ const FootballLogic = (() => {
     match.ai = match.minute > 65 && lead > 0 ? 1 : match.minute > 75 && lead < 0 ? -1 : 0;
     const ai = match.ai;
     const chance = .235 * (1 + .14 * Math.max(m, 0) + .14 * Math.max(ai, 0) - .12 * Math.max(-m, 0) - .12 * Math.max(-ai, 0));
-    // Engines keep a side's midfield going after 70 minutes.
-    const mid = team => team.mid + (match.minute > 70 ? Math.min(3, .8 * (team.styles?.engine || 0)) : 0);
+    // Engines keep a side's midfield going after 70 minutes; a distributor
+    // in goal adds a little all game.
+    const mid = team => team.mid + .8 * (team.styles?.distributor || 0) + (match.minute > 70 ? Math.min(3, .8 * (team.styles?.engine || 0)) : 0);
     const home = mid(match.home) ** 4 * (1 + .25 * m), away = mid(match.away) ** 4 * (1 + .25 * ai), share = home / (home + away);
     match.possession ||= [0, 0];
     match.possession[0] += share;
@@ -626,7 +642,7 @@ const FootballLogic = (() => {
   // Spot-Kick takers miss and get saved less; Penalty Savers save more.
   function penaltyKick(shooter, keeper, aim, dive, rng = Math.random) {
     const finish = shooter && shooter.pos !== 'GK' ? shooter.stats[1] : 50;
-    const reach = keeper && keeper.pos === 'GK' ? keeper.ovr : 45, cool = styleOf(shooter, 'spotkick'), saver = styleOf(keeper, 'spotsaver');
+    const reach = keeper && keeper.pos === 'GK' ? keeper.ovr : 45, cool = styleOf(shooter, 'spotkick') + .5 * styleOf(shooter, 'clutch'), saver = styleOf(keeper, 'spotsaver');
     if (rng() < (aim === 0 ? .03 : clamp(.09 - (finish - 75) * .003 - .015 * cool, .02, .16))) return 'miss';
     if (aim === dive) return rng() < (aim === 0 ? .82 : clamp(.58 + (reach - finish) * .012 - .05 * cool + .06 * saver, .35, .8)) ? 'save' : 'goal';
     return rng() < .03 ? 'save' : 'goal';
@@ -832,6 +848,10 @@ const FootballLogic = (() => {
     cup: () => goalTask('Win a cup', 1, s => s.type === 'cup' && s.placing === 'champion' ? 1 : 0),
     final: () => goalTask('Reach a cup final', 1, s => s.type === 'cup' && ['champion', 'final'].includes(s.placing) ? 1 : 0),
     set: () => goalTask('Complete an album set', 1, s => s.type === 'set' ? 1 : 0),
+    headers: n => goalTask(n === 1 ? 'Score a header' : `Score ${n} headers`, n, s => inMatch(s) ? s.kindGoals?.header || 0 : 0),
+    longGoals: n => goalTask(n === 1 ? 'Score from long range' : `Score ${n} goals from long range`, n, s => inMatch(s) ? s.kindGoals?.long || 0 : 0),
+    fouled: n => goalTask(`Win ${n} free kicks or penalties in shooting range`, n, s => inMatch(s) ? s.fouled || 0 : 0),
+    style: (id, n) => goalTask(`Win with ${word(n)} ${playStyleById[id].name} players in your XI`, 1, s => won(s) && (s.styles?.[id] || 0) >= n ? 1 : 0),
     evolve: () => goalTask('Evolve a player', 1, s => s.type === 'evolve' ? 1 : 0)
   };
   const byRating = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
@@ -951,6 +971,13 @@ const FootballLogic = (() => {
     'BIH:Pjanić', 'FRA:Payet', 'ENG:Trippier', 'BRA:Alex', 'ARG:Dybala', 'ENG:Lampard', 'ENG:Gerrard', 'ITA:Mancini', 'FRA:Platini', 'BRA:Ronaldinho',
     'ITA:Roberto Baggio', 'BRA:Neymar', 'FRA:Henry', 'ARG:Messi', 'POR:Cristiano Ronaldo'];
   // A league event takes each player's version at a club in that league.
+  // Players with one play style, the strongest at it first.
+  const styleEvent = (id, name, style, blurb, objectives, extra = {}) => ({ id, name, boost: 20, group: 'Specials', blurb, objectives, ...extra,
+    select: (free, n) => bestOf(card => free(card) && stylesOf(card).some(found => found.id === style))
+      .sort((a, b) => playStyleById[style].score(b) - playStyleById[style].score(a) || byRating(a, b)).slice(0, n) });
+  // Players at any of a list of clubs, each at their best there.
+  const clubsEvent = (id, name, clubs, blurb, objectives, extra = {}) => ({ id, name, boost: 20, group: 'Clubs', blurb, objectives, ...extra,
+    select: (free, n) => top(free, card => clubs.includes(card.club), n) });
   const leagueEvent = (id, name, league, code, blurb, extra) => ({ id, name, short: league, boost: 20, group: 'Leagues & Cups', blurb,
     select: (free, n) => top(free, card => leagueClubs[code].includes(card.club), n), objectives: [task.clubs(leagueClubs[code], 4, `players from ${league} clubs`), ...extra] });
   // Events are listed in this order. Each one's boost is added to its cards'
@@ -1090,7 +1117,19 @@ const FootballLogic = (() => {
     leagueEvent('laliga', 'LaLiga Legends', 'LaLiga', 'ESP', 'Heroes of Spain’s top flight.', [task.assists(8), task.chem(28)]),
     leagueEvent('seriea', 'Serie A Legends', 'Serie A', 'ITA', 'Heroes of Italy’s top flight.', [task.clean(3), task.oneNil()]),
     leagueEvent('bundesliga', 'Bundesliga Legends', 'Bundesliga', 'GER', 'Heroes of Germany’s top flight.', [task.scoreIn(4), task.goals(12)]),
-    leagueEvent('ligue1', 'Ligue 1 Legends', 'Ligue 1', 'FRA', 'Heroes of France’s top flight.', [task.winBy(2), task.cupWins(3)])
+    leagueEvent('ligue1', 'Ligue 1 Legends', 'Ligue 1', 'FRA', 'Heroes of France’s top flight.', [task.winBy(2), task.cupWins(3)]),
+    // The fifth wave, also rated up to 120: play-style specialists, El
+    // Clásico, and five more clubs.
+    styleEvent('tricksters', 'Tricksters', 'trickster', 'Step-overs and nutmegs that left defenders on the floor.', [task.fouled(3), task.style('trickster', 3), task.assists(8)]),
+    styleEvent('aerial', 'Kings of the Air', 'aerial', 'Strikers and defenders who owned the sky.', [task.headers(1), task.style('aerial', 2), task.clean(2)], { short: 'Air Kings' }),
+    styleEvent('snipers', 'Long-Range Snipers', 'longshot', 'Shots from distance that flew in.', [task.longGoals(1), task.goals(12), task.late()], { short: 'Snipers' }),
+    clubsEvent('clasico', 'El Clásico', ['Real Madrid', 'Barcelona'], 'Real Madrid against Barcelona, the biggest club rivalry.', [task.clubs(['Real Madrid', 'Barcelona'], 4, 'Real Madrid or Barcelona players'), task.giant(), task.scoreIn(3)]),
+    clubsEvent('chelsea', 'Chelsea Legends', ['Chelsea'], 'The best to wear the blue of west London.', [task.club('Chelsea', 3), task.clean(3), task.cupWins(3)]),
+    clubsEvent('arsenal', 'Arsenal Legends', ['Arsenal'], 'North London’s finest, from Highbury to the Emirates.', [task.club('Arsenal', 3), task.assists(8), task.winBy(2)]),
+    clubsEvent('city', 'Manchester City Legends', ['Manchester City'], 'Sky blue heroes of Manchester.', [task.club('Manchester City', 3), task.goals(12), task.chem(28)], { short: 'City Legends' }),
+    clubsEvent('psg', 'PSG Legends', ['PSG'], 'Stars of the Parc des Princes.', [task.club('PSG', 3), task.nationsCount(6), task.hatTrick()]),
+    clubsEvent('dortmund', 'Dortmund Legends', ['Borussia Dortmund'], 'Heroes in front of the Yellow Wall.', [task.club('Borussia Dortmund', 3), task.comeback(), task.scoreIn(4)]),
+    clubsEvent('giants', 'Portuguese Giants', ['Benfica', 'Porto', 'Sporting CP'], 'Benfica, Porto, and Sporting, Portugal’s big three.', [task.clubs(['Benfica', 'Porto', 'Sporting CP'], 3, 'Benfica, Porto, or Sporting players'), task.shootout(), task.wins(5)])
   ];
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
@@ -1111,13 +1150,15 @@ const FootballLogic = (() => {
   // It picks one card per event in turn, twelve times, so the stars are
   // shared out, and its headlines are the best of all twelve.
   // The fourth wave works the same way, but the GOATs pick alone first and
-  // the other nine events may bring the same players back.
+  // the other nine events may bring the same players back. The fifth wave
+  // works like the third.
   const waves = [
     { ids: ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'], passes: [8, 4], head: 1 },
     { ids: ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen'], passes: [8, 4], head: 1 },
     { ids: ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['goats'], passes: [12], head: 1, fresh: true },
-    { ids: ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'], passes: Array(12).fill(1), head: 12, fresh: true }
+    { ids: ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'], passes: Array(12).fill(1), head: 12, fresh: true },
+    { ids: ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
   const pickOrder = waves.flatMap(wave => wave.ids);
   // Every event's best card reaches at least 110 (Galactic); in the third
@@ -1181,11 +1222,13 @@ const FootballLogic = (() => {
     return { kind: 'event', key: id, name: `${eventById[id].name} XI`, formation, lineup, ovr: rate(lineup, formation).ovr };
   }
   function matchSummary(match, extra = {}) {
-    const [gf, ga] = match.score, scored = {}, nationCount = {}, eraCount = {}, clubCount = {}, goalsBy = {}, goalsNation = {};
-    let assists = 0, home = 0, away = 0, behind = false, late = false;
+    const [gf, ga] = match.score, scored = {}, nationCount = {}, eraCount = {}, clubCount = {}, goalsBy = {}, goalsNation = {}, kindGoals = {}, styles = {};
+    let assists = 0, home = 0, away = 0, behind = false, late = false, fouled = 0;
     for (const event of match.events) {
+      if (event.side === 'home' && event.foul != null && ['penalty', 'freekick'].includes(event.kind)) fouled++;
       if (event.type !== 'goal') continue;
       if (event.side === 'home') {
+        kindGoals[event.kind || 'open'] = (kindGoals[event.kind || 'open'] || 0) + 1;
         const card = match.home.lineup[event.player];
         scored[event.player] = (scored[event.player] || 0) + 1;
         if (card) { goalsBy[card.pos] = (goalsBy[card.pos] || 0) + 1; goalsNation[card.nation] = (goalsNation[card.nation] || 0) + 1; }
@@ -1196,6 +1239,7 @@ const FootballLogic = (() => {
       if (home < away) behind = true;
     }
     for (const card of match.home.lineup) if (card) {
+      for (const { id } of stylesOf(card)) styles[id] = (styles[id] || 0) + 1;
       nationCount[card.nation] = (nationCount[card.nation] || 0) + 1;
       eraCount[card.era] = (eraCount[card.era] || 0) + 1;
       clubCount[card.club] = (clubCount[card.club] || 0) + 1;
@@ -1207,18 +1251,16 @@ const FootballLogic = (() => {
       nations: nationCount, eras: eraCount, clubs: clubCount, world: match.home.lineup.filter(card => card && card.region === 'WLD').length,
       worldCup: match.home.lineup.filter(card => card && worldCupWinner(card)).length, europe: match.home.lineup.filter(card => card && europeSide(card)).length,
       beyond: match.home.lineup.filter(card => card && beyondTop5(card)).length, ballon: match.home.lineup.filter(card => card && ballonWinner(card)).length,
-      goalsBy, goalsNation, assists, comeback: win && behind, late: gf > ga && late,
+      goalsBy, goalsNation, kindGoals, fouled, styles, assists, comeback: win && behind, late: gf > ga && late,
       myOvr: match.home.rating.ovr, oppOvr: match.away.rating.ovr, ...extra
     };
   }
 
   // ---- Transfer market ----
   // Every card but a challenge prize (an event's headline) can be bought and
-  // sold. Base cards are priced by rating, event cards from their event
-  // pack's price. Buying costs more than packs do on average, and selling
-  // pays less than buying, so the market is for picking a player, not for
-  // making coins: the cheapest listing (80% of the price) always costs more
-  // than the best offer a card can get (160% of its sell value).
+  // sold, straight away, at a set price. Base cards are priced by rating,
+  // event cards from their event pack's price. Selling pays far less than
+  // buying, so the market is for picking a player, not for making coins.
   const niceCoins = value => value < 1000 ? Math.round(value / 10) * 10 : value < 10000 ? Math.round(value / 50) * 50 : Math.round(value / 100) * 100;
   const tradeable = card => Boolean(card) && !(card.special && eventCards[card.special][0] === card);
   function marketPrice(card) {
@@ -1226,18 +1268,21 @@ const FootballLogic = (() => {
     return niceCoins(Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75)));
   }
   // What a duplicate pays: its rarity's value, more for the best Legends, and
-  // for event cards at most 60% of their event pack's price. Selling at once
-  // pays three quarters of that.
+  // for event cards at most 60% of their event pack's price. Selling a card
+  // pays 85% of that, at once: selling everything from a Standard pack returns
+  // about 260 coins on average, less than its 300 price.
   function sellValue(card) {
     const value = rarityInfo[card.rarity].value;
     if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .6));
     return card.rarity === 'legend' ? Math.max(value, niceCoins(marketPrice(card) * .3)) : value;
   }
-  const quickSale = card => niceCoins(sellValue(card) * .75);
-  const market = { size: 12, events: 3, refresh: 150, listMax: 5, offerChance: .7, buyNow: 1.1 };
+  const market = { size: 24, events: 6, refresh: 150, buyNow: 1.1, sale: .85 };
+  const salePrice = card => niceCoins(sellValue(card) * market.sale);
   const marketWeights = { common: 1, rare: 4, epic: 4, legend: 1.5 };
-  // Twelve players for sale: three event cards and nine others, mostly Rare
-  // and Epic, each at 80% to 105% of its price, best first.
+  // Positions in four groups, for filtering the market.
+  const positionGroups = { GK: ['GK'], DEF: ['CB', 'RB', 'LB'], MID: ['DM', 'CM', 'AM'], ATT: ['RW', 'LW', 'ST'] };
+  // Twenty-four players for sale: six event cards and eighteen others,
+  // mostly Rare and Epic, each at 80% to 105% of its price, best first.
   function marketListings(rng = Math.random) {
     const picks = [], groups = {};
     for (const card of cards) (groups[card.rarity] ||= []).push(card);
@@ -1252,17 +1297,13 @@ const FootballLogic = (() => {
   const buyNowPrice = card => niceCoins(marketPrice(card) * market.buyNow);
   // Search by player, club, nation, or event name, accents ignored; best first.
   const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  function marketSearch(query, { events = false, limit = 30 } = {}) {
-    const q = fold(String(query || '').trim());
-    if (q.length < 2 && !events) return [];
-    const matches = card => !q || [card.name, card.club, nations[card.nation][0], card.special ? eventById[card.special].name : ''].some(text => fold(text).includes(q));
+  // With `events`, event cards only; with `group`, one position group (GK,
+  // DEF, MID, ATT). Either one lists the best even with an empty search.
+  function marketSearch(query, { events = false, group = null, limit = 60 } = {}) {
+    const q = fold(String(query || '').trim()), positions = positionGroups[group];
+    if (q.length < 2 && !events && !positions) return [];
+    const matches = card => (!positions || positions.includes(card.pos)) && (!q || [card.name, card.club, nations[card.nation][0], card.special ? eventById[card.special].name : ''].some(text => fold(text).includes(q)));
     return (events ? packSpecials : cards.concat(packSpecials)).filter(matches).sort(byRating).slice(0, limit);
-  }
-  // A card on the transfer list gets a bid after most matches, from one of
-  // the game's clubs, at 90% to 160% of its sell value.
-  function marketOffer(card, rng = Math.random) {
-    if (rng() >= market.offerChance) return null;
-    return { club: pick(teams, rng), price: niceCoins(sellValue(card) * (.9 + rng() * .7)) };
   }
 
   return {
@@ -1274,7 +1315,7 @@ const FootballLogic = (() => {
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
-    market, marketPrice, sellValue, quickSale, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, marketOffer, niceCoins,
+    market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers
   };
