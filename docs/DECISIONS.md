@@ -308,6 +308,27 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Packs and events look (user request, 2026-12-06).** The user asked to
+  “make the packs and event screen look better and cooler too”. Packs: the
+  pack now floats on a dark spotlight stage (light rays, a few twinkling
+  stars, a glow in the pack's colours, purple for Premium, gold for Legend)
+  with a foil shine sweeping across it, crimped ends, and a foil frame for
+  Premium, Legend, and event packs; the era label sits on a dark plate so it
+  reads on white kits. Beside it: what kind of pack it is, the players
+  collected so far as a bar, and the chance per card of each rarity as a
+  stacked bar (also given as text to screen readers). The three pack types
+  are cards with their own colours and coin prices, and Open is a large green
+  button. Opening a pack uses the same dark stage. Events: a floodlit header
+  with events won, event cards collected, and challenges ready; a featured
+  event (a challenge that is ready, else the one furthest along, else one
+  that changes daily); chips that jump to each group with its won count; and
+  poster tiles in each event's colours with a large faded emblem, the card
+  boost, a two-line summary, objective steps, the card count, and a status
+  (Won, Ready, or objectives done). An event's page has a banner with the
+  collection bar, objectives as a numbered path, and a challenge panel
+  showing the reward card (a dark outline until won). Cards still missing
+  from any event are dark, in the event's colours, with the challenge card
+  framed in gold. With reduced motion, nothing floats, shines, or pulses.
 - **Club page, achievements, and motion (user request, 2026-12-06).** After
   match detail, the user explained: “i meant the entire game like make it
   more dynamic and cool and detailed.” A Club tab, now the first tab and the

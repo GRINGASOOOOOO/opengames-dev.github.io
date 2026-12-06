@@ -789,6 +789,38 @@ server.
 
 Not verified: Firefox, Safari, and physical devices.
 
+### Football Cards: packs and events look (2026-12-06, later)
+
+Scope: the Packs tab (spotlight stage, foil packs, odds bar, pack-type cards,
+Open button, dark opening screen) and the Events screens (header, featured
+event, group jumps, poster tiles, event page banner, objectives path,
+challenge panel, dark missing cards). Environment: Linux container,
+Playwright Chromium (desktop emulation), Python static server.
+
+- `node --test tests/logic.test.cjs`: 33 of 33 passed (no rule changes).
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: passed, with new checks: the
+  odds bar's text for Standard (Common 50%, Rare 35%, Epic 13%, Legend 2%) and
+  Legend (Rare 40%, Epic 45%, Legend 15%), the Legend pack art, the chosen pack
+  type pressed; Golden Boot featured when it is the event furthest along; the
+  Clubs chip moving focus to the Clubs heading. The 75 tiles, seven group
+  headings, and three objectives are unchanged.
+- `tests/focus-browser.cjs` and `tests/input-browser.cjs` passed.
+- Screenshots reviewed at 390×844, 320×568, 844×390, and 1280×900: Nation &
+  era, Teams (the white Real Madrid pack, whose era label had been white on
+  white), and Events packs; a Legend Brazil pack; the Events header,
+  featured event, tiles, and the Clubs jump; a ready challenge (Magicians)
+  and a won one (Golden Boot); and a Premium pack opening, face down, one
+  card turned, and all turned. Fixes made from them: a won challenge showed
+  no reward card (its button had no width) and kept the gold “ready” frame;
+  the event banner repeated the card boost.
+- Reduced motion (Chromium emulation): the pack does not float, the foil,
+  stars, and Open shine are off, the Ready pill and featured Play button do
+  not pulse, tiles do not shine, and the challenge card stays still.
+- The hosted build passed its checks (`check.cjs`, `sync.cjs`,
+  `hosted-play.cjs`, `hosted-squads.cjs`, `hosted-market.cjs`).
+
+Not verified: Firefox, Safari, and physical devices.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

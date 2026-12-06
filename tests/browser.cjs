@@ -310,6 +310,13 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="nation"][data-value="BRA"]');
   await press(page, '[data-action="era"][data-value="70s"]');
   assert.match(await page.locator('.fc-pack-name').textContent(), /Brazil ’70s/);
+  // Each pack type shows its chance per card; Standard is chosen again below.
+  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Common 50%, Rare 35%, Epic 13%, Legend 2%');
+  await press(page, '[data-action="tier"][data-value="legend"]');
+  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Rare 40%, Epic 45%, Legend 15%');
+  assert.equal(await page.locator('.fc-pack').evaluate(el => el.classList.contains('tier-legend')), true);
+  await press(page, '[data-action="tier"][data-value="standard"]');
+  assert.equal(await page.locator('[data-action="tier"][data-value="standard"]').getAttribute('aria-pressed'), 'true');
   await press(page, '[data-action="open"]');
   assert.equal(await page.locator('.fc-flip').count(), 5);
   const opened = (await club()).owned.filter(id => id.startsWith('bra-70s-'));
@@ -704,6 +711,10 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
   assert.equal(await page.locator('.fc-event-tile').count(), 75);
+  // The event furthest along is featured; group chips jump down the list.
+  assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot');
+  await press(page, '[data-action="event-jump"][data-value="Clubs"]');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Clubs');
   assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
@@ -868,7 +879,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {
