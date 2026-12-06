@@ -308,6 +308,38 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **3D look (user request, 2026-12-06).** The user asked: “can u add like a
+  3d vibe to the game”. Matches are filmed through a perspective camera
+  (canvas 2D, no WebGL): from the side when the pitch area is wide, from
+  behind the club's goal when it is tall. The camera tilts, and the pitch
+  stretches up to about 100 m deep, so the pitch fills the canvas. Mown
+  stripes converge into the distance, and the lines, arcs, and spots are
+  projected. Goals are 3D frames with sloping nets, ad boards in both teams'
+  colours stand behind the far touchline and goal lines, and terraces and
+  two floodlight towers rise behind them. Players are standing figures
+  (legs, a shirt lit from one side, shorts and a head in the trim colour,
+  no faces or skin tones), larger when nearer, drawn far to near with
+  ground shadows. The ball lifts on longer passes and finishes a shot at the
+  shot's height (low for goals, over the bar or wide for misses), with a
+  shadow on the grass. The camera drifts a little after the ball, except
+  with reduced motion. The shootout recedes to a vanishing point below the
+  crossbar, with converging grass, a goal area in perspective, a net that
+  runs back and slopes, boards behind, and shadows for the keeper and ball.
+  The squad pitch is a CSS 3D plane tilted back from its near edge inside a
+  floodlit bowl, with boards in the club's colours and a goal at the far
+  end. The players are placed by the same perspective in CSS (calc with
+  container units), so far players sit higher, closer together, and smaller.
+  Each button keeps its full size (at least 44 px) for tapping, and nearer
+  players stack in front. The pitch's flex basis is now explicit, because a
+  height reached only through min-height read as zero to container units.
+  Packs are thin 3D boxes (art, foil back, two edges) that turn slowly.
+  Face-down cards are dealt in one after another. A player's card spins in
+  when the sheet opens and can be dragged round to its back; it settles on
+  its front, and spinning is decorative (no information is on the back).
+  Cards tilt further under a mouse and press in under a finger. Event
+  tiles, fixtures, and pack types tilt under a mouse, and plain, primary,
+  and Lab buttons have a pressable edge. With reduced motion the pack holds
+  still at an angle, and nothing deals in, spins, drifts, or tilts.
 - **Packs and events look (user request, 2026-12-06).** The user asked to
   “make the packs and event screen look better and cooler too”. Packs: the
   pack now floats on a dark spotlight stage (light rays, a few twinkling

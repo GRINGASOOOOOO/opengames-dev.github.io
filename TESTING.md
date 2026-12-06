@@ -844,6 +844,41 @@ now carries the match mode. Environment: Linux container, Playwright Chromium
 
 Not verified: Firefox, Safari, and physical devices.
 
+### Football Cards: 3D look (2026-12-06, later)
+
+Scope: the 3D match camera and shootout, the tilted squad pitch, 3D packs,
+dealt and spinning cards, tilting tiles, and pressable buttons. Environment:
+Linux container, Playwright Chromium (desktop emulation), Python static
+server.
+
+- `node --test tests/logic.test.cjs`: 33 of 33 passed (no rule changes).
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`, `tests/focus-browser.cjs`, and
+  `tests/input-browser.cjs` passed with no console errors. They still count
+  five face-down cards, one and then five turned, eleven squad players, and
+  one pack on the stage.
+- Matches reviewed at 320×568, 390×844, 768×1024, 844×390, and 1280×900: the
+  pitch fills the canvas in perspective, with players drawn far to near and
+  goals, boards, terraces, and floodlights in place. A semi-final shootout
+  was reviewed before and during a kick at 390×844 and 844×390.
+- Squad pitch at 320×568, 390×844, 568×320, 700×330, 768×1024, 800×600,
+  844×390, 1280×900, and 1440×900: every player button is at least 44 px and
+  is the topmost element at its centre (checked with `elementFromPoint`).
+  First fix: at 320×568 and 568×320 the turf had no height and the players
+  sat at the bottom, because the pitch's height came only from min-height
+  and container units read it as zero. An explicit flex basis fixed it.
+- Packs, opening, and the player sheet at 390×844 and 844×390: the pack
+  turns with its edge showing, cards deal in, the sheet's card spins in, and
+  dragging it 140 px shows the back, then it settles on its front (`--spin`
+  back to 0deg).
+- Reduced motion (Chromium emulation): the pack holds still at an angle
+  (no animation), face-down cards and the sheet's card have no animation
+  and no transition, and the camera does not drift.
+- The hosted build passed its checks (`check.cjs`, `sync.cjs`,
+  `hosted-play.cjs`, `hosted-squads.cjs`, `hosted-market.cjs`).
+
+Not verified: Firefox, Safari, physical devices, and touch drag on a real
+screen (the spin was dragged with an emulated mouse).
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

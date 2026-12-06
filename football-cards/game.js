@@ -506,6 +506,8 @@
       <span class="fc-pack-icon">${f.club ? shirt(L.data.clubs[f.club] || 's 8a3b3f fff') : regionIcon(f.nation)}</span><span class="fc-pack-era">${f.era === 'ANY' ? 'ALL ERAS' : L.eraLabel(f.era)}</span>
       <span class="fc-pack-tier">${L.packs[tierId].name}</span><span class="fc-pack-foil"></span></div>`;
   }
+  // A pack in 3D: the art on the front, a foil back, and two edges, so it has thickness as it turns.
+  const pack3d = art => `<div class="fc-pack-3d" aria-hidden="true">${art}<span class="fc-pack-edge is-left"></span><span class="fc-pack-edge is-right"></span><span class="fc-pack-rear"><span class="fc-back-mark"></span></span></div>`;
   // The chance of each rarity per card, as a stacked bar.
   function oddsBar(odds, title = 'Chance per card') {
     const list = Object.entries(odds).filter(([, n]) => n > 0), total = list.reduce((sum, [, n]) => sum + n, 0);
@@ -535,7 +537,7 @@
       <div class="fc-filter"><span class="fc-filter-label" id="fc-era-label">Era</span><div class="fc-chips" role="group" aria-labelledby="fc-era-label">${eraChips}</div></div>
       <div class="fc-filter"><span class="fc-filter-label" id="fc-nation-label">${team ? 'Team' : 'Nation'}</span><div class="fc-chips${team ? ' fc-team-chips' : ''}" role="group" aria-labelledby="fc-nation-label">${sideChips}</div></div>
       <section class="fc-pack-stage tier-${tier}" style="${packColours(active)}">
-        <div class="fc-pack-show">${packArt(active, tier)}<span class="fc-pack-shadow" aria-hidden="true"></span></div>
+        <div class="fc-pack-show">${pack3d(packArt(active, tier))}<span class="fc-pack-shadow" aria-hidden="true"></span></div>
         <div class="fc-pack-side">
           <p class="fc-pack-kicker">${team ? 'Team pack' : active.nation === 'ANY' && active.era === 'ANY' ? 'Mixed pack' : 'Nation & era pack'} · ${pack.name}</p>
           <p class="fc-pack-name">${esc(packTitle(active))} pack</p>
@@ -552,7 +554,7 @@
   function flipCard(result, i, open) {
     const { card } = result, special = card.rarity === 'epic' || card.rarity === 'legend' || Boolean(card.special);
     const label = open ? `${cardLabel(card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}` : `Card ${i + 1}, face down`;
-    return `<button type="button" class="fc-flip rarity-${card.rarity} ${special ? 'is-special' : ''}${card.special ? ` is-event special-${card.special}` : ''} ${open ? 'is-open is-settled' : ''}" data-action="${open ? 'card' : 'flip'}" data-value="${open ? card.id : i}" data-key="flip-${i}" aria-label="${esc(label)}">
+    return `<button type="button" class="fc-flip rarity-${card.rarity} ${special ? 'is-special' : ''}${card.special ? ` is-event special-${card.special}` : ''} ${open ? 'is-open is-settled' : ''}" data-action="${open ? 'card' : 'flip'}" data-value="${open ? card.id : i}" data-key="flip-${i}" style="--i:${i}" aria-label="${esc(label)}">
       <span class="fc-flip-inner"><span class="fc-back" aria-hidden="true"><span class="fc-back-mark"></span></span>
       <span class="fc-front">${cardFace(card)}<span class="fc-badge ${result.isNew ? 'is-new' : 'is-dup'}" aria-hidden="true">${result.isNew ? 'New' : '+' + result.value}</span>
       ${special ? `<span class="fc-teaser" aria-hidden="true">${flag(card.nation, 'fc-teaser-flag')}<b>${card.pos}</b><span>${esc(card.club)}</span></span>` : ''}</span></span>
@@ -588,12 +590,13 @@
     const cards = lineup(), rating = L.rate(cards, save.formation), slots = L.formations[save.formation];
     const formationsHTML = formationNames.map(name => `<button type="button" data-action="formation" data-value="${name}" data-key="formation-${name}" aria-pressed="${name === save.formation}">${name}</button>`).join('');
     const slotsHTML = slots.map(([pos, x, y], i) => {
-      const style = `--x:${x};--y:${y}`, card = cards[i];
-      if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-token-empty" aria-hidden="true">+</span><span class="fc-token-plate" aria-hidden="true"><b>${pos}</b></span></button>`;
+      // Nearer players stack in front: low y on a tall pitch, high x on a wide one.
+      const style = `--x:${x};--y:${y};--zp:${30 - Math.round(y * 20)};--zl:${10 + Math.round(x * 20)}`, card = cards[i];
+      if (!card) return `<button type="button" class="fc-slot is-empty" style="${style}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}, empty. Choose a player"><span class="fc-token"><span class="fc-token-empty" aria-hidden="true">+</span><span class="fc-token-plate" aria-hidden="true"><b>${pos}</b></span></span></button>`;
       const level = L.fit(card.pos, pos), chem = rating.per[i], canEvolve = evoInfo(card.id).ready;
-      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}${canEvolve ? ' can-evolve' : ''}${card.special ? ` special special-${card.special}` : ''}" style="${style}${card.special ? ';' + eventStyle(card.special) : ''}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}${canEvolve ? ', ready to evolve' : ''}">${canEvolve ? '<span class="fc-token-up" aria-hidden="true">▲</span>' : ''}
+      return `<button type="button" class="fc-slot fc-player rarity-${card.rarity} fit-${level}${canEvolve ? ' can-evolve' : ''}${card.special ? ` special special-${card.special}` : ''}" style="${style}${card.special ? ';' + eventStyle(card.special) : ''}" data-action="slot" data-value="${i}" data-key="slot-${i}" aria-label="${pos}: ${esc(cardLabel(card))}, chemistry ${chem} of 3${level === 'exact' ? '' : level === 'near' ? ', nearby position' : ', out of position'}${canEvolve ? ', ready to evolve' : ''}"><span class="fc-token">${canEvolve ? '<span class="fc-token-up" aria-hidden="true">▲</span>' : ''}
         <span class="fc-token-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span><span class="fc-token-ovr${card.ovr >= 100 ? ' is-3' : ''}" aria-hidden="true">${card.ovr}</span>${flag(card.nation, 'fc-token-flag')}
-        <span class="fc-token-plate" aria-hidden="true"><b>${esc(shortName(card))}</b><span><em>${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</em><span class="fc-chem">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span></span></span>
+        <span class="fc-token-plate" aria-hidden="true"><b>${esc(shortName(card))}</b><span><em>${pos}${level === 'exact' ? '' : level === 'near' ? '~' : '!'}</em><span class="fc-chem">${'<i class="on"></i>'.repeat(chem)}${'<i></i>'.repeat(3 - chem)}</span></span></span></span>
       </button>`;
     }).join('');
     const counts = key => { const tally = {}; cards.forEach(card => { if (card) tally[card[key]] = (tally[card[key]] || 0) + 1; }); return Object.entries(tally).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]); };
@@ -607,7 +610,7 @@
       <div class="fc-squad-bar"><div class="fc-seg" role="group" aria-label="Formation">${formationsHTML}</div><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
       <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
       ${teamLines(rating)}
-      <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}"><span class="fc-pitch-lines" aria-hidden="true"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span>${slotsHTML}</div>
+      <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}" style="--b1:#${myKit().split(' ')[1]};--b2:#${myKit().split(' ')[2]}"><span class="fc-pitch-stand" aria-hidden="true"></span><span class="fc-turf" aria-hidden="true"><span class="fc-pitch-lines"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span></span><span class="fc-pitch-goal" aria-hidden="true"></span>${slotsHTML}</div>
       <aside class="fc-links" aria-label="Chemistry links"><p class="fc-links-title">Links</p><ul>${links || '<li>Pair players from the same nation, era, or club.</li>'}</ul></aside>
     </div>`;
   }
@@ -947,8 +950,8 @@
     return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-group-label">Group</span><div class="fc-chips" role="group" aria-labelledby="fc-event-group-label">${groups}</div></div>
       <div class="fc-filter"><span class="fc-filter-label" id="fc-event-label">Event</span><div class="fc-chips" role="group" aria-labelledby="fc-event-label">${chips}</div></div>
       <section class="fc-pack-stage tier-event special-${packEvent}" style="${eventStyle(packEvent)}">
-        <div class="fc-pack-show"><div class="fc-pack tier-event special-${packEvent}" style="${eventStyle(packEvent)}" aria-hidden="true"><span class="fc-pack-band"></span>
-          <span class="fc-pack-icon fc-pack-emblem">${eventIcon(packEvent)}</span><span class="fc-pack-era fc-pack-event-name">${esc(event.name)}</span><span class="fc-pack-tier">Event</span><span class="fc-pack-foil"></span></div><span class="fc-pack-shadow" aria-hidden="true"></span></div>
+        <div class="fc-pack-show">${pack3d(`<div class="fc-pack tier-event special-${packEvent}" style="${eventStyle(packEvent)}" aria-hidden="true"><span class="fc-pack-band"></span>
+          <span class="fc-pack-icon fc-pack-emblem">${eventIcon(packEvent)}</span><span class="fc-pack-era fc-pack-event-name">${esc(event.name)}</span><span class="fc-pack-tier">Event</span><span class="fc-pack-foil"></span></div>`)}<span class="fc-pack-shadow" aria-hidden="true"></span></div>
         <div class="fc-pack-side">
           <p class="fc-pack-kicker">${esc(event.group)} event · +${event.boost} boost</p>
           <p class="fc-pack-name">${esc(event.name)} pack</p>
@@ -1047,6 +1050,8 @@
     const labels = names.map((name, i) => { const [x, y] = point(i, 1.24).split(','); return `<text x="${x}" y="${Number(y) + 3}">${name}</text>`; }).join('');
     return `<svg class="fc-radar rarity-${card.rarity}" viewBox="0 0 120 120" aria-hidden="true"><g class="fc-radar-grid">${grid}${spokes}</g><polygon class="fc-radar-shape" points="${shape}"/>${labels}</svg>`;
   }
+  // The card spins in once when a player's sheet opens, not on every redraw.
+  let spunIn = null;
   function detailSheet() {
     const card = L.byId[detail], have = owned.has(detail);
     const names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield, inXI = save.xi.includes(card.id);
@@ -1078,7 +1083,7 @@
     }
     const from = evolvedFrom && flash === card.id ? `<p class="fc-evolved-from">Evolved from ${esc(evolvedFrom.club)} ${esc(evolvedFrom.name)} · ${evolvedFrom.ovr}</p>` : '';
     return `<div class="fc-sheet-head"><b id="fc-sheet-title">${esc(card.name)}</b><button type="button" data-action="close" data-key="close">Close</button></div>
-      <div class="fc-sheet-body fc-detail">${cardFace(card, `is-big${have ? '' : ' is-ghost'}${flash === card.id ? ' is-flash' : ''}`)}
+      <div class="fc-sheet-body fc-detail"><div class="fc-spin" title="Drag to spin the card"><div class="fc-spin-inner${spunIn === detail ? '' : ' is-intro'}">${cardFace(card, `is-big${have ? '' : ' is-ghost'}${flash === card.id ? ' is-flash' : ''}`)}<span class="fc-back fc-spin-back" aria-hidden="true"><span class="fc-back-mark"></span></span></div><span class="fc-spin-hint" aria-hidden="true">⟲ Drag to spin</span></div>
         <div class="fc-detail-info">${from}<div class="fc-stat-block">${statRadar(card, names)}<dl class="fc-stats">${names.map((name, i) => `<div class="${card.stats[i] >= 85 ? 'is-high' : card.stats[i] >= 70 ? 'is-mid' : 'is-low'}" style="--v:${card.stats[i]}%"><dt>${name}</dt><dd>${card.stats[i]}</dd></div>`).join('')}</dl></div>
         <p>${L.rarityInfo[card.rarity].gem} ${L.rarityInfo[card.rarity].name} · ${esc(nationName(card.nation))} · ${L.eraLabel(card.era)} · ${card.year}<br>${esc(card.club)}${inXI ? ' · In your XI' : ''}</p>
         ${have ? clubStats(card) : ''}${playStylesHTML(card)}${actionsHTML}</div>
@@ -1464,6 +1469,7 @@
       });
     }
     const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : '');
+    spunIn = detail;
     sheetEl.hidden = !sheet;
     sheetEl.innerHTML = sheet || '';
     if (sheet) sheetEl.setAttribute('aria-labelledby', 'fc-sheet-title');
@@ -1748,8 +1754,10 @@
   function advancePath(dt) {
     const path = live.path;
     path.t += dt / path.dur;
-    const to = where(path.points[path.index]), k = ease(Math.min(1, path.t));
-    live.ball = { u: path.from.u + (to.u - path.from.u) * k, v: path.from.v + (to.v - path.from.v) * k };
+    const from = path.from, to = where(path.points[path.index]), k = ease(Math.min(1, path.t));
+    // The ball lifts on longer passes and finishes at the shot's height.
+    const lift = Math.min(7, Math.hypot((to.u - from.u) * 105, (to.v - from.v) * 68) * .15);
+    live.ball = { u: from.u + (to.u - from.u) * k, v: from.v + (to.v - from.v) * k, z: (from.z || 0) + ((to.z || 0) - (from.z || 0)) * k + Math.sin(Math.PI * Math.min(1, path.t)) * lift };
     if (path.t < 1) return;
     const reached = path.points[path.index];
     if (reached.side) live.carrier = reached;
@@ -1765,9 +1773,9 @@
     const points = event.chain.map(slot => ({ side: event.side, slot }));
     const wide = (Math.random() < .5 ? -1 : 1);
     const ends = {
-      goal: { u: attackingUp ? .995 : .005, v: .5 + (Math.random() - .5) * .07 },
-      miss: { u: goalU, v: .5 + wide * (.1 + Math.random() * .08) },
-      post: { u: goalU, v: .5 + wide * .062 },
+      goal: { u: attackingUp ? .995 : .005, v: .5 + (Math.random() - .5) * .07, z: .3 + Math.random() * 1.9 },
+      miss: { u: goalU, v: .5 + wide * (.1 + Math.random() * .08), z: Math.random() < .5 ? 3.8 : .5 },
+      post: { u: goalU, v: .5 + wide * .062, z: 1.4 },
       save: { side: defending, slot: event.other ?? keeperOf(defending) },
       tackle: { side: defending, slot: event.other ?? 1 },
       foul: { side: defending, slot: event.foul ?? 1 }
@@ -1838,6 +1846,10 @@
       live.confetti = live.confetti.filter(bit => bit.life > 0 && bit.y < 1.2);
     }
     if (live.shootout) return stepShootout(dt);
+    // The camera follows the ball, slowly.
+    const focus = live.cam ||= { u: .5, v: .5 }, follow = Math.min(1, dt * 1.4);
+    focus.u += (live.ball.u - focus.u) * follow;
+    focus.v += (live.ball.v - focus.v) * follow;
     for (const side of ['home', 'away']) {
       const target = live.possession === side ? .1 : -.03;
       live.push[side] += (target - live.push[side]) * Math.min(1, dt * 2);
@@ -2243,73 +2255,223 @@
       ctx.restore();
     }
   }
+  // ---- The 3D broadcast camera ----
+  // The match is filmed through a perspective camera: from the side when the
+  // canvas is wide, from behind the club's goal when it is tall. It tilts (and
+  // the pitch stretches a little) so the pitch fills the canvas, and drifts
+  // after the ball, except with reduced motion. Distances are in metres; u runs
+  // goal to goal and v touchline to touchline, as in the match model.
+  const tone = (hex, k) => { const c = rgb(hex.replace('#', '')), to = k < 0 ? 0 : 255; return `rgb(${c.map(x => Math.round(x + (to - x) * Math.abs(k))).join(',')})`; };
+  function camera(w, h, drift = 0) {
+    const tall = h > w * 1.15, across = tall ? 68 : 105, room = (h * .84) / (w * .94);
+    const sin = Math.min(.86, Math.max(.5, room * across / (tall ? 105 : 68))), cos = Math.sqrt(1 - sin * sin);
+    const deep = Math.min(tall ? 150 : 100, Math.max(tall ? 105 : 68, room * across / sin));
+    const dist = deep * cos * 2.6 + across * .55, cy = -dist * cos, cz = dist * sin;
+    let ox = 0;
+    const raw = (a, d, z) => { const dy = d - cy, dz = z - cz, zc = dy * cos - dz * sin; return [(a - ox) / zc, -(dy * sin + dz * cos) / zc, zc]; };
+    // Fit the apron and the far boards, leaving any spare height to the stands above.
+    const ha = across / 2 + 4, hd = deep / 2 + 4, box = [[-ha, -hd, 0], [ha, -hd, 0], [-ha, hd, 3], [ha, hd, 3]].map(point => raw(...point));
+    const xs = box.map(point => point[0]), ys = box.map(point => point[1]);
+    const scale = Math.min(w * .97 / (Math.max(...xs) - Math.min(...xs)), h * .9 / (Math.max(...ys) - Math.min(...ys)));
+    const x0 = w / 2, y0 = h * .975 - Math.max(...ys) * scale, mid = raw(0, 0, 0)[2];
+    ox = drift * across;
+    const at = (a, d, z = 0) => { const [x, y, zc] = raw(a, d, z); return [x0 + x * scale, y0 + y * scale, zc]; };
+    const world = (u, v) => tall ? [(v - .5) * across, (u - .5) * deep] : [(u - .5) * across, (.5 - v) * deep];
+    return { tall, across, deep, lenU: tall ? deep : across, lenV: tall ? across : deep, at, uv: (u, v, z = 0) => at(...world(u, v), z), size: zc => mid / zc, ppm: zc => scale / zc };
+  }
+  // A player stands on the pitch: legs, a rounded shirt with shorts, and a head
+  // in the trim colour, lit from the left.
+  function figure(ctx, p) {
+    const { x, y, r } = p, body = p.keeper ? (p.side === 'home' ? '#e7b54a' : '#8fc7b9') : '#' + p.main, trim = p.keeper ? '#252921' : '#' + p.trim;
+    const bw = r * 1.3, top = y - r * 2.15;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = tone(trim, -.25);
+    ctx.lineWidth = Math.max(1.2, r * .36);
+    ctx.beginPath(); ctx.moveTo(x - r * .24, y - r * .7); ctx.lineTo(x - r * .26, y - r * .05); ctx.moveTo(x + r * .24, y - r * .7); ctx.lineTo(x + r * .26, y - r * .05); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - bw * .38, y - r * .62);
+    ctx.lineTo(x - bw * .5, top + r * .5);
+    ctx.quadraticCurveTo(x - bw * .5, top, x, top);
+    ctx.quadraticCurveTo(x + bw * .5, top, x + bw * .5, top + r * .5);
+    ctx.lineTo(x + bw * .38, y - r * .62);
+    ctx.closePath();
+    const lit = ctx.createLinearGradient(x - bw / 2, 0, x + bw / 2, 0);
+    lit.addColorStop(0, tone(body, .4)); lit.addColorStop(.42, body); lit.addColorStop(1, tone(body, -.5));
+    ctx.fillStyle = lit;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = tone(trim, -.1);
+    ctx.fillRect(x - bw, y - r * 1.02, bw * 2, r * .5);
+    ctx.restore();
+    ctx.lineWidth = Math.max(1, r * (p.carrying ? .2 : .12));
+    ctx.strokeStyle = p.carrying ? '#fff' : 'rgba(0,0,0,.5)';
+    ctx.stroke();
+    const hr = r * .44, hy = top - hr * .82, head = ctx.createRadialGradient(x - hr * .4, hy - hr * .4, hr * .1, x, hy, hr);
+    head.addColorStop(0, tone(trim, .55)); head.addColorStop(1, tone(trim, -.35));
+    ctx.beginPath(); ctx.arc(x, hy, hr, 0, Math.PI * 2); ctx.fillStyle = head; ctx.fill();
+    ctx.lineWidth = Math.max(.8, r * .08); ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
+    ctx.lineCap = 'butt';
+    p.top = hy - hr;
+  }
   function drawPitch(ctx, w, h) {
     ctx.clearRect(0, 0, w, h);
     if (!live || !w || !h) return;
     if (live.shootout) return drawShootout(ctx, w, h);
-    const horizontal = w >= h, small = Math.min(w, h), m = Math.max(12, small * .07);
-    const len = (horizontal ? w : h) - 2 * m, wid = (horizontal ? h : w) - 2 * m;
-    const P = (u, v) => horizontal ? [m + u * len, m + v * wid] : [m + v * wid, m + (1 - u) * len];
-    const box = (u1, v1, u2, v2) => { const [x1, y1] = P(u1, v1), [x2, y2] = P(u2, v2); return [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)]; };
-    const field = box(0, 0, 1, 1), apron = small * .025;
-    ctx.drawImage(stands(w, h, { x: field[0] - apron, y: field[1] - apron, w: field[2] + apron * 2, h: field[3] + apron * 2 }), 0, 0, w, h);
-    ctx.fillStyle = '#3d7a44';
-    ctx.fillRect(field[0] - apron, field[1] - apron, field[2] + apron * 2, field[3] + apron * 2);
-    ctx.fillStyle = '#4a8c50';
-    for (let i = 0; i < 14; i += 2) ctx.fillRect(...box(i / 14, 0, (i + 1) / 14, 1));
-    const shade = ctx.createRadialGradient(w / 2, h / 2, small * .2, w / 2, h / 2, Math.max(w, h) * .7);
-    shade.addColorStop(0, 'rgba(255,255,255,.07)');
-    shade.addColorStop(1, 'rgba(0,0,0,.22)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(...field);
-    ctx.strokeStyle = 'rgba(255,255,255,.78)';
-    ctx.lineWidth = Math.max(1, small * .006);
-    ctx.strokeRect(...field);
-    ctx.beginPath(); ctx.moveTo(...P(.5, 0)); ctx.lineTo(...P(.5, 1)); ctx.stroke();
-    ctx.beginPath(); ctx.arc(...P(.5, .5), wid * .14, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(...P(.5, .5), Math.max(1.5, small * .007), 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fill();
-    for (const end of [0, 1]) {
-      const inward = end ? -1 : 1;
-      ctx.strokeRect(...box(end, .22, end + inward * .16, .78));
-      ctx.strokeRect(...box(end, .37, end + inward * .055, .63));
-      ctx.fillStyle = 'rgba(255,255,255,.9)';
-      const [gx, gy, gw, gh] = box(end, .44, end - inward * .025, .56);
-      ctx.fillRect(gx, gy, Math.max(gw, 2), Math.max(gh, 2));
+    const tall = h > w * 1.15, focus = live.cam || { u: .5, v: .5 };
+    const cam = camera(w, h, reduced() ? 0 : ((tall ? focus.v : focus.u) - .5) * .08), { at, uv, lenU, lenV } = cam;
+    const small = Math.min(w, h), ha = cam.across / 2, hd = cam.deep / 2;
+    const xy = point => [point[0], point[1]];
+    const poly = (points, fill, stroke) => {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+    };
+    const segment = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+    const quad = (u1, v1, u2, v2) => [uv(u1, v1), uv(u2, v1), uv(u2, v2), uv(u1, v2)];
+    // The stands: the crowd, darker towards the roof, in terraces that run into the distance.
+    ctx.drawImage(stands(w, h, null), 0, 0, w, h);
+    const roof = ctx.createLinearGradient(0, 0, 0, h * .65);
+    roof.addColorStop(0, 'rgba(6,9,7,.7)');
+    roof.addColorStop(1, 'rgba(6,9,7,0)');
+    ctx.fillStyle = roof;
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = Math.max(1, small * .004);
+    ctx.strokeStyle = 'rgba(0,0,0,.4)';
+    for (let i = 1; i <= 9; i++) {
+      const back = 7 + i * 4.2, up = 1.6 + i * 2.6;
+      segment(at(-ha - back, hd + back, up), at(ha + back, hd + back, up));
+      for (const end of [-1, 1]) segment(at(end * (ha + back), -hd - 30, up), at(end * (ha + back), hd + back, up));
     }
-    floodlights(ctx, w, h);
-    const r = Math.max(4.5, small * .028);
-    // The ball's recent path, fading out.
-    live.trail.forEach((point, i) => {
-      const [tx, ty] = P(point.u, point.v), k = (i + 1) / live.trail.length;
-      ctx.beginPath(); ctx.arc(tx, ty, r * .45 * k, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${(.28 * k).toFixed(3)})`; ctx.fill();
-    });
+    // Floodlight towers at the far corners.
+    for (const end of [-1, 1]) {
+      const foot = at(end * (ha + 14), hd + 14, 0), head = at(end * (ha + 14), hd + 14, 40), zc = foot[2];
+      ctx.lineWidth = Math.max(1.5, cam.ppm(zc) * .9);
+      ctx.strokeStyle = '#2b332d';
+      segment(foot, head);
+      const lamp = [at(end * (ha + 14) - 5, hd + 14, 42), at(end * (ha + 14) + 5, hd + 14, 42), at(end * (ha + 14) + 5, hd + 14, 37), at(end * (ha + 14) - 5, hd + 14, 37)];
+      if (lamp[2][1] > -20) {
+        const [gx, gy] = [(lamp[0][0] + lamp[2][0]) / 2, (lamp[0][1] + lamp[2][1]) / 2], glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, small * .35);
+        glow.addColorStop(0, 'rgba(255,248,214,.4)');
+        glow.addColorStop(1, 'rgba(255,248,214,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(gx - small * .35, gy - small * .35, small * .7, small * .7);
+        poly(lamp, '#fffbe6', '#2b332d');
+      }
+    }
+    // The pitch: an apron, mown stripes that converge into the distance, and the floodlit centre.
+    ctx.lineJoin = 'round';
+    poly([at(-ha - 3, -hd - 3), at(ha + 3, -hd - 3), at(ha + 3, hd + 3), at(-ha - 3, hd + 3)], '#3d7a44');
+    for (let i = 0; i < 14; i += 2) poly(quad(i / 14, 0, (i + 1) / 14, 1), '#4a8c50');
+    const centre = uv(.5, .5);
+    ctx.save();
+    poly(quad(-.03, -.04, 1.03, 1.04));
+    ctx.clip();
+    const light = ctx.createRadialGradient(centre[0], centre[1], small * .08, centre[0], centre[1], Math.max(w, h) * .7);
+    light.addColorStop(0, 'rgba(255,255,255,.09)');
+    light.addColorStop(1, 'rgba(0,0,0,.28)');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)';
+    ctx.lineWidth = Math.max(1, small * .005);
+    const line = points => { ctx.beginPath(); points.forEach(([u, v], i) => { const [x, y] = uv(u, v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
+    const rect = (u1, v1, u2, v2) => line([[u1, v1], [u2, v1], [u2, v2], [u1, v2], [u1, v1]]);
+    const ring = (cu, cv, metres, from = 0, to = Math.PI * 2) => line(Array.from({ length: 41 }, (_, i) => { const t = from + (to - from) * i / 40; return [cu + Math.cos(t) * metres / lenU, cv + Math.sin(t) * metres / lenV]; }));
+    const dot = (u, v) => { const [x, y, zc] = uv(u, v), rx = Math.max(1.4, cam.ppm(zc) * .4); ctx.beginPath(); ctx.ellipse(x, y, rx, rx * .55, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fill(); };
+    rect(0, 0, 1, 1);
+    line([[.5, 0], [.5, 1]]);
+    ring(.5, .5, 9.15);
+    dot(.5, .5);
+    for (const end of [0, 1]) {
+      const inward = end ? -1 : 1, arc = Math.acos(Math.min(1, .055 * lenU / 9.15));
+      rect(end, .22, end + inward * .16, .78);
+      rect(end, .37, end + inward * .055, .63);
+      ring(end + inward * .105, .5, 9.15, end ? Math.PI - arc : -arc, end ? Math.PI + arc : arc);
+      dot(end + inward * .105, .5);
+    }
+    // Advertising boards behind the far touchline and the goal lines, in both teams' colours.
+    const boards = ['#' + live.colours.home[0], '#1d2420', '#' + live.colours.away[0], '#efe8d6'];
+    const boardTop = 1.4;
+    ctx.lineWidth = 1;
+    const board = (a1, d1, a2, d2, i, dim) => {
+      const face = [at(a1, d1, 0), at(a2, d2, 0), at(a2, d2, boardTop), at(a1, d1, boardTop)];
+      poly(face, boards[i % 4]);
+      poly(face, `rgba(0,0,0,${dim})`);
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      segment(face[2], face[3]);
+    };
+    for (const end of [-1, 1]) for (let i = 0, d = -hd - 2; d < hd + 4.5; i++, d += 10) board(end * (ha + 4.5), d, end * (ha + 4.5), Math.min(hd + 4.5, d + 10), i + (end > 0 ? 2 : 0), .28);
+    for (let i = 0, a = -ha - 4.5; a < ha + 4.5; i++, a += 12) board(a, hd + 4.5, Math.min(ha + 4.5, a + 12), hd + 4.5, i + 1, .08);
+    // Players, ball, and goals, drawn far to near. Shadows fall away from the floodlights.
+    const r0 = Math.max(4.5, small * .03), things = [];
     for (const side of ['away', 'home']) {
-      const team = live.match[side], slots = L.formations[team.formation], [main, trim] = live.colours[side];
-      slots.forEach(([pos], slot) => {
-        const [x, y] = P(...Object.values(spot(side, slot)));
-        ctx.beginPath(); ctx.ellipse(x + r * .25, y + r * .7, r * .95, r * .45, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill();
-        const carrying = live.carrier?.side === side && live.carrier.slot === slot;
-        if (carrying) { ctx.beginPath(); ctx.arc(x, y, r * 1.55, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fill(); }
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = pos === 'GK' ? (side === 'home' ? '#e7b54a' : '#8fc7b9') : '#' + main;
-        ctx.fill();
-        ctx.lineWidth = Math.max(1.4, r * .34);
-        ctx.strokeStyle = carrying ? '#fff' : pos === 'GK' ? '#252921' : '#' + trim;
-        ctx.stroke();
+      const team = live.match[side], [main, trim] = live.colours[side];
+      L.formations[team.formation].forEach(([pos], slot) => {
+        const point = spot(side, slot), [x, y, zc] = uv(point.u, point.v), r = r0 * cam.size(zc);
+        things.push({ kind: 'player', x, y, zc, r, side, slot, main, trim, keeper: pos === 'GK', carrying: live.carrier?.side === side && live.carrier.slot === slot });
       });
     }
-    const [bx, by] = P(live.ball.u, live.ball.v);
-    ctx.beginPath(); ctx.arc(bx + r * .2, by + r * .3, r * .55, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(bx, by, r * .58, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.lineWidth = Math.max(1, r * .16); ctx.strokeStyle = '#252921'; ctx.stroke();
+    for (const p of things) {
+      ctx.beginPath(); ctx.ellipse(p.x + p.r * .4, p.y + p.r * .06, p.r * 1.05, p.r * .4, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.fill();
+      if (p.carrying) {
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 1.55, p.r * .62, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fill();
+        ctx.lineWidth = Math.max(1.2, p.r * .18); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.stroke();
+      }
+    }
+    const ball = live.ball, ground = uv(ball.u, ball.v), lift = ball.z || 0, br = r0 * cam.size(ground[2]) * .55;
+    ctx.beginPath(); ctx.ellipse(ground[0] + br * .3, ground[1], br * (1 - Math.min(.5, lift / 14)), br * .45 * (1 - Math.min(.5, lift / 14)), 0, 0, Math.PI * 2); ctx.fillStyle = `rgba(0,0,0,${(.36 - Math.min(.2, lift / 30)).toFixed(3)})`; ctx.fill();
+    live.trail.forEach((point, i) => {
+      const [tx, ty, zc] = uv(point.u, point.v, point.z || 0), k = (i + 1) / live.trail.length;
+      ctx.beginPath(); ctx.arc(tx, ty, r0 * cam.size(zc) * .45 * k, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${(.3 * k).toFixed(3)})`; ctx.fill();
+    });
+    things.push({ kind: 'ball', zc: ground[2] });
+    for (const end of [0, 1]) things.push({ kind: 'goal', end, zc: uv(end, .5)[2] });
+    const goal = end => {
+      const u0 = end, u1 = end + (end ? 1 : -1) * 2.4 / lenU, side = .062, top = 3, back = 2.4;
+      const net = [
+        [uv(u1, .5 - side, 0), uv(u1, .5 + side, 0), uv(u1, .5 + side, back), uv(u1, .5 - side, back)],
+        [uv(u0, .5 - side, top), uv(u0, .5 + side, top), uv(u1, .5 + side, back), uv(u1, .5 - side, back)],
+        [uv(u0, .5 - side, 0), uv(u0, .5 - side, top), uv(u1, .5 - side, back), uv(u1, .5 - side, 0)],
+        [uv(u0, .5 + side, 0), uv(u0, .5 + side, top), uv(u1, .5 + side, back), uv(u1, .5 + side, 0)]
+      ];
+      ctx.lineWidth = 1;
+      for (const face of net) poly(face, 'rgba(255,255,255,.12)', 'rgba(255,255,255,.38)');
+      ctx.strokeStyle = 'rgba(255,255,255,.2)';
+      for (let i = 1; i < 6; i++) { const v = .5 - side + side * 2 * i / 6; segment(uv(u1, v, 0), uv(u1, v, back)); segment(uv(u0, v, top), uv(u1, v, back)); }
+      for (let i = 1; i < 3; i++) segment(uv(u1, .5 - side, back * i / 3), uv(u1, .5 + side, back * i / 3));
+      const frame = [uv(u0, .5 - side, 0), uv(u0, .5 - side, top), uv(u0, .5 + side, top), uv(u0, .5 + side, 0)], thick = Math.max(2, cam.ppm(frame[0][2]) * .5);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = thick * 1.5;
+      ctx.strokeStyle = 'rgba(0,0,0,.3)';
+      ctx.beginPath(); frame.forEach((point, i) => i ? ctx.lineTo(point[0] + thick * .4, point[1] + thick * .3) : ctx.moveTo(point[0] + thick * .4, point[1] + thick * .3)); ctx.stroke();
+      ctx.lineWidth = thick;
+      ctx.strokeStyle = '#f7f6f0';
+      ctx.beginPath(); frame.forEach((point, i) => i ? ctx.lineTo(...xy(point)) : ctx.moveTo(...xy(point))); ctx.stroke();
+      ctx.lineCap = 'butt';
+    };
+    let carrierAt = null;
+    things.sort((a, b) => b.zc - a.zc).forEach(thing => {
+      if (thing.kind === 'goal') return goal(thing.end);
+      if (thing.kind === 'player') { figure(ctx, thing); if (thing.carrying) carrierAt = thing; return; }
+      const [bx, by] = uv(ball.u, ball.v, lift), shine = ctx.createRadialGradient(bx - br * .35, by - br * .35, br * .1, bx, by, br);
+      shine.addColorStop(0, '#fff');
+      shine.addColorStop(1, '#c9cbc4');
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = shine; ctx.fill();
+      ctx.lineWidth = Math.max(1, br * .18); ctx.strokeStyle = '#252921'; ctx.stroke();
+    });
+    floodlights(ctx, w, h);
     const carrier = live.carrier && live.match[live.carrier.side].lineup[live.carrier.slot];
-    if (carrier && !live.flash && !live.done) {
+    if (carrier && carrierAt && !live.flash && !live.done) {
       const size = Math.max(10, Math.min(14, small * .035));
       ctx.font = `700 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
       const text = shortName(carrier), tw = ctx.measureText(text).width + size;
-      let lx = Math.min(w - tw - 4, Math.max(4, bx - tw / 2)), ly = by - r * 1.6 - size * 1.5;
-      if (ly < 4) ly = by + r * 1.6;
+      let lx = Math.min(w - tw - 4, Math.max(4, carrierAt.x - tw / 2)), ly = carrierAt.top - size * 1.75;
+      if (ly < 4) ly = carrierAt.y + carrierAt.r;
       ctx.fillStyle = 'rgba(12,16,14,.82)';
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(lx, ly, tw, size * 1.45, size * .4); else ctx.rect(lx, ly, tw, size * 1.45);
@@ -2334,33 +2496,68 @@
     ctx.drawImage(stands(w, h, null), 0, 0, w, h);
     ctx.fillStyle = 'rgba(10,14,12,.45)';
     ctx.fillRect(0, 0, w, h);
-    const grass = ctx.createLinearGradient(0, ground - goalH * .2, 0, h);
-    grass.addColorStop(0, '#3f7d46');
-    grass.addColorStop(1, '#55965a');
+    // Seen from behind the spot: everything recedes to a vanishing point just
+    // below the crossbar, so the grass, the box, and the net have depth.
+    const vx = w / 2, vy = gy + goalH * .32, back = (x, y, f) => [vx + (x - vx) * (1 - f), vy + (y - vy) * (1 - f)];
+    const grassTop = vy + (ground - vy) * .45, boardH = goalH * .16;
+    const boardColours = ['#' + live.colours.home[0], '#1d2420', '#' + live.colours.away[0], '#efe8d6'];
+    for (let i = 0, x = 0; x < w; i++, x += w / 7) { ctx.fillStyle = boardColours[i % 4]; ctx.fillRect(x, grassTop - boardH, w / 7 + 1, boardH); }
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.fillRect(0, grassTop - boardH, w, boardH);
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.fillRect(0, grassTop - boardH, w, 1);
+    const grass = ctx.createLinearGradient(0, grassTop, 0, h);
+    grass.addColorStop(0, '#356c3c');
+    grass.addColorStop(1, '#58995d');
     ctx.fillStyle = grass;
-    ctx.fillRect(0, ground - goalH * .12, w, h);
+    ctx.fillRect(0, grassTop, w, h - grassTop);
+    const edge = (x, y) => vx + (x - vx) * (y - vy) / (h - vy), stripe = goalW * .22;
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    for (let i = -14; i < 14; i += 2) {
+      const x1 = vx + i * stripe, x2 = x1 + stripe;
+      ctx.beginPath(); ctx.moveTo(x1, h); ctx.lineTo(x2, h); ctx.lineTo(edge(x2, grassTop), grassTop); ctx.lineTo(edge(x1, grassTop), grassTop); ctx.closePath(); ctx.fill();
+    }
     ctx.strokeStyle = 'rgba(255,255,255,.75)';
     ctx.lineWidth = Math.max(1, goalW * .006);
     ctx.beginPath(); ctx.moveTo(0, ground); ctx.lineTo(w, ground); ctx.stroke();
-    ctx.strokeRect(gx - goalW * .28, ground, goalW * 1.56, (h - ground) * .55);
-    ctx.beginPath(); ctx.ellipse(w / 2, h * .9, goalW * .012 + 2, goalW * .006 + 1, 0, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
-    // Net and frame.
-    ctx.fillStyle = 'rgba(255,255,255,.1)';
-    ctx.fillRect(gx, gy, goalW, goalH);
-    ctx.strokeStyle = 'rgba(255,255,255,.28)';
+    // The goal area widens towards the camera.
+    const reach = (x, y) => vx + (x - vx) * (y - vy) / (ground - vy), front = ground + (h - ground) * .42;
+    ctx.beginPath(); ctx.moveTo(vx - goalW * .9, ground); ctx.lineTo(reach(vx - goalW * .9, front), front); ctx.lineTo(reach(vx + goalW * .9, front), front); ctx.lineTo(vx + goalW * .9, ground); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(w / 2, h * .9, goalW * .014 + 2, goalW * .006 + 1, 0, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    // The net runs back from the frame and slopes down to the back bar.
+    const depth = .2, frontPost = [[gx, ground], [gx, gy], [gx + goalW, gy], [gx + goalW, ground]];
+    const backPost = [back(gx, ground, depth), back(gx, gy + goalH * .22, depth), back(gx + goalW, gy + goalH * .22, depth), back(gx + goalW, ground, depth)];
+    const face = (points, fill) => { ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
     ctx.lineWidth = 1;
-    for (let i = 1; i < 18; i++) { ctx.beginPath(); ctx.moveTo(gx + goalW * i / 18, gy); ctx.lineTo(gx + goalW * i / 18, ground); ctx.stroke(); }
-    for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + goalH * i / 6); ctx.lineTo(gx + goalW, gy + goalH * i / 6); ctx.stroke(); }
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = Math.max(3, goalW * .018);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    face(backPost, 'rgba(255,255,255,.1)');
+    face([frontPost[0], frontPost[1], backPost[1], backPost[0]], 'rgba(255,255,255,.08)');
+    face([frontPost[3], frontPost[2], backPost[2], backPost[3]], 'rgba(255,255,255,.08)');
+    face([frontPost[1], frontPost[2], backPost[2], backPost[1]], 'rgba(255,255,255,.12)');
+    ctx.strokeStyle = 'rgba(255,255,255,.24)';
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (let i = 1; i < 16; i++) { const a = mix(backPost[0], backPost[3], i / 16), b = mix(backPost[1], backPost[2], i / 16), c = mix(frontPost[1], frontPost[2], i / 16); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.stroke(); }
+    for (let i = 1; i < 5; i++) {
+      const t = i / 5, l = mix(backPost[0], backPost[1], t), r = mix(backPost[3], backPost[2], t), fl = mix(frontPost[0], frontPost[1], t), fr = mix(frontPost[3], frontPost[2], t);
+      ctx.beginPath(); ctx.moveTo(...fl); ctx.lineTo(...l); ctx.lineTo(...r); ctx.lineTo(...fr); ctx.stroke();
+    }
+    // The frame: round posts, lit on the left.
     ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(gx, ground); ctx.lineTo(gx, gy); ctx.lineTo(gx + goalW, gy); ctx.lineTo(gx + goalW, ground); ctx.stroke();
+    ctx.lineJoin = 'round';
+    const post = Math.max(3, goalW * .018);
+    ctx.lineWidth = post;
+    ctx.strokeStyle = '#b9bbb3';
+    ctx.beginPath(); ctx.moveTo(gx + post * .25, ground); ctx.lineTo(gx + post * .25, gy + post * .25); ctx.lineTo(gx + goalW + post * .25, gy + post * .25); ctx.lineTo(gx + goalW + post * .25, ground); ctx.stroke();
+    ctx.lineWidth = post * .7;
+    ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(gx - post * .1, ground); ctx.lineTo(gx - post * .1, gy - post * .1); ctx.lineTo(gx + goalW - post * .1, gy - post * .1); ctx.lineTo(gx + goalW - post * .1, ground); ctx.stroke();
     ctx.lineCap = 'butt';
     floodlights(ctx, w, h);
     // Keeper: dives to the chosen side as the ball travels.
     const next = state.done ? null : L.nextKick(state), taken = anim?.kick, side = taken ? taken.side : next ? next.side : 'home';
     const keeperSide = other(side), k = anim ? ease(Math.min(1, anim.dur ? anim.t / (anim.dur * .75) : 1)) : 0, dive = taken ? taken.dive : 0;
-    const bodyW = goalH * .26, bodyH = goalH * .5;
+    const bodyW = goalH * .26, bodyH = goalH * .5, keeperX = w / 2 + dive * goalW * .3 * k;
+    ctx.beginPath(); ctx.ellipse(keeperX + bodyW * .2, ground + bodyW * .08, bodyW * (1.1 + Math.abs(dive) * k * .6), bodyW * .22, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill();
     ctx.save();
     ctx.translate(w / 2 + dive * goalW * .3 * k, ground - bodyH * .62 - (dive ? goalH * .12 * Math.sin(k * Math.PI) : 0));
     ctx.rotate(dive * k * 1.05);
@@ -2387,7 +2584,13 @@
       by += (ty - by) * t;
       br = ballR * (1 - .45 * t);
     }
-    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    // The ball's shadow runs along the grass to the goal line.
+    const shadowT = anim ? ease(Math.min(1, anim.dur ? anim.t / (anim.dur * .6) : 1)) : 0, sy = h * .9 + ballR * .7 + (ground - h * .9 - ballR * .7) * shadowT;
+    ctx.beginPath(); ctx.ellipse(bx + br * .2, sy, br * 1.05, br * .36, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.fill();
+    const shine = ctx.createRadialGradient(bx - br * .35, by - br * .35, br * .1, bx, by, br);
+    shine.addColorStop(0, '#fff');
+    shine.addColorStop(1, '#c9cbc4');
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = shine; ctx.fill();
     ctx.lineWidth = Math.max(1, br * .18); ctx.strokeStyle = '#252921'; ctx.stroke();
     // Kick markers for both sides.
     const dot = Math.max(5, Math.min(9, w * .018)), rowH = dot * 3;
@@ -2588,24 +2791,55 @@
     items[next].focus();
     if (group.classList.contains('fc-tabs')) items[next].click();
   });
+  // ---- 3D touches: cards and tiles tilt towards the pointer, with a glare ----
   let tilted = null;
-  function tilt(card, x, y) {
+  const tiltHosts = '.fc-card-button, .fc-flip.is-open, .fc-detail .fc-card, .fc-event-tile, .fc-event-feature, .fc-fixture, .fc-board .fc-tier';
+  function tilt(card, x, y, strength = 1) {
     if (tilted && tilted !== card) { tilted.classList.remove('is-tilting'); ['--rx', '--ry', '--mx', '--my'].forEach(name => tilted.style.removeProperty(name)); }
     tilted = card;
     if (!card) return;
-    const box = card.getBoundingClientRect(), px = (x - box.left) / box.width, py = (y - box.top) / box.height;
+    const box = card.getBoundingClientRect(), px = (x - box.left) / box.width, py = (y - box.top) / box.height, flat = card.matches('.fc-card') ? 1 : .45;
     card.classList.add('is-tilting');
-    card.style.setProperty('--rx', ((.5 - py) * 16).toFixed(2) + 'deg');
-    card.style.setProperty('--ry', ((px - .5) * 20).toFixed(2) + 'deg');
+    card.style.setProperty('--rx', ((.5 - py) * 16 * flat * strength).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', ((px - .5) * 20 * flat * strength).toFixed(2) + 'deg');
     card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
     card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
   }
+  const tiltTarget = el => { const host = el.closest?.(tiltHosts); return host ? (host.matches('.fc-card') || !host.querySelector('.fc-card') ? host : host.querySelector('.fc-card')) : null; };
   board.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse' || reduced()) return;
-    const host = event.target.closest('.fc-card-button, .fc-flip.is-open, .fc-detail .fc-card');
-    tilt(host ? (host.matches('.fc-card') ? host : host.querySelector('.fc-card')) : null, event.clientX, event.clientY);
+    if (event.pointerType !== 'mouse' || reduced() || spinning) return;
+    tilt(tiltTarget(event.target), event.clientX, event.clientY);
   });
   board.addEventListener('pointerleave', () => tilt(null));
+  // On touch, a card presses in towards the finger.
+  board.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || reduced() || event.target.closest('.fc-spin')) return;
+    const target = tiltTarget(event.target);
+    if (target) tilt(target, event.clientX, event.clientY, .7);
+  });
+  for (const type of ['pointerup', 'pointercancel']) board.addEventListener(type, event => { if (event.pointerType !== 'mouse') tilt(null); });
+  // The card in a player's sheet spins round when dragged sideways, and settles on its front.
+  let spinning = null;
+  board.addEventListener('pointerdown', event => {
+    const spin = event.target.closest('.fc-spin');
+    if (!spin || event.button > 0) return;
+    const inner = spin.querySelector('.fc-spin-inner');
+    spinning = { inner, x: event.clientX, from: parseFloat(inner.style.getPropertyValue('--spin')) || 0, id: event.pointerId };
+    inner.classList.add('is-dragging');
+    tilt(null);
+  });
+  board.addEventListener('pointermove', event => {
+    if (!spinning || event.pointerId !== spinning.id) return;
+    spinning.angle = spinning.from + (event.clientX - spinning.x) * .9;
+    spinning.inner.style.setProperty('--spin', spinning.angle.toFixed(1) + 'deg');
+  });
+  for (const type of ['pointerup', 'pointercancel']) board.addEventListener(type, event => {
+    if (!spinning || event.pointerId !== spinning.id) return;
+    const { inner, angle = spinning.from } = spinning;
+    spinning = null;
+    inner.classList.remove('is-dragging');
+    inner.style.setProperty('--spin', Math.round(angle / 360) * 360 + 'deg');
+  });
 
   let resetTimer = 0;
   resetButton.addEventListener('click', () => {

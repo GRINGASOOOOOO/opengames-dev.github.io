@@ -110,9 +110,17 @@
 .fc-pack-stage.tier-legend::before { background: repeating-conic-gradient(from -60deg at 22% 112%, #f0c45a24 0 4deg, transparent 4deg 11deg); }
 .fc-pack-stage.tier-event { --glow: var(--sp1); }
 .fc-pack-show { position: relative; min-width: 0; padding-top: 4px; }
-.fc-pack-show .fc-pack { animation: fc-pack-float 4.6s ease-in-out infinite; }
-@keyframes fc-pack-float { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6px) rotate(1.5deg); } }
-.fc-pack-shadow { display: block; width: 72%; height: 9px; margin: 10px auto 0; border-radius: 50%; background: radial-gradient(closest-side, #000000b8, transparent); animation: fc-pack-shadow 4.6s ease-in-out infinite; }
+/* The pack is a thin 3D box: the art in front, a foil back, and two edges. It
+   turns slowly on the stage so its thickness shows. */
+.fc-pack-show { container-type: inline-size; perspective: 620px; }
+.fc-pack-3d { --th: 7cqw; --edge: var(--p1, var(--sp1, #8a3b3f)); position: relative; transform-style: preserve-3d; animation: fc-pack-turn 7s ease-in-out infinite; }
+.fc-pack-3d > .fc-pack { transform: translateZ(calc(var(--th) / 2)); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.fc-pack-edge { position: absolute; top: 2%; bottom: 2%; left: calc(var(--th) / -2); width: var(--th); background: repeating-linear-gradient(0deg, #ffffff1f 0 2px, #0000 2px 6px), linear-gradient(90deg, color-mix(in srgb, var(--edge) 55%, #000), color-mix(in srgb, var(--edge) 80%, #fff) 50%, color-mix(in srgb, var(--edge) 55%, #000)); transform: rotateY(-90deg); }
+.fc-pack-edge.is-right { left: auto; right: calc(var(--th) / -2); transform: rotateY(90deg); }
+.fc-pack-rear { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 7px; transform: rotateY(180deg) translateZ(calc(var(--th) / 2)); backface-visibility: hidden; -webkit-backface-visibility: hidden; background: repeating-linear-gradient(45deg, #0000 0 10px, #ffffff14 10px 12px), linear-gradient(160deg, color-mix(in srgb, var(--edge) 78%, #000), color-mix(in srgb, var(--edge) 42%, #000)); box-shadow: inset 0 0 0 1.5px #ffffff38; }
+.fc-pack-rear .fc-back-mark { width: 34%; }
+@keyframes fc-pack-turn { 0%, 100% { transform: translateY(0) rotateX(6deg) rotateY(-28deg); } 50% { transform: translateY(-7px) rotateX(-3deg) rotateY(24deg); } }
+.fc-pack-shadow { display: block; width: 72%; height: 9px; margin: 10px auto 0; border-radius: 50%; background: radial-gradient(closest-side, #000000b8, transparent); animation: fc-pack-shadow 7s ease-in-out infinite; }
 @keyframes fc-pack-shadow { 50% { transform: scaleX(.82); opacity: .6; } }
 .fc-pack { --p1: var(--fc-accent); --p2: #d9b56a; position: relative; aspect-ratio: 5 / 7; border-radius: 7px; overflow: hidden; container-type: inline-size; background: repeating-linear-gradient(135deg, transparent 0 14px, #ffffff17 14px 16px), linear-gradient(165deg, color-mix(in srgb, var(--p1) 82%, #fff) 0 44%, var(--p1) 44%); box-shadow: 0 12px 24px #00000070, inset 0 0 0 1.5px #ffffff40; }
 .fc-pack::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: repeating-linear-gradient(90deg, #0000002e 0 1.5px, #ffffff3d 1.5px 3.5px) top / 100% 5.5% no-repeat, repeating-linear-gradient(90deg, #0000002e 0 1.5px, #ffffff3d 1.5px 3.5px) bottom / 100% 5.5% no-repeat, linear-gradient(90deg, #00000033, transparent 12%, transparent 88%, #00000033); }
@@ -164,7 +172,10 @@
 /* Pack opening */
 .fc-opening { display: flex; flex-direction: column; gap: 8px; min-height: 100%; justify-content: center; }
 .fc-opening-title { margin: 0; text-align: center; font-weight: 800; }
-.fc-reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.fc-reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; perspective: 1100px; }
+/* Face-down cards are dealt in from the pack, one after another, tumbling flat onto the table. */
+.fc-flip:not(.is-open) { animation: fc-deal .6s calc(var(--i, 0) * 90ms) cubic-bezier(.2, .8, .25, 1.08) both; }
+@keyframes fc-deal { from { opacity: 0; transform: translate3d(0, -40px, -260px) rotateX(72deg) rotateZ(-10deg); } 60% { opacity: 1; } }
 .fc-flip { width: calc((100% - 16px) / 3); max-width: 170px; padding: 0; border: 0; background: none; perspective: 900px; }
 .fc-flip:hover { background: none; }
 .fc-flip-inner { position: relative; display: block; aspect-ratio: 5 / 7; transform-style: preserve-3d; transition: transform .55s var(--delay, 0s) cubic-bezier(.3, .7, .3, 1); }
@@ -214,7 +225,9 @@
 
 /* Squad: a floodlit pitch with kit shirts and name plates in each card's material. */
 .fc-squad { display: flex; flex-direction: column; gap: 8px; height: 100%; }
-.fc-squad > .fc-pitch-panel { flex: 1 1 auto; }
+/* A definite flex basis: the pitch's 3D sizes come from its height, and a height
+   reached only through min-height reads as zero to container units. */
+.fc-squad > .fc-pitch-panel { flex: 1 0 250px; }
 .fc-squad-switch { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; border-radius: 10px; }
 .fc-squad-switch b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-squad-switch small { flex: 0 0 auto; font-size: 11px; color: var(--muted); font-weight: 600; }
@@ -228,7 +241,17 @@
 .fc-squad-meter b { color: var(--ink); font-size: 15px; }
 .fc-meter { flex: 1; min-width: 60px; height: 7px; border-radius: 4px; background: #2529211a; overflow: hidden; }
 .fc-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2f7d46, #6fd38a); }
-.fc-pitch-panel { --pl: #ffffffb0; container: fcpitch / size; position: relative; min-height: 250px; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 85% 55% at 50% 48%, #ffffff24, transparent 70%), repeating-linear-gradient(0deg, #3d7b45 0 8.33%, #458a4d 8.33% 16.66%); box-shadow: inset 0 0 0 1px #00000026, inset 0 0 48px #00000066; }
+.fc-pitch-panel { --pl: #ffffffb8; --tilt: 40deg; --sin: .6428; --cos: .766; --k: .5; --slot: clamp(44px, min(16cqw, 18cqh), 80px); --slot-h: var(--slot); --room: calc(var(--slot-h) * .8); --plane: calc((100cqh - var(--room)) * (1 + var(--k)) / var(--cos));
+  container: fcpitch / size; position: relative; min-height: 250px; border-radius: 10px; overflow: hidden;
+  background: radial-gradient(circle at 30% 40%, #c94f3d99 0 1px, transparent 1.7px) 0 0 / 7px 6px, radial-gradient(circle at 60% 60%, #e8d9b580 0 1px, transparent 1.7px) 3px 2px / 9px 7px, radial-gradient(circle, #6a8fb080 0 1px, transparent 1.7px) 5px 4px / 11px 8px, linear-gradient(#080c0a, #17201a 55%, #0e1410);
+  box-shadow: inset 0 0 0 1px #00000026, inset 0 0 48px #00000066; }
+/* The pitch is a 3D plane tilted back from its near edge. The players stand on
+   it, placed by the same perspective (k is the foreshortening, tilt the angle,
+   with its sine and cosine), so far players sit higher, closer, and smaller. */
+.fc-turf { position: absolute; left: 0; right: 0; bottom: 0; height: var(--plane); transform-origin: 50% 100%; transform: perspective(calc(var(--plane) * var(--sin) / var(--k))) rotateX(var(--tilt)); background: radial-gradient(ellipse 70% 40% at 50% 60%, #ffffff2e, transparent 70%), repeating-linear-gradient(0deg, #3d7b45 0 6.25%, #478c4f 6.25% 12.5%); box-shadow: 0 0 0 3px #2b5a31, 0 -12px 30px #000a; pointer-events: none; }
+.fc-pitch-stand { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--room) + 1px); background: linear-gradient(#0000 40%, #000a); pointer-events: none; }
+.fc-pitch-stand::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: clamp(5px, 20%, 9px); background: repeating-linear-gradient(90deg, var(--b1, #2f7d46) 0 9%, #1d2420 9% 16%, var(--b2, #fff) 16% 25%, #efe8d6 25% 32%); box-shadow: 0 -1px 0 #ffffff59, 0 3px 6px #000c; opacity: .9; }
+.fc-pitch-goal { position: absolute; left: 50%; bottom: calc((100cqh - var(--room)) * .97 * (1 + var(--k)) / (1 + var(--k) * .97)); width: calc(11% / (1 + var(--k) * .97)); aspect-ratio: 2.6; translate: -50% 0; border: 2px solid #f6f4ec; border-bottom: 0; border-radius: 2px 2px 0 0; background: repeating-linear-gradient(90deg, #ffffff47 0 1px, transparent 1px 4px), repeating-linear-gradient(0deg, #ffffff47 0 1px, transparent 1px 4px), #ffffff14; box-shadow: 0 -2px 4px #0007; pointer-events: none; }
 .fc-pitch-lines { position: absolute; inset: 3% 4%; border: 2px solid var(--pl); pointer-events: none; }
 .fc-pitch-lines::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--pl); }
 .fc-pitch-lines::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26cqmin; aspect-ratio: 1; border: 2px solid var(--pl); border-radius: 50%; transform: translate(-50%, -50%); }
@@ -237,14 +260,18 @@
 .fc-box-own { bottom: -2px; } .fc-box-own::after { bottom: -2px; }
 .fc-box-opp { top: -2px; } .fc-box-opp::after { top: -2px; }
 /* Slots spread across the pitch: x .08–.92 across, y .04–.86 towards goal. */
-.fc-slot { --slot: clamp(44px, min(16cqw, 18cqh), 80px); --slot-h: var(--slot); position: absolute; left: calc(var(--slot) / 2 + (var(--x) - .08) / .84 * (100% - var(--slot))); top: calc(100% - var(--slot-h) / 2 - (var(--y) - .04) / .82 * (100% - var(--slot-h))); width: var(--slot); height: var(--slot-h); transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink2, #fff); line-height: 1; z-index: 1; }
+.fc-slot { --a: calc((var(--x) - .08) / .84); --d: calc((var(--y) - .04) / .82); --t: calc(.03 + var(--d) * .9); --s: calc(1 / (1 + var(--k) * var(--t)));
+  position: absolute; left: calc(50% + (var(--a) - .5) * (100% - var(--slot)) * var(--s)); bottom: calc((100cqh - var(--room)) * var(--t) * (1 + var(--k)) * var(--s)); width: var(--slot); height: var(--slot-h); transform: translateX(-50%); padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink2, #fff); line-height: 1; z-index: var(--zp, 1); }
+/* The visible player shrinks with distance; the button keeps its full size to tap. */
+.fc-token { position: absolute; inset: 0; transform-origin: 50% 100%; scale: calc(.5 + .5 * var(--s)); }
+.fc-token::after { content: ''; position: absolute; z-index: -1; left: 4%; right: 4%; bottom: -7%; height: 20%; border-radius: 50%; background: radial-gradient(closest-side, #000000b3, #0000); }
 .fc-slot:hover { background: none; }
 /* Keep the centring transform when the shared :active style nudges buttons. */
-.fc-slot:active { transform: translate(-50%, calc(-50% + 1px)); }
+.fc-slot:active { transform: translate(-50%, 1px); }
 .fc-slot:focus-visible { outline-color: #fff; outline-offset: 2px; }
 .fc-token-kit { position: absolute; left: 50%; top: -6%; width: 78%; transform: translateX(-50%); transition: transform .15s; }
-.fc-player::before { content: ''; position: absolute; left: 50%; top: 4%; width: 92%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rar) 55%, transparent), transparent 68%); opacity: 0; }
-.fc-player.rarity-epic::before, .fc-player.rarity-legend::before { opacity: 1; }
+.fc-player .fc-token::before { content: ''; position: absolute; left: 50%; top: 4%; width: 92%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rar) 55%, transparent), transparent 68%); opacity: 0; }
+.fc-player.rarity-epic .fc-token::before, .fc-player.rarity-legend .fc-token::before { opacity: 1; }
 .fc-token-kit .fc-shirt { filter: drop-shadow(0 0 1px #000c) drop-shadow(0 3px 3px #00000073); }
 .fc-slot:hover .fc-token-kit, .fc-slot:hover .fc-token-ovr { translate: 0 -3px; }
 /* The rating is printed on the shirt like a squad number. */
@@ -295,6 +322,15 @@
 .fc-row-tag { flex: 0 0 auto; font-size: 10px; color: var(--muted); max-width: 70px; text-align: right; }
 .fc-detail { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
 .fc-detail .fc-card { width: min(290px, 58cqw); filter: drop-shadow(0 10px 18px #2529213d); }
+/* A player's card can be dragged round to its back; it settles on its front. */
+.fc-spin { display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(290px, 58cqw); perspective: 900px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.fc-spin-inner { position: relative; display: block; width: 100%; transform-style: preserve-3d; transform: rotateY(var(--spin, 0deg)); transition: transform .8s cubic-bezier(.2, .8, .3, 1.1); }
+.fc-spin-inner.is-dragging { transition: none; cursor: grabbing; }
+.fc-spin-inner.is-intro { animation: fc-spin-in 1s cubic-bezier(.2, .75, .3, 1) both; }
+@keyframes fc-spin-in { from { transform: rotateY(-200deg) scale(.86); } }
+.fc-detail .fc-spin .fc-card { width: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.fc-spin-back { transform: rotateY(180deg); filter: drop-shadow(0 10px 18px #2529213d); }
+.fc-spin-hint { font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: .3px; }
 .fc-detail-info { flex: 1 1 160px; max-width: 280px; }
 .fc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 12px; }
 .fc-stats div { position: relative; overflow: hidden; padding: 6px 6px 8px; border-radius: 8px; background: #efeee7; text-align: center; }
@@ -435,7 +471,7 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-event-icon { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.15em; flex: 0 0 auto; }
 .fc-row-ovr.special i { bottom: 2px; width: 11px; height: 11px; }
 .fc-row-ovr.special i .fc-event-icon { width: 100%; height: 100%; }
-.fc-player.special::before { opacity: 1; background: radial-gradient(circle, color-mix(in srgb, var(--sp1) 70%, transparent), transparent 66%); }
+.fc-player.special .fc-token::before { opacity: 1; background: radial-gradient(circle, color-mix(in srgb, var(--sp1) 70%, transparent), transparent 66%); }
 .fc-flip.is-event::before, .fc-flip.rarity-legend.is-open:not(.is-settled)::before { content: ''; position: absolute; inset: -18%; z-index: -1; border-radius: 50%; background: repeating-conic-gradient(from 0deg, #fff3c466 0 8deg, transparent 8deg 22deg); -webkit-mask: radial-gradient(circle, #000 25%, transparent 70%); mask: radial-gradient(circle, #000 25%, transparent 70%); animation: fc-rays 9s linear infinite; pointer-events: none; }
 .fc-flip { position: relative; }
 @keyframes fc-rays { to { transform: rotate(1turn); } }
@@ -953,7 +989,10 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
 /* Wide or landscape boards: horizontal pitch, side panel for links, five cards a row. */
 @container fcboard (orientation: landscape) {
   .fc-view { padding: 10px 14px; }
-  .fc-pitch-panel { min-height: 216px; background: radial-gradient(ellipse 55% 85% at 48% 50%, #ffffff24, transparent 70%), repeating-linear-gradient(90deg, #3d7b45 0 8.33%, #458a4d 8.33% 16.66%); }
+  .fc-squad > .fc-pitch-panel { flex-basis: 216px; }
+  .fc-pitch-panel { min-height: 216px; --tilt: 36deg; --sin: .5878; --cos: .809; --k: .42; --slot: clamp(44px, min(11cqw, 19cqh), 82px); --slot-h: max(44px, calc(var(--slot) * .92)); }
+  .fc-turf { background: radial-gradient(ellipse 45% 70% at 50% 55%, #ffffff2e, transparent 70%), repeating-linear-gradient(90deg, #3d7b45 0 8.33%, #478c4f 8.33% 16.66%); }
+  .fc-pitch-goal { display: none; }
   .fc-pitch-lines { inset: 4% 3%; }
   .fc-pitch-lines::before { left: 50%; right: auto; top: 0; bottom: 0; border-top: 0; border-left: 2px solid var(--pl); }
   .fc-box { left: auto; right: auto; top: 21%; bottom: 21%; height: auto; width: 15%; }
@@ -962,7 +1001,7 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-box-own::after { top: 26%; bottom: 26%; }
   .fc-box-opp, .fc-box-opp::after { top: 21%; bottom: 21%; right: -2px; }
   .fc-box-opp::after { top: 26%; bottom: 26%; }
-  .fc-slot { --slot: clamp(44px, min(11cqw, 19cqh), 82px); --slot-h: max(44px, calc(var(--slot) * .92)); left: calc(var(--slot) / 2 + (var(--y) - .04) / .82 * (100% - var(--slot))); top: calc(var(--slot-h) / 2 + (var(--x) - .08) / .84 * (100% - var(--slot-h))); }
+  .fc-slot { --a: calc((var(--y) - .04) / .82); --d: calc(1 - (var(--x) - .08) / .84); z-index: var(--zl, 1); }
   .fc-flip { width: calc((100% - 32px) / 5); }
   .fc-reveal.size-3 .fc-flip { width: calc((100% - 16px) / 3); max-width: 150px; }
   .fc-card-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
@@ -1085,6 +1124,16 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-live-controls button { min-height: 36px; }
   .fc-timeline, .fc-stage { display: none; }
 }
+/* ---- 3D depth across the club ---- */
+.fc-card-button .fc-card { transition: transform .3s ease-out, translate .2s ease-out; }
+.fc-card-button:hover .fc-card, .fc-card-button:focus-visible .fc-card { translate: 0 -4px; }
+.fc-card-button:hover { filter: drop-shadow(0 12px 12px #25292147); }
+.fc-board .fc-event-tile.is-tilting, .fc-board .fc-event-feature.is-tilting, .fc-board .fc-fixture.is-tilting, .fc-board .fc-tier.is-tilting { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(8px); box-shadow: 0 16px 26px #25292147; transition: transform .2s ease-out, box-shadow .2s; }
+.fc-board :is(button:not([class]), button.primary, .fc-lab-action, .fc-dissolve) { box-shadow: 0 3px 0 var(--edge3d, #d2cebf); transition: transform .08s, box-shadow .08s, background-color .15s; }
+.fc-board button.primary { --edge3d: #0e100c; }
+.fc-board :is(button:not([class]), button.primary, .fc-lab-action, .fc-dissolve):active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge3d, #d2cebf); }
+.fc-board :is(button:not([class]), button.primary, .fc-lab-action, .fc-dissolve):disabled { box-shadow: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .fc-card-face::after { animation: none !important; background-position: 50% 50% !important; }
   .fc-card { transform: none !important; }
@@ -1095,9 +1144,12 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-card.rarity-galactic::before, .fc-card-stars { animation: none; }
   .fc-tabs button.has-dot::after, .fc-club-xp i, .fc-club-quick .fc-club-claims, .fc-result, .fc-ring-fill, .fc-ach-ready .fc-ach, .fc-toast, .fc-line-bar i, .fc-radar-shape, .fc-view.is-entering, #coins.is-bump, .fc-coin-delta { animation: none !important; }
   .fc-toast, .fc-tab-icon, .fc-badge-art, .fc-swatch { transition: none !important; }
-  .fc-pack-show .fc-pack, .fc-pack-shadow, .fc-pack-stage::after, .fc-board .fc-open::after, .fc-event-tile.is-ready .fc-event-state, .fc-event-feature.is-ready .fc-feature-go, .fc-challenge-card { animation: none !important; }
+  .fc-pack-3d, .fc-pack-shadow, .fc-pack-stage::after, .fc-flip, .fc-spin-inner, .fc-board .fc-open::after, .fc-event-tile.is-ready .fc-event-state, .fc-event-feature.is-ready .fc-feature-go, .fc-challenge-card { animation: none !important; }
   .fc-pack-foil, .fc-board .fc-open::after, .fc-event-tile::before { display: none; }
   .fc-board .fc-event-tile, .fc-board .fc-tier { transition: none !important; }
   .fc-board .fc-event-tile:hover, .fc-board .fc-tier[aria-pressed="true"] { transform: none; }
+  .fc-pack-3d { transform: rotateX(4deg) rotateY(-20deg); }
+  .fc-spin-inner { transition: none !important; }
+  .fc-card-button .fc-card { translate: none !important; }
   .fc-tabs button[aria-selected="true"] .fc-tab-icon, .fc-club-badge:hover .fc-badge-art, .fc-club-badge:focus-visible .fc-badge-art { transform: none; }
 }
