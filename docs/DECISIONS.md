@@ -384,6 +384,66 @@ football players that depend on the team, era, and nation.”
   prices, and objectives. Challenge sides already play only event cards
   near their target, so a club of 95 still wins an older challenge about
   20 to 40% of the time in a simulation.
+- **Transfer market (user request, 2026-12-05).** The user asked for “a
+  market system (including event cards)”. A Market tab, after Packs, lists
+  twelve players for sale: three event cards and nine others, mostly Rare and
+  Epic, each at 80% to 105% of its price (marked “Bargain” at 88% or less). A
+  bought player leaves the list; the list is redrawn after every match, or at
+  once for 150 coins. Search finds any card by player, club, nation, or event
+  name, accents ignored, and buys it at 110% of its price, never less than a
+  listing, so the list stays worth checking. Prices: a base card costs the
+  larger of 2.2 times its rarity value and 70 × 1.18^(rating − 75) (Commons
+  60–190, Rares 220–370, Epics 430–710, Legends 880–2,650); an event card
+  costs its event pack's price times 1.4 plus 0.08 per rating point above
+  100 (2,350–9,000). Selling: up to five cards on a transfer list each get a
+  bid after about 70% of matches, from one of the game's clubs, at 90% to
+  160% of the card's value (a lower bid never replaces a higher one); “Sell
+  now” pays 75% of the value. A card's value is its rarity value, at least
+  30% of its price for Legends (400–800), and at most 60% of its event pack
+  for event cards (900–1,800); duplicates from packs now pay this value too,
+  so a duplicate 120 event card pays 1,800 coins, not 2,500. The cheapest
+  listing always costs more than the best possible bid, so buying and
+  selling cannot make coins; and because a Standard pack's cards are worth
+  about 339 coins on average against its 300 price, selling at once pays
+  only three quarters. Challenge prizes (each event's headline card) cannot
+  be bought or sold. Listed cards stay out of squads, Best XI, dissolving,
+  and evolving; cards in a squad cannot be sold; a club keeps at least
+  eleven cards. Selling and accepting a bid need a second tap, like
+  dissolving.
+- **Play styles (user request, 2026-12-05).** The user asked for “playstyles
+  for the cards”. Fifteen original styles are worked out from each card's
+  stats and position, so no card data was added: Finisher, Dribbler,
+  Playmaker, Rapid, Dead Ball, Long Range, Aerial, Crosser, Ball Winner,
+  Engine, Leader, Spot-Kick, and, for keepers, Shot Stopper, Penalty Saver,
+  and Commander. A card keeps its three strongest (Legends have about three,
+  Epics two, Rares under one, Commons almost none), and the named free-kick
+  takers rank first for Dead Ball. Event cards have their base card's styles
+  as plus styles, with 1.6 times the effect and gold badges. Each style
+  changes one thing in the match model: Finisher scores more open chances,
+  Rapid breaks clear for one-on-ones, Dribbler and Playmaker keep moves alive, Dead Ball
+  takes and scores more free kicks, Long Range and Aerial score more long
+  shots and headers, Crosser sets up more headers, Ball Winner wins the ball
+  more, Engine helps midfield after 70 minutes, Leader lifts a side that is
+  behind, Spot-Kick and Penalty Saver change penalties (shootouts too), Shot
+  Stopper saves more, and Commander stops more headers. Card faces show the
+  badges (hidden on cards under 80 pixels wide, where they would be
+  unreadable); the detail sheet lists each style with what it does.
+- **Match detail (user request, 2026-12-05).** The user asked to “add more
+  detail to the game”. A chance is now open play, a long shot, a header from
+  a cross, a breakaway, a free kick, or a penalty; fouls (nearly half with a
+  yellow card), corners, and possession (counted each minute from
+  midfield strength) are part of the model, and each shot has an
+  expected-goals value. Commentary names the kind of chance and the taker;
+  yellow cards flash on the pitch and join goals in the timeline, where goals
+  are marked pen, FK, header, or long range. The full-time report adds
+  expected goals, corners, fouls, yellow cards, and saves, and marks out of
+  ten for your XI (6.0, up for goals, assists, saves, tackles, a clean sheet,
+  and a win; down for bookings, goals conceded, and a loss). Each card keeps
+  games, goals, and assists for the club, shown in its detail sheet, and the
+  record adds goals for and against. Tuned in simulation (600 matches per
+  level): 2.4 goals a match between sides rated 76, 2.8 at 86, and 3.4 at 95
+  (2.2, 3.0, and 3.8 before), about 14 shots, 3.5 corners, 2.4 fouls, and
+  1.1 yellow cards; penalties go in about three times in four.
 - **Named squads (user request, 2026-12-03).** The user asked to “create and
   name my own squads”. A club keeps up to twelve squads, each with a name (up
   to 24 characters, spaces trimmed and collapsed), a formation, and an XI.
@@ -507,7 +567,10 @@ football players that depend on the team, era, and nation.”
   (rivals stored as card ids, so it survives a reload; a cup that fails
   validation is dropped), trophies, and event progress; version 5 added named
   squads and the active one (an older save gets one squad, “My XI”; the
-  saved formation and XI stay the active squad's working copy). Older saves are upgraded in place, so
+  saved formation and XI stay the active squad's working copy); version 6
+  added the transfer market (the twelve listings and the transfer list with
+  its bids; listings that fail validation are drawn again), each card's
+  games, goals, and assists, and goals for and against. Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad
   numbers are dropped; an unusable save becomes a new club), and the game plays

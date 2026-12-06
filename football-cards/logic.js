@@ -311,19 +311,65 @@ const FootballLogic = (() => {
     return Math.round(base * share * scale / 5) * 5 + goals * 10;
   }
 
+  // ---- Play styles ----
+  // Each card has up to three play styles, read from its position and stats
+  // (and, for Dead Ball, a list of free-kick specialists). Each style nudges
+  // one part of the match model. A style's score is how far the stat is above
+  // its threshold, as a share of the way to 99; a card keeps its three best,
+  // ties going to the earlier style. Event cards carry their base card's
+  // styles as plus styles, which count 1.6 times.
+  const above = (value, min, top = 99) => value >= min ? (value - min) / Math.max(1, top - min) : -1;
+  const outfield = card => card.pos !== 'GK';
+  const playStyles = [
+    { id: 'finisher', name: 'Finisher', text: 'Scores more of the chances that fall to them.', score: card => ['ST', 'RW', 'LW', 'AM'].includes(card.pos) ? above(card.stats[1], 88) : -1 },
+    { id: 'dribbler', name: 'Dribbler', text: 'Carries the ball past tackles.', score: card => outfield(card) ? above(card.stats[3], 92) : -1 },
+    { id: 'playmaker', name: 'Playmaker', text: 'Finds the pass that opens a defence.', score: card => ['DM', 'CM', 'AM'].includes(card.pos) ? above(card.stats[2], 89) : -1 },
+    { id: 'rapid', name: 'Rapid', text: 'Races clear for one-on-ones.', score: card => outfield(card) ? above(card.stats[0], 93) : -1 },
+    { id: 'deadball', name: 'Dead Ball', text: 'Takes free kicks, and bends more of them in.', score: card => !outfield(card) ? -1 : freeKickTakers.includes(person(card)) ? 1 : Math.min(above(card.stats[1], 84), above(card.stats[2], 88)) },
+    { id: 'longshot', name: 'Long Range', text: 'Shoots from distance, and scores more from there.', score: card => ['DM', 'CM', 'AM', 'RW', 'LW'].includes(card.pos) ? above(card.stats[1], 84) : -1 },
+    { id: 'aerial', name: 'Aerial', text: 'Wins headers from crosses and corners.', score: card => ['ST', 'CB'].includes(card.pos) ? above(card.stats[5], 88) : -1 },
+    { id: 'crosser', name: 'Crosser', text: 'Whips in crosses for headers.', score: card => ['RB', 'LB'].includes(card.pos) ? above(card.stats[2], 80) : ['RW', 'LW'].includes(card.pos) ? above(card.stats[2], 86) : -1 },
+    { id: 'tackler', name: 'Ball Winner', text: 'Wins the ball back more often.', score: card => card.pos === 'CB' ? above(card.stats[4], 90) : ['DM', 'CM', 'RB', 'LB'].includes(card.pos) ? above(card.stats[4], 86) : -1 },
+    { id: 'engine', name: 'Engine', text: 'Keeps running when others tire, after 70 minutes.', score: card => ['DM', 'CM', 'RB', 'LB'].includes(card.pos) ? Math.min(above(card.stats[5], 82), above(card.stats[0], 78)) : -1 },
+    { id: 'leader', name: 'Leader', text: 'Lifts the team when it is behind.', score: card => ['CB', 'DM', 'CM', 'GK'].includes(card.pos) ? above(card.ovr, 90) : -1 },
+    { id: 'spotkick', name: 'Spot-Kick', text: 'Scores more penalties.', score: card => outfield(card) ? above(card.stats[1], 91) : -1 },
+    { id: 'shotstopper', name: 'Shot Stopper', text: 'Saves more shots.', score: card => card.pos === 'GK' ? above(card.stats[3], 89) : -1 },
+    { id: 'spotsaver', name: 'Penalty Saver', text: 'Saves more penalties.', score: card => card.pos === 'GK' ? above(card.stats[0], 90) : -1 },
+    { id: 'commander', name: 'Commander', text: 'Claims crosses, so fewer headers go in.', score: card => card.pos === 'GK' ? above(card.stats[5], 88) : -1 }
+  ];
+  const playStyleById = Object.fromEntries(playStyles.map(style => [style.id, style]));
+  const styleCache = {};
+  function stylesOf(card) {
+    if (!card) return [];
+    if (styleCache[card.id]) return styleCache[card.id];
+    const base = card.base ? byId[card.base] : card;
+    const list = playStyles.map((style, i) => [style.id, style.score(base), i]).filter(([, value]) => value >= 0)
+      .sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, 3).map(([id]) => ({ id, plus: Boolean(card.special) }));
+    return styleCache[card.id] = list;
+  }
+  // 0 without the style, 1 with it, 1.6 with the plus style.
+  const styleOf = (card, id) => { const found = stylesOf(card).find(style => style.id === id); return found ? (found.plus ? 1.6 : 1) : 0; };
+
   // Match model. Each minute may hold one attack. Midfield strength decides
   // who attacks; attack against defence decides whether a shot gets away;
-  // the shooter's finishing against the keeper decides the goal.
+  // the shooter's finishing against the keeper decides the goal. A chance is
+  // open play, a long shot, a header from a cross, or a breakaway; a foul can
+  // stop an attack, book a player, and give a free kick or a penalty. Each
+  // side's play styles nudge these odds.
   function side(team) {
-    const rating = rate(team.lineup, team.formation), boost = team.boost || 0;
-    return { ...team, rating, gk: rating.gk + boost, def: rating.def + boost, mid: rating.mid + boost, att: rating.att + boost };
+    const rating = rate(team.lineup, team.formation), boost = team.boost || 0, styles = {};
+    for (const card of team.lineup) for (const { id } of stylesOf(card)) styles[id] = (styles[id] || 0) + styleOf(card, id);
+    return { ...team, rating, styles, gk: rating.gk + boost, def: rating.def + boost, mid: rating.mid + boost, att: rating.att + boost };
   }
   function createMatch(home, away) {
-    return { home: side(home), away: side(away), minute: 0, score: [0, 0], mentality: 0, ai: 0, events: [], finished: false };
+    return { home: side(home), away: side(away), minute: 0, score: [0, 0], mentality: 0, ai: 0, events: [], possession: [0, 0], finished: false };
   }
   const shootWeight = { GK: 0, CB: .4, RB: .35, LB: .35, DM: .5, CM: 1.2, AM: 2.6, RW: 2.6, LW: 2.6, ST: 5 };
   const passWeight = { GK: .2, CB: .8, RB: 1.2, LB: 1.2, DM: 2, CM: 3, AM: 3, RW: 2.5, LW: 2.5, ST: 1 };
   const defendWeight = { GK: 0, CB: 3, RB: 1.6, LB: 1.6, DM: 2.4, CM: 1, AM: .3, RW: .3, LW: .3, ST: .2 };
+  const headWeight = { GK: 0, CB: 1.4, RB: .2, LB: .2, DM: .4, CM: .6, AM: .6, RW: .7, LW: .7, ST: 5 };
+  const longWeight = { GK: 0, CB: .2, RB: .3, LB: .3, DM: 1.2, CM: 2.4, AM: 2.4, RW: 1.4, LW: 1.4, ST: .6 };
+  const crossWeight = { GK: 0, CB: 0, RB: 2, LB: 2, DM: .3, CM: .8, AM: .8, RW: 3, LW: 3, ST: .2 };
   const shooting = card => card.pos === 'GK' ? 20 : card.stats[1];
   const defending = card => card.pos === 'GK' ? 30 : card.stats[4];
   function choose(team, weights, rng, exclude = [], quality = () => 1) {
@@ -331,41 +377,128 @@ const FootballLogic = (() => {
     const entries = team.lineup.map((card, i) => [i, card && !exclude.includes(i) ? weights[slots[i][0]] * quality(card) : 0]);
     return weighted(entries.filter(([, weight]) => weight > 0), rng);
   }
+  // The best outfield player for a set piece: the strongest style first, then the best stats.
+  function taker(team, id, value, exclude = []) {
+    const entries = team.lineup.map((card, slot) => [slot, card]).filter(([slot, card]) => card && outfield(card) && !exclude.includes(slot));
+    entries.sort((a, b) => styleOf(b[1], id) - styleOf(a[1], id) || value(b[1]) - value(a[1]));
+    return entries.length ? entries[0][0] : team.lineup.findIndex(Boolean);
+  }
   const lines = {
     goal: ['GOAL! {s} finishes it.', 'GOAL! {s} slots it home.', 'GOAL! A thunderbolt from {s}.', 'GOAL! {s} makes no mistake.'],
     save: ['{k} saves from {s}.', 'Great stop by {k} to deny {s}.', '{s} forces a save from {k}.'],
     miss: ['{s} drags it wide.', '{s} fires over.', '{s} cannot find the target.'],
     post: ['{s} hits the post!', 'Off the bar from {s}!'],
-    tackle: ['{d} wins it back from {s}.', '{d} reads it and intercepts.', 'Strong tackle by {d}.']
+    tackle: ['{d} wins it back from {s}.', '{d} reads it and intercepts.', 'Strong tackle by {d}.', '{d} blocks {s}’s shot.'],
+    foul: ['{d} brings down {s}. Free kick in midfield.', 'Foul by {d} on {s}.', '{d} clips {s} from behind.']
   };
-  function attack(match, sideName, rng) {
-    const attackers = match[sideName], defenders = match[sideName === 'home' ? 'away' : 'home'];
-    const defenceMood = sideName === 'home' ? match.ai : match.mentality;
-    const edge = attackers.att - defenders.def + 3 * defenceMood;
-    const shooter = choose(attackers, shootWeight, rng, [], card => (shooting(card) / 75) ** 4);
-    const chain = [choose(attackers, passWeight, rng, [shooter])];
-    if (rng() < .5) chain.push(choose(attackers, passWeight, rng, [shooter, chain[0]]));
-    chain.push(shooter);
-    const event = { minute: match.minute, side: sideName, chain, player: shooter, other: null, type: 'miss' };
-    const keeperSlot = formations[defenders.formation].findIndex(([pos]) => pos === 'GK');
-    if (rng() < Math.max(.12, Math.min(.62, .36 - .016 * edge))) {
-      event.type = 'tackle';
-      event.other = choose(defenders, defendWeight, rng, [], card => (defending(card) / 70) ** 2);
-    } else {
-      const finish = shooting(attackers.lineup[shooter]);
-      if (rng() < Math.max(.28, Math.min(.72, .47 + .012 * (finish - 78)))) {
-        const chance = Math.max(.1, Math.min(.7, .37 + .014 * (finish - defenders.gk) + .006 * edge));
-        event.type = rng() < chance ? 'goal' : 'save';
-        if (event.type === 'save') event.other = keeperSlot;
-      } else event.type = rng() < .14 ? 'post' : 'miss';
+  const kindLines = {
+    long: {
+      goal: ['GOAL! {s} lets fly from 25 yards, and it flies in!', 'GOAL! A long-range screamer from {s}!'],
+      save: ['{s} tries from distance; {k} holds it.', '{k} tips {s}’s long shot over.'],
+      miss: ['{s} shoots from range, well over.', '{s}’s long shot sails wide.']
+    },
+    header: {
+      goal: ['GOAL! {s} rises highest and heads it in.', 'GOAL! A towering header from {s}.'],
+      save: ['{s} heads it goalwards; {k} claws it away.', '{k} saves {s}’s header.'],
+      miss: ['{s} heads it over.', '{s} gets a head to it, but wide.']
+    },
+    breakaway: {
+      goal: ['GOAL! {s} races clear and rounds the keeper.', 'GOAL! {s} is through on goal and buries it.'],
+      save: ['{s} is through, but {k} spreads himself to save.', '{k} wins the one-on-one with {s}.'],
+      miss: ['{s} races clear but pulls it wide.']
+    },
+    freekick: {
+      goal: ['GOAL! {s} curls the free kick over the wall!', 'GOAL! A perfect free kick from {s}!'],
+      save: ['{s}’s free kick is tipped away by {k}.', '{k} saves {s}’s free kick.'],
+      miss: ['{s}’s free kick hits the wall.', '{s} curls the free kick just over.']
+    },
+    penalty: {
+      goal: ['GOAL! {s} sends {k} the wrong way from the spot.', 'GOAL! {s} smashes the penalty home.'],
+      save: ['PENALTY SAVED! {k} denies {s}.', '{k} guesses right and saves {s}’s penalty!'],
+      miss: ['{s} blazes the penalty over!', '{s} hits the penalty wide!']
     }
-    if (event.type === 'goal' && chain.length > 1) event.assist = chain[chain.length - 2];
+  };
+  const foulLines = { penalty: 'Penalty! {d} fouls {f} in the box.', freekick: 'Free kick: {d} fouls {f} on the edge of the box.' };
+  function attack(match, sideName, rng) {
+    const defName = sideName === 'home' ? 'away' : 'home', attackers = match[sideName], defenders = match[defName];
+    const defenceMood = sideName === 'home' ? match.ai : match.mentality;
+    const [mine, theirs] = sideName === 'home' ? match.score : [match.score[1], match.score[0]];
+    // Leaders lift a side that is behind.
+    const lift = mine < theirs ? Math.min(3, 1.5 * (attackers.styles.leader || 0)) : 0;
+    const edge = attackers.att - defenders.def + 3 * defenceMood + lift;
+    const keeperSlot = formations[defenders.formation].findIndex(([pos]) => pos === 'GK'), keeper = defenders.lineup[keeperSlot];
+    const card = slot => attackers.lineup[slot];
+    // How the chance comes, and who it falls to.
+    let kind = 'open', shooter;
+    const roll = rng(), header = .12 + Math.min(.12, .03 * (attackers.styles.crosser || 0)) - .03 * styleOf(keeper, 'commander');
+    const long = .14 + Math.min(.12, .03 * (attackers.styles.longshot || 0));
+    if (roll < header) { kind = 'header'; shooter = choose(attackers, headWeight, rng, [], c => (c.stats[5] / 75) ** 3 * (1 + 1.5 * styleOf(c, 'aerial'))); }
+    else if (roll < header + long) { kind = 'long'; shooter = choose(attackers, longWeight, rng, [], c => (shooting(c) / 75) ** 3 * (1 + 1.5 * styleOf(c, 'longshot'))); }
+    else {
+      shooter = choose(attackers, shootWeight, rng, [], c => (shooting(c) / 75) ** 4);
+      if (rng() < .2 * styleOf(card(shooter), 'rapid')) kind = 'breakaway';
+    }
+    // The build-up: one or two passes; a header comes from a cross.
+    const chain = [kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser')) : choose(attackers, passWeight, rng, [shooter], c => 1 + .6 * styleOf(c, 'playmaker'))];
+    if (rng() < .5) chain.unshift(choose(attackers, passWeight, rng, [shooter, chain[0]], c => 1 + .6 * styleOf(c, 'playmaker')));
+    chain.push(shooter);
+    const event = { minute: match.minute, side: sideName, chain, player: shooter, other: null, type: 'miss', kind, xg: 0 };
+    // The defence may win the ball first: dribblers, playmakers, and rapid
+    // players in the move make that harder, ball winners easier.
+    const carry = Math.min(.08, chain.reduce((sum, slot) => sum + .025 * styleOf(card(slot), 'dribbler') + .02 * styleOf(card(slot), 'playmaker') + .015 * styleOf(card(slot), 'rapid'), 0));
+    const press = Math.min(.06, .02 * (defenders.styles.tackler || 0));
+    if (rng() < clamp(.37 - .016 * edge + press - carry, .12, .64)) {
+      const defender = choose(defenders, defendWeight, rng, [], c => (defending(c) / 70) ** 2 * (1 + styleOf(c, 'tackler')));
+      event.other = defender;
+      if (rng() < .3) {
+        // A foul: sometimes a booking, and sometimes a set piece in range.
+        event.foul = defender;
+        event.fouled = shooter;
+        if (rng() < .45) event.booking = defender;
+        const set = rng();
+        if (set < .11) kind = 'penalty';
+        else if (set < .52) kind = 'freekick';
+        else event.type = 'foul';
+        if (event.type !== 'foul') {
+          const kicker = kind === 'penalty' ? taker(attackers, 'spotkick', c => c.stats[1]) : taker(attackers, 'deadball', c => c.stats[1] + c.stats[2]);
+          Object.assign(event, { kind, chain: [kicker], player: kicker, other: null });
+          shooter = kicker;
+        }
+      } else event.type = 'tackle';
+      if (event.type === 'tackle' && rng() < .15) event.corner = true;
+    }
+    if (!['tackle', 'foul'].includes(event.type)) {
+      // The shot: on target, then past the keeper.
+      const shot = card(shooter), finish = kind === 'header' ? (shooting(shot) + shot.stats[5]) / 2 : shooting(shot);
+      const stopper = .04 * styleOf(keeper, 'shotstopper');
+      let onTarget = clamp(.47 + .012 * (finish - 78), .28, .72), chance = clamp(.37 + .014 * (finish - defenders.gk) + .006 * edge, .1, .7);
+      if (kind === 'open') chance += .06 * styleOf(shot, 'finisher') - stopper;
+      if (kind === 'long') { onTarget += -.12 + .06 * styleOf(shot, 'longshot'); chance += -.12 + .06 * styleOf(shot, 'longshot') - stopper; }
+      if (kind === 'header') { onTarget -= .05; chance += -.04 + .06 * styleOf(shot, 'aerial') - .05 * styleOf(keeper, 'commander'); }
+      if (kind === 'breakaway') { onTarget += .1; chance += .1 + .06 * styleOf(shot, 'finisher') - stopper; }
+      if (kind === 'freekick') { onTarget = .4 + .08 * styleOf(shot, 'deadball'); chance = .24 + .12 * styleOf(shot, 'deadball') - stopper; }
+      if (kind === 'penalty') { onTarget = .9 + .03 * styleOf(shot, 'spotkick'); chance = .82 + .06 * styleOf(shot, 'spotkick') - .08 * styleOf(keeper, 'spotsaver'); }
+      onTarget = clamp(onTarget, .2, .97);
+      chance = clamp(chance, .06, .95);
+      event.xg = Math.round(onTarget * chance * 100) / 100;
+      if (rng() < onTarget) {
+        event.type = rng() < chance ? 'goal' : 'save';
+        if (event.type === 'save') { event.other = keeperSlot; if (rng() < .4) event.corner = true; }
+      } else { event.type = rng() < .14 ? 'post' : 'miss'; if (rng() < .12) event.corner = true; }
+    }
+    if (event.type === 'goal' && event.chain.length > 1) event.assist = event.chain[event.chain.length - 2];
     const name = (team, slot) => team.lineup[slot]?.name || 'A player';
-    event.text = pick(lines[event.type], rng)
-      .replace('{s}', name(attackers, shooter))
-      .replace('{k}', name(defenders, keeperSlot))
-      .replace('{d}', event.other == null ? '' : name(defenders, event.other));
+    const said = (kindLines[event.kind]?.[event.type] || lines[event.type]);
+    let text = pick(said, rng);
+    if (event.foul != null && event.type !== 'foul') text = foulLines[event.kind] + ' ' + text;
+    if (event.booking != null) text += ' Yellow card for {d}.';
+    event.text = text
+      .replaceAll('{s}', name(attackers, event.type === 'foul' ? event.fouled : shooter))
+      .replaceAll('{f}', name(attackers, event.fouled))
+      .replaceAll('{k}', name(defenders, keeperSlot))
+      .replaceAll('{d}', event.foul != null ? name(defenders, event.foul) : event.other == null ? '' : name(defenders, event.other));
     if (event.assist != null) event.text += ` Assist: ${name(attackers, event.assist)}.`;
+    if (event.corner) event.text += ' Corner.';
     return event;
   }
   function playMinute(match, rng = Math.random) {
@@ -376,15 +509,60 @@ const FootballLogic = (() => {
     match.ai = match.minute > 65 && lead > 0 ? 1 : match.minute > 75 && lead < 0 ? -1 : 0;
     const ai = match.ai;
     const chance = .235 * (1 + .14 * Math.max(m, 0) + .14 * Math.max(ai, 0) - .12 * Math.max(-m, 0) - .12 * Math.max(-ai, 0));
+    // Engines keep a side's midfield going after 70 minutes.
+    const mid = team => team.mid + (match.minute > 70 ? Math.min(3, .8 * (team.styles?.engine || 0)) : 0);
+    const home = mid(match.home) ** 4 * (1 + .25 * m), away = mid(match.away) ** 4 * (1 + .25 * ai), share = home / (home + away);
+    match.possession ||= [0, 0];
+    match.possession[0] += share;
+    match.possession[1] += 1 - share;
     let event = null;
     if (rng() < chance) {
-      const home = match.home.mid ** 4 * (1 + .25 * m), away = match.away.mid ** 4 * (1 + .25 * ai);
-      event = attack(match, rng() < home / (home + away) ? 'home' : 'away', rng);
+      event = attack(match, rng() < share ? 'home' : 'away', rng);
       match.events.push(event);
       if (event.type === 'goal') match.score[event.side === 'home' ? 0 : 1]++;
     }
     if (match.minute >= 90) match.finished = true;
     return event;
+  }
+  // Match statistics for both sides: [home, away] for each line.
+  function matchStats(match) {
+    const sides = ['home', 'away'], by = (side, test) => match.events.filter(event => event.side === side && test(event));
+    const shots = side => by(side, event => ['goal', 'save', 'miss', 'post'].includes(event.type));
+    const total = match.possession ? match.possession[0] + match.possession[1] : 0;
+    const possession = total ? Math.round(match.possession[0] / total * 100) : 50;
+    return {
+      possession: [possession, 100 - possession],
+      shots: sides.map(side => shots(side).length),
+      onTarget: sides.map(side => by(side, event => ['goal', 'save'].includes(event.type)).length),
+      xg: sides.map(side => Math.round(shots(side).reduce((sum, event) => sum + (event.xg || 0), 0) * 10) / 10),
+      corners: sides.map(side => by(side, event => event.corner).length),
+      // Fouls and bookings belong to the defending side.
+      fouls: sides.map(side => match.events.filter(event => event.side !== side && event.foul != null).length),
+      yellow: sides.map(side => match.events.filter(event => event.side !== side && event.booking != null).length),
+      saves: sides.map(side => match.events.filter(event => event.side !== side && event.type === 'save').length)
+    };
+  }
+  // A mark out of ten for each player of one side: 6.0, plus goals, assists,
+  // shots on target, saves, and tackles, minus bookings and goals conceded by
+  // the keeper and defenders, plus a little for a win.
+  function playerRatings(match, sideName) {
+    const team = match[sideName], other = sideName === 'home' ? 'away' : 'home', slots = formations[team.formation];
+    const [mine, theirs] = sideName === 'home' ? match.score : [match.score[1], match.score[0]];
+    const marks = team.lineup.map(card => card ? 6 + (mine > theirs ? .4 : mine < theirs ? -.3 : 0) + (card.ovr - 85) * .02 : 0);
+    for (const event of match.events) {
+      if (event.side === sideName) {
+        if (event.type === 'goal') { marks[event.player] += 1.1; if (event.assist != null) marks[event.assist] += .7; }
+        if (event.type === 'save' || event.type === 'post') marks[event.player] += .25;
+        if (event.type === 'miss') marks[event.player] -= .1;
+      } else {
+        if (event.type === 'save' && event.other != null) marks[event.other] += .45;
+        if (event.type === 'tackle' && event.other != null) marks[event.other] += .3;
+        if (event.booking != null) marks[event.booking] -= .4;
+        if (event.type === 'goal') slots.forEach(([pos], i) => { if (['GK', 'CB', 'RB', 'LB'].includes(pos)) marks[i] -= pos === 'GK' ? .35 : .15; });
+      }
+    }
+    if (theirs === 0) slots.forEach(([pos], i) => { if (['GK', 'CB', 'RB', 'LB'].includes(pos)) marks[i] += pos === 'GK' ? .6 : .3; });
+    return marks.map((mark, i) => team.lineup[i] ? Math.round(clamp(mark, 3, 10) * 10) / 10 : null);
   }
   function simulate(match, rng = Math.random) {
     while (!match.finished) playMinute(match, rng);
@@ -445,11 +623,12 @@ const FootballLogic = (() => {
   // A keeper who guesses the side saves a little over half; one who stays put saves
   // most centre kicks. Off-target kicks get rarer with better finishing.
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  // Spot-Kick takers miss and get saved less; Penalty Savers save more.
   function penaltyKick(shooter, keeper, aim, dive, rng = Math.random) {
     const finish = shooter && shooter.pos !== 'GK' ? shooter.stats[1] : 50;
-    const reach = keeper && keeper.pos === 'GK' ? keeper.ovr : 45;
-    if (rng() < (aim === 0 ? .03 : clamp(.09 - (finish - 75) * .003, .02, .16))) return 'miss';
-    if (aim === dive) return rng() < (aim === 0 ? .82 : clamp(.58 + (reach - finish) * .012, .35, .8)) ? 'save' : 'goal';
+    const reach = keeper && keeper.pos === 'GK' ? keeper.ovr : 45, cool = styleOf(shooter, 'spotkick'), saver = styleOf(keeper, 'spotsaver');
+    if (rng() < (aim === 0 ? .03 : clamp(.09 - (finish - 75) * .003 - .015 * cool, .02, .16))) return 'miss';
+    if (aim === dive) return rng() < (aim === 0 ? .82 : clamp(.58 + (reach - finish) * .012 - .05 * cool + .06 * saver, .35, .8)) ? 'save' : 'goal';
     return rng() < .03 ? 'save' : 'goal';
   }
   const guess = rng => weighted([[-1, 4], [0, 2], [1, 4]], rng);
@@ -1033,15 +1212,69 @@ const FootballLogic = (() => {
     };
   }
 
+  // ---- Transfer market ----
+  // Every card but a challenge prize (an event's headline) can be bought and
+  // sold. Base cards are priced by rating, event cards from their event
+  // pack's price. Buying costs more than packs do on average, and selling
+  // pays less than buying, so the market is for picking a player, not for
+  // making coins: the cheapest listing (80% of the price) always costs more
+  // than the best offer a card can get (160% of its sell value).
+  const niceCoins = value => value < 1000 ? Math.round(value / 10) * 10 : value < 10000 ? Math.round(value / 50) * 50 : Math.round(value / 100) * 100;
+  const tradeable = card => Boolean(card) && !(card.special && eventCards[card.special][0] === card);
+  function marketPrice(card) {
+    if (card.special) return niceCoins(eventById[card.special].packCost * (1.4 + .08 * (card.ovr - 100)));
+    return niceCoins(Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75)));
+  }
+  // What a duplicate pays: its rarity's value, more for the best Legends, and
+  // for event cards at most 60% of their event pack's price. Selling at once
+  // pays three quarters of that.
+  function sellValue(card) {
+    const value = rarityInfo[card.rarity].value;
+    if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .6));
+    return card.rarity === 'legend' ? Math.max(value, niceCoins(marketPrice(card) * .3)) : value;
+  }
+  const quickSale = card => niceCoins(sellValue(card) * .75);
+  const market = { size: 12, events: 3, refresh: 150, listMax: 5, offerChance: .7, buyNow: 1.1 };
+  const marketWeights = { common: 1, rare: 4, epic: 4, legend: 1.5 };
+  // Twelve players for sale: three event cards and nine others, mostly Rare
+  // and Epic, each at 80% to 105% of its price, best first.
+  function marketListings(rng = Math.random) {
+    const picks = [], groups = {};
+    for (const card of cards) (groups[card.rarity] ||= []).push(card);
+    const draw = list => { for (;;) { const card = list[Math.floor(rng() * list.length)]; if (!picks.some(other => person(other) === person(card))) return card; } };
+    for (let i = 0; i < market.events; i++) picks.push(draw(packSpecials));
+    while (picks.length < market.size) picks.push(draw(groups[weighted(Object.entries(marketWeights), rng)]));
+    return picks.sort(byRating).map(card => ({ id: card.id, r: Math.round((.8 + rng() * .25) * 100) / 100 }));
+  }
+  const listingPrice = item => niceCoins(marketPrice(byId[item.id]) * item.r);
+  // Any card found by search can be bought at once, for 10% over its price:
+  // never less than a listing, which runs from 80% to 105%.
+  const buyNowPrice = card => niceCoins(marketPrice(card) * market.buyNow);
+  // Search by player, club, nation, or event name, accents ignored; best first.
+  const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function marketSearch(query, { events = false, limit = 30 } = {}) {
+    const q = fold(String(query || '').trim());
+    if (q.length < 2 && !events) return [];
+    const matches = card => !q || [card.name, card.club, nations[card.nation][0], card.special ? eventById[card.special].name : ''].some(text => fold(text).includes(q));
+    return (events ? packSpecials : cards.concat(packSpecials)).filter(matches).sort(byRating).slice(0, limit);
+  }
+  // A card on the transfer list gets a bid after most matches, from one of
+  // the game's clubs, at 90% to 160% of its sell value.
+  function marketOffer(card, rng = Math.random) {
+    if (rng() >= market.offerChance) return null;
+    return { club: pick(teams, rng), price: niceCoins(sellValue(card) * (.9 + rng() * .7)) };
+  }
+
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, formations, maxOvr, teams, teamCounts, fits,
-    statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence,
+    statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, openEventPack, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
+    market, marketPrice, sellValue, quickSale, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, marketOffer, niceCoins,
     top5, leagueClubs, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers
   };

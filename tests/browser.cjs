@@ -412,14 +412,16 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   let lab = await club();
-  assert.equal(lab.v, 5);
+  assert.equal(lab.v, 6);
+  assert.equal(lab.market.items.length, 12, 'an older save gets a market list');
+  assert.deepEqual([lab.market.listed, lab.stats], [[], {}]);
   assert.deepEqual(lab.squads.map(squad => [squad.name, squad.formation]), [['My XI', '4-3-3']], 'an older save gets one squad, My XI');
   assert.equal(lab.active, 0);
   assert.equal(lab.cup, null);
   assert.deepEqual(lab.trophies, {});
   assert.equal(lab.coins, 2345);
   assert.equal(lab.owned.length, 13);
-  assert.deepEqual(lab.record, { w: 2, d: 0, l: 1 });
+  assert.deepEqual(lab.record, { w: 2, d: 0, l: 1, gf: 0, ga: 0 });
   assert.equal(lab.essence, 0);
   // Version 2's +1 levels are refunded as essence (30 + 60 for two Common levels).
   await page.evaluate(() => {
@@ -477,6 +479,12 @@ async function run(browser, label, touch = false) {
   lab = await club();
   assert(lab.essence > 240);
   assert(lab.xi.filter(Boolean).every(id => lab.xp[id] >= 1));
+  // Club stats, goals for and against, and a report with statistics and ratings.
+  assert(lab.xi.filter(Boolean).every(id => lab.stats[id][0] === 1), 'every starter has played one game');
+  assert.deepEqual([lab.record.gf, lab.record.ga], (await page.locator('#fc-score').textContent()).split('–').map(Number));
+  assert.equal(await page.locator('.fc-report-stats .fc-rs').count(), 8);
+  assert.equal(await page.locator('.fc-report-marks li').count(), 11);
+  assert.match(await page.locator('.fc-report-stats').innerHTML(), /Expected goals[\s\S]*Yellow cards/);
   await press(page, '#overlay-action');
   // A host page's newer copy replaces the club; an older copy is ignored.
   const offer = delta => page.evaluate(delta => {
@@ -500,6 +508,70 @@ async function run(browser, label, touch = false) {
     save.savedAt = Date.now() + 60000;
     localStorage.setItem(key, JSON.stringify(save));
   }, change);
+  // Market: buy a listing, search and buy, list for bids, sell now, and accept a bid.
+  await edit(`save.coins = 60000; const messi = L.packSpecials.find(card => card.base === 'arg-10s-messi').id;
+    save.market.items = [{ id: 'arg-10s-messi', r: .85 }, { id: messi, r: 1 }, ...save.market.items.filter(item => !/messi/.test(item.id)).slice(0, 10)];`);
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="market"]');
+  assert.equal(await page.locator('.fc-tabs [role="tab"]').count(), 6);
+  assert.equal(await page.locator('.fc-listing').count(), 12);
+  assert.equal(await page.locator('.fc-listing').first().locator('.fc-card-styles i').count(), 3, 'play styles on the card face');
+  const messiPrice = await page.evaluate(() => FootballLogic.listingPrice({ id: 'arg-10s-messi', r: .85 }));
+  await press(page, '[data-action="buy"][data-value="0"]');
+  let market = await club();
+  assert(market.owned.includes('arg-10s-messi'));
+  assert.equal(market.coins, 60000 - messiPrice);
+  assert.equal(market.market.items.length, 11, 'a bought listing leaves the list');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Messi');
+  assert.equal(await page.locator('.fc-playstyles li').count(), 3);
+  assert.match(await page.locator('.fc-playstyles').textContent(), /Dribbler.*Rapid.*Dead Ball/);
+  await page.keyboard.press('Escape');
+  await page.locator('#fc-market-search').fill('yashin');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-market-search', 'typing keeps focus in the search');
+  await press(page, '#fc-market-results [data-action="buy-now"][data-value="urs-60s-yashin"]');
+  assert((await club()).owned.includes('urs-60s-yashin'));
+  await page.keyboard.press('Escape');
+  const prize = await page.evaluate(() => FootballLogic.eventCards.goats[0].id);
+  await page.locator('#fc-market-search').fill('pele');
+  assert(await page.locator('#fc-market-results .fc-lab-row').count() >= 3);
+  assert.equal(await page.locator(`#fc-market-results [data-value="${prize}"]`).count(), 0, 'challenge prizes are not for sale');
+  await press(page, '[data-action="market-mode"][data-value="sell"]');
+  await press(page, '[data-action="list"][data-value="arg-10s-messi"]');
+  market = await club();
+  assert.deepEqual(market.market.listed, [{ id: 'arg-10s-messi', offer: null }]);
+  const quick = await page.evaluate(() => FootballLogic.quickSale(FootballLogic.byId['urs-60s-yashin']));
+  await press(page, '[data-action="sell"][data-value="urs-60s-yashin"]');
+  assert((await club()).owned.includes('urs-60s-yashin'), 'one tap only arms a sale');
+  await press(page, '[data-action="sell"][data-value="urs-60s-yashin"]');
+  assert(!(await club()).owned.includes('urs-60s-yashin'));
+  assert.equal((await club()).coins, market.coins + quick);
+  await press(page, '[data-action="tab"][data-value="lab"]');
+  await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
+  assert.equal(await page.locator('[data-action="dissolve"][data-value="arg-10s-messi"]').count(), 0, 'a listed card cannot be dissolved');
+  const listedBefore = JSON.stringify((await club()).market.items);
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="0"]');
+  await press(page, '[data-action="skip"]');
+  market = await club();
+  assert.notEqual(JSON.stringify(market.market.items), listedBefore, 'new listings after a match');
+  assert.equal(market.market.items.length, 12);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  // A bid can be accepted; a listed card that is in a squad is dropped from the list.
+  await edit(`save.market.listed = [{ id: 'arg-10s-messi', offer: { club: L.teams[0], price: 2000 } }, { id: save.xi[0], offer: null }];`);
+  await page.reload();
+  await page.clock.runFor(40);
+  market = await club();
+  assert.deepEqual(market.market.listed.map(entry => entry.id), ['arg-10s-messi']);
+  await press(page, '[data-action="tab"][data-value="market"]');
+  await press(page, '[data-action="market-mode"][data-value="sell"]');
+  await press(page, '[data-action="accept"][data-value="arg-10s-messi"]');
+  await press(page, '[data-action="accept"][data-value="arg-10s-messi"]');
+  const sold = await club();
+  assert(!sold.owned.includes('arg-10s-messi'));
+  assert.equal(sold.coins, market.coins + 2000);
+  assert.deepEqual(sold.market.listed, []);
   // Cups: the entry fee, group matches and tables, penalties in a knockout, and withdrawing.
   await edit('save.coins = 5000;');
   await page.reload();
@@ -729,7 +801,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, and named squads passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, the transfer market (buy, search, list, sell, bids), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

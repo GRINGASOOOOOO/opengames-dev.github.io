@@ -636,6 +636,53 @@ Passed (Chromium only):
 
 Not verified: Firefox, Safari, and physical devices; balance over real play.
 
+### Football Cards: transfer market, play styles, and match detail (2026-12-05, later)
+
+Changed: a Market tab (twelve listings with three event cards, search and buy
+for any tradeable card, a transfer list of five with club bids after matches,
+selling at once), fifteen play styles worked out from stats and position with
+plus styles on event cards, a match model with long shots, headers,
+breakaways, free kicks, penalties, fouls, yellow cards, corners, possession,
+and expected goals, a fuller report with player ratings, club stats per card,
+and save version 6. Duplicates now pay the new sell value. The asset token
+stays `?v=2026-12-02` (not released yet).
+
+Passed (Chromium only):
+
+- `node --test tests/logic.test.cjs`: 32 tests. New: play styles (at most
+  three, keeper styles only on keepers, sample players, event cards keep
+  their base card's styles as plus styles, Spot-Kick and Penalty Saver change
+  penalties); set pieces, fouls, bookings, and statistics that add up over
+  200 matches (shots ≥ on target ≥ goals, saves match on-target shots,
+  possession sums to 100, every kind of chance appears, penalties go in 60%
+  to 92%, long shots and free kicks score less often than open play, ratings
+  between 3 and 10); and the market (30 listings of twelve, one card per
+  player, three event cards, best first; challenge prizes untradeable; for
+  every card the cheapest listing costs more than the best possible bid,
+  which beats an instant sale; search ignores accents and hides prizes; bids
+  stay within 90% to 160% of value). A one-off simulation of 600 matches per
+  level gave 2.4, 2.8, and 3.4 goals a match at 76, 86, and 95, about 14
+  shots, 3.5 corners, 2.4 fouls, and 1.1 yellow cards.
+- `tests/browser.cjs` with `SKIP_FIREFOX=1`: six tabs; a version 1 save
+  upgrades to version 6 with a market list; after a match every starter has
+  one game, goals for and against match the score, and the report shows
+  eight statistics and eleven ratings; buying a listing (coins, the listing
+  leaves, the detail sheet shows three play styles), search keeping focus
+  while typing, buying from search, no challenge prize in search, listing a
+  card, a two-tap instant sale, a listed card missing from Dissolve, new
+  listings after a match, accepting a bid, and a listed card that is in a
+  squad being dropped on load. `tests/focus-browser.cjs` and
+  `tests/input-browser.cjs` also passed.
+- Screenshots reviewed: the Market (buy, search, sell) at 420×860, 320×568
+  (where the sell rows first squeezed names to two letters; their buttons
+  now wrap below), 844×390, and 1280×900, all without horizontal scroll;
+  the detail sheet with play styles and market buttons; a live yellow card
+  and free kick; the full-time report with ratings; and the fifteen style
+  icons at 36 and 11 pixels.
+
+Not verified: Firefox, Safari, and physical devices; market balance over
+real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

@@ -8,7 +8,7 @@
 
 .fc-board { container: fcboard / size; position: relative; display: flex; flex-direction: column; overflow: hidden; background: #fbf9f4; border-radius: 6px; font-size: 13px; touch-action: manipulation; }
 .fc-board button { min-height: 44px; }
-.fc-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); background: #fffdf8; }
+.fc-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--line); background: #fffdf8; }
 .fc-tabs button { border: 0; border-radius: 0; font-size: 13px; padding: 8px 2px; color: var(--muted); }
 .fc-tabs button[aria-selected="true"] { color: var(--fc-accent); box-shadow: inset 0 -3px var(--fc-accent); }
 .fc-view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px; overscroll-behavior: contain; }
@@ -604,12 +604,68 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-rs em { grid-area: l; font-style: normal; text-align: center; font-size: 10px; color: #b9b6aa; text-transform: uppercase; letter-spacing: 1px; }
 .fc-rs-bar { grid-area: bar; height: 6px; border-radius: 3px; background: #3f6a8a; overflow: hidden; }
 .fc-rs-bar i { display: block; height: 100%; background: #bd411c; }
+.fc-rs.is-none .fc-rs-bar { background: #ffffff1f; }
+.fc-rs.is-none .fc-rs-bar i { background: none; }
 .fc-report-star { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; background: #ffffff10; }
 .fc-report-star .fc-card { width: 62px; flex: 0 0 62px; }
 .fc-report-star p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fc-report-star small { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #f3d27a; }
 .fc-report-star b { font-size: 15px; }
 .fc-report-star span { font-size: 11px; color: #d9d6cc; }
+.fc-report-marks p { margin: 0 0 4px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #f3d27a; }
+.fc-report-marks ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 3px 10px; }
+.fc-report-marks li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 4px; font-size: 12px; }
+.fc-report-marks em { font-style: normal; font-size: 9px; color: #b9b6aa; }
+.fc-report-marks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-report-marks b { min-width: 30px; padding: 1px 4px; border-radius: 4px; background: #ffffff1c; text-align: center; font-variant-numeric: tabular-nums; }
+.fc-report-marks .is-high b { background: #2f7d46; }
+.fc-report-marks .is-low b { background: #8a3b3f; }
+.fc-report-goals small, .fc-timeline small { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: #f3d27a; }
+.fc-timeline li.is-booking::before { width: 6px; height: 9px; border-radius: 1px; background: #f5d33b; box-shadow: none; }
+
+/* Play styles: up to three badges on the card face, a list in the detail sheet. */
+.fc-style-icon { width: 18px; height: 18px; flex: 0 0 auto; }
+.fc-card-styles { position: absolute; right: 3.2cqw; top: 31cqw; z-index: 1; display: flex; flex-direction: column; gap: 1.4cqw; }
+.fc-card-styles i { width: 10cqw; height: 10cqw; display: grid; place-items: center; border-radius: 50%; background: #13171ad0; color: #f4f1e8; box-shadow: 0 0 0 .5cqw color-mix(in srgb, var(--rar, #c9c3b3) 70%, transparent); }
+.fc-card-styles i.is-plus { background: linear-gradient(160deg, #3a2a08, #13171a); color: #ffd96a; box-shadow: 0 0 0 .6cqw #ffd96a; }
+.fc-card-styles .fc-style-icon { width: 6.6cqw; height: 6.6cqw; }
+@container (max-width: 80px) { .fc-card-styles { display: none; } }
+.fc-playstyles { margin-top: 10px; padding: 10px; border-radius: 10px; background: #efeee7; }
+.fc-detail-info .fc-playstyles p { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.fc-detail-info .fc-playstyles p span { margin-left: auto; font-size: 11px; color: #8a6a12; }
+.fc-detail-info .fc-playstyles .fc-note { color: var(--muted); font-size: 12px; }
+.fc-playstyles ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.fc-playstyles li { display: flex; align-items: flex-start; gap: 8px; }
+.fc-playstyles li .fc-style-icon { width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: #252921; color: #f4f1e8; }
+.fc-playstyles li.is-plus .fc-style-icon { background: #3a2a08; color: #ffd96a; box-shadow: 0 0 0 2px #e0b53c; }
+.fc-playstyles li span { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.fc-playstyles li b { font-size: 13px; color: var(--ink); }
+.fc-playstyles li small { font-size: 11.5px; color: var(--muted); }
+.fc-detail-info .fc-club-stats { margin: 8px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fc-club-stats span { display: flex; flex-direction: column; align-items: center; padding: 4px; border-radius: 8px; background: #efeee7; font-size: 11px; line-height: 1.3; }
+.fc-club-stats b { font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Transfer market */
+.fc-market { display: grid; gap: 10px; }
+.fc-market-bar { display: flex; align-items: center; gap: 8px; }
+.fc-market-bar .fc-lab-note { flex: 1; }
+.fc-market-bar button { flex: 0 0 auto; font-size: 12px; }
+.fc-listings { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px 8px; }
+.fc-listing { position: relative; display: flex; flex-direction: column; gap: 5px; }
+.fc-listing.is-owned .fc-card-button { opacity: .55; }
+.fc-listing-tag { position: absolute; left: 50%; top: -5px; z-index: 2; transform: translateX(-50%); padding: 1px 7px; border-radius: 8px; background: #2f7d46; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; }
+.fc-board .fc-buy { min-height: 34px; padding: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fc-market-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.fc-market-search label { flex: 1 0 100%; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.fc-market-search input { flex: 1 1 160px; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.fc-market-search .fc-seg { flex: 0 1 auto; }
+.fc-market-search .fc-seg button { padding-inline: 10px; font-size: 12px; }
+.fc-market-acts { flex: 0 0 auto; display: flex; gap: 4px; }
+.fc-market-acts .fc-lab-action { min-width: 62px; }
+.fc-market-sub { margin: 4px 0 0; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.fc-transfer-list .fc-row-main b + span b { color: #2f7d46; }
+.fc-market-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.fc-market-buttons > button { flex: 1 1 110px; }
 .game-page[data-game="football-cards"] .overlay.fc-overlay-bar { inset: auto 8px 8px; padding: 8px 12px; border-radius: 12px; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; background: #f8f7f2f5; box-shadow: 0 6px 20px #0000004d; }
 .game-page[data-game="football-cards"] .overlay.fc-overlay-bar h2 { margin: 0; font-size: 20px; }
 .game-page[data-game="football-cards"] .overlay.fc-overlay-bar p { flex: 1 1 100%; order: 3; margin: 0; font-size: 12px; line-height: 1.35; max-height: 4.1em; overflow-y: auto; }
@@ -664,6 +720,12 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-cups, .fc-events { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fc-cabinet .fc-trophy { width: 48px; height: 48px; }
 }
+@container fcboard (max-width: 380px) {
+  .fc-lab-row.has-acts { flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .fc-lab-row.has-acts .fc-lab-card { flex-basis: 100%; }
+  .fc-lab-row.has-acts .fc-market-acts { flex: 1 1 100%; justify-content: flex-end; }
+  .fc-market-acts .fc-lab-action { min-height: 38px; }
+}
 @container fcboard (max-width: 300px) {
   .fc-view { padding: 8px; }
   .fc-filter-label { flex-basis: 0; width: 0; overflow: hidden; }
@@ -675,6 +737,9 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
   .fc-lab-card .fc-row-kit { display: none; }
   .fc-lab-card { gap: 8px; padding-inline: 6px; }
   .fc-lab-action, .fc-lab-tag { min-width: 66px; flex-basis: auto; padding-inline: 6px; }
+  .fc-tabs button { font-size: 11px; }
+  .fc-market-acts .fc-lab-action { min-width: 52px; }
+  .fc-listings { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .fc-cup-art { display: none; }
   .fc-fix-side b { white-space: normal; line-height: 1.15; text-align: center; }
   .fc-squad-small { padding-inline: 5px; font-size: 11px; }

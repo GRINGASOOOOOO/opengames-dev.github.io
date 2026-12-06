@@ -780,3 +780,123 @@ test('Football event objectives read comebacks, late winners, and who scored', (
   assert.equal(loss.comeback, false);
   assert.equal(loss.late, false);
 });
+
+test('Football play styles come from stats and position: up to three each, stronger on event cards', () => {
+  const ids = new Set(Football.playStyles.map(style => style.id)), keeperOnly = new Set(['shotstopper', 'spotsaver', 'commander']);
+  const count = {};
+  for (const card of Football.cards) {
+    const styles = Football.stylesOf(card), list = styles.map(style => style.id);
+    assert(styles.length <= 3 && new Set(list).size === list.length && list.every(id => ids.has(id)), card.id);
+    assert(styles.every(style => style.plus === false), `${card.id} base cards have no plus styles`);
+    if (card.pos === 'GK') assert(list.every(id => keeperOnly.has(id) || id === 'leader'), `${card.id} keeper styles`);
+    else assert(list.every(id => !keeperOnly.has(id)), `${card.id} outfield styles`);
+    (count[card.rarity] ||= []).push(styles.length);
+  }
+  const mean = list => list.reduce((sum, n) => sum + n, 0) / list.length;
+  assert(mean(count.common) < .3 && mean(count.legend) > 2, `commons ${mean(count.common)}, legends ${mean(count.legend)}`);
+  const styles = id => Football.stylesOf(Football.byId[id]).map(style => style.id);
+  assert.deepEqual(styles('arg-10s-messi'), ['dribbler', 'rapid', 'deadball']);
+  assert(styles('bra-60s-pele').includes('finisher'));
+  assert(styles('urs-60s-yashin').includes('spotsaver') && styles('ita-00s-buffon').includes('shotstopper'));
+  assert(styles('ned-10s-van-dijk').includes('aerial') && styles('ita-00s-pirlo').includes('deadball'));
+  // An event card keeps its base card's styles, as plus styles.
+  for (const card of Football.packSpecials) {
+    const own = Football.stylesOf(card), base = Football.stylesOf(Football.byId[card.base]);
+    assert.deepEqual(own.map(style => style.id), base.map(style => style.id), card.id);
+    assert(own.every(style => style.plus), card.id);
+  }
+  const messi = Football.byId['arg-10s-messi'], special = Football.packSpecials.find(card => card.base === messi.id);
+  assert.equal(Football.styleOf(messi, 'dribbler'), 1);
+  assert.equal(Football.styleOf(special, 'dribbler'), 1.6);
+  assert.equal(Football.styleOf(messi, 'aerial'), 0);
+  // Spot-Kick takers score more penalties; Penalty Savers save more.
+  const rate = (shooter, keeper) => { const rng = seeded(4); let goals = 0; for (let i = 0; i < 4000; i++) goals += Football.penaltyKick(shooter, keeper, 1, 1, rng) === 'goal'; return goals / 4000; };
+  const plain = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 90 && !styles(card.id).includes('spotkick'));
+  const cool = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 92 && styles(card.id).includes('spotkick'));
+  // The same keeper without Penalty Saver: diving below the style's mark, same rating.
+  const yashin = Football.byId['urs-60s-yashin'], noSaver = { ...yashin, id: 'test-yashin-no-saver', stats: [85, ...yashin.stats.slice(1)] };
+  assert(plain && cool && !Football.stylesOf(noSaver).some(style => style.id === 'spotsaver'));
+  assert(rate(cool, noSaver) > rate(plain, noSaver));
+  assert(rate(plain, yashin) < rate(plain, noSaver) - .03, 'Penalty Savers save more');
+});
+
+test('Football matches have set pieces, fouls, cards, corners, and statistics that add up', () => {
+  const rng = seeded(21), kinds = {}, kindGoals = {};
+  const team = formation => ({ lineup: Football.bestXI(Football.cards, formation, { target: 86, rng }), formation });
+  let goals = 0, fouls = 0, yellow = 0, corners = 0;
+  for (let i = 0; i < 200; i++) {
+    const match = Football.simulate(Football.createMatch(team('4-3-3'), team('4-4-2')), rng), stats = Football.matchStats(match);
+    for (const event of match.events) {
+      assert(['goal', 'save', 'miss', 'post', 'tackle', 'foul'].includes(event.type));
+      assert(['open', 'long', 'header', 'breakaway', 'freekick', 'penalty'].includes(event.kind));
+      assert(event.xg >= 0 && event.xg <= 1);
+      if (event.type === 'foul') assert(event.foul != null && event.xg === 0 && /\S/.test(event.text));
+      if (event.kind === 'penalty' || (event.kind === 'freekick' && event.foul != null)) assert(event.chain.length === 1 && event.player === event.chain[0] && event.foul != null, 'set pieces have one taker');
+      if (event.booking != null) assert.equal(event.booking, event.foul);
+      if (['goal', 'save', 'miss', 'post'].includes(event.type)) { kinds[event.kind] = (kinds[event.kind] || 0) + 1; if (event.type === 'goal') kindGoals[event.kind] = (kindGoals[event.kind] || 0) + 1; }
+    }
+    assert.equal(stats.possession[0] + stats.possession[1], 100);
+    for (const s of [0, 1]) {
+      assert(stats.shots[s] >= stats.onTarget[s] && stats.onTarget[s] >= match.score[s], 'shots ≥ on target ≥ goals');
+      assert(stats.fouls[s] >= stats.yellow[s]);
+      assert.equal(stats.saves[s], stats.onTarget[1 - s] - match.score[1 - s]);
+    }
+    goals += match.score[0] + match.score[1]; fouls += stats.fouls[0] + stats.fouls[1]; yellow += stats.yellow[0] + stats.yellow[1]; corners += stats.corners[0] + stats.corners[1];
+    const marks = Football.playerRatings(match, 'home');
+    assert.equal(marks.length, 11);
+    assert(marks.every(mark => mark >= 3 && mark <= 10));
+  }
+  for (const kind of ['open', 'long', 'header', 'breakaway', 'freekick', 'penalty']) assert(kinds[kind] > 0, kind);
+  const rate = kind => (kindGoals[kind] || 0) / kinds[kind];
+  assert(rate('penalty') > .6 && rate('penalty') < .92, `penalties ${rate('penalty')}`);
+  assert(rate('long') < rate('open') && rate('freekick') < rate('open'), 'long shots and free kicks are harder');
+  assert(goals / 200 > 2 && goals / 200 < 3.6, `goals per match ${goals / 200}`);
+  assert(fouls / 200 > 1 && yellow / 200 > .4 && corners / 200 > 2);
+  // A scorer's mark beats a team-mate who did nothing.
+  const lineup = team('4-3-3'), match = Football.createMatch(lineup, team('4-3-3'));
+  match.events.push({ minute: 10, side: 'home', type: 'goal', player: 10, assist: 9, chain: [9, 10], kind: 'open', xg: .3 });
+  match.score = [1, 0];
+  const marks = Football.playerRatings(match, 'home');
+  assert(marks[10] > marks[8] && marks[9] > marks[8] && marks[0] > 6);
+});
+
+test('Football market: listings, prices, search, bids, and no coins to be made by trading', () => {
+  const rng = seeded(8);
+  for (let round = 0; round < 30; round++) {
+    const items = Football.marketListings(rng), cards = items.map(item => Football.byId[item.id]);
+    assert.equal(items.length, Football.market.size);
+    assert.equal(cards.filter(card => card.special).length, Football.market.events);
+    assert.equal(new Set(cards.map(Football.person)).size, items.length, 'one card per player');
+    assert(items.every(item => item.r >= .8 && item.r <= 1.05) && cards.every(Football.tradeable));
+    assert(cards.every((card, i) => i === 0 || cards[i - 1].ovr >= card.ovr), 'best first');
+  }
+  // Challenge prizes (each event's first card) cannot be traded; everything else can.
+  for (const event of Football.events) {
+    const [head, ...rest] = Football.eventCards[event.id];
+    assert.equal(Football.tradeable(head), false, event.id);
+    assert(rest.every(Football.tradeable));
+  }
+  for (const card of Football.cards.concat(Football.packSpecials)) {
+    const price = Football.marketPrice(card), cheapest = Football.listingPrice({ id: card.id, r: .8 }), dearest = Football.listingPrice({ id: card.id, r: 1.05 });
+    const value = Football.sellValue(card), bestBid = Football.niceCoins(value * 1.6);
+    assert(cheapest > bestBid && bestBid > Football.quickSale(card), `${card.id}: buy ${cheapest}, best bid ${bestBid}`);
+    assert(Football.buyNowPrice(card) >= dearest && Football.buyNowPrice(card) > price, `${card.id}: buy now never undercuts a listing`);
+    if (card.special) assert(value <= Football.eventById[card.special].packCost * .6);
+  }
+  const pricey = id => Football.marketPrice(Football.byId[id]);
+  assert(pricey('arg-10s-messi') > pricey('ita-00s-pirlo'), 'a higher rating costs more');
+  // Search: by name, club, nation, or event, accents ignored; event cards only on request.
+  const pele = Football.marketSearch('pele');
+  assert(pele.length >= 3 && pele.every(card => /Pelé/.test(card.name)) && pele.some(card => card.special) && pele.every(Football.tradeable));
+  assert.deepEqual(Football.marketSearch('m'), []);
+  assert(Football.marketSearch('', { events: true }).every(card => card.special));
+  assert(Football.marketSearch('barcelona', { limit: 50 }).every(card => card.club === 'Barcelona' || /Barcelona/.test(card.club)));
+  // Bids come after most matches, from a club, at 90% to 160% of value.
+  assert.equal(Football.marketOffer(Football.byId['arg-10s-messi'], () => .95), null);
+  for (let i = 0; i < 200; i++) {
+    const card = Football.cards[i * 7 % Football.cards.length], bid = Football.marketOffer(card, rng);
+    if (!bid) continue;
+    assert(Football.teams.includes(bid.club));
+    assert(bid.price >= Football.niceCoins(Football.sellValue(card) * .9) - 10 && bid.price <= Football.niceCoins(Football.sellValue(card) * 1.6) + 10);
+  }
+});
