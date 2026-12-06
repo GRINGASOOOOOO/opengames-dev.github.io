@@ -337,6 +337,12 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-slot.fc-player').count(), 11);
   await press(page, '[data-action="slot"][data-value="0"]');
   assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Choose GK');
+  // The pitch's players stack by depth, but never above a sheet.
+  assert.equal(await page.locator('.fc-pitch-panel').evaluate(el => getComputedStyle(el).isolation), 'isolate');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.fc-slot')].filter(slot => {
+    const box = slot.getBoundingClientRect(), hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit && !hit.closest('#fc-sheet');
+  }).length), 0, 'no squad player shows through the picker');
   const swap = page.locator('.fc-row:not(:disabled)').first();
   if (await swap.count()) {
     const id = await swap.getAttribute('data-value');

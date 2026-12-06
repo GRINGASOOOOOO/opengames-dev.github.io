@@ -172,7 +172,7 @@
 /* Pack opening */
 .fc-opening { display: flex; flex-direction: column; gap: 8px; min-height: 100%; justify-content: center; }
 .fc-opening-title { margin: 0; text-align: center; font-weight: 800; }
-.fc-reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; perspective: 1100px; }
+.fc-reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; perspective: 1100px; isolation: isolate; }
 /* Face-down cards are dealt in from the pack, one after another, tumbling flat onto the table. */
 .fc-flip:not(.is-open) { animation: fc-deal .6s calc(var(--i, 0) * 90ms) cubic-bezier(.2, .8, .25, 1.08) both; }
 @keyframes fc-deal { from { opacity: 0; transform: translate3d(0, -40px, -260px) rotateX(72deg) rotateZ(-10deg); } 60% { opacity: 1; } }
@@ -242,9 +242,12 @@
 .fc-meter { flex: 1; min-width: 60px; height: 7px; border-radius: 4px; background: #2529211a; overflow: hidden; }
 .fc-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2f7d46, #6fd38a); }
 .fc-pitch-panel { --pl: #ffffffb8; --tilt: 40deg; --sin: .6428; --cos: .766; --k: .5; --slot: clamp(44px, min(16cqw, 18cqh), 80px); --slot-h: var(--slot); --room: calc(var(--slot-h) * .8); --plane: calc((100cqh - var(--room)) * (1 + var(--k)) / var(--cos));
-  container: fcpitch / size; position: relative; min-height: 250px; border-radius: 10px; overflow: hidden;
+  container: fcpitch / size; position: relative; isolation: isolate; min-height: 250px; border-radius: 10px; overflow: hidden;
   background: radial-gradient(circle at 30% 40%, #c94f3d99 0 1px, transparent 1.7px) 0 0 / 7px 6px, radial-gradient(circle at 60% 60%, #e8d9b580 0 1px, transparent 1.7px) 3px 2px / 9px 7px, radial-gradient(circle, #6a8fb080 0 1px, transparent 1.7px) 5px 4px / 11px 8px, linear-gradient(#080c0a, #17201a 55%, #0e1410);
   box-shadow: inset 0 0 0 1px #00000026, inset 0 0 48px #00000066; }
+/* The pitch isolates its layers: players stack by depth (z-index up to 30), and
+   without this Safari let them show through the player picker and other sheets.
+   It also keeps the tilted turf's 3D inside the pitch. */
 /* The pitch is a 3D plane tilted back from its near edge. The players stand on
    it, placed by the same perspective (k is the foreshortening, tilt the angle,
    with its sine and cosine), so far players sit higher, closer, and smaller. */

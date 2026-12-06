@@ -330,7 +330,10 @@ football players that depend on the team, era, and nation.”
   end. The players are placed by the same perspective in CSS (calc with
   container units), so far players sit higher, closer together, and smaller.
   Each button keeps its full size (at least 44 px) for tapping, and nearer
-  players stack in front. The pitch's flex basis is now explicit, because a
+  players stack in front. The pitch isolates that stacking (`isolation:
+  isolate`): on the user's iPad the players showed through the player picker,
+  because Safari did not keep their z-index inside the pitch as Chromium
+  does. The card reveal is isolated the same way. The pitch's flex basis is now explicit, because a
   height reached only through min-height read as zero to container units.
   Packs are thin 3D boxes (art, foil back, two edges) that turn slowly.
   Face-down cards are dealt in one after another. A player's card spins in

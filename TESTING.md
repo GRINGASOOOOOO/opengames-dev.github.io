@@ -879,6 +879,29 @@ server.
 Not verified: Firefox, Safari, physical devices, and touch drag on a real
 screen (the spin was dragged with an emulated mouse).
 
+### Football Cards: squad players over the picker on iPad (2026-12-06, fix)
+
+Scope: a screenshot from the user's iPad showed squad players drawn on top
+of the “Choose ST” picker. Cause: the 3D squad pitch stacks players by depth
+(z-index up to 30) and sheets sit at z-index 2. Chromium keeps those players
+inside the pitch because the pitch is a size container; Safari did not, so
+they rose above the sheet. Fix: the pitch, and the card reveal, are isolated
+layers (`isolation: isolate`).
+
+- Chromium cannot reproduce the bug: with the fix removed, no player showed
+  through the picker at 1180×820, because Chromium still keeps them inside
+  the size container. The fix was not verified in Safari here (no WebKit
+  in this environment); it relies on `isolation: isolate`, which creates a
+  stacking context in every browser.
+- `tests/browser.cjs` now opens the picker and checks that the pitch is
+  isolated and that no player button is the topmost element at its centre.
+  It passed, with `tests/focus-browser.cjs` and `tests/input-browser.cjs`.
+- Every other z-index above 2 in the game sits inside a rotated or isolated
+  parent (card badges, reveal teasers, premium pack foil) or is meant to be
+  on top (toasts).
+
+Not verified: Safari on a real iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
