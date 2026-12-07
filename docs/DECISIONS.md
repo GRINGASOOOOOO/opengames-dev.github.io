@@ -308,6 +308,34 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Event drafts (user request, 2026-12-07).** The user sent two
+  screenshots of draft screens from another football game and asked: “Can u
+  make the event drafts look like these for example”. The Packs tab's event
+  packs are now event drafts, with the layout ideas from those screens and
+  this game's own art. A rail of the group's event tabs (upright beside the
+  stage on boards 600 px wide or more, a strip above it on smaller ones),
+  each with its emblem and a tag (Hot for the featured event, Complete, or
+  cards collected). A big italic title (“Hall of Fame draft”), an i button
+  for what a draft holds, and a More button that jumps to the event's cards.
+  Three tall panels for the event's featured players (its three best after
+  the challenge card): name, a large Overall rating, the player's kit
+  standing in for a photo, and their card in front. The stage takes the
+  event's colours, darkened so white text reads on every event, with
+  diagonal bands and small stars. Two counter rows and two big buttons sit
+  under the panels: 1 draft and 10 drafts. No photos, logos, fonts, or
+  icons from the other game are used.
+  - A draft is the old event pack (one event card you are missing, two Rare
+    or better; same prices). New rule: every tenth draft of an event
+    without a featured player gives one you are missing; the count
+    restarts whenever a featured player comes up, and stops mattering once
+    all three are yours. Counts are kept per event in `save.drafts` (no
+    version change; older saves start at zero).
+  - Ten drafts cost ten times one, with no discount, and open thirty cards
+    at once, smaller and dealt faster, best last. Reveal all turns any
+    opening within about two seconds.
+  - Fixed on the way: “Again” after an event opening showed and checked the
+    base price (1,500) even for 3,000-coin events.
+  - On the event page, the button is now “Draft · price”.
 - **More coins from matches (user request, 2026-12-07).** The user asked:
   “increase the amounts of coins won during a match”. Match coins roughly
   double. The base is now 250 at opponent OVR 72, plus 40 a point, with a

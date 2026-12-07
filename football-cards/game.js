@@ -353,7 +353,7 @@
     const xi = lineup.map(card => card.id);
     return {
       v: 7, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
-      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, market: { items: L.marketListings(Math.random) },
+      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, drafts: {}, market: { items: L.marketListings(Math.random) },
       club: freshClub(), form: [], claimed: [], level: 1, tally: freshTally()
     };
   }
@@ -405,6 +405,9 @@
       events[event.id] = { p: event.objectives.map((objective, i) => Math.min(objective.goal, count(state.p?.[i]))), won: state.won === true };
     }
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
+    // Drafts since each event last gave a featured player (added with event
+    // drafts; older saves start at zero).
+    const drafts = Object.fromEntries(L.events.map(event => [event.id, Math.min(L.draftPity - 1, count(raw.drafts?.[event.id]))]).filter(([, n]) => n > 0));
     // Version 6 added the transfer market and club stats for each card
     // (games, goals, assists). Listings that do not check out are drawn again.
     // Early version 6 saves also kept a transfer list for bids; selling is
@@ -438,7 +441,7 @@
       coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record, packs: count(raw.packs),
-      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, market: { items }, club, form, claimed, level, tally
+      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, drafts, market: { items }, club, form, claimed, level, tally
     };
   }
   // A saved cup is used only if every part of it checks out; otherwise it is dropped.
@@ -567,12 +570,12 @@
     const coins = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.value), 0);
     const gained = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.essence), 0);
     const fresh = results.filter(result => result.isNew).length;
-    const pack = opening.event ? L.eventPack : L.packs[opening.tier];
-    const again = !opening.free && save.coins >= pack.cost && (opening.event || L.canOpen(opening.tier, opening.filter));
+    const cost = opening.free ? 0 : opening.event ? L.eventById[opening.event].packCost * opening.drafts : L.packs[opening.tier].cost;
+    const again = !opening.free && save.coins >= cost && (opening.event || L.canOpen(opening.tier, opening.filter));
     const sets = completed.map(key => { const [region, era] = key.split('-'); return `<p class="fc-set-done">Set complete: ${esc(L.regionName(region))} ${L.eraLabel(era)} · +${L.setBonus}</p>`; }).join('');
     return `<p class="fc-opening-sum">${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
       <div class="fc-opening-buttons"><button type="button" class="primary" data-action="opening-done" data-key="opening-done">Done</button>
-      ${opening.free ? '' : `<button type="button" data-action="open-again" data-key="open-again" ${again ? '' : 'disabled'}>Again · ${pack.cost}</button>`}</div>`;
+      ${opening.free ? '' : `<button type="button" data-action="open-again" data-key="open-again" ${again ? '' : 'disabled'}>Again · ${cost.toLocaleString('en')}</button>`}</div>`;
   }
   function openingView() {
     return `<div class="fc-opening">
@@ -940,30 +943,54 @@
       return `<div class="fc-events-group" data-group="${esc(group)}"><p class="fc-album-sub" tabindex="-1">${group}</p><span>${groupWon} of ${list.length} won</span></div><div class="fc-events">${list.map(tile).join('')}</div>`; }).join('');
     return `${hero}${feature}${jump}${sections}`;
   }
-  // The Packs tab's event packs: choose an event, then open its pack.
+  // The Packs tab's event drafts: a rail of the group's events, the chosen
+  // event's title, its three featured players, the guarantee counters, and
+  // one or ten drafts. The cards it can give are listed below.
+  let draftInfo = false;
   function eventPacksView() {
-    const event = L.eventById[packEvent], list = L.eventCards[packEvent], cost = event.packCost, afford = save.coins >= cost;
+    const id = packEvent, event = L.eventById[id], list = L.eventCards[id], cost = event.packCost, head = list[0];
+    const hot = featuredEvent()?.id, have = eventHave(id), missing = list.slice(1).filter(card => !owned.has(card.id)).length;
     const groups = eventGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
-    const chips = L.events.filter(item => item.group === event.group).map(item => chip('pack-event', item.id, `<span class="fc-chip-icon" style="${eventStyle(item.id)}">${eventIcon(item.id)}</span><span>${esc(item.name)}</span>`, packEvent === item.id, item.name)).join('');
+    const rail = L.events.filter(item => item.group === event.group).map(item => {
+      const got = eventHave(item.id), total = L.eventCards[item.id].length, tag = item.id === hot ? 'Hot' : got === total ? 'Complete' : `${got}/${total}`;
+      return `<button type="button" class="fc-draft-tab special-${item.id}${item.id === hot ? ' is-hot' : ''}" style="${eventStyle(item.id)}" data-action="pack-event" data-value="${item.id}" data-key="pack-event-${item.id}" aria-pressed="${item.id === id}" aria-label="${esc(item.name)}: ${got} of ${total} cards${item.id === hot ? ', featured event' : ''}">
+        <span class="fc-draft-tab-name" aria-hidden="true">${esc(item.name)}</span><span class="fc-draft-tab-art" aria-hidden="true">${eventIcon(item.id)}</span><span class="fc-draft-tab-tag" aria-hidden="true">${tag}</span></button>`;
+    }).join('');
+    const stars = L.eventFeatured(id).map((card, i) => {
+      const got = owned.has(card.id);
+      return `<button type="button" class="fc-draft-star rarity-${card.rarity}${got ? ' is-owned' : ''}" style="--k:${i}" data-action="card" data-value="${card.id}" data-key="star-${card.id}" aria-label="Featured: ${esc(cardLabel(card))}${got ? ', collected' : ', not collected yet'}">
+        <span class="fc-draft-star-glow" aria-hidden="true"></span><span class="fc-draft-star-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
+        <span class="fc-draft-star-name${card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : ''}" aria-hidden="true">${esc(card.name)}</span>
+        <span class="fc-draft-star-ovr" aria-hidden="true"><small>Overall</small><b>${card.ovr}</b><em>${card.pos}</em></span>
+        <span class="fc-draft-star-card" aria-hidden="true">${cardFace(card)}</span>${got ? '<span class="fc-draft-star-have" aria-hidden="true">✓ Yours</span>' : ''}</button>`;
+    }).join('');
+    const starsLeft = L.eventFeatured(id).filter(card => !owned.has(card.id)).length, left = draftsLeft(id);
+    const guarantee = starsLeft ? (left <= 1 ? 'Next draft' : `${left} drafts`) : 'All 3 yours';
+    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card (one you are missing, while any are left) and two Rare or better. Every tenth draft without a featured player gives you one you are missing. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
-      : missingEventCard(card, packEvent, card === list[0] ? 'Challenge' : 'Event')).join('');
+      : missingEventCard(card, id, card === head ? 'Challenge' : 'Draft')).join('');
+    const short = save.coins < cost ? `${(cost - save.coins).toLocaleString('en')} more coins needed for a draft` : save.coins < cost * 10 ? `${(cost * 10 - save.coins).toLocaleString('en')} more coins needed for ten` : 'Ten drafts are revealed together, best last';
     return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-group-label">Group</span><div class="fc-chips" role="group" aria-labelledby="fc-event-group-label">${groups}</div></div>
-      <div class="fc-filter"><span class="fc-filter-label" id="fc-event-label">Event</span><div class="fc-chips" role="group" aria-labelledby="fc-event-label">${chips}</div></div>
-      <section class="fc-pack-stage tier-event special-${packEvent}" style="${eventStyle(packEvent)}">
-        <div class="fc-pack-show">${pack3d(`<div class="fc-pack tier-event special-${packEvent}" style="${eventStyle(packEvent)}" aria-hidden="true"><span class="fc-pack-band"></span>
-          <span class="fc-pack-icon fc-pack-emblem">${eventIcon(packEvent)}</span><span class="fc-pack-era fc-pack-event-name">${esc(event.name)}</span><span class="fc-pack-tier">Event</span><span class="fc-pack-foil"></span></div>`)}<span class="fc-pack-shadow" aria-hidden="true"></span></div>
-        <div class="fc-pack-side">
-          <p class="fc-pack-kicker">${esc(event.group)} event · +${event.boost} boost</p>
-          <p class="fc-pack-name">${esc(event.name)} pack</p>
-          <p class="fc-pack-meta">${eventHave(packEvent)} / ${list.length} event cards collected</p>
-          <span class="fc-pack-progress" aria-hidden="true"><i style="width:${(eventHave(packEvent) / list.length * 100).toFixed(1)}%"></i></span>
-          <p class="fc-pack-contents">${L.eventPack.size} cards: one ${esc(event.name)} card (one you are missing, if any) and two Rare or better. ${esc(list[0].name)} ${list[0].ovr} comes only from the event's challenge.</p>
-          ${oddsBar(L.eventPack.odds, 'Other two cards')}
+      <section class="fc-draft special-${id}" style="${eventStyle(id)}" aria-labelledby="fc-draft-title">
+        <span class="fc-draft-sky" aria-hidden="true"></span><span class="fc-draft-mark" aria-hidden="true">${eventIcon(id)}</span>
+        <div class="fc-draft-rail" role="group" aria-label="${esc(event.group)} events">${rail}</div>
+        <div class="fc-draft-main">
+          <div class="fc-draft-head"><h3 id="fc-draft-title" class="fc-draft-title">${esc(event.name)} draft</h3>
+            <button type="button" class="fc-draft-info-btn" data-action="draft-info" data-key="draft-info" aria-expanded="${draftInfo}" aria-controls="fc-draft-info" aria-label="What a draft holds">i</button>
+            <button type="button" class="fc-draft-more" data-action="draft-more" data-key="draft-more"><span aria-hidden="true">⌕</span> More · ${list.length} cards</button>
+            <p class="fc-draft-sub"><span class="fc-draft-sub-icon" aria-hidden="true">${eventIcon(id)}</span>${esc(event.group)} event · cards +${event.boost} · <b>${have}/${list.length}</b> collected</p></div>
+          ${info}
+          <div class="fc-draft-stars">${stars}</div>
+          <div class="fc-draft-odds">
+            <p><span class="fc-draft-pill is-star">Featured</span><span class="fc-draft-odds-text">player guaranteed in</span><b>${guarantee}</b></p>
+            <p><span class="fc-draft-pill is-event">Event card</span><span class="fc-draft-odds-text">in every draft · new left</span><b>${missing || 'None'}</b></p></div>
+          <div class="fc-draft-buy">
+            <button type="button" class="fc-draft-go" data-action="open-event" data-value="1" data-key="open-event" ${save.coins >= cost ? '' : 'disabled'} aria-label="1 draft for ${cost.toLocaleString('en')} coins"><b>1 draft</b><span>${coinIcon}${cost.toLocaleString('en')}</span></button>
+            <button type="button" class="fc-draft-go" data-action="open-event" data-value="10" data-key="open-event-10" ${save.coins >= cost * 10 ? '' : 'disabled'} aria-label="10 drafts for ${(cost * 10).toLocaleString('en')} coins"><b>10 drafts</b><span>${coinIcon}${(cost * 10).toLocaleString('en')}</span></button></div>
+          <p class="fc-draft-note">${short}</p>
         </div></section>
-      <button type="button" class="primary fc-open" data-action="open-event" data-key="open-event" ${afford ? '' : 'disabled'}>Open · ${coinIcon}${cost.toLocaleString('en')}</button>
-      <p class="fc-note">${afford ? 'Duplicates turn into coins and essence' : `${cost - save.coins} more coins needed`}</p>
-      <p class="fc-album-sub fc-strip-title">${esc(event.name)} cards</p>
+      <p id="fc-draft-cards" class="fc-album-sub fc-strip-title" tabindex="-1">${esc(event.name)} cards · ${have}/${list.length}</p>
       <div class="fc-card-grid fc-event-strip">${cards}</div>`;
   }
   // A card not yet collected, in its event's colours. The first card of each
@@ -998,8 +1025,8 @@
       <section class="fc-challenge${ready && !state.won ? ' is-ready' : ''}${state.won ? ' is-won' : ''}"><div class="fc-challenge-card">${headCard}</div>
         <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${challenge}</div></section>
       <div class="fc-event-actions">
-        <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Event pack · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
-        <p class="fc-note">An event pack holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Event cards can also turn up in Premium and Legend packs.</p></div>
+        <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Draft · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
+        <p class="fc-note">A draft holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Every tenth draft without one of the event's featured players gives you one. Event cards can also turn up in Premium and Legend packs.</p></div>
       <p class="fc-event-label">${esc(event.name)} cards · ${have} / ${list.length}</p>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -1443,16 +1470,27 @@
     const next = L.cupNext(save.cup);
     ui.announce(`${info.name} entered. Group A: you, ${[1, 2, 3].map(i => save.cup.teams[i].name).join(', ')}. First match: ${save.cup.teams[next.rival].name}.`);
   }
-  // An event pack: one card of the event (a missing one if any) and two others.
-  function buyEventPack(id, back = null) {
-    if (!L.eventById[id] || save.coins < L.eventById[id].packCost) return;
-    save.coins -= L.eventById[id].packCost;
-    const results = L.openEventPack(id, Math.random, owned).map(claim);
-    save.packs++;
+  // An event draft: one card of the event (a missing one if any) and two
+  // others. Every tenth draft without a featured player gives one. Ten
+  // drafts cost ten times one and are revealed together, best last.
+  const draftsLeft = id => L.draftPity - (save.drafts[id] || 0);
+  function buyEventPack(id, back = null, n = 1) {
+    const event = L.eventById[id];
+    if (!event || ![1, 10].includes(n) || save.coins < event.packCost * n) return;
+    save.coins -= event.packCost * n;
+    const stars = new Set(L.eventFeatured(id).map(card => card.id)), results = [];
+    for (let i = 0; i < n; i++) {
+      const drawn = L.openEventPack(id, Math.random, owned, { featured: draftsLeft(id) <= 1 });
+      save.drafts[id] = drawn.some(card => stars.has(card.id)) ? 0 : Math.min(L.draftPity - 1, (save.drafts[id] || 0) + 1);
+      if (!save.drafts[id]) delete save.drafts[id];
+      results.push(...drawn.map(claim));
+      save.packs++;
+    }
+    if (n > 1) results.sort((a, b) => a.card.ovr - b.card.ovr || Boolean(a.card.special) - Boolean(b.card.special));
     const completed = checkSets();
     persist();
     if (back) rewardReturn = back;
-    opening = { title: `${L.eventById[id].name} event pack`, results, revealed: new Set(), completed, free: false, event: id };
+    opening = { title: n > 1 ? `${event.name} · ${n} drafts` : `${event.name} draft`, results, revealed: new Set(), completed, free: false, event: id, drafts: n };
     view = 'packs';
     picker = detail = null;
     OGAudio.play('move');
@@ -1488,19 +1526,21 @@
       // A new view slides in; a re-render of the same view stays still.
       viewEl.classList.remove('is-entering');
       if (!same && !reduced()) { void viewEl.offsetWidth; viewEl.classList.add('is-entering'); }
-      if (same) viewEl.querySelectorAll('.fc-chips').forEach(row => { rows[chipRowKey(row)] = row.scrollLeft; });
+      if (same) viewEl.querySelectorAll('.fc-chips, .fc-draft-rail').forEach(row => { rows[chipRowKey(row)] = [row.scrollLeft, row.scrollTop]; });
       viewEl.innerHTML = rewardBar() + renderers[view]();
       viewEl.dataset.view = view;
       viewEl.setAttribute('aria-labelledby', 'fc-tab-' + view);
       viewEl.scrollTop = scroll;
       // Chip rows keep their scroll, and the chosen chip stays in view.
-      viewEl.querySelectorAll('.fc-chips').forEach(row => {
-        row.scrollLeft = rows[chipRowKey(row)] || 0;
+      viewEl.querySelectorAll('.fc-chips, .fc-draft-rail').forEach(row => {
+        [row.scrollLeft, row.scrollTop] = rows[chipRowKey(row)] || [0, 0];
         const on = row.querySelector('[aria-pressed="true"]');
         if (!on) return;
         const box = row.getBoundingClientRect(), chip = on.getBoundingClientRect();
         if (chip.left < box.left) row.scrollLeft -= box.left - chip.left + 8;
         else if (chip.right > box.right) row.scrollLeft += chip.right - box.right + 8;
+        if (chip.top < box.top) row.scrollTop -= box.top - chip.top + 8;
+        else if (chip.bottom > box.bottom) row.scrollTop += chip.bottom - box.bottom + 8;
       });
     }
     const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : '');
@@ -1630,10 +1670,12 @@
   }
   function revealAll() {
     if (!opening) return;
+    // Cards turn one after another; a big opening (ten drafts) turns faster.
     let order = 0;
+    const step = Math.min(.12, 1.8 / opening.results.length);
     opening.results.forEach((_, i) => {
       if (opening.revealed.has(i)) return;
-      viewEl.querySelector(`[data-key="flip-${i}"]`)?.style.setProperty('--delay', `${order++ * .12}s`);
+      viewEl.querySelector(`[data-key="flip-${i}"]`)?.style.setProperty('--delay', `${(order++ * step).toFixed(2)}s`);
     });
     const best = opening.results[opening.results.length - 1];
     opening.results.forEach((_, i) => { if (!opening.revealed.has(i)) { opening.revealed.add(i); revealVisual(i); } });
@@ -2693,13 +2735,15 @@
     nation: el => { filter.nation = el.dataset.value; render(); },
     tier: el => { tier = el.dataset.value; render(); },
     open: () => openPack(tier, currentFilter()),
-    'open-again': () => opening.event ? buyEventPack(opening.event) : openPack(opening.tier, opening.filter),
+    'open-again': () => opening.event ? buyEventPack(opening.event, null, opening.drafts) : openPack(opening.tier, opening.filter),
     'pack-source': el => { packSource = el.dataset.value; render(`pack-source-${packSource}`); },
     'team-era': el => { teamFilter.era = el.dataset.value; render(); },
     club: el => { teamFilter.club = el.dataset.value; render(); },
     'pack-event': el => { packEvent = el.dataset.value; render(); },
     'pack-event-group': el => { packEvent = L.events.find(event => event.group === el.dataset.value).id; render(); },
-    'open-event': () => buyEventPack(packEvent),
+    'open-event': el => buyEventPack(packEvent, null, Number(el.dataset.value) || 1),
+    'draft-info': () => { draftInfo = !draftInfo; render('draft-info'); },
+    'draft-more': () => { const head = $('fc-draft-cards'); head?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); head?.focus({ preventScroll: true }); },
     flip: el => reveal(Number(el.dataset.value)),
     'reveal-all': revealAll,
     'opening-done': () => {
@@ -2838,19 +2882,21 @@
   });
   // Arrow keys move between tabs, chips, and segmented buttons within a group.
   board.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
-    const group = event.target.closest('.fc-tabs, .fc-chips, .fc-seg, .fc-tiers');
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    const group = event.target.closest('.fc-tabs, .fc-chips, .fc-seg, .fc-tiers, .fc-draft-rail');
     if (!group) return;
+    // Up and Down move only in the draft rail, which can stand upright.
+    if (event.key.startsWith('ArrowU') || event.key.startsWith('ArrowD')) { if (!group.classList.contains('fc-draft-rail')) return; }
     const items = [...group.querySelectorAll('button:not(:disabled)')], index = items.indexOf(event.target);
     if (index < 0) return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
     items[next].focus();
     if (group.classList.contains('fc-tabs')) items[next].click();
   });
   // ---- 3D touches: cards and tiles tilt towards the pointer, with a glare ----
   let tilted = null;
-  const tiltHosts = '.fc-card-button, .fc-flip.is-open, .fc-detail .fc-card, .fc-event-tile, .fc-event-feature, .fc-fixture, .fc-board .fc-tier';
+  const tiltHosts = '.fc-draft-star, .fc-card-button, .fc-flip.is-open, .fc-detail .fc-card, .fc-event-tile, .fc-event-feature, .fc-fixture, .fc-board .fc-tier';
   function tilt(card, x, y, strength = 1) {
     if (tilted && tilted !== card) { tilted.classList.remove('is-tilting'); ['--rx', '--ry', '--mx', '--my'].forEach(name => tilted.style.removeProperty(name)); }
     tilted = card;

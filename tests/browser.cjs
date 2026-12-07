@@ -827,44 +827,85 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 7);
   assert.equal(await page.locator('[data-action="pack-event"]').count(), 4, 'the Legends group: Hall of Fame, Kings of the Era, GOATs, and Ballon d’Or Stars');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
-  await press(page, '[data-action="open-event"]');
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Kings of the Era draft$/);
+  // The draft shows the event's three featured players, best first.
+  const kingsStars = await page.evaluate(() => FootballLogic.eventFeatured('kings').map(card => card.id));
+  assert.deepEqual(await page.locator('.fc-draft-star').evaluateAll(els => els.map(el => el.dataset.value)), kingsStars);
+  await press(page, '[data-action="open-event"][data-value="1"]');
   await press(page, '[data-action="reveal-all"]');
   const eventOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
   assert.equal(eventOpened.filter(id => id.startsWith('ev-kings-')).length, 1);
-  assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era event pack$/);
+  assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era draft$/);
   await press(page, '[data-action="opening-done"]');
-  assert.equal(await page.locator('[data-action="open-event"]').count(), 1, 'back to the event packs');
+  assert.equal(await page.locator('[data-action="open-event"]').count(), 2, 'back to the event drafts: one draft or ten');
+  // Every tenth draft without a featured player gives one you are missing.
+  await edit(`save.drafts = { kings: 9 }; save.coins = 40000;`);
+  await page.reload();
+  await page.clock.runFor(40);
+  await press(page, '[data-action="tab"][data-value="packs"]');
+  await press(page, '[data-action="pack-source"][data-value="event"]');
+  await press(page, '[data-action="pack-event"][data-value="kings"]');
+  assert.equal(await page.locator('.fc-draft-odds b').first().textContent(), 'Next draft');
+  const kingsCost = await page.evaluate(() => FootballLogic.eventById.kings.packCost);
+  await press(page, '[data-action="open-event"][data-value="1"]');
+  await press(page, '[data-action="reveal-all"]');
+  const guaranteed = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(guaranteed.filter(id => kingsStars.includes(id)).length, 1, 'the tenth draft gives a featured player');
+  const { drafts: kingsDrafts, owned: clubOwned } = await club();
+  assert.equal(kingsDrafts.kings, undefined, 'and the count starts again');
+  await press(page, '[data-action="opening-done"]');
+  const allStars = kingsStars.every(id => clubOwned.includes(id));
+  assert.equal(await page.locator('.fc-draft-odds b').first().textContent(), allStars ? 'All 3 yours' : '10 drafts');
+  // Ten drafts: ten times the price, thirty cards, ten of the event's.
+  const tenBefore = (await club()).coins;
+  await press(page, '[data-action="open-event"][data-value="10"]');
+  assert.equal(await page.locator('.fc-flip').count(), 30);
+  assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era · 10 drafts$/);
+  await press(page, '[data-action="reveal-all"]');
+  const dupCoins = (await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))))
+    .reduce((sum, label) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
+  assert.equal((await club()).coins, tenBefore - kingsCost * 10 + dupCoins, 'ten drafts cost ten times one');
+  const tenOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(tenOpened.filter(id => id.startsWith('ev-kings-')).length, 10);
+  assert.equal(await page.locator('[data-action="open-again"]').textContent(), `Again · ${(kingsCost * 10).toLocaleString('en')}`);
+  await press(page, '[data-action="opening-done"]');
+  // The i button shows what a draft holds; More goes to the event's cards.
+  await press(page, '[data-action="draft-info"]');
+  assert.equal(await page.locator('#fc-draft-info').isVisible(), true);
+  assert.equal(await page.locator('[data-action="draft-info"]').getAttribute('aria-expanded'), 'true');
+  await press(page, '[data-action="draft-more"]');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-draft-cards');
   await press(page, '[data-action="pack-event-group"][data-value="Clubs"]');
   assert.equal(await page.locator('[data-action="pack-event"]').count(), 16, 'sixteen club events');
   assert.equal(await page.locator('[data-action="pack-event"][aria-pressed="true"]').getAttribute('data-value'), 'madrid', 'a group opens on its first event');
   await press(page, '[data-action="pack-event"][data-value="ajax"]');
-  assert.match(await page.locator('.fc-pack-name').textContent(), /^Ajax School pack$/);
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Ajax School draft$/);
   assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
-    return chip.left >= row.left - 1 && chip.right <= row.right + 1;
-  }), 'the chosen event stays in view in its row');
+    return chip.left >= row.left - 1 && chip.right <= row.right + 1 && chip.top >= row.top - 1 && chip.bottom <= row.bottom + 1;
+  }), 'the chosen event stays in view in the rail');
   // Fifth-wave club events are top tier too.
   await press(page, '[data-action="pack-event"][data-value="giants"]');
-  assert.match(await page.locator('.fc-pack-name').textContent(), /^Portuguese Giants pack$/);
-  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/);
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Portuguese Giants draft$/);
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
   // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1']);
-  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/);
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
   await press(page, '[data-action="pack-event"][data-value="ligue1"]');
-  assert.match(await page.locator('.fc-pack-name').textContent(), /^Ligue 1 Legends pack$/);
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Ligue 1 Legends draft$/);
   assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
-    return chip.left >= row.left - 1 && chip.right <= row.right + 1;
-  }), 'the last event in a long row stays in view');
+    return chip.left >= row.left - 1 && chip.right <= row.right + 1 && chip.top >= row.top - 1 && chip.bottom <= row.bottom + 1;
+  }), 'the last event in a long rail stays in view');
   await press(page, '[data-action="pack-event-group"][data-value="Legends"]');
   await press(page, '[data-action="pack-event"][data-value="goats"]');
-  assert.match(await page.locator('[data-action="open-event"]').textContent(), /^Open · 3,000$/, 'the GOATs are top tier too');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins', 'the GOATs are top tier too');
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   await press(page, '[data-action="pack-event"][data-value="brasileirao"]');
-  assert.match(await page.locator('.fc-pack-name').textContent(), /^Heroes of the Brasileirão pack$/);
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Heroes of the Brasileirão draft$/);
   const coinsBefore = (await club()).coins;
-  await press(page, '[data-action="open-event"]');
+  await press(page, '[data-action="open-event"][data-value="1"]');
   await press(page, '[data-action="reveal-all"]');
   const topOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
   assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1);
@@ -927,7 +968,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event packs, named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

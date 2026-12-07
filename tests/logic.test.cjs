@@ -757,6 +757,26 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     assert.equal(event[0].id, Football.eventCards.boot[11].id, 'the only missing non-headline card');
     assert(cards.filter(card => !card.special).every(card => card.rarity !== 'common'));
   }
+  // Drafts: a guaranteed draft gives a featured player (the three best after
+  // the challenge card) you are missing, and draws as usual once all three are yours.
+  assert.equal(Football.draftPity, 10);
+  for (const event of Football.events) {
+    const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1);
+    assert.equal(featured.length, 3, event.id);
+    assert(!featured.includes(Football.eventCards[event.id][0]), `${event.id}: the challenge card is never featured`);
+    assert(rest.every(card => featured.includes(card) || card.ovr <= featured[2].ovr), `${event.id}: featured are the best`);
+  }
+  const stars = Football.eventFeatured('boot');
+  const have = new Set([stars[0].id, stars[1].id]);
+  for (let i = 0; i < 20; i++) {
+    const pick = Football.openEventPack('boot', rng, have, { featured: true }).find(card => card.special === 'boot');
+    assert.equal(pick.id, stars[2].id, 'the missing featured player');
+  }
+  const allStars = new Set(stars.map(card => card.id));
+  for (let i = 0; i < 20; i++) {
+    const pick = Football.openEventPack('boot', rng, allStars, { featured: true }).find(card => card.special === 'boot');
+    assert(!allStars.has(pick.id), 'with every featured player owned, a missing card instead');
+  }
   // Clubs rated above 90 meet sides that use event cards.
   const offers = Football.offers(100, 'normal', rng);
   assert(offers.slice(0, 3).some(offer => offer.lineup.some(card => card.special)));

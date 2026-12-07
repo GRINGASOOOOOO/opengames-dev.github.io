@@ -144,9 +144,17 @@ const FootballLogic = (() => {
     return drawn.sort((a, b) => a.ovr - b.ovr || rank[a.rarity] - rank[b.rarity]);
   }
   // One event card (a missing one if any, never the headline) and two others.
-  function openEventPack(id, rng = Math.random, owned = null) {
+  // An event pack is a draft. Its event card is one you are missing if any
+  // are left (never the challenge card). A draft with featured set gives
+  // one of the event's featured players (its three best after the challenge
+  // card) you are missing; once you have all three it draws as usual.
+  // The game sets it on every tenth draft without a featured player.
+  const draftPity = 10;
+  const eventFeatured = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name)).slice(0, 3);
+  function openEventPack(id, rng = Math.random, owned = null, { featured = false } = {}) {
     const list = eventCards[id].slice(1), missing = owned ? list.filter(card => !owned.has(card.id)) : list;
-    const from = missing.length ? missing : list, drawn = [from[Math.floor(rng() * from.length)]];
+    const top = featured ? eventFeatured(id).filter(card => !owned || !owned.has(card.id)) : [];
+    const from = top.length ? top : missing.length ? missing : list, drawn = [from[Math.floor(rng() * from.length)]];
     const groups = {};
     for (const card of cards) if (eventPack.odds[card.rarity]) (groups[card.rarity] ||= []).push(card);
     while (drawn.length < eventPack.size) {
@@ -1416,7 +1424,7 @@ const FootballLogic = (() => {
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
-    eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, openEventPack, fit, fitMultiplier,
+    eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, draftPity, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,

@@ -945,6 +945,37 @@ point, floor 200, 25 a goal).
 - The rebuilt hosted page passed its checks (sync, play, squads, market,
   picker).
 
+### Football Cards: event drafts (2026-12-07)
+
+Scope: the Packs tab's event packs become event drafts (rail of events,
+title, three featured players, guarantee counters, 1 draft and 10 drafts),
+with a tenth-draft guarantee of a featured player and a ten-draft option.
+
+- `node --test tests/logic.test.cjs`: 34 passed. The pack test now checks
+  that every event has three featured players (its best, never the
+  challenge card), that a guaranteed draft gives the missing featured
+  player, and that it draws a missing card instead once all three are owned.
+- `tests/browser.cjs` passed. It checks the draft title and featured panels,
+  that “Next draft” shows at nine drafts and the next draft gives a featured
+  player and restarts the count, that ten drafts open thirty cards with ten
+  event cards and cost exactly ten times one (less duplicate coins), the
+  “Again” price, the i panel, and that More moves focus to the card list.
+  The rail keeps the chosen event in view, upright or across.
+  `tests/focus-browser.cjs` and `tests/input-browser.cjs` also passed.
+- The first full run failed: “Again” read a pack type that reward openings
+  do not have, so a reward after a match never showed Done. Fixed, then
+  everything passed.
+- Chromium screenshots at 1180×820, 1280×900, 768×1024, 390×844, 844×390,
+  and 320×568: no control under 44 px, no sideways scroll, and no console
+  errors. On the 1180×820 board the stage fits with both buttons in view.
+  Six event colour schemes were checked for readable text, and reduced
+  motion turns off the panels' rise and shine.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker) and a draft check (title, three featured players, both buttons
+  disabled at 1,000 coins, the i panel).
+
+Not verified: Safari or a real iPad, and screen reader output.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
