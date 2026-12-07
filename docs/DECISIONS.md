@@ -308,6 +308,34 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Eight more Nations and six more Eras events (user request,
+  2026-12-07).** The user asked: “add more nation and era events”. An
+  eighth wave of fourteen top-tier events (every card Galactic, drafts at
+  3,000 coins, headlines at 120) takes the game to 113 events: Nations
+  from 18 to 26, Eras from 7 to 13. Nations: Belgian Diamonds, Vatreni
+  (Croatia), Danish Dynamite, Tartan Army (Scotland), White Eagles
+  (Poland), Balkan Maestros (Yugoslavia and Serbia), Soviet School (the
+  USSR, Russia, and Ukraine), and Czech Mates (Czechoslovakia, Czechia,
+  and Slovakia). Joined countries are needed: alone, Serbia, Russia,
+  Ukraine, Czechia, and Slovakia have under twelve players each, and the
+  USSR's twelfth is too far below Yashin for every card to reach 110.
+  Eras: Fabulous Fifties (cards dated before 1960), Swinging Sixties,
+  Groovy Seventies, and three for careers that crossed two decades, each
+  player at their best in either one: Mixtape (’70s and ’80s), Y2K (’90s
+  and ’00s), and Then and Now (’10s and ’20s). Hungary was left out: its
+  twelfth player is 13 below Puskás, too far for every card to be
+  Galactic. Only 14 cards are dated before 1960, so the Fifties pick
+  alone first; then the nations (no player has two), then the five eras,
+  sharing out one card at a time. A player may be in one of these and an
+  earlier event, as in every top-tier wave. A new objective asks for five
+  players from either of two decades. Yugoslavia's event was first named
+  “Balkan Brazil”, but card search reads event names, so searching
+  “brazil” found Yugoslav cards; it became Balkan Maestros. Fourteen new
+  icons are original drawings (a cut diamond, a checked shield, dynamite,
+  a thistle, an eagle, mountains with a ball for a sun, a rocket, a chess
+  knight, an old television, a target roundel, a daisy, a cassette, a
+  floppy disk, an hourglass), each with its own colours and finish.
+  Earlier event cards and regular cards are unchanged.
 - **Six more Legends and six more Specials events (user request,
   2026-12-07).** The user asked: “Add more special and legend events”. A
   seventh wave of twelve top-tier events (every card Galactic, drafts at

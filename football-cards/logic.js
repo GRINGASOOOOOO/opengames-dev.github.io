@@ -850,6 +850,7 @@ const FootballLogic = (() => {
     twenties: n => goalTask(`Win with ${['', '', '', 'three'][n]} ’20s players in your XI`, 1, s => won(s) && sum(s.eras, ['20s']) >= n ? 1 : 0),
     club: (club, n) => goalTask(`Win with ${word(n)} ${club} players in your XI`, 1, s => won(s) && sum(s.clubs, [club]) >= n ? 1 : 0),
     era: (era, n) => goalTask(`Win with ${word(n)} ${eraLabel(era)} players in your XI`, 1, s => won(s) && sum(s.eras, [era]) >= n ? 1 : 0),
+    decades: (list, n) => goalTask(`Win with ${word(n)} ${list.map(eraLabel).join(' or ')} players in your XI`, 1, s => won(s) && sum(s.eras, list) >= n ? 1 : 0),
     region: (codes, n, who) => goalTask(`Win with ${word(n)} ${who} in your XI`, 1, s => won(s) && sum(s.nations, codes) >= n ? 1 : 0),
     regionGoals: (codes, n, who) => goalTask(`${who} score ${n} goals`, n, s => inMatch(s) ? sum(s.goalsNation, codes) : 0),
     nationsCount: n => goalTask(`Win with players from ${word(n)} nations`, 1, s => won(s) && Object.keys(s.nations || {}).length >= n ? 1 : 0),
@@ -1005,6 +1006,15 @@ const FootballLogic = (() => {
   const evergreen = card => new Set(careers[person(card)].map(version => version.era)).size >= 3;
   // Smaller clubs in the five big leagues: eight cards or fewer in the game.
   const giantKiller = card => top5.has(card.club) && teamCounts[card.club] <= 8;
+  // The eighth wave's builders. A nation event may join a country to the
+  // ones it split from or grew out of (Yugoslavia and Serbia, say); an era
+  // event may take careers that crossed from one decade into the next, each
+  // player at their best in either one.
+  const nationsEvent = (id, name, codes, who, blurb, extra) => ({ id, name, boost: 20, group: 'Nations', blurb,
+    select: (free, n) => top(free, card => codes.includes(card.nation), n), objectives: [task.region(codes, 5, who), ...extra] });
+  const spans = (card, list) => { const found = new Set(careers[person(card)].map(version => version.era)); return list.every(era => found.has(era)); };
+  const decadesEvent = (id, name, list, blurb, extra) => ({ id, name, boost: 20, group: 'Eras', blurb,
+    select: (free, n) => top(free, card => list.includes(card.era) && spans(card, list), n), objectives: [task.decades(list, 5), ...extra] });
   const freeKickTakers = ['BRA:Juninho', 'ENG:Beckham', 'BRA:Roberto Carlos', 'ITA:Pirlo', 'BRA:Zico', 'NED:Ronald Koeman', 'ITA:Del Piero', 'BRA:Rivelino',
     'ITA:Zola', 'BRA:Didi', 'ROU:Hagi', 'ITA:Totti', 'YUG:Mihajlović', 'BRA:Branco', 'ENG:Le Tissier', 'JPN:Shunsuke Nakamura', 'URU:Recoba', 'TUR:Çalhanoğlu',
     'BIH:Pjanić', 'FRA:Payet', 'ENG:Trippier', 'BRA:Alex', 'ARG:Dybala', 'ENG:Lampard', 'ENG:Gerrard', 'ITA:Mancini', 'FRA:Platini', 'BRA:Ronaldinho',
@@ -1212,7 +1222,25 @@ const FootballLogic = (() => {
       objectives: [task.eras(5), task.late(), task.wins(5)] },
     { id: 'giantkillers', name: 'Giant Killers', boost: 20, group: 'Specials', blurb: 'Stars of the smaller clubs in the big five leagues.',
       select: (free, n) => top(free, giantKiller, n),
-      objectives: [task.giant(), task.oneNil(), task.winBy(2)] }
+      objectives: [task.giant(), task.oneNil(), task.winBy(2)] },
+    // The eighth wave, also rated up to 120: eight more nations and six more
+    // eras.
+    nationsEvent('belgium', 'Belgian Diamonds', ['BEL'], 'Belgian players', 'Belgium’s finest, cut and polished.', [task.regionGoals(['BEL'], 5, 'Belgian players'), task.assists(6)]),
+    nationsEvent('croatia', 'Vatreni', ['CRO'], 'Croatian players', 'Croatia’s fiery heroes in red and white checks.', [task.shootout(), task.final()]),
+    nationsEvent('denmark', 'Danish Dynamite', ['DEN'], 'Danish players', 'Denmark’s explosive talents.', [task.scoreIn(4), task.giant()]),
+    nationsEvent('scotland', 'Tartan Army', ['SCO'], 'Scottish players', 'Scotland’s finest, with a roar behind them.', [task.comeback(), task.headers(2)]),
+    nationsEvent('poland', 'White Eagles', ['POL'], 'Polish players', 'Poland’s high-flyers, from Lato to Lewandowski.', [task.regionGoals(['POL'], 6, 'Polish players'), task.hatTrick()]),
+    nationsEvent('yugoslavia', 'Balkan Maestros', ['YUG', 'SRB'], 'Yugoslav or Serbian players', 'Yugoslavia and Serbia, once called Europe’s Brazil.', [task.assists(8), task.longGoals(1)]),
+    nationsEvent('soviet', 'Soviet School', ['URS', 'RUS', 'UKR'], 'Soviet, Russian, or Ukrainian players', 'The USSR, Russia, and Ukraine, from Yashin on.', [task.clean(3), task.goals(12)]),
+    nationsEvent('czech', 'Czech Mates', ['TCH', 'CZE', 'SVK'], 'Czech or Slovak players', 'Czechoslovakia, then Czechia and Slovakia.', [task.shootout(), task.winBy(2)]),
+    { id: 'fifties', name: 'Fabulous Fifties', boost: 20, group: 'Eras', blurb: 'Pioneers who starred before 1960.',
+      select: (free, n) => top(free, card => card.year < 1960, n),
+      objectives: [task.era('60s', 5), task.classic(), task.headers(1)] },
+    { ...eraEvent('sixties', 'Swinging Sixties', '60s', 'The stars of the 1960s.', [task.hatTrick(), task.clean(2)]), boost: 20 },
+    { ...eraEvent('seventies', 'Groovy Seventies', '70s', 'Long hair, short shorts, big talent.', [task.scoreIn(4), task.assists(6)]), boost: 20 },
+    decadesEvent('mixtape', 'Mixtape', ['70s', '80s'], 'Careers that ran from the ’70s into the ’80s.', [task.comeback(), task.goals(12)]),
+    decadesEvent('y2k', 'Y2K', ['90s', '00s'], 'Careers that crossed into the new millennium.', [task.cupWins(3), task.late()]),
+    decadesEvent('thennow', 'Then and Now', ['10s', '20s'], 'Stars of both the 2010s and the 2020s.', [task.evolve(), task.winBy(2)])
   ];
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
@@ -1247,7 +1275,10 @@ const FootballLogic = (() => {
     { ids: ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['leaders'], passes: [12], head: 1, fresh: true },
     { ids: ['evergreens'], passes: [12], head: 1, fresh: true },
-    { ids: ['sweepers', 'doubles', 'treble', 'lastdance', 'giantkillers', 'readers', 'boxtobox', 'icons', 'heroes', 'uncrowned'], passes: Array(12).fill(1), head: 12, fresh: true }
+    { ids: ['sweepers', 'doubles', 'treble', 'lastdance', 'giantkillers', 'readers', 'boxtobox', 'icons', 'heroes', 'uncrowned'], passes: Array(12).fill(1), head: 12, fresh: true },
+    { ids: ['fifties'], passes: [12], head: 1, fresh: true },
+    { ids: ['belgium', 'croatia', 'denmark', 'scotland', 'poland', 'yugoslavia', 'soviet', 'czech'], passes: Array(12).fill(1), head: 12, fresh: true },
+    { ids: ['mixtape', 'sixties', 'seventies', 'y2k', 'thennow'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
   const pickOrder = waves.flatMap(wave => wave.ids);
   // Every event's best card reaches at least 110 (Galactic); in the third

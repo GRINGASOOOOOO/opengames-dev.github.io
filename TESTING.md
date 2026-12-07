@@ -1047,6 +1047,45 @@ Not verified: Safari or a real iPad.
 
 Not verified: Safari or a real iPad.
 
+### Football Cards: eight more Nations and six more Eras events (2026-12-07)
+
+- `node --test tests/logic.test.cjs` passed (35 tests). The events test now
+  expects 113 events and 1,356 event cards, with the Fabulous Fifties, the
+  eight nations, and the five other eras as three more top-tier waves. It
+  checks each nation event's countries and first objective, both Yugoslavia
+  and Serbia and all three of the USSR, Russia, and Ukraine, Fifties cards
+  dated before 1960, Sixties and Seventies cards in their decades, Mixtape,
+  Y2K, and Then and Now careers in both decades, and the headlines
+  (Puskás, Yashin, Nedvěd, Maradona, Pelé, Cruyff, Ronaldo, Messi). Nations
+  lists 26 events and Eras 13; every new card is Galactic at 3,000 coins.
+- The first run failed two search tests: “brazil” also found Yugoslavia's
+  cards, because the event was named Balkan Brazil and search reads event
+  names. It was renamed Balkan Maestros, and then all 35 passed.
+- Loading the previous commit's rules beside the new ones: every earlier
+  event card and regular card is unchanged. All 168 new cards are Galactic
+  (110 or more), and all card ids are unique.
+- The fourteen icons were drawn large and at 20 px on their event colours;
+  the Balkan Maestros sun was redrawn as a ball.
+- Chromium screenshots of the Soviet School draft at 1180×820, four new
+  drafts at 390×844, the Events list, and an event page: no console
+  errors, no control under 44 px, no sideways scroll. The tab-name script
+  finds no word broken inside at five sizes, except at the hyphen in
+  “Full-Backs”, as before.
+- A script read every Events tile at 1180×820, 768×1024, 390×844, and
+  320×568: Belgian Diamonds' blurb was cut to two lines and was shortened;
+  none of the new ones is cut now. Seven older blurbs are still cut on
+  phones, as before.
+- `tests/browser.cjs` passed with 113 event tiles; it now also checks 26
+  nation events, the Czech Mates draft at 3,000 coins, that Czech Mates
+  stays in view at the end of the rail, the Eras list, and the Y2K draft's
+  featured players. `tests/focus-browser.cjs` passed in Chromium: Firefox
+  is not installed here, and the first run left out `SKIP_FIREFOX=1`.
+  `tests/input-browser.cjs` passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker, draft).
+
+Not verified: Safari or a real iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

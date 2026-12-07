@@ -542,20 +542,24 @@ test('Football cups: eight sides, round-robin groups, semi-finals, a final, and 
 });
 
 test('Football events: special cards, objectives that count during play, and challenge sides', () => {
-  assert.equal(Football.events.length, 99);
+  assert.equal(Football.events.length, 113);
   assert.deepEqual([...new Set(Football.events.map(event => event.group))].sort(), ['Clubs', 'Eras', 'Leagues & Cups', 'Legends', 'Nations', 'Positions', 'Specials']);
-  assert.equal(new Set(Football.events.map(event => event.id)).size, 99, 'event ids are unique');
+  assert.equal(new Set(Football.events.map(event => event.id)).size, 113, 'event ids are unique');
   // The first two waves never share a player; the third wave may bring one
   // back, but never puts one player in two of its own events. In the fourth
   // wave the GOATs pick alone, then nine events share out the rest. The
   // fifth, sixth, and seventh waves work like the third, but in the seventh
-  // Born Leaders and Evergreens each pick alone first.
+  // Born Leaders and Evergreens each pick alone first. The eighth wave is in
+  // three parts: the Fabulous Fifties alone, then eight nations, then five
+  // more eras.
   const third = ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'];
   const fifth = ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'];
   const wave5 = ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'];
   const wave6 = ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'];
   const wave7 = ['sweepers', 'doubles', 'treble', 'lastdance', 'giantkillers', 'readers', 'boxtobox', 'icons', 'heroes', 'uncrowned'];
-  const fourth = ['goats', ...fifth], tiers = [third, ['goats'], fifth, wave5, wave6, ['leaders'], ['evergreens'], wave7];
+  const nations8 = ['belgium', 'croatia', 'denmark', 'scotland', 'poland', 'yugoslavia', 'soviet', 'czech'];
+  const eras8 = ['mixtape', 'sixties', 'seventies', 'y2k', 'thennow'];
+  const fourth = ['goats', ...fifth], tiers = [third, ['goats'], fifth, wave5, wave6, ['leaders'], ['evergreens'], wave7, ['fifties'], nations8, eras8];
   const people = {}, tierPeople = tiers.map(() => ({}));
   for (const event of Football.events) {
     const list = Football.eventCards[event.id], top = tiers.some(ids => ids.includes(event.id));
@@ -580,7 +584,7 @@ test('Football events: special cards, objectives that count during play, and cha
     assert(list.every(card => card.ovr <= list[0].ovr), 'no card beats the headline');
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
-  assert.equal(Football.specials.length, 1188);
+  assert.equal(Football.specials.length, 1356);
   assert(Football.specials.filter(card => card.rarity === 'mythic').length >= 400, 'most event cards are Mythic');
   assert(Football.specials.filter(card => card.rarity === 'galactic').length >= 320, 'every headline and the top tier are Galactic');
   assert(Football.specials.every(card => card.ovr >= 102), 'every event card is Mythic or better');
@@ -589,7 +593,7 @@ test('Football events: special cards, objectives that count during play, and cha
   assert.deepEqual(Football.eventCards.fame.slice(0, 3).map(card => card.ovr), [120, 120, 120], 'Pelé, Maradona, and Messi reach 120');
   assert(Football.specials.filter(card => card.ovr >= 100 && card.ovr < 110).every(card => card.rarity === 'mythic'));
   assert(Football.specials.filter(card => card.ovr >= 110).every(card => card.rarity === 'galactic'));
-  assert([...third, ...fourth, ...wave5, ...wave6, 'leaders', 'evergreens', ...wave7].every(id => Football.eventCards[id].every(card => card.rarity === 'galactic')), 'every card from the third wave on is Galactic');
+  assert([...third, ...fourth, ...wave5, ...wave6, 'leaders', 'evergreens', ...wave7, 'fifties', ...nations8, ...eras8].every(id => Football.eventCards[id].every(card => card.rarity === 'galactic')), 'every card from the third wave on is Galactic');
   assert(Football.cards.every(card => card.ovr < 100 && !['mythic', 'galactic'].includes(card.rarity)), 'base cards stay below 100');
   // Earlier event cards keep their ids as events grow, and headlines stay put.
   for (const id of ['ev-derby-bra-00s-ronaldinho', 'ev-derby-bra-80s-zico', 'ev-derby-bra-60s-garrincha', 'ev-derby-bra-10s-neymar', 'ev-derby-arg-90s-batistuta', 'ev-derby-arg-10s-aguero', 'ev-derby-arg-70s-kempes', 'ev-derby-arg-60s-sivori']) assert.equal(Football.byId[id]?.special, 'derby', id);
@@ -695,6 +699,28 @@ test('Football events: special cards, objectives that count during play, and cha
   assert(Football.eventCards.evergreens.every(card => new Set(Football.careerOf(card).map(version => version.era)).size >= 3), 'careers across three decades');
   assert(Football.eventCards.giantkillers.every(card => Football.top5.has(card.club) && Football.cards.filter(other => other.club === card.club).length <= 8), 'smaller clubs in the big five leagues');
   assert.deepEqual(['leaders', 'evergreens', 'icons', 'heroes', 'lastdance'].map(id => Football.eventCards[id][0].name), ['Beckenbauer', 'Messi', 'Maradona', 'Pelé', 'Zico']);
+  // The eighth wave: eight more nations and six more eras.
+  const groupIds = group => Football.events.filter(event => event.group === group).map(event => event.id);
+  assert.deepEqual(groupIds('Nations').slice(-8), nations8);
+  assert.equal(groupIds('Nations').length, 26);
+  assert.deepEqual(groupIds('Eras').slice(-6), ['fifties', 'sixties', 'seventies', 'mixtape', 'y2k', 'thennow']);
+  assert.equal(groupIds('Eras').length, 13);
+  assert(['fifties', ...nations8, ...eras8].every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  for (const [id, codes, who] of [['belgium', ['BEL'], 'Belgian'], ['croatia', ['CRO'], 'Croatian'], ['denmark', ['DEN'], 'Danish'], ['scotland', ['SCO'], 'Scottish'],
+    ['poland', ['POL'], 'Polish'], ['yugoslavia', ['YUG', 'SRB'], 'Yugoslav or Serbian'], ['soviet', ['URS', 'RUS', 'UKR'], 'Soviet, Russian, or Ukrainian'], ['czech', ['TCH', 'CZE', 'SVK'], 'Czech or Slovak']]) {
+    assert(Football.eventCards[id].every(card => codes.includes(card.nation)), id);
+    assert.equal(Football.eventById[id].objectives[0].text, `Win with five ${who} players in your XI`);
+  }
+  assert(['YUG', 'SRB'].every(code => Football.eventCards.yugoslavia.some(card => card.nation === code)), 'Yugoslavia and Serbia');
+  assert(['URS', 'RUS', 'UKR'].every(code => Football.eventCards.soviet.some(card => card.nation === code)), 'the USSR, Russia, and Ukraine');
+  assert(Football.eventCards.fifties.every(card => Football.byId[card.base].year < 1960), 'stars before 1960');
+  assert(Football.eventCards.sixties.every(card => card.era === '60s') && Football.eventCards.seventies.every(card => card.era === '70s'));
+  for (const [id, pair] of [['mixtape', ['70s', '80s']], ['y2k', ['90s', '00s']], ['thennow', ['10s', '20s']]]) {
+    assert(Football.eventCards[id].every(card => pair.includes(card.era) && pair.every(era => Football.careerOf(card).some(version => version.era === era))), `${id}: careers across ${pair.join(' and ')}`);
+  }
+  assert.equal(Football.eventById.y2k.objectives[0].text, 'Win with five ’90s or ’00s players in your XI');
+  assert.deepEqual(['fifties', 'soviet', 'czech', 'mixtape', 'sixties', 'seventies', 'y2k', 'thennow'].map(id => Football.eventCards[id][0].name),
+    ['Puskás', 'Yashin', 'Nedvěd', 'Maradona', 'Pelé', 'Cruyff', 'Ronaldo', 'Messi']);
   // Objectives.
   const progress = {};
   const match = (gf, ga, extra = {}) => ({ type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: false, chem: 20, topNation: 2, eras: {}, kind: 'nation', difficulty: 'normal', ...extra });
