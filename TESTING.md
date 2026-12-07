@@ -1086,6 +1086,31 @@ Not verified: Safari or a real iPad.
 
 Not verified: Safari or a real iPad.
 
+### Football Cards: card face after the user's examples (2026-12-07)
+
+- Chromium screenshots at 2× of sixteen kinds of card side by side
+  (Common, Rare, Epic, Legend, Mythic, Galactic, Hall of Fame, Nations,
+  Clubs, Eras, Specials, crowned and plain), at 1180 and 390 wide, and of
+  the cards in their places: pack backs and the five-card reveal, the
+  album, the Y2K event grid and its detail sheet, the Samba Stars draft
+  at 1180×820 and 390×844, and 62 px squad cards. No console errors, no
+  control under 44 px, no sideways scroll.
+- Problems seen in those screenshots and fixed: long names were cut
+  (“SHEVCHE…”) until the name size followed its length; the Hall of Fame
+  name was dark on a dark fade; Common cards lost their stone fade to the
+  default; the short hair shape read as a cap and got a ragged fringe;
+  the draft's featured panels still showed the old big shirt.
+- With reduced motion, no element on a card animates (the Galactic frame
+  shine included).
+- `node --test tests/logic.test.cjs` passed (35 tests). `tests/browser.cjs`
+  passed unchanged, including its play-style badge, Galactic stars, and
+  event ribbon checks. `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed in
+  Chromium at all seven sizes; `tests/input-browser.cjs` passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker, draft).
+
+Not verified: Safari, Firefox, or a real phone or iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

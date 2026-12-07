@@ -98,10 +98,10 @@
   const globe = (extra = '') => `<svg class="fc-flag fc-globe ${extra}" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#dfe9ea"/><circle cx="15" cy="10" r="7.5" fill="#9cc4cf" stroke="#3f6377"/><path d="M7.5 10h15M15 2.5c-3.6 4-3.6 11 0 15M15 2.5c3.6 4 3.6 11 0 15" fill="none" stroke="#3f6377"/></svg>`;
   const ballIcon = (extra = '') => `<svg class="fc-flag fc-ball ${extra}" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#e9e6da"/><circle cx="15" cy="10" r="7.5" fill="#fff" stroke="#252921"/><path d="m15 6.6 3.2 2.3-1.2 3.8h-4l-1.2-3.8Z" fill="#252921"/></svg>`;
   const regionIcon = (code, extra) => code === 'ANY' ? ballIcon(extra) : code === 'WLD' ? globe(extra) : flag(code, extra);
-  function shirt(kit) {
+  function kitFill(kit, collar = true) {
     const [pattern, a, b] = kit.split(' '), c1 = '#' + a, c2 = '#' + b;
     const fills = {
-      s: `linear-gradient(180deg, ${c2} 0 8%, ${c1} 8%)`,
+      s: collar ? `linear-gradient(180deg, ${c2} 0 8%, ${c1} 8%)` : c1,
       v: `repeating-linear-gradient(90deg, ${c1} 0 13%, ${c2} 13% 26%)`,
       h: `repeating-linear-gradient(180deg, ${c1} 0 12%, ${c2} 12% 24%)`,
       x: `linear-gradient(125deg, ${c1} 42%, ${c2} 42% 58%, ${c1} 58%)`,
@@ -110,7 +110,10 @@
       l: `linear-gradient(90deg, ${c2} 25%, ${c1} 25% 75%, ${c2} 75%)`,
       b: `linear-gradient(180deg, ${c1} 34%, ${c2} 34% 48%, ${c1} 48%)`
     };
-    return `<span class="fc-shirt" aria-hidden="true"><i style="background:${fills[pattern] || c1}"></i></span>`;
+    return fills[pattern] || c1;
+  }
+  function shirt(kit) {
+    return `<span class="fc-shirt" aria-hidden="true"><i style="background:${kitFill(kit)}"></i></span>`;
   }
   const nationName = code => L.nations[code][0];
   const cardLabel = card => `${card.name}${card.special ? `, ${L.eventById[card.special].name} special` : ''}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}${L.stylesOf(card).length ? ', play styles: ' + styleNames(card).join(', ') : ''}`;
@@ -369,20 +372,53 @@
     if (near(h1, a1)) away = !near(h1, a2) ? [a2, a1] : near(h1, 'f4f1e8') ? ['24425c', 'fff'] : ['f4f1e8', '24425c'];
     return { home: [h1, h2], away };
   }
-  // A card's material comes from its rarity; its era adds a pattern, a
-  // watermark, and a badge. The glow behind the shirt takes the kit colour.
+  // The card face: an ornate frame in the rarity's material, a big rating and
+  // position, a player figure in the kit (a shaded silhouette, never a
+  // likeness), the name over a fade with a flag, era, and club crest row,
+  // play-style badges on the left edge, laurels on Legend cards and better,
+  // and a gem at the foot. Event cards add a backdrop: a waving flag for
+  // nation events, club banners for club events, and the event's emblem in
+  // rays for the rest. All of it is original CSS and SVG.
+  const hairOf = card => [...L.person(card)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4;
+  let laurelCache = '';
+  function laurel() {
+    if (!laurelCache) {
+      let leaves = '';
+      for (let i = 0; i < 7; i++) {
+        const t = i / 6, x = 20 - 13 * t * t, y = 96 - 86 * t, turn = -8 - 26 * t;
+        leaves += `<ellipse cx="${(x - 4.2).toFixed(1)}" cy="${y.toFixed(1)}" rx="2.6" ry="6.4" transform="rotate(${(turn - 38).toFixed(0)} ${(x - 4.2).toFixed(1)} ${y.toFixed(1)})"/>`;
+        if (i < 6) leaves += `<ellipse cx="${(x + 3.4).toFixed(1)}" cy="${(y - 5).toFixed(1)}" rx="2.2" ry="5.6" transform="rotate(${(turn + 34).toFixed(0)} ${(x + 3.4).toFixed(1)} ${(y - 5).toFixed(1)})" fill-opacity=".82"/>`;
+      }
+      laurelCache = `<path d="M21 99C20 66 13 30 7 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>${leaves}`;
+    }
+    return laurelCache;
+  }
+  const laurels = () => `<svg class="fc-card-laurel is-left" viewBox="0 0 30 100" aria-hidden="true" fill="currentColor">${laurel()}</svg><svg class="fc-card-laurel is-right" viewBox="0 0 30 100" aria-hidden="true" fill="currentColor">${laurel()}</svg>`;
+  const crest = kit => { const [, a, b] = kit.split(' '); return `<span class="fc-card-crest" style="--c1:#${a};--c2:#${b}"></span>`; };
+  function backdrop(card) {
+    if (!card.special) return card.rarity === 'common' || card.rarity === 'rare' ? '' : '<span class="fc-card-rays"></span>';
+    const group = L.eventById[card.special].group;
+    if (group === 'Nations') return `<span class="fc-card-wave">${flag(card.nation)}</span>`;
+    if (group === 'Clubs') return '<span class="fc-card-banners"></span>';
+    return `<span class="fc-card-rays"></span><span class="fc-card-emblem">${eventIcon(card.special)}</span>`;
+  }
+  const playerFigure = (card, kit = L.kitOf(card)) => `<span class="fc-card-player hair-${hairOf(card)}" style="--kit2:#${kit.split(' ')[2]}"><i class="fc-card-torso" style="background:${kitFill(kit, false)}"></i><i class="fc-card-collar"></i><i class="fc-card-head"></i><i class="fc-card-hair"></i></span>`;
   function cardFace(card, extra = '') {
-    const kit = L.kitOf(card), names = card.pos === 'GK' ? L.statNames.keeper : L.statNames.outfield;
-    const size = card.name.length > 18 ? ' is-longest' : card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : '';
+    const kit = L.kitOf(card), [, k1, k2] = kit.split(' ');
     const special = card.special ? ` special special-${card.special}${finishClass(card.special)}` : '', styles = L.stylesOf(card);
-    return `<span class="fc-card era-${card.era} rarity-${card.rarity}${special} ${extra}" style="--kit:#${kit.split(' ')[1]}${card.special ? ';' + eventStyle(card.special) : ''}" aria-hidden="true"><span class="fc-card-face">
-      <span class="fc-card-pattern"></span>${card.rarity === 'galactic' ? '<span class="fc-card-stars"></span>' : ''}<span class="fc-card-mark">${card.era}</span><span class="fc-card-glow"></span>${shirt(kit)}
-      <span class="fc-card-side"><span class="fc-card-ovr${card.ovr >= 100 ? ' is-3' : ''}">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span>${flag(card.nation, 'fc-card-flag')}<span class="fc-card-era">${L.eraLabel(card.era)}</span><span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span></span>
-      ${styles.length ? `<span class="fc-card-styles">${styles.map(style => `<i${style.plus ? ' class="is-plus"' : ''}>${styleIcon(style.id)}</i>`).join('')}</span>` : ''}
-      ${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].short || L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-plate"><span class="fc-card-name${size}">${esc(card.name)}</span><span class="fc-card-club">${esc(card.club)}</span></span>
-      <span class="fc-card-stats${card.stats.some(value => value >= 100) ? ' is-3' : ''}">${names.map((name, i) => `<span><b>${card.stats[i]}</b>${name}</span>`).join('')}</span>
+    const crowned = card.special || ['legend', 'mythic', 'galactic'].includes(card.rarity);
+    return `<span class="fc-card era-${card.era} rarity-${card.rarity}${special}${crowned ? ' is-crowned' : ''} ${extra}" style="--kit:#${k1};--kit2:#${k2}${card.special ? ';' + eventStyle(card.special) : ''}" aria-hidden="true">
+      <span class="fc-card-frame"><span class="fc-card-face">
+      <span class="fc-card-pattern"></span>${backdrop(card)}${card.rarity === 'galactic' ? '<span class="fc-card-stars"></span>' : ''}<span class="fc-card-glow"></span>
+      ${playerFigure(card, kit)}
+      <span class="fc-card-side"><span class="fc-card-ovr${card.ovr >= 100 ? ' is-3' : ''}">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span></span>
+      <span class="fc-card-plate">${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].short || L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-name" style="--nl:${Math.max(card.name.length, 7)}">${esc(card.name)}</span>
+        <span class="fc-card-meta">${flag(card.nation, 'fc-card-flag')}<i></i><span class="fc-card-era">${L.eraLabel(card.era)}</span><i></i>${crest(kit)}</span></span>
       <span class="fc-card-glare"></span>
-    </span></span>`;
+      </span></span>${crowned ? laurels() : ''}
+      ${styles.length ? `<span class="fc-card-styles">${styles.map(style => `<i${style.plus ? ' class="is-plus"' : ''}>${styleIcon(style.id)}</i>`).join('')}</span>` : ''}
+      <span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span>
+    </span>`;
   }
   const particles = new Set(['van', 'de', 'di', 'da', 'dos', 'der', 'ter', 'den', 'Van', 'De', 'Di', 'Da', 'Mac', 'Le', 'La']);
   function shortName(card) {
@@ -1024,7 +1060,7 @@
     const stars = L.eventFeatured(id).map((card, i) => {
       const got = owned.has(card.id);
       return `<button type="button" class="fc-draft-star rarity-${card.rarity}${got ? ' is-owned' : ''}" style="--k:${i}" data-action="card" data-value="${card.id}" data-key="star-${card.id}" aria-label="Featured: ${esc(cardLabel(card))}${got ? ', collected' : ', not collected yet'}">
-        <span class="fc-draft-star-glow" aria-hidden="true"></span><span class="fc-draft-star-kit" aria-hidden="true">${shirt(L.kitOf(card))}</span>
+        <span class="fc-draft-star-glow" aria-hidden="true"></span><span class="fc-draft-star-kit" aria-hidden="true">${playerFigure(card)}</span>
         <span class="fc-draft-star-name${card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : ''}" aria-hidden="true">${esc(card.name)}</span>
         <span class="fc-draft-star-ovr" aria-hidden="true"><small>Overall</small><b>${card.ovr}</b><em>${card.pos}</em></span>
         <span class="fc-draft-star-card" aria-hidden="true">${cardFace(card)}</span>${got ? '<span class="fc-draft-star-have" aria-hidden="true">✓ Yours</span>' : ''}</button>`;

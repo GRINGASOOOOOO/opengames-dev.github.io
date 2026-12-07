@@ -308,6 +308,30 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Card face after the user's examples (user request, 2026-12-07).** The
+  user sent four screenshots of cards from another football game and asked
+  “can u make the cards look like these”. The layout ideas were taken; the
+  art is the collection's own (D03, `AGENTS.md`). Each card is now a
+  portrait card: a big rating and position at the top left, a player
+  figure filling the middle, and a large upper-case name at the bottom over
+  a row of flag, era, and a shield in the club's two kit colours. Play
+  styles are gem badges in a dark tab on the left edge, the rarity sits in
+  a hexagonal gem at the bottom, and Legend, Mythic, Galactic, and event
+  cards get gold laurels down both sides and a gold frame (event colours
+  in the middle of it). Backgrounds follow the card: rays behind Legend
+  and better cards and Specials events (with the event's icon faint
+  behind), a waving flag on Nations cards, and hanging club banners on
+  Clubs cards; Common and Rare cards keep their stone and ice faces. The
+  player is a faceless shaded silhouette, one of four hair shapes picked
+  from the name, in a shirt of the club's kit colours and pattern: there
+  are no photos, faces, real crests, or league badges, and the frame,
+  laurels, gems, and figure are original CSS and SVG shapes. The
+  name shrinks with its length instead of being cut. The six stat lines
+  and the shirt watermark were taken off the face; stats stay in the
+  detail sheet. On cards under 80 px wide the badges, laurels, and the
+  flag row are hidden. The draft's featured panels show the same figure
+  in place of the big shirt. This replaces the face layout of “Card and
+  squad look” below; its materials, tilt, and motion rules stay.
 - **Eight more Nations and six more Eras events (user request,
   2026-12-07).** The user asked: “add more nation and era events”. An
   eighth wave of fourteen top-tier events (every card Galactic, drafts at
@@ -894,7 +918,8 @@ football players that depend on the team, era, and nation.”
   muted palette (D03), limited to the cards themselves.
 - **Names and art.** Player names, nations, and clubs are factual references;
   ratings are this game's opinion. Shirts are kit colours and simple patterns
-  (stripes, hoops, sash) on an original shirt outline; flags are simplified
+  (stripes, hoops, sash) on an original shirt outline, and card players are
+  faceless silhouettes, never likenesses; flags are simplified
   geometric drawings; there are no photos, likenesses, crests, or league or
   tournament branding. The pack-and-card mechanic is a common genre; the name,
   card design, and screens are the collection's own (D03).
