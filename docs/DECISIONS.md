@@ -308,6 +308,16 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **More coins from matches (user request, 2026-12-07).** The user asked:
+  “increase the amounts of coins won during a match”. Match coins roughly
+  double. The base is now 250 at opponent OVR 72, plus 40 a point, with a
+  floor of 200 (was 120, plus 20 a point, floor 100). Each goal is now worth
+  25 (was 10). Results still pay a share of the base (win all, draw 45%,
+  loss 20%), and difficulty still scales it (easy ×0.8, hard ×1.3). A normal
+  win over an OVR 80 side now pays 570 (was 280), a draw 255 (was 125), and
+  a loss 115 (was 55), before goals. Cup prizes, event and achievement
+  rewards, club level rewards, pack prices, and market prices are
+  unchanged, so a won match buys about two Standard packs instead of one.
 - **Squad picker search and filters (user request, 2026-12-06).** The user
   asked: “Add a search bar and filter to the squad builder”. The sheet that
   opens from a squad slot now has a search box (name, club, nation, or

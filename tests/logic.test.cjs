@@ -411,6 +411,12 @@ test('Football opponents, offers, and rewards scale with strength and difficulty
   assert(Football.matchReward(80, 'win', 'hard') > Football.matchReward(80, 'win', 'easy'));
   assert(Football.matchReward(80, 'win', 'normal') > Football.matchReward(80, 'draw', 'normal'));
   assert(Football.matchReward(80, 'loss', 'normal', 2) > 0);
+  // Match coins: 570 for a normal win over an OVR 80 side, 25 more a goal.
+  assert.equal(Football.matchReward(80, 'win', 'normal'), 570);
+  assert.equal(Football.matchReward(80, 'win', 'normal', 3), 645);
+  assert.equal(Football.matchReward(80, 'draw', 'normal', 1), 280);
+  assert.equal(Football.matchReward(80, 'loss', 'normal'), 115);
+  assert.equal(Football.matchReward(60, 'win', 'easy'), 160, 'the floor of 200, at easy');
 });
 
 test('Football careers order a player\'s versions, and evolution climbs to a better later version', () => {

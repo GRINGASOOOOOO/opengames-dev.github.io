@@ -931,6 +931,20 @@ toggle, a sort list, a match count, and Clear.
 Not verified: Safari or a real iPad (native select lists and the search
 box's own clear button look different there), and screen reader output.
 
+### Football Cards: more coins from matches (2026-12-07)
+
+Scope: `matchReward` pays about twice as much (base 250 at OVR 72 plus 40 a
+point, floor 200, 25 a goal).
+
+- `node --test tests/logic.test.cjs`: 34 passed. The rewards test now pins
+  exact amounts: 570 for a normal win over OVR 80, 645 with three goals,
+  280 for a 1–1 draw, 115 for a loss, and 160 for an easy win over OVR 60.
+- `tests/browser.cjs` passed, including its check that a finished match adds
+  exactly the coins the full-time message shows; `tests/input-browser.cjs`
+  passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker).
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

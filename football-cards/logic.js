@@ -304,11 +304,14 @@ const FootballLogic = (() => {
     list.push(opponent('classic', [pick(featured, rng), pick(eras, rng)], null, rng));
     return list;
   }
+  // Coins for a match: a base from the opponent's rating (250 at OVR 72,
+  // 40 more a point, never under 200), times the result's share and the
+  // difficulty, plus 25 a goal. A normal win over an OVR 80 side pays 570.
   function matchReward(opponentOvr, outcome, difficulty, goals = 0) {
     const scale = { easy: .8, normal: 1, hard: 1.3 }[difficulty] || 1;
-    const base = Math.max(100, 120 + 20 * (opponentOvr - 72));
+    const base = Math.max(200, 250 + 40 * (opponentOvr - 72));
     const share = { win: 1, draw: .45, loss: .2 }[outcome];
-    return Math.round(base * share * scale / 5) * 5 + goals * 10;
+    return Math.round(base * share * scale / 5) * 5 + goals * 25;
   }
 
   // ---- Play styles ----
