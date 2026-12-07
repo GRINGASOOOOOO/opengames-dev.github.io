@@ -982,6 +982,29 @@ const FootballLogic = (() => {
   // Free-kick specialists, in the order the event picks them: each one's best
   // card, wherever they played. The superstars come last, so the specialists
   // lead.
+  // The seventh wave's lists. Clubs that won the treble (league, cup, and
+  // European Cup), by the decade of the treble, like the European champions:
+  // Celtic 1967, Ajax 1972, PSV 1988, Manchester United 1999, Barcelona 2009
+  // and 2015, Inter 2010, Bayern 2013 and 2020, Manchester City 2023.
+  const trebleWinners = { '60s': ['Celtic'], '70s': ['Ajax'], '80s': ['PSV'], '90s': ['Manchester United'], '00s': ['Barcelona'], '10s': ['Inter', 'Barcelona', 'Bayern'], '20s': ['Bayern', 'Manchester City'] };
+  const trebleSide = card => (trebleWinners[card.era] || []).includes(card.club);
+  // Each nation's best card, and each big club's best card there, highest
+  // rated first; an event takes the first ones still free.
+  const firstOf = (list, key) => { const seen = new Set(); return list.filter(card => !seen.has(key(card)) && seen.add(key(card))); };
+  const byOvrThenName = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
+  const nationHeroes = firstOf(cards.slice().sort(byOvrThenName), card => card.nation);
+  const clubIcons = firstOf(cards.filter(card => teamCounts[card.club] >= 12).sort(byOvrThenName), card => card.club);
+  // World Cup winners at their best for a European Cup-winning side.
+  const doubleCards = Object.keys(winnerEras).map(key => (careers[key] || []).filter(europeSide).sort(byOvrThenName)[0]).filter(Boolean);
+  // The last version of every long career (three cards or more) that peaked
+  // at 88 or more, when it came after the peak: legends in their final
+  // chapter, not today's stars at their best.
+  const lastDances = Object.values(careers).filter(list => list.length >= 3 && Math.max(...list.map(card => card.ovr)) >= 88)
+    .map(list => list[list.length - 1]).filter(last => careers[person(last)].some(card => card.ovr > last.ovr));
+  // Careers with cards in three decades or more.
+  const evergreen = card => new Set(careers[person(card)].map(version => version.era)).size >= 3;
+  // Smaller clubs in the five big leagues: eight cards or fewer in the game.
+  const giantKiller = card => top5.has(card.club) && teamCounts[card.club] <= 8;
   const freeKickTakers = ['BRA:Juninho', 'ENG:Beckham', 'BRA:Roberto Carlos', 'ITA:Pirlo', 'BRA:Zico', 'NED:Ronald Koeman', 'ITA:Del Piero', 'BRA:Rivelino',
     'ITA:Zola', 'BRA:Didi', 'ROU:Hagi', 'ITA:Totti', 'YUG:Mihajlović', 'BRA:Branco', 'ENG:Le Tissier', 'JPN:Shunsuke Nakamura', 'URU:Recoba', 'TUR:Çalhanoğlu',
     'BIH:Pjanić', 'FRA:Payet', 'ENG:Trippier', 'BRA:Alex', 'ARG:Dybala', 'ENG:Lampard', 'ENG:Gerrard', 'ITA:Mancini', 'FRA:Platini', 'BRA:Ronaldinho',
@@ -1159,7 +1182,37 @@ const FootballLogic = (() => {
     clubsEvent('rome', 'Derby della Capitale', ['Roma', 'Lazio'], 'Roma against Lazio, the derby of the Eternal City.', [task.clubs(['Roma', 'Lazio'], 3, 'Roma or Lazio players'), task.winBy(2), task.shootout()], { short: 'Rome Derby' }),
     clubsEvent('superclasico', 'Superclásico', ['Boca Juniors', 'River Plate'], 'Boca against River, Buenos Aires split in two.', [task.clubs(['Boca Juniors', 'River Plate'], 3, 'Boca or River players'), task.giant(), task.hatTrick()]),
     clubsEvent('napoli', 'Napoli Legends', ['Napoli'], 'The heroes of Naples, in sky blue.', [task.club('Napoli', 3), task.goals(12), task.cupWins(3)]),
-    clubsEvent('eredivisie', 'Eredivisie Legends', dutchClubs, 'Heroes of the Dutch top flight.', [task.clubs(dutchClubs, 4, 'players from Dutch clubs'), task.assists(8), task.scoreIn(4)], { group: 'Leagues & Cups', short: 'Eredivisie' })
+    clubsEvent('eredivisie', 'Eredivisie Legends', dutchClubs, 'Heroes of the Dutch top flight.', [task.clubs(dutchClubs, 4, 'players from Dutch clubs'), task.assists(8), task.scoreIn(4)], { group: 'Leagues & Cups', short: 'Eredivisie' }),
+    // The seventh wave, also rated up to 120: six more Legends events and
+    // six more Specials.
+    { id: 'treble', name: 'Treble Winners', boost: 20, group: 'Legends', blurb: 'League, cup, and Europe, all in one season.',
+      select: (free, n) => top(free, trebleSide, n),
+      objectives: [task.cup(), task.cupWins(5), task.europe(3)] },
+    { id: 'heroes', name: 'National Heroes', boost: 20, group: 'Legends', blurb: 'One hero for each nation, from Brazil to Liberia.',
+      select: (free, n) => nationHeroes.filter(free).slice(0, n),
+      objectives: [task.nationsCount(6), task.oneNation(5), task.wins(6)] },
+    { id: 'icons', name: 'Club Icons', boost: 20, group: 'Legends', blurb: 'The best ever to play for each of the great clubs.',
+      select: (free, n) => clubIcons.filter(free).slice(0, n),
+      objectives: [task.oneClub(3), task.giant(), task.wins(6)] },
+    { id: 'doubles', name: 'Double Champions', boost: 20, group: 'Legends', blurb: 'World champions who also won the European Cup.',
+      select: (free, n) => doubleCards.filter(free).sort(byOvrThenName).slice(0, n),
+      objectives: [task.worldCup(3), task.europe(3), task.cup()] },
+    { id: 'uncrowned', name: 'Uncrowned Kings', boost: 20, group: 'Legends', blurb: 'No World Cup, no Ballon d’Or, still great.',
+      select: (free, n) => top(free, card => !worldCupWinner(card) && !ballonWinner(card), n),
+      objectives: [task.giant(), task.hard(), task.final()] },
+    { id: 'lastdance', name: 'The Last Dance', boost: 20, group: 'Legends', blurb: 'Legends in the final chapter of long careers.',
+      select: (free, n) => lastDances.filter(free).sort(byOvrThenName).slice(0, n),
+      objectives: [task.comeback(), task.final(), task.matches(8)], short: 'Last Dance' },
+    styleEvent('leaders', 'Born Leaders', 'leader', 'Voices that organised a whole team.', [task.style('leader', 2), task.comeback(), task.hard()]),
+    styleEvent('sweepers', 'Sweeper Keepers', 'sweeper', 'Keepers who rushed out to play as an extra defender.', [task.clean(3), task.oneNil(), task.shootout()]),
+    styleEvent('boxtobox', 'Box to Box', 'engine', 'Midfielders who covered every blade of grass.', [task.style('engine', 3), task.matches(6), task.scoreIn(3)]),
+    styleEvent('readers', 'Readers of the Game', 'interceptor', 'Defenders who saw the pass before it was made.', [task.style('interceptor', 3), task.clean(2), task.giant()], { short: 'Readers' }),
+    { id: 'evergreens', name: 'Evergreens', boost: 20, group: 'Specials', blurb: 'Careers that ran across three decades or more.',
+      select: (free, n) => top(free, evergreen, n),
+      objectives: [task.eras(5), task.late(), task.wins(5)] },
+    { id: 'giantkillers', name: 'Giant Killers', boost: 20, group: 'Specials', blurb: 'Stars of the smaller clubs in the big five leagues.',
+      select: (free, n) => top(free, giantKiller, n),
+      objectives: [task.giant(), task.oneNil(), task.winBy(2)] }
   ];
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
@@ -1180,8 +1233,10 @@ const FootballLogic = (() => {
   // It picks one card per event in turn, twelve times, so the stars are
   // shared out, and its headlines are the best of all twelve.
   // The fourth wave works the same way, but the GOATs pick alone first and
-  // the other nine events may bring the same players back. The fifth and
-  // sixth waves work like the third.
+  // the other nine events may bring the same players back. The fifth, sixth,
+  // and seventh waves work like the third, except that in the seventh Born
+  // Leaders and then Evergreens pick alone first, like the GOATs: only 15
+  // players lead and 17 careers span three decades, too few to share.
   const waves = [
     { ids: ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'], passes: [8, 4], head: 1 },
     { ids: ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen'], passes: [8, 4], head: 1 },
@@ -1189,7 +1244,10 @@ const FootballLogic = (() => {
     { ids: ['goats'], passes: [12], head: 1, fresh: true },
     { ids: ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'], passes: Array(12).fill(1), head: 12, fresh: true },
-    { ids: ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'], passes: Array(12).fill(1), head: 12, fresh: true }
+    { ids: ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'], passes: Array(12).fill(1), head: 12, fresh: true },
+    { ids: ['leaders'], passes: [12], head: 1, fresh: true },
+    { ids: ['evergreens'], passes: [12], head: 1, fresh: true },
+    { ids: ['sweepers', 'doubles', 'treble', 'lastdance', 'giantkillers', 'readers', 'boxtobox', 'icons', 'heroes', 'uncrowned'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
   const pickOrder = waves.flatMap(wave => wave.ids);
   // Every event's best card reaches at least 110 (Galactic); in the third
@@ -1463,7 +1521,7 @@ const FootballLogic = (() => {
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
-    top5, leagueClubs, brazilClubs, dutchClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
+    top5, leagueClubs, brazilClubs, dutchClubs, trebleWinners, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,
     maxLevel, clubXP, levelStart, clubLevel, levelReward, clubSummary, achievementGroups, achievements, achievementById, achievementProgress
   };

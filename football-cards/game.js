@@ -226,6 +226,23 @@
     napoli: '<path d="M.8 22.4 8.2 10h7.6l7.4 12.4z"/><path d="M8.2 10h7.6l-1.5 2.4c-1.5-.9-3.1-.9-4.6 0z" fill="#ffffff" fill-opacity=".5"/><circle cx="10.6" cy="6.8" r="2"/><circle cx="13.8" cy="4.8" r="2.4" fill-opacity=".75"/><circle cx="17.6" cy="3" r="1.8" fill-opacity=".55"/>',
     eredivisie: '<path d="M9.6 10.6h4.8l2.2 12H7.4z"/><path d="M11 22.6v-3a1 1 0 0 1 2 0v3z" fill="#ffffff" fill-opacity=".55"/><g transform="rotate(40 12 8.6)"><path d="M11.3.4h1.4v16.4h-1.4zM3.8 7.9h16.4v1.4H3.8z"/><path d="M12.7 1.2h2.8v5.4h-2.8zM14 9.3h5.4v2.8H14zM8.5 10.6h2.8V16H8.5zM4.6 5.1H10v2.8H4.6z" fill-opacity=".7"/></g><circle cx="12" cy="8.6" r="1.6"/>'
   });
+  // The seventh wave: three cups, a flag with a star, a crowned shield, two
+  // medals, an empty crown, a sunset, a flag on a summit, a keeper's glove
+  // rushing out, a box above a box, an eye, a fir tree, and a slingshot.
+  Object.assign(eventPaths, {
+    treble: '<path d="M8 2h8v6c0 3-1.8 5.2-4 5.2S8 11 8 8z"/><path d="M8 3.6H5.8c0 2.6 1 4 2.6 4.4M16 3.6h2.2c0 2.6-1 4-2.6 4.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M11.1 13h1.8v4.2h-1.8zM9 17.2h6v2H9z"/><path d="M1.4 10h4.6v3c0 1.8-1 3-2.3 3s-2.3-1.2-2.3-3zM3.1 16h1.2v2.4H3.1zM1.9 18.4h3.6v1.4H1.9zM18 10h4.6v3c0 1.8-1 3-2.3 3S18 14.8 18 13zM19.7 16h1.2v2.4h-1.2zM18.5 18.4h3.6v1.4h-3.6z" fill-opacity=".7"/><path d="M1 21.4h22v1.2H1z" fill-opacity=".5"/>',
+    heroes: '<path d="M3 1.6h1.8v21H3zM1.4 21.4h5V23h-5z"/><path d="M4.8 2.8c3-1.4 5.6 1.4 8.6 0s5.4-.8 7.6.4v9.4c-2.2-1.2-4.6-1.8-7.6-.4s-5.6-1.4-8.6 0z"/><path d="m12.8 4.4.9 2 2.2.2-1.7 1.4.5 2.1-1.9-1.1-1.9 1.1.5-2.1-1.7-1.4 2.2-.2z" fill="#ffffff" fill-opacity=".85"/>',
+    icons: '<path d="M5.4 7.6 4.6 2.4l3.6 2.6L12 1l3.8 4 3.6-2.6-.8 5.2z"/><path d="M4.4 9h15.2v5.4c0 4.4-3.6 7.4-7.6 8.8-4-1.4-7.6-4.4-7.6-8.8z"/><path d="M10.6 10.6h2.8v10.2l-1.4.6-1.4-.6z" fill="#ffffff" fill-opacity=".45"/>',
+    doubles: '<path d="M5.8 1.4h4v6.6l-2-1.2-2 1.2zM14.2 1.4h4v6.6l-2-1.2-2 1.2z" fill-opacity=".75"/><circle cx="16.2" cy="14.4" r="5.6" fill-opacity=".65"/><circle cx="7.8" cy="14.4" r="5.6"/><path d="M2.2 14.4h11.2M7.8 8.8c-2 1.8-2 9.4 0 11.2M7.8 8.8c2 1.8 2 9.4 0 11.2" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width=".9"/><path d="m16.2 11.6.8 1.8 2 .2-1.5 1.3.4 2-1.7-1-1.7 1 .4-2-1.5-1.3 2-.2z" fill="#ffffff" fill-opacity=".85"/>',
+    uncrowned: '<path d="M3 18 1.8 6.6l5.6 4.4L12 3.6l4.6 7.4 5.6-4.4L21 18z" fill-opacity=".25" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3.4 19.8h17.2v2.4H3.4z"/><circle cx="12" cy="13.6" r="1.6"/>',
+    lastdance: '<path d="M4.4 15.6a7.6 7.6 0 0 1 15.2 0z"/><path d="M12 2.6v3.2M4.6 5.8l2.2 2.2M19.4 5.8l-2.2 2.2M1.4 12.6h3M19.6 12.6h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M1 17.2h22v1.6H1z"/><path d="M4 20.2h16v1.4H4zM8 22.8h8v1H8z" fill-opacity=".6"/>',
+    leaders: '<path d="M1 22.4 9.6 8.8l3.4 5 2.2-3 7.8 11.6z"/><path d="m9.6 8.8 2.4 3.6-1.4-.6-1 1.2-1.2-1.4-1.2.6z" fill="#ffffff" fill-opacity=".6"/><path d="M9 1.4h1.2v7.6H9z"/><path d="m10.2 1.6 5.6 1.9-5.6 2z" fill-opacity=".75"/>',
+    sweepers: '<path d="M10 22.6c-3 0-5-2.2-5.4-5L3 13.2a1.5 1.5 0 0 1 2.6-1.4L7.6 14V5.4a1.4 1.4 0 0 1 2.8 0v6V3.6a1.4 1.4 0 0 1 2.8 0v7.8V4.4a1.4 1.4 0 0 1 2.8 0v7.2V6.6a1.4 1.4 0 0 1 2.8 0v9.6c0 3.8-2.6 6.4-6 6.4z"/><path d="M5.6 18.2h9.6" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.2"/><path d="M20.6 9h2.6M20.6 12.6h2.6M20.6 16.2h2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    boxtobox: '<path fill-rule="evenodd" d="M3.4 1h17.2v5.6H3.4zm1.8 1.8v2h13.6v-2zM3.4 17.4h17.2V23H3.4zm1.8 1.8v2h13.6v-2z"/><path d="M11.2 9.8h1.6v4.4h-1.6zM12 7.4l3.2 3.2H8.8zM12 16.6l3.2-3.2H8.8z"/>',
+    readers: '<path d="M12 5C6.6 5 2.6 8.6 1 12c1.6 3.4 5.6 7 11 7s9.4-3.6 11-7c-1.6-3.4-5.6-7-11-7z"/><circle cx="12" cy="12" r="4.6" fill="#ffffff" fill-opacity=".5"/><circle cx="12" cy="12" r="2.2"/><circle cx="13.2" cy="10.8" r=".8" fill="#ffffff" fill-opacity=".9"/>',
+    evergreens: '<path d="M12 1 6.4 8h3L5 13.4h3.4L3.6 19.6h16.8l-4.8-6.2H19L14.6 8h3z"/><path d="M10.8 19.6h2.4v3.6h-2.4z" fill-opacity=".7"/><path d="M8.6 12.2h3.2M10.4 17.6h4.4" stroke="#ffffff" stroke-opacity=".4" stroke-width="1"/>',
+    giantkillers: '<path d="M7.8 13.4 3.4 4.2a1.5 1.5 0 0 1 2.7-1.3L9 9l2.9-6.1a1.5 1.5 0 0 1 2.7 1.3l-4.4 9.2v8.6a1.2 1.2 0 0 1-2.4 0z"/><path d="M4.8 4.2C6 7.6 7.4 8.4 9 8.4s3-.8 4.2-4.2" fill="none" stroke="currentColor" stroke-opacity=".6" stroke-width="1.2"/><circle cx="19.4" cy="5.4" r="2.6"/><path d="m15 10.2 1.8-1.4M16.6 12l1.6-1.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'
+  });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Play-style icons: original line drawings on a 24 by 24 grid.
   const stylePaths = {
@@ -292,7 +309,11 @@
     poachers: ['#f26b1d', '#24140a', '#ffd9b3', 'carbon'], clutch: ['#00d1b2', '#08201d', '#d4fff6', 'glow'], enforcers: ['#b4532a', '#1a0c06', '#f3d2bf', 'metal'],
     crossers: ['#f472b6', '#2a0a1f', '#ffe1f0', 'stripes'], penalties: ['#5b8cff', '#0a1130', '#e3ebff', 'sparkle'], ballwinners: ['#9bb53a', '#141a06', '#eef5c9', 'carbon'],
     spurs: ['#f4f6fb', '#132257', '#ffffff', 'sparkle'], atletico: ['#cb3524', '#1c2a5a', '#ffffff', 'bars'], rome: ['#e8a317', '#4a0d17', '#bfe3ff', 'holo'],
-    superclasico: ['#ffcc00', '#0b1f5c', '#ffffff', 'stripes'], napoli: ['#12a0d7', '#06203a', '#e3f6ff', 'glow'], eredivisie: ['#ff8c1a', '#0d1b4f', '#fff1e0', 'metal']
+    superclasico: ['#ffcc00', '#0b1f5c', '#ffffff', 'stripes'], napoli: ['#12a0d7', '#06203a', '#e3f6ff', 'glow'], eredivisie: ['#ff8c1a', '#0d1b4f', '#fff1e0', 'metal'],
+    treble: ['#e8c25a', '#241a3d', '#fff4d6', 'metal'], heroes: ['#ff4757', '#101d3c', '#ffffff', 'stripes'], icons: ['#9b59d0', '#160a24', '#f1dcff', 'metal'],
+    doubles: ['#c0c7d6', '#0e1a33', '#ffe9a8', 'sparkle'], uncrowned: ['#d4af37', '#121212', '#fff4c9', 'carbon'], lastdance: ['#ff9f43', '#2b0f2e', '#ffe2c4', 'glow'],
+    leaders: ['#ef4444', '#1a0707', '#ffe0e0', 'holo'], sweepers: ['#26c6da', '#062a30', '#dcfaff', 'stripes'], boxtobox: ['#7bd389', '#0c2614', '#e7fbe9', 'bars'],
+    readers: ['#a78bfa', '#140c2e', '#efe9ff', 'glow'], evergreens: ['#3fae5a', '#07170a', '#dff5e1', 'sparkle'], giantkillers: ['#84cc16', '#151f05', '#ecfccb', 'carbon']
   };
   // Events are shown in these groups, in this order.
   const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];

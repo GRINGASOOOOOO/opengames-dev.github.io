@@ -759,7 +759,7 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 87);
+  assert.equal(await page.locator('.fc-event-tile').count(), 99);
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.fc-event-tile .fc-event-icon')].filter(svg => !svg.querySelector('path, circle, rect') || svg.innerHTML.includes('undefined')).length), 0, 'every event has its own icon');
   // The event furthest along is featured; group chips jump down the list.
   assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot');
@@ -827,7 +827,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="opening-done"]');
   await press(page, '[data-action="pack-source"][data-value="event"]');
   assert.equal(await page.locator('[data-action="pack-event-group"]').count(), 7);
-  assert.equal(await page.locator('[data-action="pack-event"]').count(), 4, 'the Legends group: Hall of Fame, Kings of the Era, GOATs, and Ballon d’Or Stars');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 10, 'the Legends group: the first four and the seventh wave’s six');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Kings of the Era draft$/);
   // The draft shows the event's three featured players, best first.
@@ -908,6 +908,19 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="pack-event-group"][data-value="Legends"]');
   await press(page, '[data-action="pack-event"][data-value="goats"]');
   assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins', 'the GOATs are top tier too');
+  // The seventh wave adds six Legends and six Specials events.
+  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['fame', 'kings', 'goats', 'ballon', 'treble', 'heroes', 'icons', 'doubles', 'uncrowned', 'lastdance']);
+  await press(page, '[data-action="pack-event"][data-value="lastdance"]');
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^The Last Dance draft$/);
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  await press(page, '[data-action="pack-event-group"][data-value="Specials"]');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 24, 'twenty-four Specials events');
+  await press(page, '[data-action="pack-event"][data-value="giantkillers"]');
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Giant Killers draft$/);
+  assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
+    const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
+    return chip.left >= row.left - 1 && chip.right <= row.right + 1 && chip.top >= row.top - 1 && chip.bottom <= row.bottom + 1;
+  }), 'the last of twenty-four events stays in view');
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   await press(page, '[data-action="pack-event"][data-value="brasileirao"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Heroes of the Brasileirão draft$/);
@@ -975,7 +988,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 87, with their icons), event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 99, with their icons), event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

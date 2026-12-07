@@ -308,6 +308,34 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Six more Legends and six more Specials events (user request,
+  2026-12-07).** The user asked: “Add more special and legend events”. A
+  seventh wave of twelve top-tier events (every card Galactic, drafts at
+  3,000 coins, headlines at 120) takes the game to 99 events: Legends from
+  four to ten, Specials from 18 to 24. Legends: Treble Winners (the treble
+  sides in the decades they won it, like Champions of Europe), National
+  Heroes (each nation's single best card, one per nation), Club Icons (the
+  best card at each club with twelve or more cards), Double Champions
+  (World Cup winners at their best for a European Cup-winning side),
+  Uncrowned Kings (no World Cup and no Ballon d’Or, so today's young stars
+  qualify too), and The Last Dance (the
+  last card of a career of three or more that peaked at 88 or more, when
+  that last card is below the peak, so today's stars at their best are
+  left out). Specials: Born Leaders, Sweeper Keepers, Box to Box, and
+  Readers of the Game (the Leader, Sweeper Keeper, Engine, and Interceptor
+  play styles), Evergreens (careers with cards in three decades), and Giant
+  Killers (the smaller clubs in the big five leagues: eight cards or fewer
+  in the game). Only 15 players lead and 17 careers span three decades, so
+  Born Leaders and then Evergreens pick alone first, as the GOATs do, and
+  the other ten share out the rest one card at a time; a player may be in
+  one of those two and in one of the ten. Each event has three objectives
+  from the existing kinds, its own colours and finish, and an original icon
+  (three cups, a flag with a star, a crowned shield, two medals, an empty
+  crown, a sunset, a flag on a summit, a keeper's glove, a box above a box,
+  an eye, a fir tree, and a slingshot). The new wave picks last, so every
+  earlier event card is unchanged (checked against the previous commit).
+  Blurbs are short enough to show whole on the Events tiles, which clamp to
+  two lines.
 - **Twelve more events and better regular cards (user request,
   2026-12-07).** The user asked: “add more events and make the non event
   cards a tiny bit better”. A sixth wave of twelve events joins the 75,

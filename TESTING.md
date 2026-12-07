@@ -1015,6 +1015,38 @@ Not verified: Safari or a real iPad, and screen reader output.
 
 Not verified: Safari or a real iPad.
 
+### Football Cards: six more Legends and six more Specials events (2026-12-07)
+
+- `node --test tests/logic.test.cjs` passed (35 tests). The events test now
+  expects 99 events and 1,188 event cards, treats Born Leaders and
+  Evergreens as picking alone, and checks the new rules: treble sides in
+  their decades, one hero per nation and each its nation's best card, one
+  icon per club and each the best card there, World Cup winners at a
+  European champion, no World Cup or Ballon d’Or winners in Uncrowned
+  Kings, each Last Dance card the career's last and below its peak, the
+  style events' play styles, keepers only in Sweeper Keepers, careers
+  across three decades, and smaller big-five clubs. Legends lists ten
+  events and Specials 24; every new card is Galactic at 3,000 coins.
+- Loading the previous commit's rules beside the new ones: every earlier
+  event card and regular card is unchanged.
+- The twelve icons were drawn large and at 20 px on their event colours.
+- Chromium screenshots of The Last Dance draft at 1180×820, four new
+  drafts at 390×844, and the Events list: no console errors, no control
+  under 44 px, no sideways scroll. The tab-name script still finds no word
+  broken inside at five sizes.
+- A script read every Events tile at 1180×820, 768×1024, 390×844, and
+  320×568: three new blurbs were cut to two lines (Treble Winners,
+  Uncrowned Kings, Box to Box) and were shortened; none of the new ones is
+  cut now. Seven older blurbs are still cut on phones, as before.
+- `tests/browser.cjs` first failed on the Legends rail count (4, now 10);
+  it now also checks the Legends list, The Last Dance draft at 3,000 coins,
+  24 Specials, and that Giant Killers stays in view at the end of the rail.
+  Then it passed; `tests/focus-browser.cjs` and `tests/input-browser.cjs` passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker, draft).
+
+Not verified: Safari or a real iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
