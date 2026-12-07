@@ -208,6 +208,24 @@
     dortmund: '<path d="M1 22.4h22V19H1zM3 18h18v-3.4H3zM5 13.6h14v-3.4H5zM7 9.2h10V5.8H7z"/><circle cx="9" cy="3.8" r="1.3"/><circle cx="12" cy="3.8" r="1.3"/><circle cx="15" cy="3.8" r="1.3"/>',
     giants: '<path d="M1.6 11h5.6v11.4H1.6zM1.6 9.2h1.6V11H1.6zM3.6 9.2h1.6V11H3.6zM5.6 9.2h1.6V11H5.6zM16.8 11h5.6v11.4h-5.6zM16.8 9.2h1.6V11h-1.6zM18.8 9.2h1.6V11h-1.6zM20.8 9.2h1.6V11h-1.6z" fill-opacity=".7"/><path d="M8.6 6h6.8v16.4H8.6zM8.6 4.2h1.6V6H8.6zM11.2 4.2h1.6V6h-1.6zM13.8 4.2h1.6V6h-1.6z"/><path d="M10.6 22.4v-3.6a1.4 1.4 0 0 1 2.8 0v3.6z" fill="#ffffff" fill-opacity=".5"/>'
   });
+  // The sixth wave: a fox's head, a stopwatch, an anvil, a corner flag with
+  // a curling cross, a goal with the ball on the spot, a magnet holding a
+  // ball, a riding spur, a striped mattress, an amphitheatre, a split ball, a
+  // smoking volcano, and a windmill.
+  Object.assign(eventPaths, {
+    poachers: '<path d="M3.2 2.6 8.8 8h6.4l5.6-5.4-.8 9.4c-.6 5-4 9-7.8 10.4C8.4 21 5 17 4.4 12z"/><path d="M7.6 14.4c1.4 1.6 2.8 2.4 4.4 2.4s3-.8 4.4-2.4L12 21.2z" fill="#ffffff" fill-opacity=".5"/><circle cx="9" cy="11.6" r="1.1" fill="#ffffff" fill-opacity=".85"/><circle cx="15" cy="11.6" r="1.1" fill="#ffffff" fill-opacity=".85"/><circle cx="12" cy="19" r="1.2"/>',
+    clutch: '<path d="M9.6 1h4.8v2.2H9.6zM11.1 3h1.8v2h-1.8zM18.9 4.3l1.8 1.8-1.5 1.5-1.8-1.8z"/><circle cx="12" cy="14" r="9"/><circle cx="12" cy="14" r="6.6" fill="#ffffff" fill-opacity=".35"/><path d="M12 14V8.6M12 14l-3 2.2" stroke="#ffffff" stroke-opacity=".9" stroke-width="1.7" stroke-linecap="round"/>',
+    enforcers: '<path d="M1.6 5.4h15.2c.2 2.2 2 3.6 5.6 3.8v2c-3.8.4-6.4 1.8-7.4 4H8.6c-1-2.2-3-3.6-7-4z"/><path d="M8.4 15.2h7.2v3H8.4z" fill-opacity=".8"/><path d="M5 18.2h14v3.6H5z"/><path d="M3.4 7.2h11.4" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.1"/>',
+    crossers: '<path d="M2 2.6h1.7v20.2H2z"/><path d="M3.7 2.6 10 5.2 3.7 7.8z"/><path d="M6.4 20.4C9 11.4 13.6 6.4 18 5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="1.7 1.7"/><circle cx="20.2" cy="5.4" r="2.8"/>',
+    penalties: '<path d="M1.4 2.6h21.2v10.2h-2V4.6H3.4v8.2h-2z"/><path d="M3.4 7.4h17.2M3.4 10.2h17.2M7.7 4.6v8.2M12 4.6v8.2M16.3 4.6v8.2" stroke="currentColor" stroke-opacity=".45" stroke-width=".9"/><circle cx="12" cy="18.4" r="3.4"/><path d="M5.6 22.4h12.8v1.2H5.6z" fill-opacity=".5"/>',
+    ballwinners: '<path d="M2.4 9.6h5.2v3.2a4.4 4.4 0 0 0 8.8 0V9.6h5.2v3.2a9.6 9.6 0 0 1-19.2 0z"/><path d="M2.4 9.6h5.2v3H2.4zM16.4 9.6h5.2v3h-5.2z" fill="#ffffff" fill-opacity=".5"/><circle cx="12" cy="5.2" r="3.6"/><path d="M5.2 2.6 7 4.4M18.8 2.6 17 4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    spurs: '<path d="M1.4 7.4c0-1 .8-1.8 1.8-1.8h6.4c3 0 5.2 2.2 5.6 5h-2.5c-.4-1.4-1.6-2.5-3.1-2.5H3.9v7.8h5.7c1.5 0 2.7-1.1 3.1-2.5h2.5c-.4 2.8-2.6 5-5.6 5H3.2c-1 0-1.8-.8-1.8-1.8z"/><path d="M15 11.2h2.6v1.6H15z"/><circle cx="19.6" cy="12" r="1.9"/><path d="M19 7.4h1.2v9.2H19zM15 11.4h9.2v1.2H15z" fill-opacity=".8"/><path transform="rotate(45 19.6 12)" d="M19 8.4h1.2v7.2H19zM16 11.4h7.2v1.2H16z" fill-opacity=".6"/>',
+    atletico: '<rect x="1.4" y="5.4" width="21.2" height="12.4" rx="2.6"/><path d="M5.4 5.4h2.6v12.4H5.4zM10.7 5.4h2.6v12.4h-2.6zM16 5.4h2.6v12.4H16z" fill="#ffffff" fill-opacity=".5"/><path d="M3 19.2h18v1.6H3z" fill-opacity=".5"/>',
+    rome: '<path d="M1.4 21V8.2C4.8 6.2 8.4 5.2 12 5.2s7.2 1 10.6 3V21z"/><path d="M3.4 13v-2.2a1 1 0 0 1 2 0V13zM7.2 13v-2.6a1 1 0 0 1 2 0V13zM11 13v-2.8a1 1 0 0 1 2 0V13zM14.8 13v-2.6a1 1 0 0 1 2 0V13zM18.6 13v-2.2a1 1 0 0 1 2 0V13zM3.4 19.4v-3.2a1 1 0 0 1 2 0v3.2zM7.2 19.4v-3.2a1 1 0 0 1 2 0v3.2zM11 19.4v-3.2a1 1 0 0 1 2 0v3.2zM14.8 19.4v-3.2a1 1 0 0 1 2 0v3.2zM18.6 19.4v-3.2a1 1 0 0 1 2 0v3.2z" fill="#ffffff" fill-opacity=".55"/><path d="M1.4 14.2h21.2" stroke="#ffffff" stroke-opacity=".4" stroke-width=".9"/>',
+    superclasico: '<path d="M12 1.6a10.4 10.4 0 0 0 0 20.8z"/><path d="M12 1.6a10.4 10.4 0 0 1 0 20.8z" fill-opacity=".45"/><path d="M1.9 10H12v4H1.9z" fill="#ffffff" fill-opacity=".6"/><path d="M12 15.6 18.2 3.8c.8.5 1.5 1.1 2.1 1.8L12 20.4z"/>',
+    napoli: '<path d="M.8 22.4 8.2 10h7.6l7.4 12.4z"/><path d="M8.2 10h7.6l-1.5 2.4c-1.5-.9-3.1-.9-4.6 0z" fill="#ffffff" fill-opacity=".5"/><circle cx="10.6" cy="6.8" r="2"/><circle cx="13.8" cy="4.8" r="2.4" fill-opacity=".75"/><circle cx="17.6" cy="3" r="1.8" fill-opacity=".55"/>',
+    eredivisie: '<path d="M9.6 10.6h4.8l2.2 12H7.4z"/><path d="M11 22.6v-3a1 1 0 0 1 2 0v3z" fill="#ffffff" fill-opacity=".55"/><g transform="rotate(40 12 8.6)"><path d="M11.3.4h1.4v16.4h-1.4zM3.8 7.9h16.4v1.4H3.8z"/><path d="M12.7 1.2h2.8v5.4h-2.8zM14 9.3h5.4v2.8H14zM8.5 10.6h2.8V16H8.5zM4.6 5.1H10v2.8H4.6z" fill-opacity=".7"/></g><circle cx="12" cy="8.6" r="1.6"/>'
+  });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Play-style icons: original line drawings on a 24 by 24 grid.
   const stylePaths = {
@@ -270,7 +288,11 @@
     tricksters: ['#ff7a2f', '#1c0b2e', '#ffe3c9', 'sparkle'], aerial: ['#6ec8ff', '#0b1636', '#eaf7ff', 'glow'], snipers: ['#ff3b30', '#0d0d10', '#ffe0dc', 'metal'],
     clasico: ['#c9a227', '#1a0f3a', '#fff4d0', 'holo'], chelsea: ['#2a5bea', '#061033', '#e6edff', 'glow'], arsenal: ['#e8202a', '#14213d', '#ffffff', 'sparkle'],
     city: ['#6cabdd', '#0b1f33', '#ffffff', 'holo'], psg: ['#e3263b', '#071038', '#ffffff', 'bars'], dortmund: ['#fde100', '#0c0c0c', '#fffbd0', 'glow'],
-    giants: ['#d81e2c', '#0a2a3f', '#ffffff', 'stripes']
+    giants: ['#d81e2c', '#0a2a3f', '#ffffff', 'stripes'],
+    poachers: ['#f26b1d', '#24140a', '#ffd9b3', 'carbon'], clutch: ['#00d1b2', '#08201d', '#d4fff6', 'glow'], enforcers: ['#b4532a', '#1a0c06', '#f3d2bf', 'metal'],
+    crossers: ['#f472b6', '#2a0a1f', '#ffe1f0', 'stripes'], penalties: ['#5b8cff', '#0a1130', '#e3ebff', 'sparkle'], ballwinners: ['#9bb53a', '#141a06', '#eef5c9', 'carbon'],
+    spurs: ['#f4f6fb', '#132257', '#ffffff', 'sparkle'], atletico: ['#cb3524', '#1c2a5a', '#ffffff', 'bars'], rome: ['#e8a317', '#4a0d17', '#bfe3ff', 'holo'],
+    superclasico: ['#ffcc00', '#0b1f5c', '#ffffff', 'stripes'], napoli: ['#12a0d7', '#06203a', '#e3f6ff', 'glow'], eredivisie: ['#ff8c1a', '#0d1b4f', '#fff1e0', 'metal']
   };
   // Events are shown in these groups, in this order.
   const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];

@@ -308,6 +308,37 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Twelve more events and better regular cards (user request,
+  2026-12-07).** The user asked: “add more events and make the non event
+  cards a tiny bit better”. A sixth wave of twelve events joins the 75,
+  picked like the fifth (one card per event in turn, twelve times, no
+  player in two of its events, every card Galactic, drafts at 3,000 coins):
+  six play-style events (Fox in the Box for Poachers, Big-Game Players for
+  Clutch, Hard Men for Enforcers, Crossing Masters, Twelve Yards for
+  Spot-Kick takers, Ball Winners), two derbies (Derby della Capitale for
+  Roma and Lazio, the Superclásico for Boca and River), three clubs (Spurs,
+  Atlético, Napoli), and Eredivisie Legends under Leagues & Cups. Each has
+  three objectives from the existing kinds, its own colours and finish, and
+  an original icon (a fox, a stopwatch, an anvil, a corner flag and cross,
+  a goal and spot, a magnet and ball, a riding spur, a striped mattress, an
+  amphitheatre, a split ball, a volcano, and a windmill). Napoli picking
+  before the Superclásico would give it Maradona and drop its other cards
+  below 110, so the Superclásico picks first and Careca leads Napoli.
+  “A tiny bit better” was read as ratings: every regular card now plays two
+  above its listed rating, and each stat two higher up to 99, so the best
+  reach 99 and base cards still stop below 100. The lift is applied after
+  the events pick their players, and each event's boost drops by two, so
+  every existing event card keeps its id, rating, stats, and play styles
+  (checked against the previous version: all 900 identical). Play styles
+  are settled from the listed stats before the lift, so no card gains or
+  loses one. The Rare, Epic, and Legend thresholds rose by two (84, 88, 92)
+  so every card keeps its rarity, and with it its pack odds, essence, and
+  sale value: a pack's cards come out two higher, not just relabelled.
+  Opponents use the same cards, so friendlies stay as even as before; event
+  cards are two closer, and match coins, set by the opponent's rating, rise
+  a little as a club's rating does. The draft rail's tab names now use the
+  tab's full width, with the emblem beside the count tag, so names break
+  only between words.
 - **Event drafts (user request, 2026-12-07).** The user sent two
   screenshots of draft screens from another football game and asked: “Can u
   make the event drafts look like these for example”. The Packs tab's event

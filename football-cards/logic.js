@@ -10,14 +10,17 @@ const FootballLogic = (() => {
     CM: ['DM', 'AM'], AM: ['CM', 'ST', 'LW', 'RW'], RW: ['LW', 'AM', 'ST'], LW: ['RW', 'AM', 'ST'], ST: ['AM', 'RW', 'LW']
   };
   // Ratings run up to 120: base cards stop below 100, event cards above 99
-  // are Mythic, and those of 110 or more are Galactic.
-  const maxOvr = 120;
+  // are Mythic, and those of 110 or more are Galactic. Base cards play two
+  // above their listed ratings (see regularLift below); the Rare, Epic, and
+  // Legend thresholds sit two higher too, so every card keeps the rarity of
+  // its listed rating.
+  const maxOvr = 120, regularLift = 2;
   const rarities = [
     { id: 'galactic', name: 'Galactic', min: 110, value: 2500, gem: '✦' },
     { id: 'mythic', name: 'Mythic', min: 100, value: 1000, gem: '❖' },
-    { id: 'legend', name: 'Legend', min: 90, value: 400, gem: '★' },
-    { id: 'epic', name: 'Epic', min: 86, value: 150, gem: '▲' },
-    { id: 'rare', name: 'Rare', min: 82, value: 60, gem: '◆' },
+    { id: 'legend', name: 'Legend', min: 92, value: 400, gem: '★' },
+    { id: 'epic', name: 'Epic', min: 88, value: 150, gem: '▲' },
+    { id: 'rare', name: 'Rare', min: 84, value: 60, gem: '◆' },
     { id: 'common', name: 'Common', min: 0, value: 25, gem: '●' }
   ];
   const rank = { common: 0, rare: 1, epic: 2, legend: 3, mythic: 4, galactic: 5 };
@@ -71,7 +74,7 @@ const FootballLogic = (() => {
       if (byId[id]) id += '-' + slug(club);
       const card = {
         id, name, pos, club, ovr, nation, era, year: year ? Number(year) : eraYear(era),
-        region: regionOf(nation), rarity: rarityOf(ovr).id, stats: statsFor(name + (id.endsWith(slug(club)) && year ? club : ''), era, pos, ovr)
+        region: regionOf(nation), rarity: rarityOf(ovr + regularLift).id, stats: statsFor(name + (id.endsWith(slug(club)) && year ? club : ''), era, pos, ovr)
       };
       cards.push(card);
       byId[card.id] = card;
@@ -908,6 +911,8 @@ const FootballLogic = (() => {
   };
   const top5 = new Set(Object.values(leagueClubs).flat());
   const beyondTop5 = card => !top5.has(card.club);
+  // The Dutch clubs in the game, for the Eredivisie event.
+  const dutchClubs = ['Ajax', 'PSV', 'Feyenoord', 'Twente', 'Heerenveen', 'FC Amsterdam'];
   const brazilClubs = ['Santos', 'Botafogo', 'Palmeiras', 'Vasco da Gama', 'Flamengo', 'Corinthians', 'Fluminense', 'Cruzeiro', 'Grêmio', 'São Paulo',
     'Atlético Mineiro', 'Internacional', 'Atlético Paranaense'];
   // European Cup and Champions League winners, by the decade of the win
@@ -1140,7 +1145,21 @@ const FootballLogic = (() => {
     clubsEvent('city', 'Manchester City Legends', ['Manchester City'], 'Sky blue heroes of Manchester.', [task.club('Manchester City', 3), task.goals(12), task.chem(28)], { short: 'City Legends' }),
     clubsEvent('psg', 'PSG Legends', ['PSG'], 'Stars of the Parc des Princes.', [task.club('PSG', 3), task.nationsCount(6), task.hatTrick()]),
     clubsEvent('dortmund', 'Dortmund Legends', ['Borussia Dortmund'], 'Heroes in front of the Yellow Wall.', [task.club('Borussia Dortmund', 3), task.comeback(), task.scoreIn(4)]),
-    clubsEvent('giants', 'Portuguese Giants', ['Benfica', 'Porto', 'Sporting CP'], 'Benfica, Porto, and Sporting, Portugal’s big three.', [task.clubs(['Benfica', 'Porto', 'Sporting CP'], 3, 'Benfica, Porto, or Sporting players'), task.shootout(), task.wins(5)])
+    clubsEvent('giants', 'Portuguese Giants', ['Benfica', 'Porto', 'Sporting CP'], 'Benfica, Porto, and Sporting, Portugal’s big three.', [task.clubs(['Benfica', 'Porto', 'Sporting CP'], 3, 'Benfica, Porto, or Sporting players'), task.shootout(), task.wins(5)]),
+    // The sixth wave, also rated up to 120: six more play styles, two
+    // derbies, three clubs, and the Dutch league.
+    styleEvent('poachers', 'Fox in the Box', 'poacher', 'Strikers who were always in the right place.', [task.style('poacher', 2), task.posGoals(['ST'], 8, 'Strikers'), task.hatTrick()], { short: 'Fox in the Box' }),
+    styleEvent('clutch', 'Big-Game Players', 'clutch', 'Stars who stepped up when it mattered most.', [task.late(), task.comeback(), task.final()], { short: 'Big Game' }),
+    styleEvent('enforcers', 'Hard Men', 'enforcer', 'Enforcers nobody wanted to face.', [task.style('enforcer', 2), task.clean(2), task.hard()]),
+    styleEvent('crossers', 'Crossing Masters', 'crosser', 'Wide players who whipped in the perfect cross.', [task.style('crosser', 2), task.headers(2), task.assists(8)], { short: 'Crossers' }),
+    styleEvent('penalties', 'Twelve Yards', 'spotkick', 'Penalty takers with ice in their veins.', [task.style('spotkick', 3), task.fouled(3), task.shootout()]),
+    styleEvent('ballwinners', 'Ball Winners', 'tackler', 'Tacklers who won the ball back, every time.', [task.style('tackler', 3), task.clean(3), task.oneNil()]),
+    clubsEvent('spurs', 'Spurs Legends', ['Tottenham'], 'The best of Tottenham, from White Hart Lane on.', [task.club('Tottenham', 3), task.scoreIn(3), task.late()]),
+    clubsEvent('atletico', 'Atlético Legends', ['Atlético Madrid'], 'Madrid’s red and white fighters.', [task.club('Atlético Madrid', 3), task.oneNil(), task.comeback()]),
+    clubsEvent('rome', 'Derby della Capitale', ['Roma', 'Lazio'], 'Roma against Lazio, the derby of the Eternal City.', [task.clubs(['Roma', 'Lazio'], 3, 'Roma or Lazio players'), task.winBy(2), task.shootout()], { short: 'Rome Derby' }),
+    clubsEvent('superclasico', 'Superclásico', ['Boca Juniors', 'River Plate'], 'Boca against River, Buenos Aires split in two.', [task.clubs(['Boca Juniors', 'River Plate'], 3, 'Boca or River players'), task.giant(), task.hatTrick()]),
+    clubsEvent('napoli', 'Napoli Legends', ['Napoli'], 'The heroes of Naples, in sky blue.', [task.club('Napoli', 3), task.goals(12), task.cupWins(3)]),
+    clubsEvent('eredivisie', 'Eredivisie Legends', dutchClubs, 'Heroes of the Dutch top flight.', [task.clubs(dutchClubs, 4, 'players from Dutch clubs'), task.assists(8), task.scoreIn(4)], { group: 'Leagues & Cups', short: 'Eredivisie' })
   ];
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
@@ -1161,15 +1180,16 @@ const FootballLogic = (() => {
   // It picks one card per event in turn, twelve times, so the stars are
   // shared out, and its headlines are the best of all twelve.
   // The fourth wave works the same way, but the GOATs pick alone first and
-  // the other nine events may bring the same players back. The fifth wave
-  // works like the third.
+  // the other nine events may bring the same players back. The fifth and
+  // sixth waves work like the third.
   const waves = [
     { ids: ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'], passes: [8, 4], head: 1 },
     { ids: ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen'], passes: [8, 4], head: 1 },
     { ids: ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['goats'], passes: [12], head: 1, fresh: true },
     { ids: ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'], passes: Array(12).fill(1), head: 12, fresh: true },
-    { ids: ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'], passes: Array(12).fill(1), head: 12, fresh: true }
+    { ids: ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'], passes: Array(12).fill(1), head: 12, fresh: true },
+    { ids: ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'], passes: Array(12).fill(1), head: 12, fresh: true }
   ];
   const pickOrder = waves.flatMap(wave => wave.ids);
   // Every event's best card reaches at least 110 (Galactic); in the third
@@ -1203,6 +1223,18 @@ const FootballLogic = (() => {
     const headline = made.find(card => person(card) === event.headline) || made.slice(0, firstPass[id]).sort(byRating)[0];
     eventCards[event.id] = [headline, ...made.filter(card => card !== headline).sort(byRating)];
   }
+  // Regular cards play two above their listed ratings, stats too (up to 99),
+  // which keeps them a little closer to event cards. The lift comes after
+  // the events have picked their players, so every event keeps the same
+  // cards, and each event's boost drops by two to match: event cards keep
+  // their ratings. Play styles are settled first, from the listed stats, so
+  // no card gains or loses a style.
+  for (const card of specials.concat(cards)) stylesOf(card);
+  for (const card of cards) {
+    card.ovr += regularLift;
+    card.stats = card.stats.map(value => Math.min(99, value + regularLift));
+  }
+  for (const event of events) event.boost -= regularLift;
   // Event cards that packs may hold: all but each event's headline card,
   // which only its challenge pays.
   const packSpecials = specials.filter(card => eventCards[card.special][0] !== card);
@@ -1424,14 +1456,14 @@ const FootballLogic = (() => {
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
-    eraLabel, regionName, regionOf, person, kitOf, rarityOf, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, draftPity, fit, fitMultiplier,
+    eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, draftPity, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
-    top5, leagueClubs, brazilClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
+    top5, leagueClubs, brazilClubs, dutchClubs, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,
     maxLevel, clubXP, levelStart, clubLevel, levelReward, clubSummary, achievementGroups, achievements, achievementById, achievementProgress
   };

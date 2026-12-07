@@ -507,7 +507,8 @@ async function run(browser, label, touch = false) {
   assert.equal(lab.xi[8], 'bra-10s-neymar');
   assert.equal(lab.xp['bra-10s-neymar'], 1, 'spare XP carries over');
   assert.equal(lab.essence, 200);
-  assert.equal(await page.locator('.fc-evolved-from').textContent(), 'Evolved from Santos Neymar · 84');
+  assert.equal(await page.locator('.fc-evolved-from').textContent(), `Evolved from Santos Neymar · ${await page.evaluate(() => FootballLogic.byId['bra-10s-neymar-santos'].ovr)}`);
+  assert.equal(await page.evaluate(() => FootballLogic.byId['bra-10s-neymar-santos'].ovr), 86, 'listed at 84, plus the lift for regular cards');
   assert.equal(await page.locator('.fc-career-step').count(), 5, 'Santos, Barcelona, PSG, Al-Hilal, Santos');
   await page.keyboard.press('Escape');
   await press(page, '[data-action="lab-mode"][data-value="craft"]');
@@ -758,7 +759,8 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 75);
+  assert.equal(await page.locator('.fc-event-tile').count(), 87);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.fc-event-tile .fc-event-icon')].filter(svg => !svg.querySelector('path, circle, rect') || svg.innerHTML.includes('undefined')).length), 0, 'every event has its own icon');
   // The event furthest along is featured; group chips jump down the list.
   assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot');
   await press(page, '[data-action="event-jump"][data-value="Clubs"]');
@@ -876,7 +878,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="draft-more"]');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-draft-cards');
   await press(page, '[data-action="pack-event-group"][data-value="Clubs"]');
-  assert.equal(await page.locator('[data-action="pack-event"]').count(), 16, 'sixteen club events');
+  assert.equal(await page.locator('[data-action="pack-event"]').count(), 21, 'twenty-one club events');
   assert.equal(await page.locator('[data-action="pack-event"][aria-pressed="true"]').getAttribute('data-value'), 'madrid', 'a group opens on its first event');
   await press(page, '[data-action="pack-event"][data-value="ajax"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Ajax School draft$/);
@@ -888,12 +890,17 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="pack-event"][data-value="giants"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Portuguese Giants draft$/);
   assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  // So are the sixth wave's: the Superclásico's featured players are its best after Maradona.
+  await press(page, '[data-action="pack-event"][data-value="superclasico"]');
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Superclásico draft$/);
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.deepEqual(await page.locator('.fc-draft-star').evaluateAll(els => els.map(el => el.dataset.value)), await page.evaluate(() => FootballLogic.eventCards.superclasico.slice(1, 4).map(card => card.id)));
   // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
-  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1']);
+  assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'eredivisie']);
   assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
-  await press(page, '[data-action="pack-event"][data-value="ligue1"]');
-  assert.match(await page.locator('.fc-draft-title').textContent(), /^Ligue 1 Legends draft$/);
+  await press(page, '[data-action="pack-event"][data-value="eredivisie"]');
+  assert.match(await page.locator('.fc-draft-title').textContent(), /^Eredivisie Legends draft$/);
   assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
     return chip.left >= row.left - 1 && chip.right <= row.right + 1 && chip.top >= row.top - 1 && chip.bottom <= row.bottom + 1;
@@ -968,7 +975,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution, Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 87, with their icons), event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

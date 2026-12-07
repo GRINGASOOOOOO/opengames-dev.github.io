@@ -976,6 +976,45 @@ with a tenth-draft guarantee of a featured player and a ten-draft option.
 
 Not verified: Safari or a real iPad, and screen reader output.
 
+### Football Cards: twelve more events, regular cards two higher (2026-12-07)
+
+- `node --test tests/logic.test.cjs` passed (35 tests). The events test now
+  expects 87 events and 1,044 event cards, checks that the sixth wave's
+  style events hold only players with that style and its club events only
+  those clubs (both Roma and Lazio, both Boca and River), that its cards
+  are all Galactic at 3,000 coins, and its headlines (Pelé, Maradona,
+  Careca, Gullit). A new test checks the lift: Pelé's ’60s card is 99, every
+  regular card is 74 to 99 with the rarity of its rating, the rarity counts
+  are unchanged (785, 1,152, 481, 107), and event cards keep their ratings.
+  The penalty test now looks for strikers with listed finishing 90 and 92.
+- A one-off script loaded the previous commit's rules beside the new ones:
+  all 900 earlier event cards have the same ids, order, ratings, stats, and
+  play styles; every regular card is exactly two higher with the same
+  rarity and styles; every earlier boost is two lower.
+- The twelve icons were drawn large and at 20 px on their event colours.
+- Chromium screenshots: the Spurs (white) and Superclásico drafts at
+  1180×820, the Spurs, Superclásico, Napoli, and Twelve Yards drafts at
+  390×844, the Events list and the Eredivisie page at 390×844. No console
+  errors, no control under 44 px, no sideways scroll.
+- The first 390×844 draft screenshot showed phone tabs breaking words
+  inside (“ATLÉTIC/O”, “LEGEND/S”). A script then read every draft tab name
+  at 1180×820, 768×1024, 390×844, 320×568, and 844×390: with names across
+  the full tab it still found Superclásico, Powerhouses, and Globetrotters
+  broken on phones; with the smaller phone font and wider tabs, the only
+  break left is at the hyphen in “Full-Backs”.
+- `tests/browser.cjs` failed twice on numbers the change moves: Santos
+  Neymar's rating in the evolution note (84, now 86) and the count of club
+  events (16, now 21). The note check now reads the rating from the rules
+  (and checks it is 86), the club rail expects 21, Leagues & Cups ends with
+  Eredivisie (and stays in view when chosen), and a new check opens the
+  Superclásico draft (3,000 coins, featured players after Maradona). The
+  Events list checks all 87 tiles have an icon. Then it passed;
+  `tests/focus-browser.cjs` and `tests/input-browser.cjs` passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker, draft).
+
+Not verified: Safari or a real iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

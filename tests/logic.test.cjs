@@ -542,17 +542,18 @@ test('Football cups: eight sides, round-robin groups, semi-finals, a final, and 
 });
 
 test('Football events: special cards, objectives that count during play, and challenge sides', () => {
-  assert.equal(Football.events.length, 75);
+  assert.equal(Football.events.length, 87);
   assert.deepEqual([...new Set(Football.events.map(event => event.group))].sort(), ['Clubs', 'Eras', 'Leagues & Cups', 'Legends', 'Nations', 'Positions', 'Specials']);
-  assert.equal(new Set(Football.events.map(event => event.id)).size, 75, 'event ids are unique');
+  assert.equal(new Set(Football.events.map(event => event.id)).size, 87, 'event ids are unique');
   // The first two waves never share a player; the third wave may bring one
   // back, but never puts one player in two of its own events. In the fourth
   // wave the GOATs pick alone, then nine events share out the rest. The
-  // fifth wave works like the third.
+  // fifth and sixth waves work like the third.
   const third = ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'];
   const fifth = ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'];
   const wave5 = ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'];
-  const fourth = ['goats', ...fifth], tiers = [third, ['goats'], fifth, wave5];
+  const wave6 = ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'];
+  const fourth = ['goats', ...fifth], tiers = [third, ['goats'], fifth, wave5, wave6];
   const people = {}, tierPeople = tiers.map(() => ({}));
   for (const event of Football.events) {
     const list = Football.eventCards[event.id], top = tiers.some(ids => ids.includes(event.id));
@@ -577,7 +578,7 @@ test('Football events: special cards, objectives that count during play, and cha
     assert(list.every(card => card.ovr <= list[0].ovr), 'no card beats the headline');
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
-  assert.equal(Football.specials.length, 900);
+  assert.equal(Football.specials.length, 1044);
   assert(Football.specials.filter(card => card.rarity === 'mythic').length >= 400, 'most event cards are Mythic');
   assert(Football.specials.filter(card => card.rarity === 'galactic').length >= 320, 'every headline and the top tier are Galactic');
   assert(Football.specials.every(card => card.ovr >= 102), 'every event card is Mythic or better');
@@ -586,7 +587,7 @@ test('Football events: special cards, objectives that count during play, and cha
   assert.deepEqual(Football.eventCards.fame.slice(0, 3).map(card => card.ovr), [120, 120, 120], 'Pelé, Maradona, and Messi reach 120');
   assert(Football.specials.filter(card => card.ovr >= 100 && card.ovr < 110).every(card => card.rarity === 'mythic'));
   assert(Football.specials.filter(card => card.ovr >= 110).every(card => card.rarity === 'galactic'));
-  assert([...third, ...fourth, ...wave5].every(id => Football.eventCards[id].every(card => card.rarity === 'galactic')), 'every card from the third wave on is Galactic');
+  assert([...third, ...fourth, ...wave5, ...wave6].every(id => Football.eventCards[id].every(card => card.rarity === 'galactic')), 'every card from the third wave on is Galactic');
   assert(Football.cards.every(card => card.ovr < 100 && !['mythic', 'galactic'].includes(card.rarity)), 'base cards stay below 100');
   // Earlier event cards keep their ids as events grow, and headlines stay put.
   for (const id of ['ev-derby-bra-00s-ronaldinho', 'ev-derby-bra-80s-zico', 'ev-derby-bra-60s-garrincha', 'ev-derby-bra-10s-neymar', 'ev-derby-arg-90s-batistuta', 'ev-derby-arg-10s-aguero', 'ev-derby-arg-70s-kempes', 'ev-derby-arg-60s-sivori']) assert.equal(Football.byId[id]?.special, 'derby', id);
@@ -658,6 +659,16 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, clubs] of Object.entries(clubsOf)) assert(Football.eventCards[id].every(card => clubs.includes(card.club)), id);
   assert(wave5.every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
   assert.deepEqual(['clasico', 'chelsea', 'arsenal', 'city'].map(id => Football.eventCards[id][0].name), ['Messi', 'Hazard', 'Henry', 'Haaland']);
+  // The sixth wave: six more play styles, two derbies, three clubs, and the
+  // Dutch league.
+  for (const [id, style] of [['poachers', 'poacher'], ['clutch', 'clutch'], ['enforcers', 'enforcer'], ['crossers', 'crosser'], ['penalties', 'spotkick'], ['ballwinners', 'tackler']]) assert(Football.eventCards[id].every(card => hasStyle(card, style)), id);
+  const sixthClubs = { spurs: ['Tottenham'], atletico: ['Atlético Madrid'], rome: ['Roma', 'Lazio'], superclasico: ['Boca Juniors', 'River Plate'], napoli: ['Napoli'], eredivisie: Football.dutchClubs };
+  for (const [id, clubs] of Object.entries(sixthClubs)) assert(Football.eventCards[id].every(card => clubs.includes(card.club)), id);
+  assert(['Roma', 'Lazio'].every(club => Football.eventCards.rome.some(card => card.club === club)), 'both sides of Rome');
+  assert(['Boca Juniors', 'River Plate'].every(club => Football.eventCards.superclasico.some(card => card.club === club)), 'both sides of Buenos Aires');
+  assert(wave6.every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  assert.equal(Football.eventById.eredivisie.group, 'Leagues & Cups');
+  assert.deepEqual(['penalties', 'superclasico', 'napoli', 'eredivisie'].map(id => Football.eventCards[id][0].name), ['Pelé', 'Maradona', 'Careca', 'Gullit']);
   // Objectives.
   const progress = {};
   const match = (gf, ga, extra = {}) => ({ type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: false, chem: 20, topNation: 2, eras: {}, kind: 'nation', difficulty: 'normal', ...extra });
@@ -821,6 +832,29 @@ test('Football event objectives read comebacks, late winners, and who scored', (
   assert.equal(loss.late, false);
 });
 
+test('Football regular cards play two above their listed ratings, keeping their rarity and event cards as they were', () => {
+  assert.equal(Football.regularLift, 2);
+  // Pelé is listed at 97 for the ’60s and 88 at the Cosmos.
+  assert.equal(Football.byId['bra-60s-pele'].ovr, 99);
+  assert.equal(Football.byId['bra-70s-pele-new-york-cosmos'].ovr, 90);
+  const count = {};
+  for (const card of Football.cards) {
+    assert(card.ovr >= 74 && card.ovr <= 99, card.id);
+    assert.equal(card.rarity, Football.rarityOf(card.ovr).id, card.id);
+    assert(card.stats.every(value => value >= 25 && value <= 99), card.id);
+    count[card.rarity] = (count[card.rarity] || 0) + 1;
+  }
+  // The rarity thresholds moved up with the ratings, so every card keeps its rarity.
+  assert.deepEqual(count, { common: 785, rare: 1152, epic: 481, legend: 107 });
+  assert.deepEqual(['legend', 'epic', 'rare'].map(id => Football.rarityInfo[id].min), [92, 88, 84]);
+  // Event cards keep their ratings: each boost is two lower over the lifted card.
+  // Puskás is listed at 94; the Golden Boot lifts him to 110, 14 over his lifted 96.
+  assert.equal(Football.byId['hun-60s-puskas'].ovr, 96);
+  assert.equal(Football.eventById.boot.boost, 14);
+  assert.equal(Football.byId['ev-boot-hun-60s-puskas'].ovr, 110);
+  assert.deepEqual(Football.eventCards.fame.slice(0, 3).map(card => [card.name, card.ovr]), [['Maradona', 120], ['Messi', 120], ['Pelé', 120]]);
+});
+
 test('Football play styles come from stats and position: up to three each, stronger on event cards', () => {
   const ids = new Set(Football.playStyles.map(style => style.id)), keeperOnly = new Set(['shotstopper', 'spotsaver', 'commander', 'sweeper', 'distributor']);
   const count = {};
@@ -857,8 +891,10 @@ test('Football play styles come from stats and position: up to three each, stron
   assert.equal(Football.styleOf(messi, 'aerial'), 0);
   // Spot-Kick takers score more penalties; Penalty Savers save more.
   const rate = (shooter, keeper) => { const rng = seeded(4); let goals = 0; for (let i = 0; i < 4000; i++) goals += Football.penaltyKick(shooter, keeper, 1, 1, rng) === 'goal'; return goals / 4000; };
-  const plain = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 90 && !styles(card.id).includes('spotkick'));
-  const cool = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 92 && styles(card.id).includes('spotkick'));
+  // Listed finishing of 90 and 92, plus the lift every regular card gets.
+  const lift = Football.regularLift;
+  const plain = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 90 + lift && !styles(card.id).includes('spotkick'));
+  const cool = Football.cards.find(card => card.pos === 'ST' && card.stats[1] === 92 + lift && styles(card.id).includes('spotkick'));
   // The same keeper without Penalty Saver: diving below the style's mark, same rating.
   const buffon = Football.byId['ita-00s-buffon'], noSaver = { ...buffon, id: 'test-buffon-no-saver', stats: [85, ...buffon.stats.slice(1)] };
   assert(plain && cool && !Football.stylesOf(noSaver).some(style => style.id === 'spotsaver'));
