@@ -384,8 +384,12 @@ const FootballLogic = (() => {
     for (const card of team.lineup) for (const { id } of stylesOf(card)) styles[id] = (styles[id] || 0) + styleOf(card, id);
     return { ...team, rating, styles, gk: rating.gk + boost, def: rating.def + boost, mid: rating.mid + boost, att: rating.att + boost };
   }
-  function createMatch(home, away) {
-    return { home: side(home), away: side(away), minute: 0, score: [0, 0], mentality: 0, ai: 0, events: [], possession: [0, 0], finished: false };
+  // A match may start part-way through (an event challenge's twist): at a
+  // later minute, with a score already on the board, as golden goal (the
+  // first goal ends it), or with no time left at all (straight to penalties).
+  function createMatch(home, away, start = {}) {
+    const score = start.score ? [...start.score] : [0, 0];
+    return { home: side(home), away: side(away), minute: start.minute || 0, score, start: [...score], golden: Boolean(start.golden), mentality: 0, ai: 0, events: [], possession: [0, 0], finished: Boolean(start.pens) };
   }
   const shootWeight = { GK: 0, CB: .4, RB: .35, LB: .35, DM: .5, CM: 1.2, AM: 2.6, RW: 2.6, LW: 2.6, ST: 5 };
   const passWeight = { GK: .2, CB: .8, RB: 1.2, LB: 1.2, DM: 2, CM: 3, AM: 3, RW: 2.5, LW: 2.5, ST: 1 };
@@ -550,6 +554,7 @@ const FootballLogic = (() => {
       event = attack(match, rng() < share ? 'home' : 'away', rng);
       match.events.push(event);
       if (event.type === 'goal') match.score[event.side === 'home' ? 0 : 1]++;
+      if (event.type === 'goal' && match.golden) match.finished = true;
     }
     if (match.minute >= 90) match.finished = true;
     return event;
@@ -1342,12 +1347,133 @@ const FootballLogic = (() => {
     return done;
   }
   const eventReady = (progress, id) => eventById[id].objectives.every((objective, i) => (progress[id]?.p[i] || 0) >= objective.goal);
-  // The challenge side mixes the event's cards into a side above the club's
-  // level. Its headline always plays; the event's other cards play while they
-  // are within four of the target, so a Galactic event stays a step above the
-  // club instead of a wall of 120s.
+  // ---- Challenge twists ----
+  // Every event's challenge plays out its own way: a setup (how the match
+  // starts) and a goal (what the win must include). Hard twists face a
+  // weaker XI (`twistEdges`, below) so each stays winnable.
+  const twistSetups = {
+    full: { text: 'A full 90 minutes from 0–0', short: '90 minutes' },
+    behind: { text: 'Kick off a goal down', short: '0–1 from kick-off', score: [0, 1] },
+    late: { text: '0–1 down with 30 minutes left', short: '0–1 at 60′', minute: 60, score: [0, 1] },
+    halftime: { text: '0–2 down at half-time', short: '0–2 at half-time', minute: 45, score: [0, 2] },
+    istanbul: { text: '0–3 down at half-time; a draw goes to penalties', short: '0–3 at half-time', minute: 45, score: [0, 3], knockout: true },
+    stoppage: { text: '0–1 down with 10 minutes left; a draw goes to penalties', short: '0–1 at 80′', minute: 80, score: [0, 1], knockout: true },
+    lead: { text: '1–0 up with 30 minutes left', short: '1–0 at 60′', minute: 60, score: [1, 0] },
+    second: { text: 'The second half only, from 0–0', short: 'Second half', minute: 45 },
+    level: { text: '1–1 with 20 minutes left', short: '1–1 at 70′', minute: 70, score: [1, 1] },
+    blitz: { text: 'The last 15 minutes from 0–0; a draw goes to penalties', short: 'Last 15′', minute: 75, knockout: true },
+    knockout: { text: 'A draw goes to penalties', short: 'Knockout', knockout: true },
+    golden: { text: 'Golden goal: the first goal wins, and penalties if there is none', short: 'Golden goal', golden: true, knockout: true },
+    pens: { text: 'Straight to penalties', short: 'Penalties', minute: 90, pens: true, knockout: true }
+  };
+  const kinds = (s, ...list) => list.reduce((sum, kind) => sum + (s.kindGoals?.[kind] || 0), 0);
+  // Goals of one kind name the play styles that make them likelier, so the
+  // challenge page can say how many of the XI help.
+  const helped = (goal, ids) => ({ ...goal, helps: ids, aids: card => stylesOf(card).some(style => ids.includes(style.id)) });
+  const twistGoals = {
+    win: { text: 'Win the match', short: 'Win', test: () => true },
+    margin: { text: 'Win by two goals or more', short: 'Win by two', test: s => s.gf - s.ga >= 2 },
+    clean: { text: 'Win without conceding', short: 'Clean sheet', test: s => s.ga === s.start[1] },
+    three: { text: 'Win with three goals or more', short: 'Score three', test: s => s.gf >= 3 },
+    onenil: { text: 'Win 1–0', short: 'Win 1–0', test: s => s.gf === 1 && s.ga === 0 },
+    header: helped({ text: 'Win with a headed goal', short: 'Header', test: s => kinds(s, 'header') > 0 }, ['aerial', 'crosser']),
+    long: helped({ text: 'Win with a goal from long range', short: 'Long range', test: s => kinds(s, 'long') > 0 }, ['longshot']),
+    breakaway: helped({ text: 'Win with a goal on the break', short: 'On the break', test: s => kinds(s, 'breakaway') > 0 }, ['rapid']),
+    winner: { text: 'Score the winner after 80 minutes', short: 'Late winner', test: s => s.late },
+    two: { text: 'Win with two different scorers', short: 'Two scorers', test: s => new Set(s.scorers.map(person)).size >= 2 },
+    brace: { text: 'Win with one player scoring twice', short: 'A brace', test: s => s.topScorer >= 2 },
+    assists: { text: 'Win with two assisted goals', short: 'Two assists', test: s => s.assists >= 2 },
+    eras: { text: 'Win with scorers from two different eras', short: 'Two eras score', test: s => new Set(s.scorers.map(card => card.era)).size >= 2 },
+    nations: { text: 'Win with scorers from two different nations', short: 'Two nations score', test: s => new Set(s.scorers.map(card => card.nation)).size >= 2 },
+    nomiss: helped({ text: 'Win without missing a kick', short: 'No misses', test: (s, pens) => Boolean(pens) && pens.kicks.every(kick => kick.side !== 'home' || kick.result === 'goal') }, ['spotkick']),
+    save: helped({ text: 'Win with a save from your keeper', short: 'Keeper save', test: (s, pens) => Boolean(pens) && pens.kicks.some(kick => kick.side === 'away' && kick.result === 'save') }, ['spotsaver'])
+  };
+  // A goal or an assist from a kind of player.
+  const bare = who => who.replace(/^an? /, '').replace(/^./, ch => ch.toUpperCase());
+  const scorer = (who, test) => ({ text: `Win with a goal from ${who}`, short: `${bare(who)} scores`, test: s => s.scorers.some(test), fits: test });
+  const assister = (who, test) => ({ text: `Win with an assist from ${who}`, short: `${bare(who)} assists`, test: s => s.assisters.some(test), fits: test });
+  const fromNations = (codes, who) => scorer(who, card => codes.includes(card.nation));
+  const fromClubs = (clubs, who) => scorer(who, card => clubs.includes(card.club));
+  const fromEras = (list, who) => scorer(who, card => list.includes(card.era));
+  const fromPositions = (list, who) => scorer(who, card => list.includes(card.pos));
+  const fromStyle = (style, who) => scorer(who, card => stylesOf(card).some(found => found.id === style));
+  const challengeTwists = {
+    fame: ['full', 'two'], kings: ['full', 'eras'], goats: ['behind', 'brace'], ballon: ['golden', scorer('a Ballon d’Or winner', ballonWinner)],
+    treble: ['full', 'three'], heroes: ['full', 'nations'], icons: ['level', 'win'], doubles: ['full', 'brace'], uncrowned: ['halftime', 'win'], lastdance: ['blitz', 'win'],
+    boot: ['behind', 'three'], gloves: ['pens', 'save'], captains: ['knockout', 'win'], playmakers: ['full', 'assists'],
+    wingers: ['second', fromPositions(['RW', 'LW'], 'a winger')], wall: ['lead', 'clean'], engines: ['full', fromPositions(['CM', 'DM'], 'a central midfielder')],
+    fullbacks: ['full', assister('a full-back', card => ['RB', 'LB'].includes(card.pos))], numberten: ['level', fromPositions(['AM'], 'an attacking midfielder')],
+    samba: ['second', fromNations(['BRA'], 'a Brazilian')], tango: ['behind', fromNations(['ARG'], 'an Argentine')], steel: ['level', 'winner'],
+    catenaccio: ['full', 'clean'], champagne: ['golden', fromNations(['FRA'], 'a French player')], albion: ['full', 'header'], tiki: ['second', 'assists'],
+    orange: ['behind', 'two'], navigators: ['lead', fromNations(['POR'], 'a Portuguese player')], garra: ['late', 'win'],
+    world: ['full', scorer('a player from a World nation', card => card.region === 'WLD')], africa: ['knockout', fromNations(regionCodes.africa, 'an African player')],
+    asia: ['full', fromNations(regionCodes.asia, 'an Asian or Australian player')], nordic: ['level', fromNations(regionCodes.nordic, 'a Nordic player')],
+    celtic: ['behind', fromNations(regionCodes.celtic, 'a Scottish, Welsh, or Irish player')], eastern: ['second', fromNations(regionCodes.eastern, 'a player from the east of Europe')],
+    americas: ['full', fromNations(regionCodes.americas, 'a player from the Americas')], chefs: ['lead', fromNations(['ITA'], 'an Italian')],
+    belgium: ['golden', fromNations(['BEL'], 'a Belgian')], croatia: ['knockout', fromNations(['CRO'], 'a Croatian')], denmark: ['full', fromNations(['DEN'], 'a Dane')],
+    scotland: ['knockout', 'header'], poland: ['full', fromNations(['POL'], 'a Polish player')], yugoslavia: ['second', 'long'], soviet: ['knockout', 'clean'], czech: ['pens', 'nomiss'],
+    madrid: ['knockout', fromClubs(['Real Madrid'], 'a Real Madrid player')], barca: ['second', fromClubs(['Barcelona'], 'a Barcelona player')], bayern: ['lead', 'three'],
+    milan: ['full', fromClubs(['Milan'], 'a Milan player')], juve: ['second', 'clean'], inter: ['lead', fromClubs(['Inter'], 'an Inter player')],
+    liverpool: ['istanbul', 'win'], united: ['stoppage', 'win'], ajax: ['second', 'two'], clasico: ['level', fromClubs(['Real Madrid', 'Barcelona'], 'a Real Madrid or Barcelona player')],
+    chelsea: ['full', fromClubs(['Chelsea'], 'a Chelsea player')], arsenal: ['behind', fromClubs(['Arsenal'], 'an Arsenal player')], city: ['full', fromClubs(['Manchester City'], 'a Manchester City player')],
+    psg: ['golden', fromClubs(['PSG'], 'a PSG player')], dortmund: ['behind', fromClubs(['Borussia Dortmund'], 'a Dortmund player')],
+    giants: ['knockout', fromClubs(['Benfica', 'Porto', 'Sporting CP'], 'a Benfica, Porto, or Sporting player')], spurs: ['full', fromClubs(['Tottenham'], 'a Tottenham player')],
+    atletico: ['golden', 'win'], rome: ['behind', fromClubs(['Roma', 'Lazio'], 'a Roma or Lazio player')], superclasico: ['knockout', fromClubs(['Boca Juniors', 'River Plate'], 'a Boca or River player')],
+    napoli: ['second', fromClubs(['Napoli'], 'a Napoli player')],
+    retro: ['level', fromEras(['60s', '70s'], 'a ’60s or ’70s player')], eighties: ['full', fromEras(['80s'], 'an ’80s player')], nineties: ['knockout', fromEras(['90s'], 'a ’90s player')],
+    millennium: ['second', fromEras(['00s'], 'an ’00s player')], modern: ['lead', fromEras(['10s'], 'a ’10s player')], nextgen: ['behind', fromEras(['20s'], 'a ’20s player')],
+    stars: ['full', fromEras(['20s'], 'a ’20s player')], fifties: ['golden', scorer('a player from before 1960', card => card.year < 1960)], sixties: ['full', fromEras(['60s'], 'a ’60s player')],
+    seventies: ['second', fromEras(['70s'], 'a ’70s player')], mixtape: ['behind', fromEras(['70s', '80s'], 'a ’70s or ’80s player')], y2k: ['late', fromEras(['90s', '00s'], 'a ’90s or ’00s player')],
+    thennow: ['knockout', fromEras(['10s', '20s'], 'a ’10s or ’20s player')],
+    kids: ['blitz', fromEras(['20s'], 'a ’20s player')], derby: ['behind', 'win'], oneclub: ['lead', 'win'], speed: ['full', 'breakaway'],
+    magic: ['full', fromStyle('dribbler', 'a Dribbler')], power: ['full', 'margin'], globetrotters: ['second', 'nations'],
+    freekick: ['full', fromStyle('deadball', 'a Dead Ball player')], magicians: ['behind', 'assists'], tricksters: ['full', fromStyle('trickster', 'a Trickster')], aerial: ['golden', 'header'], snipers: ['full', 'long'],
+    poachers: ['late', fromPositions(['ST'], 'a striker')], clutch: ['blitz', 'winner'], enforcers: ['lead', 'margin'], crossers: ['knockout', 'assists'], penalties: ['pens', 'win'],
+    ballwinners: ['level', 'clean'], leaders: ['halftime', 'two'], sweepers: ['knockout', 'onenil'], boxtobox: ['second', fromPositions(['CM', 'DM'], 'a central midfielder')],
+    readers: ['late', 'clean'], evergreens: ['behind', 'eras'], giantkillers: ['late', 'two'],
+    worldcup: ['knockout', scorer('a World Cup winner', worldCupWinner)], europe: ['second', scorer('a player from a European Cup-winning side', europeSide)],
+    brasileirao: ['full', fromClubs(brazilClubs, 'a player from a Brazilian club')], beyond: ['behind', scorer('a player from outside the top 5 leagues', beyondTop5)],
+    premier: ['late', fromClubs(leagueClubs.ENG, 'a Premier League player')], laliga: ['full', fromClubs(leagueClubs.ESP, 'a LaLiga player')],
+    seriea: ['lead', fromClubs(leagueClubs.ITA, 'a Serie A player')], bundesliga: ['level', fromClubs(leagueClubs.GER, 'a Bundesliga player')],
+    ligue1: ['golden', fromClubs(leagueClubs.FRA, 'a Ligue 1 player')], eredivisie: ['second', fromClubs(dutchClubs, 'a player from a Dutch club')]
+  };
+  // How far each challenge XI sits from its usual strength (three above the
+  // club), set from simulated matches: a 96-rated club that builds for the
+  // goal meets its twist in about one try in five (17–38%, median 23%), so
+  // the hard twists face weaker sides and the easy ones stronger.
+  const twistEdges = {
+    fame: -7, kings: -7, boot: -8, gloves: 8, captains: 1, kids: -2, derby: -7, playmakers: -4, wingers: -7, wall: 4, engines: -8, fullbacks: -6,
+    samba: 2, tango: -6, steel: -11, catenaccio: -15, champagne: 5, albion: -10, tiki: -7, orange: -7, navigators: 5, garra: -12, world: -5,
+    retro: -3, oneclub: 3, numberten: -9, africa: 3, asia: -11, nordic: -7, celtic: -7, eastern: -5, americas: -5, madrid: 3, barca: -1, bayern: -9,
+    milan: -1, juve: -9, inter: 5, liverpool: -17, united: -13, ajax: -11, eighties: -3, nineties: 3, millennium: 3, modern: 3, nextgen: -5,
+    speed: -8, magic: 1, power: -7, globetrotters: -9, worldcup: 1, europe: -5, brasileirao: -4, chefs: 2, beyond: -7, goats: -9, ballon: 2,
+    freekick: -3, magicians: -8, stars: -4, premier: -10, laliga: 2, seriea: 3, bundesliga: -5, ligue1: 5, tricksters: -6, aerial: -20, snipers: -12,
+    clasico: -5, chelsea: -3, arsenal: -6, city: -5, psg: 5, dortmund: -6, giants: -5, poachers: -13, clutch: -11, enforcers: -5, crossers: 1,
+    penalties: 8, ballwinners: -7, spurs: -6, atletico: 2, rome: -7, superclasico: -8, napoli: -5, eredivisie: -4, treble: -7, heroes: -7, icons: -6,
+    doubles: -7, uncrowned: -14, lastdance: 3, leaders: -16, sweepers: -13, boxtobox: -17, readers: -13, evergreens: -9, giantkillers: -15,
+    belgium: 3, croatia: -3, denmark: -9, scotland: -11, poland: -7, yugoslavia: -15, soviet: -8, czech: 0, fifties: 3, sixties: -5, seventies: -4,
+    mixtape: -6, y2k: -11, thennow: 2
+  };
+  const twists = {};
+  for (const event of events) {
+    const [setupId, goalSpec] = challengeTwists[event.id], setup = twistSetups[setupId];
+    const goal = typeof goalSpec === 'string' ? { id: goalSpec, ...twistGoals[goalSpec] } : { id: 'player', ...goalSpec };
+    // `tag` names the twist in a few words: the setup, or the goal when the
+    // match is a plain 90 minutes.
+    const tag = setupId === 'full' ? goal.short : setup.short;
+    twists[event.id] = { setup: setupId, goal: goal.id, start: setup, startText: setup.text, short: setup.short, tag, goalText: goal.text, goalShort: goal.short,
+      line: setupId === 'full' ? goal.text : `${setup.short} · ${goal.text}`, test: goal.test, fits: goal.fits || null,
+      helps: goal.helps ? goal.helps.map(style => playStyleById[style].name) : null, aids: goal.aids || null, edge: twistEdges[event.id] };
+  }
+  // Whether a won challenge met its event's goal. `pens` is the shootout, if any.
+  const twistMet = (id, summary, pens = null) => Boolean(summary.win) && twists[id].test(summary, pens);
+  // The challenge side mixes the event's cards into a side near the club's
+  // level: three above it, plus the twist's edge, and never below 78. Its
+  // headline always plays; the event's other cards play while they are within
+  // four of the target, so a Galactic event stays near the club instead of a
+  // wall of 120s.
   function eventOpponent(id, myOvr, rng = Math.random) {
-    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3, 84, 118);
+    const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3 + twists[id].edge, 78, 118);
     const own = eventCards[id].filter((card, i) => i === 0 || card.ovr <= target + 4);
     const candidates = own.concat(cards.filter(card => Math.abs(card.ovr - target) <= 4), target > 92 ? packSpecials.filter(card => Math.abs(card.ovr - target) <= 5) : []);
     const lineup = bestXI(candidates, formation, { target, rng, bias: card => card === own[0] ? -400 : card.special === id ? -120 : 0 });
@@ -1355,7 +1481,8 @@ const FootballLogic = (() => {
   }
   function matchSummary(match, extra = {}) {
     const [gf, ga] = match.score, scored = {}, nationCount = {}, eraCount = {}, clubCount = {}, goalsBy = {}, goalsNation = {}, kindGoals = {}, styles = {};
-    let assists = 0, home = 0, away = 0, behind = false, late = false, fouled = 0;
+    const scorers = [], assisters = [], start = match.start || [0, 0];
+    let assists = 0, [home, away] = start, behind = home < away, late = false, fouled = 0;
     for (const event of match.events) {
       if (event.side === 'home' && event.foul != null && ['penalty', 'freekick'].includes(event.kind)) fouled++;
       if (event.type !== 'goal') continue;
@@ -1363,8 +1490,8 @@ const FootballLogic = (() => {
         kindGoals[event.kind || 'open'] = (kindGoals[event.kind || 'open'] || 0) + 1;
         const card = match.home.lineup[event.player];
         scored[event.player] = (scored[event.player] || 0) + 1;
-        if (card) { goalsBy[card.pos] = (goalsBy[card.pos] || 0) + 1; goalsNation[card.nation] = (goalsNation[card.nation] || 0) + 1; }
-        if (event.assist != null) assists++;
+        if (card) { goalsBy[card.pos] = (goalsBy[card.pos] || 0) + 1; goalsNation[card.nation] = (goalsNation[card.nation] || 0) + 1; scorers.push(card); }
+        if (event.assist != null) { assists++; if (match.home.lineup[event.assist]) assisters.push(match.home.lineup[event.assist]); }
         if (home === away && event.minute >= 80) late = true;
         home++;
       } else away++;
@@ -1383,7 +1510,8 @@ const FootballLogic = (() => {
       nations: nationCount, eras: eraCount, clubs: clubCount, world: match.home.lineup.filter(card => card && card.region === 'WLD').length,
       worldCup: match.home.lineup.filter(card => card && worldCupWinner(card)).length, europe: match.home.lineup.filter(card => card && europeSide(card)).length,
       beyond: match.home.lineup.filter(card => card && beyondTop5(card)).length, ballon: match.home.lineup.filter(card => card && ballonWinner(card)).length,
-      goalsBy, goalsNation, kindGoals, fouled, styles, assists, comeback: win && behind, late: gf > ga && late,
+      goalsBy, goalsNation, kindGoals, fouled, styles, assists, comeback: win && behind, late: gf > ga && late, start: [...start],
+      scorers, assisters, topScorer: Math.max(0, ...Object.values(scored)),
       myOvr: match.home.rating.ovr, oppOvr: match.away.rating.ovr, ...extra
     };
   }
@@ -1550,7 +1678,7 @@ const FootballLogic = (() => {
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
-    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary,
+    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary, twists, twistSetups, twistMet,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, dutchClubs, trebleWinners, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,

@@ -308,6 +308,56 @@ football players that depend on the team, era, and nation.”
   group first, then an event, and chip rows keep their scroll and keep the
   chosen chip in view. Three new finishes: carbon weave, sparkle, and
   club stripes (bars in the club's colours).
+- **Each event dynamic and unique (user request, 2026-12-07).** The user
+  asked to “make each event more dynamic and unique”. Before this, every
+  event had the same pages and the same challenge (beat a side three above
+  your rating), told apart only by colours, an icon, and a card finish.
+  Two things now set each one apart. First, a **challenge twist**: a start
+  and a goal. The start is one of thirteen: a full 90 minutes, a goal down
+  from kick-off, 0–1 with 30 minutes left, 0–2 at half-time, 0–3 at
+  half-time with a draw going to penalties (Anfield Nights, after
+  Istanbul), 0–1 with ten minutes left (Red Devils, after 1999), 1–0 up
+  with 30 left, the second half only, 1–1 with 20 left, the last 15
+  minutes, a knockout tie, golden goal, or straight to penalties. The goal
+  is a win plus one more thing: by two, without conceding, 1–0, three
+  goals, a header, a long-range goal, a goal on the break, a winner after
+  80 minutes, two scorers, a brace, two assists, scorers from two eras or
+  two nations, a shootout with no misses or with a save from your keeper,
+  or a goal from a kind of player that fits the event (a Brazilian for
+  Samba Stars, a Ballon d’Or winner for Ballon d’Or Stars, a Dead Ball
+  player for Free-Kick Kings). No two events share a twist. A win that
+  misses the goal leaves the challenge open, and the full-time summary
+  says what was needed. The setup is shown on each event tile, on the
+  featured event, on the event page, as a banner at kick-off, and in the
+  match's stage line. The event page also counts how many of the XI fit
+  when the goal names a kind of player, and names the play styles that
+  help a header, a long-range goal, a goal on the break, or a shootout
+  (Aerial and Crosser for a header). A hard twist faces a weaker side: a
+  per-event table (`twistEdges`) moves its opponent's target from three
+  above the club, and the target's floor dropped from 84 to 78 so hard
+  twists stay winnable for weaker clubs. The table comes from simulated
+  matches: for a 96-rated club that fields players who fit or help (the
+  event's own cards fit 70 of the 73 player goals), each twist is met in
+  17–38% of tries, median 23%, about as often as that club beat the old
+  challenge (19%). Some first picks proved too rare at any strength (a
+  1–0 win over 90 minutes or a free-kick goal about 3%, a header within
+  the last 30 minutes 6%), so those events got other twists, and a
+  “stronger XI” start was dropped because its promise no longer held once
+  every edge was measured. Second, a **scene** for every event: one of
+  28 moving backdrops in the event's colours (confetti, ticker tape,
+  snow, autumn leaves, rain, falling digits, rising embers, bubbles,
+  flare smoke, floating icons, stars, sparkles, speed lines, clouds,
+  waves, aurora, sun rays, floodlights, a disco ball, radar rings,
+  fireworks, pop-art rings, an equaliser, old film, a CRT, a synth grid,
+  lightning, and chalk tactics), laid out from the event's id so events
+  that share a kind still differ. It fills the event page's header, the
+  draft panel, and the featured event; the 113 tiles show a still frame
+  that moves on hover or focus. Scenes are CSS and inline SVG only,
+  animate only transforms and opacity where they can, keep running across
+  re-renders, and stop under reduced motion (falling and rising bits are
+  then spread over the scene). An event page or draft that has just
+  opened makes an entrance (emblem pop, title slide, scene fade) once, not
+  on every re-render.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

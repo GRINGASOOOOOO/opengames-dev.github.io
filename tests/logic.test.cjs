@@ -762,12 +762,13 @@ test('Football events: special cards, objectives that count during play, and cha
   const rival = Football.eventOpponent('boot', 85, seeded(5));
   assert.equal(rival.lineup.filter(Boolean).length, 11);
   assert(rival.lineup.some(card => card.special === 'boot'));
-  assert(rival.ovr >= 86);
-  // A Galactic event's side fields its headline but stays a step above the club.
+  assert(rival.ovr >= 85 + 3 + Football.twists.boot.edge - 2, `boot side ${rival.ovr}`);
+  // A Galactic event's side fields its headline but stays near the club:
+  // three above it, less what the challenge's twist takes off.
   for (const id of ['worldcup', 'fame', 'goats', 'laliga']) {
-    const side = Football.eventOpponent(id, 100, seeded(6));
+    const side = Football.eventOpponent(id, 100, seeded(6)), aim = 103 + Football.twists[id].edge;
     assert(side.lineup.includes(Football.eventCards[id][0]), `${id} fields its headline`);
-    assert(side.ovr >= 100 && side.ovr <= 107, `${id} side ${side.ovr}`);
+    assert(side.ovr >= aim - 2 && side.ovr <= aim + 5, `${id} side ${side.ovr}, aim ${aim}`);
   }
   // Even for a strong club, the GOATs are not a wall of 120s.
   const goatSide = Football.eventOpponent('goats', 111, seeded(7));
@@ -1129,4 +1130,109 @@ test('football club levels, summary, and achievements', () => {
   assert.equal(Football.achievementProgress({ ...club, wins: 999 }).find(item => item.id === 'wins-10').value, 10);
   // A fresh club has nothing to claim.
   assert(Football.achievementProgress(Football.clubSummary({})).every(item => !item.done));
+});
+
+test('Football event challenges each have their own twist: a start and a goal', () => {
+  const twists = Football.twists, ids = Football.events.map(event => event.id);
+  assert.deepEqual(Object.keys(twists).sort(), ids.slice().sort());
+  // No two events share a twist, and every kind of start is used.
+  const pairs = new Set(ids.map(id => `${twists[id].setup}|${twists[id].goalText}`));
+  assert.equal(pairs.size, ids.length);
+  assert.deepEqual([...new Set(ids.map(id => twists[id].setup))].sort(), Object.keys(Football.twistSetups).sort());
+  for (const id of ids) {
+    const twist = twists[id];
+    assert(twist.tag && twist.startText && twist.goalText && twist.line, id);
+    assert(Number.isInteger(twist.edge) && twist.edge >= -20 && twist.edge <= 8, `${id} edge ${twist.edge}`);
+  }
+  assert.equal(twists.liverpool.startText, '0–3 down at half-time; a draw goes to penalties');
+  assert.equal(twists.samba.goalText, 'Win with a goal from a Brazilian');
+  assert.equal(twists.samba.tag, 'Second half');
+  assert.equal(twists.catenaccio.tag, 'Clean sheet');
+  assert.equal(twists.sweepers.tag, 'Knockout');
+  assert.equal(twists.czech.goalText, 'Win without missing a kick');
+
+  // Matches can start late, behind, as golden goal, or with no time left.
+  const pick = (target, formation = '4-3-3') => Football.bestXI(Football.cards.filter(card => Math.abs(card.ovr - target) <= 3), formation, { target });
+  const home = { name: 'Home', lineup: pick(95), formation: '4-3-3' }, away = { name: 'Away', lineup: pick(90), formation: '4-3-3' };
+  const late = Football.createMatch(home, away, Football.twistSetups.late);
+  assert.equal(late.minute, 60);
+  assert.deepEqual(late.score, [0, 1]);
+  Football.simulate(late, seeded(4));
+  assert.equal(late.minute, 90);
+  assert(late.events.every(event => event.minute > 60));
+  const pens = Football.createMatch(home, away, Football.twistSetups.pens);
+  assert.equal(pens.finished, true);
+  assert.equal(Football.playMinute(pens, seeded(1)), null);
+  for (let seed = 1; seed <= 30; seed++) {
+    const golden = Football.simulate(Football.createMatch(home, away, Football.twistSetups.golden), seeded(seed));
+    assert(golden.score[0] + golden.score[1] <= 1, 'a golden goal ends the match');
+    if (golden.score[0] + golden.score[1]) assert(golden.minute < 90 || golden.events.at(-1).type === 'goal');
+  }
+
+  // A score already on the board counts towards comebacks and late winners.
+  const comeback = Football.createMatch(home, away, Football.twistSetups.behind);
+  comeback.events.push({ side: 'home', type: 'goal', player: 9, minute: 50 }, { side: 'home', type: 'goal', player: 10, assist: 9, minute: 84 });
+  comeback.score = [2, 1];
+  const summary = Football.matchSummary(comeback);
+  assert.equal(summary.comeback, true);
+  assert.equal(summary.late, true, 'the winner came at 1–1 after 80 minutes');
+  assert.deepEqual(summary.start, [0, 1]);
+  assert.equal(summary.scorers.length, 2);
+  assert.equal(summary.assisters[0], home.lineup[9]);
+  assert.equal(summary.topScorer, 1);
+
+  // Goals: each challenge needs a win, and its own extra.
+  const base = { win: true, gf: 2, ga: 1, start: [0, 0], kindGoals: {}, scorers: [], assisters: [], assists: 0, topScorer: 1, late: false };
+  assert.equal(Football.twistMet('power', base), false, 'Powerhouses need a two-goal margin');
+  assert.equal(Football.twistMet('power', { ...base, gf: 3 }), true);
+  assert.equal(Football.twistMet('power', { ...base, gf: 3, win: false }), false);
+  assert.equal(Football.twistMet('catenaccio', { ...base, gf: 2, ga: 0 }), true);
+  assert.equal(Football.twistMet('catenaccio', { ...base, gf: 2, ga: 1 }), false);
+  assert.equal(Football.twistMet('sweepers', { ...base, gf: 1, ga: 0 }), true);
+  assert.equal(Football.twistMet('sweepers', { ...base, gf: 2, ga: 0 }), false, 'only 1–0 will do');
+  assert.equal(Football.twistMet('readers', { ...base, gf: 2, ga: 1, start: [0, 1] }), true, 'the goal they started with does not count against a clean sheet');
+  assert.equal(Football.twistMet('readers', { ...base, gf: 3, ga: 2, start: [0, 1] }), false);
+  const brazilian = Football.cards.find(card => card.nation === 'BRA'), argentine = Football.cards.find(card => card.nation === 'ARG');
+  assert.equal(Football.twistMet('samba', { ...base, scorers: [argentine] }), false);
+  assert.equal(Football.twistMet('samba', { ...base, scorers: [argentine, brazilian] }), true);
+  assert.equal(Football.twists.samba.fits(brazilian), true);
+  assert.equal(Football.twistMet('aerial', { ...base, kindGoals: { header: 1 } }), true);
+  assert.equal(Football.twistMet('aerial', { ...base, kindGoals: { long: 1 } }), false);
+  // A goal of one kind names the play styles that help it.
+  assert.deepEqual(twists.aerial.helps, ['Aerial', 'Crosser']);
+  assert.deepEqual(twists.speed.helps, ['Rapid']);
+  const aerialCard = Football.cards.find(card => Football.stylesOf(card).some(style => style.id === 'aerial'));
+  const keeper = Football.cards.find(card => card.pos === 'GK');
+  assert.equal(twists.aerial.aids(aerialCard), true);
+  assert.equal(twists.aerial.aids(keeper), false);
+  assert.equal(twists.samba.helps, null);
+  const shootout = { kicks: [{ side: 'home', result: 'goal' }, { side: 'away', result: 'save' }, { side: 'home', result: 'goal' }] };
+  assert.equal(Football.twistMet('czech', { ...base, gf: 0, ga: 0 }, shootout), true);
+  assert.equal(Football.twistMet('czech', { ...base, gf: 0, ga: 0 }, { kicks: [...shootout.kicks, { side: 'home', result: 'save' }] }), false);
+  assert.equal(Football.twistMet('czech', { ...base, gf: 0, ga: 0 }), false, 'no shootout, no clean sheet of kicks');
+  assert.equal(Football.twistMet('gloves', { ...base, gf: 0, ga: 0 }, shootout), true, 'the keeper saved one');
+  assert.equal(Football.twistMet('gloves', { ...base, gf: 0, ga: 0 }, { kicks: shootout.kicks.filter(kick => kick.side === 'home') }), false);
+
+  // A harder twist faces a weaker XI.
+  const average = id => { let sum = 0; for (let seed = 1; seed <= 12; seed++) sum += Football.eventOpponent(id, 95, seeded(seed)).ovr; return sum / 12; };
+  assert(Football.twists.liverpool.edge < Football.twists.wall.edge);
+  assert(average('liverpool') < average('wall'));
+
+  // Every twist can be met: a 95-rated club, fielding players who fit (or
+  // whose styles help) when the goal asks for them, meets each one in some of
+  // 60 tries.
+  const rng = seeded(9);
+  for (const id of ids) {
+    const twist = twists[id], pool = Football.cards.filter(card => Math.abs(card.ovr - 95) <= 8);
+    const lineup = Football.bestXI(pool, '4-3-3', { target: 95, bias: card => (twist.fits && twist.fits(card)) || (twist.aids && twist.aids(card)) ? -150 : 0 });
+    let met = 0;
+    for (let i = 0; i < 60 && !met; i++) {
+      const opp = Football.eventOpponent(id, Football.rate(lineup, '4-3-3').ovr, rng);
+      const match = Football.simulate(Football.createMatch({ name: 'Me', lineup, formation: '4-3-3' }, opp, twist.start), rng);
+      let shoot = null;
+      if (twist.start.knockout && match.score[0] === match.score[1]) shoot = Football.autoShootout({ lineup, formation: '4-3-3' }, opp, rng);
+      if (Football.twistMet(id, Football.matchSummary(match, { shootout: shoot ? (shoot.winner === 'home' ? 'won' : 'lost') : null }), shoot)) met++;
+    }
+    assert(met > 0, `${id} was never met`);
+  }
 });

@@ -782,12 +782,28 @@ async function run(browser, label, touch = false) {
   await edit("save.events.boot.p = [12, 1, 1];");
   await page.reload();
   await page.clock.runFor(40);
-  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [3, 0]; return match; }; });
+  // The Golden Boot challenge starts a goal down and needs three goals: a
+  // 2–1 win leaves it open, a 3–1 win completes it.
+  await page.evaluate(() => { window.fcScore = [2, 1]; FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [...window.fcScore]; return match; }; });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  assert.equal(await page.locator('[data-action="event-open"][data-value="boot"] .fc-event-twist').textContent(), '0–1 from kick-off');
+  await press(page, '[data-action="event-open"][data-value="boot"]');
+  assert.deepEqual(await page.locator('.fc-twist p').allTextContents(), ['StartKick off a goal down', 'To winWin with three goals or more']);
+  assert.equal(await page.locator('.fc-event-head .fc-scene.scene-embers i').count(), 16, 'the Golden Boot page has rising embers');
+  await press(page, '[data-action="event-play"]');
+  assert.match(await page.locator('#fc-stage').textContent(), /^Golden Boot challenge · 0–1 from kick-off$/);
+  assert.equal(await page.locator('#fc-score').textContent(), '0–1', 'the challenge kicks off a goal down');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Twist: kick off a goal down · Challenge still open: you needed to win with three goals or more/);
+  assert.equal((await club()).events.boot.won, false);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await page.evaluate(() => { window.fcScore = [3, 1]; });
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
   await press(page, '[data-action="event-open"][data-value="boot"]');
   await press(page, '[data-action="event-play"]');
-  assert.match(await page.locator('#fc-stage').textContent(), /^Golden Boot challenge$/);
   await press(page, '[data-action="skip"]');
   assert.match(await page.locator('#overlay-message').textContent(), /Golden Boot complete/);
   cupClub = await club();

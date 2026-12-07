@@ -1111,6 +1111,50 @@ Not verified: Safari or a real iPad.
 
 Not verified: Safari, Firefox, or a real phone or iPad.
 
+### Football Cards: a twist and a scene for every event (2026-12-07, later)
+
+- Balance by simulation (scratch scripts, not in the repo): for each of
+  the 113 events, a bisection over the opponent's edge with 240 matches a
+  step, played by a 96-rated club whose XI leans on players who fit the
+  goal or have the styles that help it. The resulting table puts every
+  twist at 17–38% of tries met (median 23%); the old plain challenge was
+  beaten about 19% of the time by the same club. Twenty-seven twists were
+  measured again after changes. Several first picks were replaced because
+  no opponent strength made them fair, among them a 1–0 win over 90
+  minutes (about 3%), a free-kick goal (3%), a set-piece goal (about
+  10%), a goal on the break in the last 15 minutes (1%), a header in the
+  last 30 minutes (6%), and a late winner from a goal down (5%).
+- A second check with a club that does not build for the goal (players
+  within 4 of 96, a light lean) put the median at 19%. For goals that
+  name players its XI rarely has (Spurs, Napoli, Asian players), it
+  scores 0%, which is what the event page's “0 of your XI fit” warns
+  about; the event's own cards fit 70 of the 73 player goals.
+- Chromium screenshots at 390×844 and 1180×820 of 18 event heads and
+  challenge panels, the event list and hovered tiles, the featured event,
+  and the Hall of Fame, Eras, and Samba drafts; and of live matches:
+  Anfield Nights starting 0–3 at 46′ with its banner, Czech Mates going
+  straight to penalties (a shootout win with a miss left the challenge
+  open), and Samba Stars playing the second half only. No console errors.
+  Fixed from those screenshots: chalk lines over text, too-strong
+  equaliser bars and pop-art rings, flare smoke lost on red, “0–0”
+  breaking across lines, “To win: Win”, the kick-off banner cutting long
+  twists, and the featured event's twist being cut at 390.
+- With reduced motion, scenes, marks, and the entrance do not move.
+- `node --test tests/logic.test.cjs` passed (36 tests; the new one checks
+  that every event has its own twist, that late, golden-goal, and
+  straight-to-penalty starts play as described, each goal's test, the
+  style hints, and that every twist is met within 60 tries).
+  `tests/browser.cjs` passed with a rewritten Golden Boot run (the tile's
+  tag, the twist panel, the scene, a 2–1 win that leaves the challenge
+  open, then a 3–1 win that completes it).
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed at all seven sizes in
+  Chromium; `tests/input-browser.cjs` passed.
+- The rebuilt hosted page passed its checks (sync, play, squads, market,
+  picker, draft).
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the scenes
+feel on a slow device.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

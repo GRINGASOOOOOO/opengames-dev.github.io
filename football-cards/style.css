@@ -788,6 +788,20 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-board .fc-challenge-go { width: 100%; border-color: #b8862a; background: linear-gradient(135deg, #c8922a, #fff0b8 55%, #d9a441); color: #2a1c02; font-weight: 900; }
 .fc-board .fc-challenge-go:hover { background: linear-gradient(135deg, #b8821a, #ffe9a0 55%, #c9942f); }
 .fc-board .fc-challenge-go:disabled { opacity: 1; background: #ffffff17; border-color: #ffffff33; color: #ffffffa6; }
+/* The challenge's twist: a tag, how it starts, and what the win needs. */
+.fc-twist { position: relative; display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; padding: 10px 10px 9px; border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, var(--sp1) 26%, #ffffff0d), #ffffff08); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sp1) 45%, #ffffff1f); }
+.fc-twist-tag { align-self: flex-start; padding: 2px 9px; border-radius: 4px; background: linear-gradient(135deg, var(--sp1), color-mix(in srgb, var(--sp1) 55%, #fff)); color: color-mix(in srgb, var(--sp1) 18%, #111); font: italic 900 11px/1.5 'Trebuchet MS', 'Segoe UI', sans-serif; letter-spacing: .4px; text-transform: uppercase; box-shadow: 0 2px 6px #0006; }
+.fc-twist p { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12.5px; line-height: 1.35; color: #ffffffe6; }
+.fc-twist p > span { display: flex; flex-direction: column; min-width: 0; }
+.fc-twist small { font-size: 9.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #ffffff8c; }
+.fc-twist .nw { white-space: nowrap; }
+.fc-twist em { align-self: flex-start; margin-top: 3px; padding: 1px 7px; border-radius: 8px; background: #2f9a5533; color: #9ff0bd; font-size: 10.5px; font-style: normal; font-weight: 800; }
+.fc-twist em.is-none { background: #ff6b5e2b; color: #ffb4ab; }
+.fc-twist em.is-quiet { background: #ffffff1a; color: #ffffffbf; }
+.fc-twist-icon { flex: none; width: 18px; height: 18px; margin-top: 2px; color: color-mix(in srgb, var(--sp1) 60%, #fff); }
+.fc-event-twist { align-self: flex-start; display: inline-block; max-width: 100%; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: #00000059; box-shadow: inset 0 0 0 1px #ffffff33; font-size: 10px; font-weight: 900; letter-spacing: .3px; text-transform: uppercase; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-feature-text .fc-event-twist { margin: 3px 0 1px; text-transform: none; font-size: 11px; letter-spacing: 0; white-space: normal; line-height: 1.35; padding-block: 2px; }
+.special-fame .fc-event-twist, .special-derby .fc-event-twist { background: #ffffff8c; box-shadow: inset 0 0 0 1px #2a221433; }
 .fc-event-actions { display: flex; flex-direction: column; gap: 6px; }
 .fc-event-actions .fc-note { margin: 0; }
 .fc-board .fc-event-pack-go { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 46px; border: 0; border-radius: 12px; color: #fff; font-weight: 900; background: linear-gradient(135deg, var(--sp2), color-mix(in srgb, var(--sp1) 65%, var(--sp2))); box-shadow: inset 0 0 0 1px #ffffff33, 0 4px 10px #25292133; }
@@ -1333,4 +1347,138 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-spin-inner { transition: none !important; }
   .fc-card-button .fc-card { translate: none !important; }
   .fc-tabs button[aria-selected="true"] .fc-tab-icon, .fc-club-badge:hover .fc-badge-art, .fc-club-badge:focus-visible .fc-badge-art { transform: none; }
+}
+/* ---- Event scenes: each event's own moving backdrop (see scene() in game.js) ---- */
+.fc-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --tempo: 1; }
+.fc-scene i { position: absolute; left: var(--x); top: 0; display: block; animation-delay: var(--d); animation-iteration-count: infinite; animation-timing-function: linear; }
+.fc-scene i::before { content: ''; position: absolute; left: 0; top: 0; }
+.fc-event-tile .fc-scene, .fc-event-tile .fc-scene *, .fc-event-tile .fc-scene::before, .fc-event-tile .fc-scene::after { animation-play-state: paused !important; }
+.fc-event-tile:hover .fc-scene, .fc-event-tile:hover .fc-scene *, .fc-event-tile:hover .fc-scene::before, .fc-event-tile:hover .fc-scene::after,
+.fc-event-tile:focus-visible .fc-scene, .fc-event-tile:focus-visible .fc-scene *, .fc-event-tile:focus-visible .fc-scene::before, .fc-event-tile:focus-visible .fc-scene::after { animation-play-state: running !important; }
+.fc-event-tile .fc-scene { opacity: .75; }
+/* Falling: confetti, streamers, snow, leaves, rain, digits. Each bit is a full-height column that slides down. */
+.scene-confetti i, .scene-streamers i, .scene-snow i, .scene-leaves i, .scene-rain i, .scene-digits i { width: 0; height: 100%; animation-name: fc-fall; animation-duration: calc(7s * var(--t) / var(--tempo)); }
+@keyframes fc-fall { from { transform: translateY(-16%); } to { transform: translateY(104%); } }
+.fc-scene i:nth-child(3n) { --c: var(--e3); } .fc-scene i:nth-child(3n + 1) { --c: var(--e1); } .fc-scene i:nth-child(3n + 2) { --c: #fff; }
+.scene-confetti i::before { width: calc(7px * var(--s)); height: calc(11px * var(--s)); border-radius: 1px; background: var(--c); animation: fc-flutter calc(1.4s * var(--t)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-flutter { from { transform: rotate(var(--r)) rotateX(0deg) translateX(-6px); } to { transform: rotate(calc(var(--r) + 220deg)) rotateX(320deg) translateX(8px); } }
+.scene-streamers i { animation-duration: calc(8s * var(--t) / var(--tempo)); }
+.scene-streamers i::before { width: 4px; height: calc(30px * var(--s)); border-radius: 2px; background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 40%, transparent)); animation: fc-ribbon calc(1.8s * var(--t)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-ribbon { from { transform: rotate(-24deg) rotateY(0deg) translateX(-8px); } to { transform: rotate(24deg) rotateY(180deg) translateX(8px); } }
+.scene-snow i { animation-duration: calc(11s * var(--t) / var(--tempo)); }
+.scene-snow i::before { width: calc(5px * var(--s)); height: calc(5px * var(--s)); border-radius: 50%; background: #fff; opacity: .85; box-shadow: 0 0 4px #fff8; animation: fc-sway calc(3s * var(--t)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-sway { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+.scene-leaves i { animation-duration: calc(10s * var(--t) / var(--tempo)); }
+.scene-leaves i::before { width: calc(13px * var(--s)); height: calc(7px * var(--s)); border-radius: 0 100%; background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 50%, #000)); opacity: .8; animation: fc-leaf calc(2.6s * var(--t)) var(--d) ease-in-out infinite alternate; }
+.scene-leaves i:nth-child(3n + 2)::before { background: linear-gradient(135deg, var(--e3), var(--e1)); }
+@keyframes fc-leaf { from { transform: translateX(-16px) rotate(var(--r)) rotateY(0deg); } to { transform: translateX(16px) rotate(calc(var(--r) + 110deg)) rotateY(160deg); } }
+.scene-rain { transform: rotate(var(--tilt)) scale(1.3); }
+.scene-rain i { animation-duration: calc(1.1s * var(--t) / var(--tempo)); }
+.scene-rain i::before { width: 1.5px; height: calc(24px * var(--s)); background: linear-gradient(transparent, #ffffffb0); }
+.scene-rain::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #ffffff12, transparent 40%); }
+.scene-digits i { animation-duration: calc(9s * var(--t) / var(--tempo)); }
+.scene-digits i::before { content: attr(data-d); writing-mode: vertical-rl; font: 700 calc(11px * var(--s)) / 1.1 ui-monospace, 'Courier New', monospace; color: var(--e1); text-shadow: 0 0 6px var(--e1); opacity: .65; -webkit-mask: linear-gradient(transparent, #000 70%); mask: linear-gradient(transparent, #000 70%); }
+/* Rising: embers, bubbles, flares, icons. */
+.scene-embers i, .scene-bubbles i, .scene-flares i, .scene-icons i { width: 0; height: 100%; animation-name: fc-rise; animation-duration: calc(6s * var(--t) / var(--tempo)); }
+@keyframes fc-rise { from { transform: translateY(104%); } to { transform: translateY(-18%); } }
+.scene-embers i::before { width: calc(4px * var(--s)); height: calc(4px * var(--s)); border-radius: 50%; background: color-mix(in srgb, var(--e3) 60%, #ffb347); box-shadow: 0 0 6px 1px var(--e1); animation: fc-ember calc(1.6s * var(--t)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-ember { from { transform: translateX(-8px); opacity: 1; } to { transform: translateX(8px); opacity: .25; } }
+.scene-bubbles i { animation-duration: calc(8s * var(--t) / var(--tempo)); }
+.scene-bubbles i::before { width: calc(12px * var(--s)); height: calc(12px * var(--s)); border-radius: 50%; border: 1.5px solid #ffffffa0; background: radial-gradient(circle at 32% 30%, #ffffffa0, transparent 45%); animation: fc-sway calc(2.4s * var(--t)) var(--d) ease-in-out infinite alternate; }
+.scene-flares i { animation-duration: calc(10s * var(--t) / var(--tempo)); }
+.scene-flares i::before { width: calc(90px * var(--s)); height: calc(90px * var(--s)); margin-left: calc(-45px * var(--s)); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 40%, transparent), transparent 68%); animation: fc-puff calc(10s * var(--t) / var(--tempo)) var(--d) linear infinite; }
+.scene-flares i:nth-child(3n + 1)::before { background: radial-gradient(circle, color-mix(in srgb, var(--e1) 75%, #fff 25%), transparent 68%); opacity: .7; }
+@keyframes fc-puff { from { transform: scale(.4); opacity: .9; } to { transform: scale(1.8); opacity: 0; } }
+.scene-icons i { animation-duration: calc(12s * var(--t) / var(--tempo)); }
+.scene-icons .fc-event-icon { position: absolute; left: 0; top: 0; width: calc(22px * var(--s)); height: calc(22px * var(--s)); color: var(--e3); opacity: .45; animation: fc-tumble calc(4s * var(--t)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-tumble { from { transform: translateX(-12px) rotate(-25deg); } to { transform: translateX(12px) rotate(25deg); } }
+/* Twinkling in place: stars, sparkle. */
+.scene-stars i, .scene-sparkle i { top: var(--y); animation-name: fc-glint; animation-timing-function: ease-in-out; animation-duration: calc(3s * var(--t) / var(--tempo)); }
+.scene-stars i { width: calc(2.4px * var(--s)); height: calc(2.4px * var(--s)); border-radius: 50%; background: #fff; box-shadow: 0 0 5px #fff; }
+@keyframes fc-glint { 0%, 100% { transform: scale(.4); opacity: .2; } 50% { transform: scale(1.2); opacity: 1; } }
+.scene-stars::after { content: ''; position: absolute; left: var(--cx); top: 10%; width: 70px; height: 1.5px; background: linear-gradient(90deg, transparent, #fff); transform: rotate(18deg); opacity: 0; animation: fc-shoot calc(7s / var(--tempo)) ease-in infinite; }
+@keyframes fc-shoot { 0%, 78% { opacity: 0; translate: -120px -40px; } 82% { opacity: 1; } 92%, 100% { opacity: 0; translate: 120px 40px; } }
+.scene-sparkle i { width: calc(16px * var(--s)); height: calc(16px * var(--s)); background: var(--c); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation-name: fc-sparkle; }
+@keyframes fc-sparkle { 0%, 100% { transform: scale(0) rotate(0deg); opacity: 0; } 50% { transform: scale(1) rotate(90deg); opacity: .9; } }
+/* Sweeping across: speed lines, clouds, waves, aurora. */
+.scene-speed i, .scene-clouds i { left: 0; top: var(--y); width: 100%; height: 0; animation-name: fc-across; animation-duration: calc(1.5s * var(--t) / var(--tempo)); }
+@keyframes fc-across { from { transform: translateX(-40%); } to { transform: translateX(110%); } }
+.scene-speed i::before { top: -1px; width: calc(70px * var(--s)); height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--c)); opacity: .8; }
+.scene-clouds i { animation-duration: calc(26s * var(--t) / var(--tempo)); }
+.scene-clouds i::before { top: -20px; width: calc(110px * var(--s)); height: calc(40px * var(--s)); border-radius: 50%; background: radial-gradient(60% 70% at 35% 60%, #ffffff5c, transparent 70%), radial-gradient(50% 80% at 65% 45%, #ffffff4a, transparent 70%); }
+.scene-waves i { left: 0; top: auto; bottom: calc(var(--k) * 9% - 6%); width: 200%; height: 38%; background: color-mix(in srgb, var(--e1) calc(22% + var(--k) * 12%), transparent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 40%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M0 16Q25 2 50 16T100 16T150 16T200 16V40H0Z%22/%3E%3C/svg%3E") 0 0 / 50% 100% repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 40%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M0 16Q25 2 50 16T100 16T150 16T200 16V40H0Z%22/%3E%3C/svg%3E") 0 0 / 50% 100% repeat-x; animation-name: fc-wave; animation-duration: calc(9s * var(--t) / var(--tempo)); }
+.scene-waves i:nth-child(2) { animation-direction: reverse; }
+@keyframes fc-wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.scene-aurora i { left: -20%; top: calc(var(--y) * .45 - 10%); width: 140%; height: 42%; border-radius: 50%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--e1) 55%, transparent), color-mix(in srgb, var(--e3) 45%, transparent), transparent); filter: blur(14px); animation: fc-aurora calc(11s * var(--t) / var(--tempo)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-aurora { from { transform: translateX(-12%) skewX(-22deg) scaleY(.7); } to { transform: translateX(12%) skewX(18deg) scaleY(1.25); } }
+/* Turning: rays, spotlights, disco. */
+.scene-rays::before { content: ''; position: absolute; left: var(--cx); top: 24%; width: 280%; aspect-ratio: 1; translate: -50% -50%; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--e3) 26%, transparent) 0 7deg, transparent 7deg 18deg); -webkit-mask: radial-gradient(circle, #000 12%, transparent 62%); mask: radial-gradient(circle, #000 12%, transparent 62%); animation: fc-rays calc(50s / var(--tempo)) linear infinite; }
+.scene-spotlights i { top: auto; bottom: -6%; width: 34%; height: 150%; margin-left: -17%; transform-origin: 50% 100%; background: linear-gradient(to top, #ffffff66, color-mix(in srgb, var(--e3) 25%, transparent) 55%, transparent 90%); clip-path: polygon(46% 100%, 54% 100%, 100% 0, 0 0); mix-blend-mode: screen; animation: fc-sweep calc(6s * var(--t) / var(--tempo)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-sweep { from { transform: rotate(-30deg); } to { transform: rotate(30deg); } }
+.scene-disco::before { content: ''; position: absolute; left: var(--cx); top: -26px; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffffd0, transparent 40%), repeating-linear-gradient(0deg, #ffffff40 0 1px, transparent 1px 8px), repeating-linear-gradient(90deg, #ffffff40 0 1px, transparent 1px 8px), radial-gradient(circle, color-mix(in srgb, var(--e3) 70%, #888), #333); box-shadow: 0 0 24px color-mix(in srgb, var(--e1) 70%, transparent); }
+.scene-disco i { left: var(--cx); top: 6px; width: 0; height: 0; animation-name: fc-orbit; animation-duration: calc(16s * var(--t) / var(--tempo)); }
+.scene-disco i::before { left: calc(36px + var(--y) * 2.2); width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: .75; }
+@keyframes fc-orbit { from { transform: rotate(var(--r)); } to { transform: rotate(calc(var(--r) + 360deg)); } }
+/* Bursts and rings: pulse, fireworks, pop. */
+.scene-pulse i { left: var(--cx); top: var(--cy); width: 48px; height: 48px; margin: -24px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--e3) 70%, transparent); animation: fc-ring calc(4s / var(--tempo)) calc(var(--k) * -1s / var(--tempo)) ease-out infinite; }
+@keyframes fc-ring { from { transform: scale(.2); opacity: .9; } to { transform: scale(7); opacity: 0; } }
+.scene-pulse::after { content: ''; position: absolute; left: var(--cx); top: var(--cy); width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--e3); box-shadow: 0 0 12px var(--e3); }
+.scene-fireworks i { top: calc(var(--y) * .55); color: var(--c); animation: fc-burst calc(2.8s * var(--t) / var(--tempo)) var(--d) ease-out infinite; }
+.scene-fireworks i::before { width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: currentColor;
+  box-shadow: 34px 0 currentColor, 29px 17px currentColor, 17px 29px currentColor, 0 34px currentColor, -17px 29px currentColor, -29px 17px currentColor, -34px 0 currentColor, -29px -17px currentColor, -17px -29px currentColor, 0 -34px currentColor, 17px -29px currentColor, 29px -17px currentColor; }
+@keyframes fc-burst { 0% { transform: scale(.05); opacity: 0; } 10% { opacity: 1; } 70% { opacity: .8; } 100% { transform: scale(var(--s)); opacity: 0; } }
+.scene-pop::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--e3) 40%, transparent) 1.6px, transparent 2px) 0 0 / 9px 9px; -webkit-mask: radial-gradient(70% 90% at var(--cx) var(--cy), #000, transparent); mask: radial-gradient(70% 90% at var(--cx) var(--cy), #000, transparent); }
+.scene-pop i { top: var(--y); width: calc(60px * var(--s)); height: calc(60px * var(--s)); margin: calc(-30px * var(--s)); border-radius: 50%; border: calc(7px * var(--s)) solid color-mix(in srgb, var(--c) 32%, transparent); animation: fc-pop-ring calc(3.4s * var(--t) / var(--tempo)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-pop-ring { from { transform: scale(.7); } to { transform: scale(1.15); } }
+/* Equaliser bars. */
+.scene-eq i { top: auto; bottom: 0; width: 4%; height: 46%; margin-left: -2%; transform-origin: 50% 100%; border-radius: 3px 3px 0 0; background: linear-gradient(to top, color-mix(in srgb, var(--e1) 70%, transparent), color-mix(in srgb, var(--e3) 50%, transparent)); opacity: .38; animation: fc-eq calc(.9s * var(--t) / var(--tempo)) var(--d) ease-in-out infinite alternate; }
+@keyframes fc-eq { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
+/* Old film: grain, scratches, and flicker. */
+.scene-film { background: radial-gradient(120% 90% at 50% 40%, transparent 50%, #0000008c); }
+.scene-film::before { content: ''; position: absolute; inset: -20%; background: repeating-radial-gradient(circle at 17% 32%, #ffffff10 0 1px, transparent 1px 3px), repeating-radial-gradient(circle at 73% 61%, #00000018 0 1px, transparent 1px 4px); animation: fc-grain .5s steps(3) infinite; }
+@keyframes fc-grain { 33% { transform: translate(-4%, 3%); } 66% { transform: translate(3%, -2%); } }
+.scene-film::after { content: ''; position: absolute; inset: 0; background: #fff8e0; opacity: 0; animation: fc-flicker calc(3s / var(--tempo)) steps(1) infinite; }
+@keyframes fc-flicker { 0%, 100% { opacity: 0; } 30% { opacity: .05; } 31% { opacity: 0; } 62% { opacity: .08; } 63% { opacity: .02; } }
+.scene-film i { width: 1px; height: 100%; background: #ffffff59; animation: fc-scratch calc(2.2s * var(--t)) var(--d) steps(1) infinite; }
+@keyframes fc-scratch { 0%, 100% { opacity: 0; } 20% { opacity: 1; transform: translateX(0); } 40% { opacity: 0; } 60% { opacity: .7; transform: translateX(30px); } 80% { opacity: 0; } }
+/* A CRT: scanlines and a rolling bar. */
+.scene-scan::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #ffffff12 0 1px, transparent 1px 3px); }
+.scene-scan::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(transparent, color-mix(in srgb, var(--e3) 22%, transparent), transparent); animation: fc-roll calc(5s / var(--tempo)) linear infinite; }
+@keyframes fc-roll { from { transform: translateY(-100%); } to { transform: translateY(400%); } }
+/* A synth grid running to a striped sun. */
+.scene-grid::before { content: ''; position: absolute; left: -60%; right: -60%; bottom: -8%; height: 62%; background: linear-gradient(color-mix(in srgb, var(--e1) 75%, transparent) 2px, transparent 2px) 0 0 / 100% 26px, linear-gradient(90deg, color-mix(in srgb, var(--e1) 75%, transparent) 2px, transparent 2px) 50% 0 / 30px 100%; transform: perspective(150px) rotateX(55deg); transform-origin: 50% 100%; -webkit-mask: linear-gradient(to top, #000 35%, transparent); mask: linear-gradient(to top, #000 35%, transparent); animation: fc-grid calc(1.4s / var(--tempo)) linear infinite; }
+@keyframes fc-grid { from { background-position: 0 0, 50% 0; } to { background-position: 0 26px, 50% 0; } }
+.scene-grid::after { content: ''; position: absolute; left: var(--cx); bottom: 40%; width: 92px; height: 46px; margin-left: -46px; border-radius: 92px 92px 0 0; background: linear-gradient(var(--e3), var(--e1)); -webkit-mask: linear-gradient(#000 45%, transparent 45% 52%, #000 52% 64%, transparent 64% 70%, #000 70% 80%, transparent 80% 85%, #000 85%); mask: linear-gradient(#000 45%, transparent 45% 52%, #000 52% 64%, transparent 64% 70%, #000 70% 80%, transparent 80% 85%, #000 85%); opacity: .7; }
+/* Lightning: a sky flash and bolts. */
+.scene-lightning::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--e3) 60%, #fff); opacity: 0; animation: fc-storm calc(6s / var(--tempo)) infinite; }
+@keyframes fc-storm { 0%, 58%, 66%, 100% { opacity: 0; } 60% { opacity: .32; } 62% { opacity: .08; } 64% { opacity: .22; } }
+.scene-lightning i { top: 0; width: calc(46px * var(--s)); height: 62%; background: linear-gradient(#fff, color-mix(in srgb, var(--e3) 80%, #fff)); clip-path: polygon(40% 0, 70% 0, 52% 38%, 74% 38%, 30% 100%, 44% 52%, 24% 52%); opacity: 0; filter: drop-shadow(0 0 6px #fff); animation: fc-bolt calc(6s / var(--tempo)) calc(var(--k) * -1.3s) infinite; }
+@keyframes fc-bolt { 0%, 58%, 65%, 100% { opacity: 0; } 60%, 63% { opacity: .9; } }
+/* Chalk tactics: rings, crosses, and runs drawn, then wiped. */
+.scene-chalk svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ffffff6b; stroke-width: .6; stroke-linecap: round; }
+.scene-chalk svg > * { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fc-chalk calc(9s / var(--tempo)) calc(var(--k) * .55s) ease-in-out infinite; }
+.scene-chalk .is-run { stroke: color-mix(in srgb, var(--e3) 45%, transparent); stroke-dasharray: .04 .03; }
+.scene-chalk::before { content: ''; position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 40%, #ffffff0d, transparent 70%); }
+@keyframes fc-chalk { 0% { stroke-dashoffset: 1; opacity: 1; } 35%, 80% { stroke-dashoffset: 0; opacity: 1; } 95%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.scene-chalk .is-run { animation-name: fc-chalk-run; }
+@keyframes fc-chalk-run { 0% { opacity: 0; stroke-dashoffset: 1; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; stroke-dashoffset: 0; } }
+/* The big emblem drifts; a page that has just opened makes an entrance. */
+.fc-event-head .fc-event-mark, .fc-event-feature .fc-event-mark, .fc-draft-mark { animation: fc-drift 14s ease-in-out infinite alternate; }
+@keyframes fc-drift { from { translate: 0 0; rotate: 0deg; } to { translate: -8px 6px; rotate: 10deg; } }
+.fc-event.is-arriving .fc-event-head .fc-feature-emblem { animation: fc-emblem-in .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+.fc-event.is-arriving .fc-event-head-main p { animation: fc-title-in .55s .08s ease-out both; }
+.fc-event.is-arriving .fc-twist { animation: fc-step .45s .25s ease-out both; }
+.fc-event.is-arriving .fc-event-head .fc-scene { animation: fc-scene-in .9s ease-out both; }
+.fc-draft.is-arriving .fc-draft-head { animation: fc-title-in .5s ease-out both; }
+.fc-draft.is-arriving .fc-scene { animation: fc-scene-in .9s ease-out both; }
+@keyframes fc-emblem-in { from { transform: scale(.3) rotate(-30deg); opacity: 0; } }
+@keyframes fc-title-in { from { transform: translateX(-18px); opacity: 0; letter-spacing: 2px; } }
+@keyframes fc-scene-in { from { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .fc-scene, .fc-scene *, .fc-scene::before, .fc-scene::after, .fc-event-head .fc-event-mark, .fc-event-feature .fc-event-mark, .fc-draft-mark, .fc-event.is-arriving *, .fc-draft.is-arriving * { animation: none !important; }
+  .scene-lightning::after, .scene-film::after, .scene-scan::after, .scene-stars::after { display: none; }
+  .scene-confetti i, .scene-streamers i, .scene-snow i, .scene-leaves i, .scene-rain i, .scene-digits i, .scene-embers i, .scene-bubbles i, .scene-flares i, .scene-icons i { transform: translateY(calc(var(--y) - 8%)); }
+  .scene-speed i, .scene-clouds i { transform: translateX(calc(var(--x) - 20%)); }
+  .scene-chalk svg > * { stroke-dashoffset: 0; }
+  .scene-lightning i { opacity: .5; }
 }

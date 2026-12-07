@@ -344,6 +344,52 @@
   const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
   const eventStyle = id => { const [main, dark, light] = eventLooks[id]; return `--sp1:${main};--sp2:${dark};--e1:${main};--e2:${dark};--e3:${light}`; };
   const finishClass = id => eventLooks[id][3] ? ` palette finish-${eventLooks[id][3]}` : '';
+  // ---- Event scenes ----
+  // Each event's pages move in their own way: a scene in its colours (falling
+  // confetti, snow, rising embers, a synth grid, sweeping floodlights, chalk
+  // tactics …), laid out from the event's id, so no two events look alike.
+  // Tiles hold a still frame and come alive on hover or focus.
+  const sceneOf = {
+    fame: 'rays', kings: 'sparkle', goats: 'fireworks', ballon: 'spotlights', treble: 'fireworks', heroes: 'streamers', icons: 'spotlights', doubles: 'sparkle', uncrowned: 'embers', lastdance: 'disco',
+    boot: 'embers', gloves: 'pulse', captains: 'chalk', playmakers: 'chalk', wingers: 'speed', wall: 'rain', engines: 'eq', fullbacks: 'speed', numberten: 'chalk',
+    samba: 'confetti', tango: 'streamers', steel: 'embers', catenaccio: 'chalk', champagne: 'bubbles', albion: 'rain', tiki: 'chalk', orange: 'flares', navigators: 'waves', garra: 'embers',
+    world: 'stars', africa: 'rays', asia: 'leaves', nordic: 'aurora', celtic: 'leaves', eastern: 'snow', americas: 'confetti', chefs: 'bubbles', belgium: 'sparkle', croatia: 'flares',
+    denmark: 'fireworks', scotland: 'rain', poland: 'snow', yugoslavia: 'waves', soviet: 'snow', czech: 'chalk',
+    madrid: 'spotlights', barca: 'flares', bayern: 'embers', milan: 'flares', juve: 'film', inter: 'stars', liverpool: 'flares', united: 'embers', ajax: 'chalk', clasico: 'spotlights',
+    chelsea: 'stars', arsenal: 'streamers', city: 'rain', psg: 'sparkle', dortmund: 'flares', giants: 'waves', spurs: 'clouds', atletico: 'embers', rome: 'rays', superclasico: 'confetti', napoli: 'waves',
+    retro: 'film', eighties: 'grid', nineties: 'scan', millennium: 'fireworks', modern: 'pulse', nextgen: 'icons', stars: 'stars', fifties: 'film', sixties: 'pop', seventies: 'disco',
+    mixtape: 'eq', y2k: 'digits', thennow: 'icons',
+    kids: 'bubbles', derby: 'streamers', oneclub: 'icons', speed: 'speed', magic: 'sparkle', power: 'lightning', globetrotters: 'clouds', freekick: 'pulse', magicians: 'stars',
+    tricksters: 'icons', aerial: 'clouds', snipers: 'pulse', poachers: 'icons', clutch: 'lightning', enforcers: 'embers', crossers: 'clouds', penalties: 'spotlights', ballwinners: 'rain',
+    leaders: 'rays', sweepers: 'pulse', boxtobox: 'speed', readers: 'chalk', evergreens: 'leaves', giantkillers: 'lightning',
+    worldcup: 'fireworks', europe: 'stars', brasileirao: 'confetti', beyond: 'aurora', premier: 'spotlights', laliga: 'rays', seriea: 'flares', bundesliga: 'speed', ligue1: 'sparkle', eredivisie: 'waves'
+  };
+  const sceneBits = { confetti: 18, streamers: 10, snow: 22, embers: 16, rays: 0, stars: 22, rain: 18, grid: 0, speed: 9, bubbles: 12, spotlights: 3, aurora: 3, pulse: 4, waves: 3,
+    flares: 6, film: 3, disco: 12, digits: 9, leaves: 10, icons: 7, sparkle: 10, chalk: 0, lightning: 2, fireworks: 5, clouds: 4, scan: 0, pop: 6, eq: 14 };
+  const sceneCache = {};
+  function scene(id, place) {
+    const type = sceneOf[id];
+    if (!sceneCache[id]) {
+      let h = [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 2166136261);
+      const rnd = () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296, n = sceneBits[type], f = (value, digits = 1) => value.toFixed(digits);
+      const bits = Array.from({ length: n }, (_, i) => {
+        const x = type === 'eq' ? (i + .5) / n * 100 : rnd() * 100;
+        const inner = type === 'icons' ? eventIcon(id) : '';
+        const data = type === 'digits' ? ` data-d="${Array.from({ length: 6 }, () => rnd() < .5 ? 1 : 0).join(' ')}"` : '';
+        return `<i style="--x:${f(x)}%;--y:${f(rnd() * 100)}%;--d:${f(-rnd() * 9, 2)}s;--t:${f(.7 + rnd() * .6, 2)};--s:${f(.6 + rnd() * .8, 2)};--r:${Math.round(rnd() * 360)}deg;--k:${i}"${data}>${inner}</i>`;
+      }).join('');
+      let art = '';
+      if (type === 'chalk') {
+        // Chalk tactics: rings, crosses, and dashed runs drawn and wiped.
+        const at = () => [8 + rnd() * 84, 8 + rnd() * 44];
+        const marks = Array.from({ length: 4 }, (_, i) => { const [x, y] = at(); return i % 2 ? `<path d="M${f(x - 2.5)} ${f(y - 2.5)}l5 5m0-5l-5 5"/>` : `<circle cx="${f(x)}" cy="${f(y)}" r="3"/>`; });
+        const runs = Array.from({ length: 3 }, () => { const [x1, y1] = at(), [x2, y2] = at(); return `<path class="is-run" d="M${f(x1)} ${f(y1)}Q${f((x1 + x2) / 2 + (rnd() - .5) * 30)} ${f((y1 + y2) / 2 + (rnd() - .5) * 24)} ${f(x2)} ${f(y2)}"/>`; });
+        art = `<svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid slice">${[...marks, ...runs].map((mark, i) => mark.replace(/^<(\w+)/, `<$1 pathLength="1" style="--k:${i}"`)).join('')}</svg>`;
+      }
+      sceneCache[id] = { bits: bits + art, vars: `--tempo:${f(.8 + rnd() * .5, 2)};--cx:${f(20 + rnd() * 60)}%;--cy:${f(20 + rnd() * 40)}%;--tilt:${Math.round(rnd() * 24 - 12)}deg` };
+    }
+    return `<span class="fc-scene scene-${type}" style="${sceneCache[id].vars}" data-scene="${place}-${id}" aria-hidden="true">${sceneCache[id].bits}</span>`;
+  }
   // Original trophy drawings, one shape per cup.
   function trophy(id, extra = '') {
     const [hi, lo] = { challenge: ['#e6eaef', '#8e98a3'], era: ['#f1c48e', '#a5652a'], nations: ['#dff1ec', '#6f9e93'], legends: ['#ffe58f', '#b98518'] }[id];
@@ -991,9 +1037,14 @@
   const eventState = id => save.events[id] || { p: [0, 0, 0], won: false };
   // Opening an event starts at its top; going back returns to the same place in the list.
   let eventScroll = 0;
+  // An event page or draft that has just opened plays its entrance once;
+  // later re-renders of it stay still.
+  let arriving = false;
+  const takeArrival = () => { const now = arriving && !reduced(); arriving = false; return now ? ' is-arriving' : ''; };
   function openEvent(id) {
     if (!eventOpen) eventScroll = viewEl.scrollTop;
     eventOpen = id;
+    arriving = true;
     render('event-back');
     viewEl.scrollTop = 0;
   }
@@ -1016,10 +1067,10 @@
     const tile = event => {
       const state = eventState(event.id), done = eventDone(event.id), ready = !state.won && L.eventReady(save.events, event.id);
       const have = eventHave(event.id), total = L.eventCards[event.id].length;
-      return `<button type="button" class="fc-event-tile special-${event.id}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? ', challenge ready' : ''}, ${have} of ${total} cards">
-        <span class="fc-event-mark" aria-hidden="true">${eventIcon(event.id)}</span>
+      return `<button type="button" class="fc-event-tile special-${event.id}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? ', challenge ready' : ''}, ${have} of ${total} cards, challenge: ${esc(L.twists[event.id].tag)}">
+        ${scene(event.id, 'tile')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(event.id)}</span>
         <span class="fc-event-top" aria-hidden="true"><span class="fc-event-emblem">${eventIcon(event.id)}</span><span class="fc-event-boost">+${event.boost}</span></span>
-        <span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-event-blurb">${esc(event.blurb)}</span></span>
+        <span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-event-blurb">${esc(event.blurb)}</span><span class="fc-event-twist twist-${L.twists[event.id].setup}">${esc(L.twists[event.id].tag)}</span></span>
         <span class="fc-steps" aria-hidden="true">${eventSteps(event.id)}</span>
         <span class="fc-event-foot" aria-hidden="true"><span class="fc-event-count">${have}/${total}<small> cards</small></span><span class="fc-event-state">${state.won ? 'Won' : ready ? 'Ready' : `${done}/3`}</span></span></button>`;
     };
@@ -1033,8 +1084,8 @@
       const ready = L.eventReady(save.events, pick.id), done = eventDone(pick.id);
       const tag = ready ? 'Challenge ready' : done || eventState(pick.id).p.some(value => value > 0) ? 'Keep going' : 'Event of the day';
       return `<button type="button" class="fc-event-feature special-${pick.id}${ready ? ' is-ready' : ''}" style="${eventStyle(pick.id)}" data-action="event-feature" data-value="${pick.id}" data-key="feature-${pick.id}" aria-label="${tag}: ${esc(pick.name)}, ${done} of 3 objectives, ${eventHave(pick.id)} of ${L.eventCards[pick.id].length} cards">
-        <span class="fc-event-mark" aria-hidden="true">${eventIcon(pick.id)}</span><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(pick.id)}</span>
-        <span class="fc-feature-text" aria-hidden="true"><small>${tag}</small><b>${esc(pick.name)}</b><span>${esc(pick.blurb)}</span><span class="fc-steps">${eventSteps(pick.id)}</span></span>
+        ${scene(pick.id, 'feature')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(pick.id)}</span><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(pick.id)}</span>
+        <span class="fc-feature-text" aria-hidden="true"><small>${tag}</small><b>${esc(pick.name)}</b><span>${esc(pick.blurb)}</span><span class="fc-event-twist twist-${L.twists[pick.id].setup}">${esc(L.twists[pick.id].line)}</span><span class="fc-steps">${eventSteps(pick.id)}</span></span>
         <span class="fc-feature-go" aria-hidden="true">${ready ? 'Play' : 'Open'} ›</span></button>`;
     })() : '';
     const jump = `<div class="fc-chips fc-event-jump" role="group" aria-label="Jump to a group of events">${eventGroups.map(group => {
@@ -1073,8 +1124,8 @@
       : missingEventCard(card, id, card === head ? 'Challenge' : 'Draft')).join('');
     const short = save.coins < cost ? `${(cost - save.coins).toLocaleString('en')} more coins needed for a draft` : save.coins < cost * 10 ? `${(cost * 10 - save.coins).toLocaleString('en')} more coins needed for ten` : 'Ten drafts are revealed together, best last';
     return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-group-label">Group</span><div class="fc-chips" role="group" aria-labelledby="fc-event-group-label">${groups}</div></div>
-      <section class="fc-draft special-${id}" style="${eventStyle(id)}" aria-labelledby="fc-draft-title">
-        <span class="fc-draft-sky" aria-hidden="true"></span><span class="fc-draft-mark" aria-hidden="true">${eventIcon(id)}</span>
+      <section class="fc-draft special-${id}${takeArrival()}" style="${eventStyle(id)}" aria-labelledby="fc-draft-title">
+        <span class="fc-draft-sky" aria-hidden="true"></span>${scene(id, 'draft')}<span class="fc-draft-mark" aria-hidden="true">${eventIcon(id)}</span>
         <div class="fc-draft-rail" role="group" aria-label="${esc(event.group)} events">${rail}</div>
         <div class="fc-draft-main">
           <div class="fc-draft-head"><h3 id="fc-draft-title" class="fc-draft-title">${esc(event.name)} draft</h3>
@@ -1102,6 +1153,25 @@
     return button ? `<button type="button" class="fc-missing is-event${head ? ' is-head' : ''} special-${id}" style="${eventStyle(id)}" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${label}">${inner}</button>`
       : `<span class="fc-missing is-event${head ? ' is-head' : ''} special-${id}" style="${eventStyle(id)}" role="img" aria-label="${label}">${inner}</span>`;
   }
+  // The challenge's twist: how the match starts and what the win needs, and
+  // for a goal from a kind of player, how many of the XI fit.
+  const twistIcons = {
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'
+  };
+  const twistIcon = name => `<svg class="fc-twist-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${twistIcons[name]}</svg>`;
+  const scoreWrap = text => text.replace(/\d+–\d+/g, score => `<span class="nw">${score}</span>`);
+  function twistHTML(id) {
+    // A goal that names a kind of player counts who fits; a goal of one kind
+    // (a header, a free kick) names the play styles that help it.
+    const twist = L.twists[id], count = test => lineup().filter(card => card && test(card)).length;
+    const fit = twist.fits ? count(twist.fits) : null, aid = twist.aids ? count(twist.aids) : null;
+    const hint = fit != null ? `<em class="${fit ? '' : 'is-none'}">${fit} of your XI ${fit === 1 ? 'fits' : 'fit'}</em>`
+      : aid != null ? `<em class="${aid ? '' : 'is-quiet'}">Helps: ${esc(twist.helps.join(', '))} · ${aid} in your XI</em>` : '';
+    return `<div class="fc-twist twist-${twist.setup}"><span class="fc-twist-tag">${esc(twist.tag)}</span>
+      <p>${twistIcon('clock')}<span><small>Start</small>${scoreWrap(esc(twist.startText))}</span></p>
+      <p>${twistIcon('target')}<span><small>To win</small>${scoreWrap(esc(twist.goalText))}${hint}</span></p></div>`;
+  }
   function eventDetail(id, rating) {
     const event = L.eventById[id], state = eventState(id), list = L.eventCards[id], head = list[0], ready = L.eventReady(save.events, id);
     const left = list.slice(1).filter(card => !owned.has(card.id)).length, have = eventHave(id);
@@ -1116,15 +1186,15 @@
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
       : missingEventCard(card, id, card === head ? 'Challenge' : 'Objective')).join('');
-    return `<div class="fc-event special-${id}" style="${eventStyle(id)}">
-      <section class="fc-event-head"><span class="fc-event-mark" aria-hidden="true">${eventIcon(id)}</span>
+    return `<div class="fc-event special-${id}${takeArrival()}" style="${eventStyle(id)}">
+      <section class="fc-event-head">${scene(id, 'head')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(id)}</span>
         <div class="fc-event-head-top"><button type="button" data-action="event-back" data-key="event-back">← Events</button><span class="fc-event-boost">Cards +${event.boost}</span></div>
         <div class="fc-event-head-main"><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(id)}</span><p><small>${esc(event.group)} event</small><b>${esc(event.name)}</b><span>${esc(event.blurb)}</span></p></div>
         <div class="fc-event-head-meta"><span>${have} / ${list.length} cards</span><span class="fc-xp" aria-hidden="true"><i style="width:${(have / list.length * 100).toFixed(1)}%"></i></span><span>${state.won ? 'Won' : `${eventDone(id)} / 3 objectives`}</span></div></section>
       <p class="fc-event-label">Objectives</p>
       <ol class="fc-objectives">${goals}</ol>
       <section class="fc-challenge${ready && !state.won ? ' is-ready' : ''}${state.won ? ' is-won' : ''}"><div class="fc-challenge-card">${headCard}</div>
-        <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${challenge}</div></section>
+        <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${twistHTML(id)}${challenge}</div></section>
       <div class="fc-event-actions">
         <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Draft · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
         <p class="fc-note">A draft holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Every tenth draft without one of the event's featured players gives you one. Event cards can also turn up in Premium and Legend packs.</p></div>
@@ -1628,7 +1698,10 @@
       viewEl.classList.remove('is-entering');
       if (!same && !reduced()) { void viewEl.offsetWidth; viewEl.classList.add('is-entering'); }
       if (same) viewEl.querySelectorAll('.fc-chips, .fc-draft-rail').forEach(row => { rows[chipRowKey(row)] = [row.scrollLeft, row.scrollTop]; });
+      // Scenes still on screen keep running instead of starting over.
+      const scenes = new Map([...viewEl.querySelectorAll('.fc-scene[data-scene]')].map(el => [el.dataset.scene, el]));
       viewEl.innerHTML = rewardBar() + renderers[view]();
+      viewEl.querySelectorAll('.fc-scene[data-scene]').forEach(el => { const old = scenes.get(el.dataset.scene); if (old) el.replaceWith(old); });
       viewEl.dataset.view = view;
       viewEl.setAttribute('aria-labelledby', 'fc-tab-' + view);
       viewEl.scrollTop = scroll;
@@ -1846,7 +1919,7 @@
   const setBar = on => $('overlay').classList.toggle('fc-overlay-bar', on);
   function stageText(context, opponent) {
     if (context.mode === 'cup' && save.cup) return `${L.cups[save.cup.id].name}${save.cup.era ? ' ' + L.eraLabel(save.cup.era) : ''} · ${L.cupStages[save.cup.round]}${context.knockout ? ' · a draw goes to penalties' : ''}`;
-    if (context.mode === 'event') return `${L.eventById[context.event].name} challenge`;
+    if (context.mode === 'event') return `${L.eventById[context.event].name} challenge · ${L.twists[context.event].tag}`;
     return opponent.kind === 'classic' ? 'Classic match' : '';
   }
   function kickOff(opponent, context = { mode: 'friendly' }) {
@@ -1856,10 +1929,15 @@
     liveEl.querySelector('.fc-bug-team .fc-side').textContent = squadName();
     const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[difficulty] || 0 };
     const kits = { home: myKit(), away: teamKit(opponent) };
+    // An event challenge starts the way its twist says: a later minute, a
+    // score already up, golden goal, or straight to penalties.
+    const twist = context.mode === 'event' ? L.twists[context.event] : null, start = twist ? twist.start : {};
+    if (start.knockout) context.knockout = true;
+    const match = L.createMatch(mine, theirs, start);
     live = {
-      opponent, context, ids: save.xi.slice(), difficulty, match: L.createMatch(mine, theirs), rng: Math.random, clock: 0, speed: matchSpeed,
-      phase: 'flow', paused: false, done: false, shown: [0, 0], possession: 'home', carrier: null, ball: { u: .5, v: .5 },
-      path: null, push: { home: 0, away: 0 }, flash: null, half: false, time: 0, wait: 0, then: null, frame: 0, last: 0,
+      opponent, context, ids: save.xi.slice(), difficulty, match, rng: Math.random, clock: match.minute, speed: matchSpeed, twist,
+      phase: 'flow', paused: false, done: false, shown: [...match.score], possession: 'home', carrier: null, ball: { u: .5, v: .5 },
+      path: null, push: { home: 0, away: 0 }, flash: null, half: match.minute >= 45, time: 0, wait: 0, then: null, frame: 0, last: 0,
       kits, colours: matchColours(kits.home, kits.away), trail: [], confetti: [], shootout: null
     };
     picker = detail = null;
@@ -1882,11 +1960,13 @@
     updateScore();
     updateClock();
     updateLiveButtons();
-    setCommentary(`Kick-off against ${opponent.name}.`);
+    setCommentary(twist ? `${twist.startText}. ${twist.goalText}.` : `Kick-off against ${opponent.name}.`);
+    if (twist && !start.pens) live.flash = { text: twist.setup === 'full' ? 'CHALLENGE' : twist.short.toUpperCase(), side: null, t: 2.8, sub: twist.goalText };
     render('ment-0');
-    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}`);
+    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}${twist ? ` ${twist.startText}. ${twist.goalText}.` : ''}`);
     live.last = performance.now();
     live.frame = requestAnimationFrame(tick);
+    if (start.pens) finish();
   }
   function startPlay(side) {
     live.ball = { u: .5, v: .5 };
@@ -1979,7 +2059,7 @@
       live.shown[event.side === 'home' ? 0 : 1]++;
       updateScore();
       renderTimeline(event.minute);
-      live.flash = { text: 'GOAL', side: event.side, t: 1.8, sub: live.match[event.side].lineup[event.player].name };
+      live.flash = { text: live.match.golden ? 'GOLDEN GOAL' : 'GOAL', side: event.side, t: 1.8, sub: live.match[event.side].lineup[event.player].name };
       if (event.side === 'home') burst('home');
       OGAudio.play(event.side === 'home' ? 'success' : 'failure');
       ui.announce(`${event.minute} minutes. ${event.text} ${scoreText()}.`);
@@ -2106,7 +2186,7 @@
     $('fc-shoot-controls').hidden = false;
     updateClock();
     OGAudio.play('flip');
-    promptKick(`Full time ${live.match.score[0]}–${live.match.score[1]}. `);
+    promptKick(live.twist?.start.pens ? 'Straight to penalties. ' : `${live.match.golden ? 'No golden goal' : 'Full time'} ${live.match.score[0]}–${live.match.score[1]}. `);
     $('fc-shoot-group').querySelector('[data-value="-1"]').focus({ preventScroll: true });
     if (!live.frame && !live.paused) { live.last = performance.now(); live.frame = requestAnimationFrame(tick); }
   }
@@ -2262,7 +2342,12 @@
       rewardQueue.push({ pack: 'premium', filter });
       notes.push(`${packTitle(filter)} Premium pack`);
     }
-    if (context.mode === 'event' && outcome === 'win') notes.push(...winEvent(context.event));
+    const summary = L.matchSummary(live.match, { mode: context.mode, kind: opponent.kind, difficulty: live.difficulty, shootout });
+    if (context.mode === 'event' && live.twist.setup !== 'full') notes.push(`Twist: ${live.twist.startText[0].toLowerCase()}${live.twist.startText.slice(1)}`);
+    if (context.mode === 'event' && outcome === 'win') {
+      if (L.twistMet(context.event, summary, pens)) notes.push(...winEvent(context.event));
+      else notes.push(`Challenge still open: you needed to ${live.twist.goalText[0].toLowerCase()}${live.twist.goalText.slice(1)}`);
+    }
     let placing = null;
     if (context.mode === 'cup' && save.cup) {
       const cup = save.cup, info = L.cups[cup.id];
@@ -2279,7 +2364,6 @@
         notes.push({ champion: `Champions! +${prize} coins and a ${L.packs[info.pack].name} pack`, final: `Runners-up: +${prize} coins`, semi: `Out in the semi-final: +${prize} coins`, group: 'Out in the group stage' }[placing]);
       } else notes.push(`Next: ${L.cupStages[cup.round]}`);
     }
-    const summary = L.matchSummary(live.match, { mode: context.mode, kind: opponent.kind, difficulty: live.difficulty, shootout });
     if (summary.hatTrick) save.tally.hat++;
     notes.push(...noteProgress(summary));
     if (placing) notes.push(...noteProgress({ type: 'cup', placing }));
@@ -2418,7 +2502,7 @@
     if (sub) {
       ctx.font = `700 ${Math.max(11, size * .3)}px "Trebuchet MS", "Segoe UI", sans-serif`;
       ctx.fillStyle = '#f3e7c4';
-      ctx.fillText(sub, w / 2, h / 2 + size * .55);
+      ctx.fillText(sub, w / 2, h / 2 + size * .55, w * .94);
     }
     ctx.textAlign = 'start';
   }
@@ -2840,8 +2924,8 @@
     'pack-source': el => { packSource = el.dataset.value; render(`pack-source-${packSource}`); },
     'team-era': el => { teamFilter.era = el.dataset.value; render(); },
     club: el => { teamFilter.club = el.dataset.value; render(); },
-    'pack-event': el => { packEvent = el.dataset.value; render(); },
-    'pack-event-group': el => { packEvent = L.events.find(event => event.group === el.dataset.value).id; render(); },
+    'pack-event': el => { if (packEvent !== el.dataset.value) arriving = true; packEvent = el.dataset.value; render(); },
+    'pack-event-group': el => { packEvent = L.events.find(event => event.group === el.dataset.value).id; arriving = true; render(); },
     'open-event': el => buyEventPack(packEvent, null, Number(el.dataset.value) || 1),
     'draft-info': () => { draftInfo = !draftInfo; render('draft-info'); },
     'draft-more': () => { const head = $('fc-draft-cards'); head?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); head?.focus({ preventScroll: true }); },
