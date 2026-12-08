@@ -263,6 +263,13 @@
     y2k: '<path fill-rule="evenodd" d="M2 2h16.4L22 5.6V22H2zm4.2 0v6.4h9.6V2zm7.8 1.2h-2.4v3.6H14zM5.2 12.4v7.6h13.6v-7.6z"/><path d="M7 14.6h10M7 17.4h7" stroke="currentColor" stroke-opacity=".6" stroke-width="1.1"/>',
     thennow: '<path d="M4.6 1.4h14.8v2.2H4.6zM4.6 20.4h14.8v2.2H4.6z"/><path d="M6.4 3.6h11.2c0 4-2.4 6.2-4.4 8.4 2 2.2 4.4 4.4 4.4 8.4H6.4c0-4 2.4-6.2 4.4-8.4-2-2.2-4.4-4.4-4.4-8.4z" fill-opacity=".3"/><path d="M8.4 6.2h7.2c-.6 1.8-2 3-3.6 4.2-1.6-1.2-3-2.4-3.6-4.2zM12 15.2c2 1 3.8 2.4 4.2 5.2H7.8c.4-2.8 2.2-4.2 4.2-5.2z"/>'
   });
+  // The Super events: an infinity loop over a crown, a lightning bolt between
+  // two peaks, and a shield with a keyhole star.
+  Object.assign(eventPaths, {
+    immortals: '<path d="M3 9.6 6.2 12l2.6-4.4L12 11l3.2-3.4L17.8 12 21 9.6 19.6 16H4.4z"/><path d="M4.4 17.4h15.2v2H4.4z" fill-opacity=".7"/><path d="M8.6 4.2c-1.4 0-2.4.9-2.4 1.9s1 1.9 2.4 1.9c1.6 0 2.4-1.9 3.4-1.9s1.8 1.9 3.4 1.9c1.4 0 2.4-.9 2.4-1.9s-1-1.9-2.4-1.9c-1.6 0-2.4 1.9-3.4 1.9s-1.8-1.9-3.4-1.9z" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+    titans: '<path d="M1 21 7.4 8.6l3.4 6.2L8.8 21z" fill-opacity=".55"/><path d="M23 21 16.6 8.6l-3.4 6.2 2 6.2z" fill-opacity=".55"/><path d="M13.6 1.6 7.8 12.8h3.6L9.8 22.4l6.6-12.6h-3.8z"/>',
+    guardians: '<path d="M12 1.6 20.6 5v6.4c0 5.4-3.6 9.6-8.6 11-5-1.4-8.6-5.6-8.6-11V5z"/><path d="m12 6.6 1.4 3 3.2.3-2.4 2.2.7 3.2-2.9-1.7-2.9 1.7.7-3.2-2.4-2.2 3.2-.3z" fill="#ffffff" fill-opacity=".6"/>'
+  });
   const eventIcon = (id, extra = '') => `<svg class="fc-event-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${eventPaths[id]}</svg>`;
   // Play-style icons: original line drawings on a 24 by 24 grid.
   const stylePaths = {
@@ -338,10 +345,18 @@
     scotland: ['#3a63d8', '#0a1430', '#e8eeff', 'stripes'], poland: ['#dc143c', '#2a0710', '#ffe4ea', 'holo'], yugoslavia: ['#2a5fbf', '#0a1430', '#ffd5d9', 'stripes'],
     soviet: ['#c1121f', '#0d1b2a', '#ffd166', 'carbon'], czech: ['#2b5aa8', '#0a1328', '#f3f6ff', 'metal'], fifties: ['#bfc5cc', '#15181c', '#f4f6f8', 'glow'],
     sixties: ['#e63946', '#14213d', '#f1faee', 'stripes'], seventies: ['#f4a259', '#3d1f0a', '#ffe8c7', 'glow'], mixtape: ['#e879f9', '#1e0a26', '#fdf4ff', 'carbon'],
-    y2k: ['#22d3ee', '#0f0a24', '#c4b5fd', 'holo'], thennow: ['#818cf8', '#0f0c29', '#e0e7ff', 'sparkle']
+    y2k: ['#22d3ee', '#0f0a24', '#c4b5fd', 'holo'], thennow: ['#818cf8', '#0f0c29', '#e0e7ff', 'sparkle'],
+    // Super events: Cosmic cards, in deep space colours.
+    immortals: ['#ffcf5a', '#16061f', '#fff3c4', 'cosmic'], titans: ['#4fe3ff', '#040a26', '#dffaff', 'cosmic'], guardians: ['#b48cff', '#0c0622', '#efe6ff', 'cosmic']
   };
   // Events are shown in these groups, in this order.
-  const eventGroups = ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
+  const eventGroups = ['Super', 'Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials'];
+  // Super cards come only from Super challenges, so drafts leave them out.
+  const draftGroups = eventGroups.filter(group => group !== 'Super');
+  const isSuper = id => Boolean(L.eventById[id].super);
+  // Super objectives pay coins, not cards; each round won pays its Cosmic
+  // card and these coins.
+  const superObjectiveCoins = 2000, superRoundCoins = [2500, 5000, 10000];
   const eventStyle = id => { const [main, dark, light] = eventLooks[id]; return `--sp1:${main};--sp2:${dark};--e1:${main};--e2:${dark};--e3:${light}`; };
   const finishClass = id => eventLooks[id][3] ? ` palette finish-${eventLooks[id][3]}` : '';
   // ---- Event scenes ----
@@ -362,10 +377,11 @@
     kids: 'bubbles', derby: 'streamers', oneclub: 'icons', speed: 'speed', magic: 'sparkle', power: 'lightning', globetrotters: 'clouds', freekick: 'pulse', magicians: 'stars',
     tricksters: 'icons', aerial: 'clouds', snipers: 'pulse', poachers: 'icons', clutch: 'lightning', enforcers: 'embers', crossers: 'clouds', penalties: 'spotlights', ballwinners: 'rain',
     leaders: 'rays', sweepers: 'pulse', boxtobox: 'speed', readers: 'chalk', evergreens: 'leaves', giantkillers: 'lightning',
+    immortals: 'nebula', titans: 'nebula', guardians: 'nebula',
     worldcup: 'fireworks', europe: 'stars', brasileirao: 'confetti', beyond: 'aurora', premier: 'spotlights', laliga: 'rays', seriea: 'flares', bundesliga: 'speed', ligue1: 'sparkle', eredivisie: 'waves'
   };
   const sceneBits = { confetti: 18, streamers: 10, snow: 22, embers: 16, rays: 0, stars: 22, rain: 18, grid: 0, speed: 9, bubbles: 12, spotlights: 3, aurora: 3, pulse: 4, waves: 3,
-    flares: 6, film: 3, disco: 12, digits: 9, leaves: 10, icons: 7, sparkle: 10, chalk: 0, lightning: 2, fireworks: 5, clouds: 4, scan: 0, pop: 6, eq: 14 };
+    flares: 6, film: 3, disco: 12, digits: 9, leaves: 10, icons: 7, sparkle: 10, chalk: 0, lightning: 2, fireworks: 5, clouds: 4, scan: 0, pop: 6, eq: 14, nebula: 26 };
   const sceneCache = {};
   function scene(id, place) {
     const type = sceneOf[id];
@@ -452,10 +468,10 @@
   function cardFace(card, extra = '') {
     const kit = L.kitOf(card), [, k1, k2] = kit.split(' ');
     const special = card.special ? ` special special-${card.special}${finishClass(card.special)}` : '', styles = L.stylesOf(card);
-    const crowned = card.special || ['legend', 'mythic', 'galactic'].includes(card.rarity);
+    const crowned = card.special || ['legend', 'mythic', 'galactic', 'cosmic'].includes(card.rarity);
     return `<span class="fc-card era-${card.era} rarity-${card.rarity}${special}${crowned ? ' is-crowned' : ''} ${extra}" style="--kit:#${k1};--kit2:#${k2}${card.special ? ';' + eventStyle(card.special) : ''}" aria-hidden="true">
       <span class="fc-card-frame"><span class="fc-card-face">
-      <span class="fc-card-pattern"></span>${backdrop(card)}${card.rarity === 'galactic' ? '<span class="fc-card-stars"></span>' : ''}<span class="fc-card-glow"></span>
+      <span class="fc-card-pattern"></span>${backdrop(card)}${card.rarity === 'galactic' ? '<span class="fc-card-stars"></span>' : card.rarity === 'cosmic' ? '<span class="fc-card-nebula"></span><span class="fc-card-stars"></span>' : ''}<span class="fc-card-glow"></span>
       ${playerFigure(card, kit)}
       <span class="fc-card-side"><span class="fc-card-ovr${card.ovr >= 100 ? ' is-3' : ''}">${card.ovr}</span><span class="fc-card-pos">${card.pos}</span></span>
       <span class="fc-card-plate">${card.special ? `<span class="fc-card-ribbon">${eventIcon(card.special)}${esc(L.eventById[card.special].short || L.eventById[card.special].name)}</span>` : ''}<span class="fc-card-name" style="--nl:${Math.max(card.name.length, 7)}">${esc(card.name)}</span>
@@ -550,6 +566,8 @@
       const state = raw.events?.[event.id];
       if (!state || typeof state !== 'object') continue;
       events[event.id] = { p: event.objectives.map((objective, i) => Math.min(objective.goal, count(state.p?.[i]))), won: state.won === true };
+      // A Super event keeps the rounds won (0 to 3); it is won after all three.
+      if (event.super) { events[event.id].r = Math.min(3, count(state.r)); events[event.id].won = events[event.id].r >= 3; }
     }
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
     // Drafts since each event last gave a featured player (added with event
@@ -1034,7 +1052,9 @@
       </div>
     </div>`;
   }
-  const eventState = id => save.events[id] || { p: [0, 0, 0], won: false };
+  const eventState = id => save.events[id] || { p: [0, 0, 0], won: false, ...(isSuper(id) ? { r: 0 } : {}) };
+  // A Super challenge's round to play next (0 to 2), or 3 once all are won.
+  const superRound = id => Math.min(3, eventState(id).r || 0);
   // Opening an event starts at its top; going back returns to the same place in the list.
   let eventScroll = 0;
   // An event page or draft that has just opened plays its entrance once;
@@ -1050,7 +1070,8 @@
   }
   const eventHave = id => L.eventCards[id].filter(card => owned.has(card.id)).length;
   const eventDone = id => { const event = L.eventById[id], state = eventState(id); return event.objectives.filter((objective, i) => state.p[i] >= objective.goal).length; };
-  const eventSteps = id => { const event = L.eventById[id], state = eventState(id); return event.objectives.map((objective, i) => `<i class="${state.p[i] >= objective.goal ? 'on' : ''}"></i>`).join('') + `<i class="is-final ${state.won ? 'on' : ''}"></i>`; };
+  const eventSteps = id => { const event = L.eventById[id], state = eventState(id); return event.objectives.map((objective, i) => `<i class="${state.p[i] >= objective.goal ? 'on' : ''}"></i>`).join('')
+    + (event.super ? [0, 1, 2].map(round => `<i class="is-final ${superRound(id) > round ? 'on' : ''}"></i>`).join('') : `<i class="is-final ${state.won ? 'on' : ''}"></i>`); };
   // The event to show first: a challenge that is ready, then the one furthest
   // along, then one that changes each day.
   function featuredEvent() {
@@ -1058,6 +1079,9 @@
     if (!open.length) return null;
     const ready = open.find(event => L.eventReady(save.events, event.id));
     if (ready) return ready;
+    // Super events are featured only once their challenge is ready.
+    open.splice(0, open.length, ...open.filter(event => !event.super));
+    if (!open.length) return null;
     const started = open.filter(event => eventDone(event.id) > 0 || eventState(event.id).p.some(value => value > 0));
     if (started.length) return started.sort((a, b) => eventDone(b.id) - eventDone(a.id) || eventHave(b.id) - eventHave(a.id))[0];
     return open[Math.floor(Date.now() / 864e5) % open.length];
@@ -1066,18 +1090,21 @@
     if (eventOpen) return eventDetail(eventOpen, rating);
     const tile = event => {
       const state = eventState(event.id), done = eventDone(event.id), ready = !state.won && L.eventReady(save.events, event.id);
-      const have = eventHave(event.id), total = L.eventCards[event.id].length;
-      return `<button type="button" class="fc-event-tile special-${event.id}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? ', challenge ready' : ''}, ${have} of ${total} cards, challenge: ${esc(L.twists[event.id].tag)}">
+      const have = eventHave(event.id), total = L.eventCards[event.id].length, round = superRound(event.id);
+      // A Super tile names its rounds instead of one twist, and its top card.
+      const tag = event.super ? '3 rounds · Hard' : L.twists[event.id].tag, setup = event.super ? 'super' : L.twists[event.id].setup;
+      const status = state.won ? 'Won' : ready ? (event.super ? `Round ${round + 1}` : 'Ready') : `${done}/3`;
+      return `<button type="button" class="fc-event-tile special-${event.id}${event.super ? ' is-super' : ''}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}${event.super ? ', Super event' : ''}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? (event.super ? `, round ${round + 1} of 3 ready` : ', challenge ready') : ''}, ${have} of ${total} cards, challenge: ${event.super ? 'three rounds on Hard' : esc(tag)}">
         ${scene(event.id, 'tile')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(event.id)}</span>
-        <span class="fc-event-top" aria-hidden="true"><span class="fc-event-emblem">${eventIcon(event.id)}</span><span class="fc-event-boost">+${event.boost}</span></span>
-        <span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-event-blurb">${esc(event.blurb)}</span><span class="fc-event-twist twist-${L.twists[event.id].setup}">${esc(L.twists[event.id].tag)}</span></span>
+        <span class="fc-event-top" aria-hidden="true"><span class="fc-event-emblem">${eventIcon(event.id)}</span><span class="fc-event-boost">${event.super ? `${L.rarityInfo.cosmic.gem} ${L.eventCards[event.id][0].ovr}` : `+${event.boost}`}</span></span>
+        <span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-event-blurb">${esc(event.blurb)}</span><span class="fc-event-twist twist-${setup}">${esc(tag)}</span></span>
         <span class="fc-steps" aria-hidden="true">${eventSteps(event.id)}</span>
-        <span class="fc-event-foot" aria-hidden="true"><span class="fc-event-count">${have}/${total}<small> cards</small></span><span class="fc-event-state">${state.won ? 'Won' : ready ? 'Ready' : `${done}/3`}</span></span></button>`;
+        <span class="fc-event-foot" aria-hidden="true"><span class="fc-event-count">${have}/${total}<small> cards</small></span><span class="fc-event-state">${status}</span></span></button>`;
     };
     const won = L.events.filter(event => eventState(event.id).won).length, cards = L.specials.filter(card => owned.has(card.id)).length;
     const readyCount = L.events.filter(event => !eventState(event.id).won && L.eventReady(save.events, event.id)).length;
     const hero = `<section class="fc-events-hero"><div class="fc-events-title"><p class="fc-kicker">Special events</p><h3>${L.events.length} events · ${L.specials.length} cards</h3>
-      <p class="fc-play-note">${L.events.length} special events with ${L.specials.length} boosted cards in their own designs, rated up to ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge.</p></div>
+      <p class="fc-play-note">${L.events.length} special events with ${L.specials.length} boosted cards in their own designs, rated up to ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge. The ${L.superEvents.length} Super events are the hardest: three rounds on Hard for Cosmic cards up to ${L.maxOvr}.</p></div>
       <dl class="fc-events-stats"><div><dt>Won</dt><dd>${won}<small>/${L.events.length}</small></dd></div><div><dt>Event cards</dt><dd>${cards}<small>/${L.specials.length}</small></dd></div><div class="${readyCount ? 'is-ready' : ''}"><dt>Ready</dt><dd>${readyCount}</dd></div></dl></section>`;
     const pick = featuredEvent();
     const feature = pick ? (() => {
@@ -1085,14 +1112,14 @@
       const tag = ready ? 'Challenge ready' : done || eventState(pick.id).p.some(value => value > 0) ? 'Keep going' : 'Event of the day';
       return `<button type="button" class="fc-event-feature special-${pick.id}${ready ? ' is-ready' : ''}" style="${eventStyle(pick.id)}" data-action="event-feature" data-value="${pick.id}" data-key="feature-${pick.id}" aria-label="${tag}: ${esc(pick.name)}, ${done} of 3 objectives, ${eventHave(pick.id)} of ${L.eventCards[pick.id].length} cards">
         ${scene(pick.id, 'feature')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(pick.id)}</span><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(pick.id)}</span>
-        <span class="fc-feature-text" aria-hidden="true"><small>${tag}</small><b>${esc(pick.name)}</b><span>${esc(pick.blurb)}</span><span class="fc-event-twist twist-${L.twists[pick.id].setup}">${esc(L.twists[pick.id].line)}</span><span class="fc-steps">${eventSteps(pick.id)}</span></span>
+        <span class="fc-feature-text" aria-hidden="true"><small>${tag}</small><b>${esc(pick.name)}</b><span>${esc(pick.blurb)}</span><span class="fc-event-twist twist-${pick.super ? 'super' : L.twists[pick.id].setup}">${esc(pick.super ? `Round ${superRound(pick.id) + 1} of 3 · ${L.twistOf(pick.id, superRound(pick.id)).line}` : L.twists[pick.id].line)}</span><span class="fc-steps">${eventSteps(pick.id)}</span></span>
         <span class="fc-feature-go" aria-hidden="true">${ready ? 'Play' : 'Open'} ›</span></button>`;
     })() : '';
     const jump = `<div class="fc-chips fc-event-jump" role="group" aria-label="Jump to a group of events">${eventGroups.map(group => {
       const list = L.events.filter(event => event.group === group), groupWon = list.filter(event => eventState(event.id).won).length;
       return `<button type="button" class="fc-chip" data-action="event-jump" data-value="${esc(group)}" data-key="event-jump-${esc(group)}">${esc(group)}<small>${groupWon}/${list.length}</small></button>`; }).join('')}</div>`;
     const sections = eventGroups.map(group => { const list = L.events.filter(event => event.group === group), groupWon = list.filter(event => eventState(event.id).won).length;
-      return `<div class="fc-events-group" data-group="${esc(group)}"><p class="fc-album-sub" tabindex="-1">${group}</p><span>${groupWon} of ${list.length} won</span></div><div class="fc-events">${list.map(tile).join('')}</div>`; }).join('');
+      return `<div class="fc-events-group${group === 'Super' ? ' is-super' : ''}" data-group="${esc(group)}"><p class="fc-album-sub" tabindex="-1">${group}</p><span>${group === 'Super' ? `Cosmic cards up to ${L.maxOvr} · ` : ''}${groupWon} of ${list.length} won</span></div><div class="fc-events${group === 'Super' ? ' is-super' : ''}">${list.map(tile).join('')}</div>`; }).join('');
     return `${hero}${feature}${jump}${sections}`;
   }
   // The Packs tab's event drafts: a rail of the group's events, the chosen
@@ -1102,7 +1129,7 @@
   function eventPacksView() {
     const id = packEvent, event = L.eventById[id], list = L.eventCards[id], cost = event.packCost, head = list[0];
     const hot = featuredEvent()?.id, have = eventHave(id), missing = list.slice(1).filter(card => !owned.has(card.id)).length;
-    const groups = eventGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
+    const groups = draftGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
     const rail = L.events.filter(item => item.group === event.group).map(item => {
       const got = eventHave(item.id), total = L.eventCards[item.id].length, tag = item.id === hot ? 'Hot' : got === total ? 'Complete' : `${got}/${total}`;
       return `<button type="button" class="fc-draft-tab special-${item.id}${item.id === hot ? ' is-hot' : ''}" style="${eventStyle(item.id)}" data-action="pack-event" data-value="${item.id}" data-key="pack-event-${item.id}" aria-pressed="${item.id === id}" aria-label="${esc(item.name)}: ${got} of ${total} cards${item.id === hot ? ', featured event' : ''}">
@@ -1161,22 +1188,62 @@
   };
   const twistIcon = name => `<svg class="fc-twist-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${twistIcons[name]}</svg>`;
   const scoreWrap = text => text.replace(/\d+–\d+/g, score => `<span class="nw">${score}</span>`);
-  function twistHTML(id) {
+  function twistHTML(id, given) {
     // A goal that names a kind of player counts who fits; a goal of one kind
     // (a header, a free kick) names the play styles that help it.
-    const twist = L.twists[id], count = test => lineup().filter(card => card && test(card)).length;
+    const twist = given || L.twists[id], count = test => lineup().filter(card => card && test(card)).length;
     const fit = twist.fits ? count(twist.fits) : null, aid = twist.aids ? count(twist.aids) : null;
     const hint = fit != null ? `<em class="${fit ? '' : 'is-none'}">${fit} of your XI ${fit === 1 ? 'fits' : 'fit'}</em>`
       : aid != null ? `<em class="${aid ? '' : 'is-quiet'}">Helps: ${esc(twist.helps.join(', '))} · ${aid} in your XI</em>` : '';
     return `<div class="fc-twist twist-${twist.setup}"><span class="fc-twist-tag">${esc(twist.tag)}</span>
-      <p>${twistIcon('clock')}<span><small>Start</small>${scoreWrap(esc(twist.startText))}</span></p>
-      <p>${twistIcon('target')}<span><small>To win</small>${scoreWrap(esc(twist.goalText))}${hint}</span></p></div>`;
+      <p>${twistIcon('clock')}<span><small>Start</small><span>${scoreWrap(esc(twist.startText))}</span></span></p>
+      <p>${twistIcon('target')}<span><small>To win</small><span>${scoreWrap(esc(twist.goalText))}</span>${hint}</span></p></div>`;
+  }
+  function objectivesHTML(id) {
+    const event = L.eventById[id], state = eventState(id);
+    return event.objectives.map((objective, i) => { const value = state.p[i], done = value >= objective.goal;
+      return `<li class="${done ? 'is-done' : ''}"><span class="fc-obj-num" aria-hidden="true">${done ? '✓' : i + 1}</span><span class="fc-obj-main"><span>${esc(objective.text)}${done ? '<span class="sr-only"> (done)</span>' : ''}</span><span class="fc-xp" aria-hidden="true"><i style="width:${Math.min(100, value / objective.goal * 100).toFixed(0)}%"></i></span></span><small>${value}/${objective.goal}</small></li>`; }).join('');
+  }
+  // A Super event's page: its objectives, then its three rounds, each with
+  // its twist, how strong the side will be, and the Cosmic card it pays.
+  function superDetail(id, rating) {
+    const event = L.eventById[id], state = eventState(id), list = L.eventCards[id], head = list[0], ready = L.eventReady(save.events, id);
+    const round = superRound(id), have = eventHave(id), playable = ready && !state.won;
+    const cardButton = (card, key) => `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="${key}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`;
+    const rounds = [0, 1, 2].map(r => {
+      const twist = L.twistOf(id, r), prize = L.superPrize(id, r), won = round > r, current = !state.won && round === r;
+      const side = rating.complete ? L.superTarget(id, r, rating.ovr) : L.superFloor[r];
+      const status = won ? 'Won' : current ? (playable ? 'Next' : 'Locked') : 'Later';
+      return `<li class="fc-round${won ? ' is-won' : ''}${current ? ' is-current' : ''}">
+        <div class="fc-round-card">${owned.has(prize.id) ? cardButton(prize, `round-card-${r}`) : missingEventCard(prize, id, `Round ${r + 1}`, false)}</div>
+        <div class="fc-round-side"><p class="fc-round-title"><b>Round ${r + 1}</b><span class="fc-round-state">${status}</span></p>${twistHTML(id, twist)}
+          <p class="fc-round-meta"><span>Their XI <b>${rating.complete ? '≈' : '≥'} ${side}</b></span><span>Prize <b>${esc(prize.name)} ${prize.ovr}</b></span></p></div></li>`;
+    }).join('');
+    const next = L.superPrize(id, Math.min(2, round));
+    const action = state.won ? `<p class="fc-challenge-text">All three rounds won. ${esc(head.name)} ${head.ovr} is yours.</p>`
+      : `<button type="button" class="primary fc-challenge-go" data-action="event-play" data-value="${id}" data-key="event-play" ${playable ? '' : 'disabled'}>${playable ? '' : '🔒 '}Round ${round + 1} of 3: ${esc(event.name)} XI · win ${esc(next.name)} ${next.ovr}</button>
+        <p class="fc-note">${playable ? 'Every round is played on Hard against a side built from the strongest cards in the game. Lose, and you can play the round again.' : 'Complete all three objectives to unlock the rounds. Every round is played on Hard.'}</p>`;
+    const cards = list.map(card => owned.has(card.id) ? cardButton(card, `card-${card.id}`) : missingEventCard(card, id, `Round ${3 - list.indexOf(card)}`)).join('');
+    return `<div class="fc-event is-super special-${id}${takeArrival()}" style="${eventStyle(id)}">
+      <section class="fc-event-head">${scene(id, 'head')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(id)}</span>
+        <div class="fc-event-head-top"><button type="button" data-action="event-back" data-key="event-back">← Events</button><span class="fc-event-boost">${L.rarityInfo.cosmic.gem} Cosmic · up to ${head.ovr}</span></div>
+        <div class="fc-event-head-main"><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(id)}</span><p><small>Super event</small><b>${esc(event.name)}</b><span>${esc(event.blurb)}</span></p></div>
+        <div class="fc-event-head-meta"><span>${have} / ${list.length} cards</span><span class="fc-xp" aria-hidden="true"><i style="width:${(have / list.length * 100).toFixed(1)}%"></i></span><span>${state.won ? 'Won' : ready ? `Round ${round + 1} of 3` : `${eventDone(id)} / 3 objectives`}</span></div></section>
+      <p class="fc-event-label">Objectives · each pays ${coinIcon}${superObjectiveCoins.toLocaleString('en')}</p>
+      <ol class="fc-objectives">${objectivesHTML(id)}</ol>
+      <p class="fc-event-label">Three rounds</p>
+      <ol class="fc-rounds">${rounds}</ol>
+      <div class="fc-super-go${playable ? ' is-ready' : ''}">${action}</div>
+      <p class="fc-event-label">${esc(event.name)} cards · ${have} / ${list.length}</p>
+      <p class="fc-note">Cosmic cards come only from these rounds: no pack, draft, or market has them.</p>
+      <div class="fc-card-grid">${cards}</div>
+    </div>`;
   }
   function eventDetail(id, rating) {
+    if (isSuper(id)) return superDetail(id, rating);
     const event = L.eventById[id], state = eventState(id), list = L.eventCards[id], head = list[0], ready = L.eventReady(save.events, id);
     const left = list.slice(1).filter(card => !owned.has(card.id)).length, have = eventHave(id);
-    const goals = event.objectives.map((objective, i) => { const value = state.p[i], done = value >= objective.goal;
-      return `<li class="${done ? 'is-done' : ''}"><span class="fc-obj-num" aria-hidden="true">${done ? '✓' : i + 1}</span><span class="fc-obj-main"><span>${esc(objective.text)}${done ? '<span class="sr-only"> (done)</span>' : ''}</span><span class="fc-xp" aria-hidden="true"><i style="width:${Math.min(100, value / objective.goal * 100).toFixed(0)}%"></i></span></span><small>${value}/${objective.goal}</small></li>`; }).join('');
+    const goals = objectivesHTML(id);
     const headCard = owned.has(head.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${head.id}" data-key="challenge-card" aria-label="${esc(cardLabel(head))}">${cardFace(head)}</button>`
       : missingEventCard(head, id, 'Challenge', false);
@@ -1292,7 +1359,7 @@
     if (card.special) {
       const event = L.eventById[card.special], base = L.byId[card.base];
       const prize = !L.tradeable(card);
-      actionsHTML = `<div class="fc-detail-actions"><p class="fc-note">${esc(event.name)} special: ${esc(base.club)} ${base.year} (${base.ovr}) +${event.boost}. ${have ? `Event cards cannot be dissolved or evolved${prize ? '.' : ', but they can be sold.'}` : prize ? `The prize for winning the ${esc(event.name)} challenge.` : `Earn it in the ${esc(event.name)} event, or buy it.`}</p>
+      actionsHTML = `<div class="fc-detail-actions"><p class="fc-note">${esc(event.name)} special: ${esc(base.club)} ${base.year} (${base.ovr}) +${card.ovr - base.ovr}. ${have ? `Event cards cannot be dissolved or evolved${prize ? '.' : ', but they can be sold.'}` : event.super ? `The prize for winning round ${3 - L.eventCards[event.id].indexOf(card)} of the ${esc(event.name)} Super event.` : prize ? `The prize for winning the ${esc(event.name)} challenge.` : `Earn it in the ${esc(event.name)} event, or buy it.`}</p>
         ${marketBlock(card, have)}
         <button type="button" data-action="event-go" data-value="${event.id}" data-key="event-go">Open ${esc(event.name)}</button>
         <div class="fc-evo"><p><b>Career</b></p>${careerPath(card)}</div></div>`;
@@ -1834,7 +1901,7 @@
       button.dataset.value = result.card.id;
       button.setAttribute('aria-label', `${cardLabel(result.card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}`);
     }
-    OGAudio.play(['legend', 'mythic', 'galactic'].includes(result.card.rarity) ? 'success' : 'flip');
+    OGAudio.play(['legend', 'mythic', 'galactic', 'cosmic'].includes(result.card.rarity) ? 'success' : 'flip');
     ui.announce(`${result.card.name}, ${result.card.ovr} ${result.card.pos}, ${L.rarityInfo[result.card.rarity].name}${result.isNew ? '' : ', duplicate'}.`);
     if (opening.revealed.size === opening.results.length) {
       const actions = $('fc-opening-actions'), refocus = actions?.contains(document.activeElement);
@@ -1853,7 +1920,7 @@
     });
     const best = opening.results[opening.results.length - 1];
     opening.results.forEach((_, i) => { if (!opening.revealed.has(i)) { opening.revealed.add(i); revealVisual(i); } });
-    OGAudio.play(['legend', 'mythic', 'galactic'].includes(best.card.rarity) ? 'success' : 'flip');
+    OGAudio.play(['legend', 'mythic', 'galactic', 'cosmic'].includes(best.card.rarity) ? 'success' : 'flip');
     ui.announce(opening.results.map(result => `${result.card.name} ${result.card.ovr}`).join(', ') + '.');
     const actions = $('fc-opening-actions');
     if (actions) { actions.innerHTML = openingSummary(); actions.querySelector('button')?.focus({ preventScroll: true }); }
@@ -1919,19 +1986,21 @@
   const setBar = on => $('overlay').classList.toggle('fc-overlay-bar', on);
   function stageText(context, opponent) {
     if (context.mode === 'cup' && save.cup) return `${L.cups[save.cup.id].name}${save.cup.era ? ' ' + L.eraLabel(save.cup.era) : ''} · ${L.cupStages[save.cup.round]}${context.knockout ? ' · a draw goes to penalties' : ''}`;
+    if (context.mode === 'event' && context.super) return `${L.eventById[context.event].name} · round ${context.round + 1} of 3 · Hard · ${L.twistOf(context.event, context.round).tag}`;
     if (context.mode === 'event') return `${L.eventById[context.event].name} challenge · ${L.twists[context.event].tag}`;
     return opponent.kind === 'classic' ? 'Classic match' : '';
   }
   function kickOff(opponent, context = { mode: 'friendly' }) {
     if (live) cancelAnimationFrame(live.frame);
-    const difficulty = context.mode === 'cup' && save.cup ? save.cup.difficulty : ui.difficulty;
+    // Super rounds are always played on Hard.
+    const difficulty = context.super ? 'hard' : context.mode === 'cup' && save.cup ? save.cup.difficulty : ui.difficulty;
     const mine = { name: squadName(), lineup: lineup(), formation: save.formation };
     liveEl.querySelector('.fc-bug-team .fc-side').textContent = squadName();
-    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: L.difficultyBoost[difficulty] || 0 };
+    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: (L.difficultyBoost[difficulty] || 0) + (opponent.lift || 0) };
     const kits = { home: myKit(), away: teamKit(opponent) };
     // An event challenge starts the way its twist says: a later minute, a
     // score already up, golden goal, or straight to penalties.
-    const twist = context.mode === 'event' ? L.twists[context.event] : null, start = twist ? twist.start : {};
+    const twist = context.mode === 'event' ? L.twistOf(context.event, context.round) : null, start = twist ? twist.start : {};
     if (start.knockout) context.knockout = true;
     const match = L.createMatch(mine, theirs, start);
     live = {
@@ -1961,7 +2030,8 @@
     updateClock();
     updateLiveButtons();
     setCommentary(twist ? `${twist.startText}. ${twist.goalText}.` : `Kick-off against ${opponent.name}.`);
-    if (twist && !start.pens) live.flash = { text: twist.setup === 'full' ? 'CHALLENGE' : twist.short.toUpperCase(), side: null, t: 2.8, sub: twist.goalText };
+    if (twist && !start.pens) live.flash = context.super ? { text: `ROUND ${context.round + 1}`, side: null, t: 2.8, sub: twist.setup === 'full' ? twist.goalText : `${twist.short} · ${twist.goalText}` }
+      : { text: twist.setup === 'full' ? 'CHALLENGE' : twist.short.toUpperCase(), side: null, t: 2.8, sub: twist.goalText };
     render('ment-0');
     ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}${twist ? ` ${twist.startText}. ${twist.goalText}.` : ''}`);
     live.last = performance.now();
@@ -2265,7 +2335,9 @@
   // Counts a summary towards every event; each finished objective pays a card.
   function noteProgress(summary) {
     return L.applyObjectives(save.events, summary).map(({ event, index }) => {
-      const info = L.eventById[event], card = drawEventCard(event);
+      const info = L.eventById[event];
+      if (info.super) { save.coins += superObjectiveCoins; return `${info.name}: ${info.objectives[index].text} ✓ (+${superObjectiveCoins.toLocaleString('en')} coins)`; }
+      const card = drawEventCard(event);
       if (card) { addCard(card); rewardQueue.push({ title: `${info.name} objective`, cards: [card] }); } else save.coins += 300;
       return `${info.name}: ${info.objectives[index].text} ✓${card ? '' : ' (+300 coins)'}`;
     });
@@ -2278,6 +2350,17 @@
     const head = L.eventCards[id][0];
     if (!owned.has(head.id)) { addCard(head); rewardQueue.push({ title: `${info.name} challenge`, cards: [head] }); }
     return [`${info.name} complete: ${head.name} and +1,000 coins`];
+  }
+  // A Super round won pays its Cosmic card and coins; the third wins the event.
+  function winSuperRound(id, round) {
+    const info = L.eventById[id], state = save.events[id] ||= { p: [0, 0, 0], won: false, r: 0 };
+    if (state.won || (state.r || 0) !== round) return [];
+    state.r = round + 1;
+    state.won = state.r >= 3;
+    save.coins += superRoundCoins[round];
+    const prize = L.superPrize(id, round);
+    if (!owned.has(prize.id)) { addCard(prize); rewardQueue.push({ title: `${info.name} · round ${round + 1}`, cards: [prize] }); }
+    return [state.won ? `${info.name} complete: ${prize.name} ${prize.ovr} and +${superRoundCoins[round].toLocaleString('en')} coins` : `${info.name} round ${round + 1} won: ${prize.name} ${prize.ovr} and +${superRoundCoins[round].toLocaleString('en')} coins. Round ${round + 2} is next`];
   }
   // The club levels up only at full time; each new level pays out once.
   function levelUp() {
@@ -2345,8 +2428,9 @@
     const summary = L.matchSummary(live.match, { mode: context.mode, kind: opponent.kind, difficulty: live.difficulty, shootout });
     if (context.mode === 'event' && live.twist.setup !== 'full') notes.push(`Twist: ${live.twist.startText[0].toLowerCase()}${live.twist.startText.slice(1)}`);
     if (context.mode === 'event' && outcome === 'win') {
-      if (L.twistMet(context.event, summary, pens)) notes.push(...winEvent(context.event));
-      else notes.push(`Challenge still open: you needed to ${live.twist.goalText[0].toLowerCase()}${live.twist.goalText.slice(1)}`);
+      if (!L.twistMet(context.event, summary, pens, context.round)) notes.push(`${context.super ? `Round ${context.round + 1} still open` : 'Challenge still open'}: you needed to ${live.twist.goalText[0].toLowerCase()}${live.twist.goalText.slice(1)}`);
+      else if (context.super) notes.push(...winSuperRound(context.event, context.round));
+      else { summary.challenge = true; notes.push(...winEvent(context.event)); }
     }
     let placing = null;
     if (context.mode === 'cup' && save.cup) {
@@ -2366,7 +2450,7 @@
     }
     if (summary.hatTrick) save.tally.hat++;
     notes.push(...noteProgress(summary));
-    if (placing) notes.push(...noteProgress({ type: 'cup', placing }));
+    if (placing) notes.push(...noteProgress({ type: 'cup', placing, difficulty: live.difficulty }));
     notes.push(...levelUp());
     persist();
     updateStats();
@@ -2924,7 +3008,7 @@
     'pack-source': el => { packSource = el.dataset.value; render(`pack-source-${packSource}`); },
     'team-era': el => { teamFilter.era = el.dataset.value; render(); },
     club: el => { teamFilter.club = el.dataset.value; render(); },
-    'pack-event': el => { if (packEvent !== el.dataset.value) arriving = true; packEvent = el.dataset.value; render(); },
+    'pack-event': el => { if (isSuper(el.dataset.value)) return; if (packEvent !== el.dataset.value) arriving = true; packEvent = el.dataset.value; render(); },
     'pack-event-group': el => { packEvent = L.events.find(event => event.group === el.dataset.value).id; arriving = true; render(); },
     'open-event': el => buyEventPack(packEvent, null, Number(el.dataset.value) || 1),
     'draft-info': () => { draftInfo = !draftInfo; render('draft-info'); },
@@ -2971,8 +3055,11 @@
       head.querySelector('.fc-album-sub').focus({ preventScroll: true });
     },
     'event-go': el => { eventOpen = el.dataset.value; playMode = 'events'; setView('match'); },
-    'event-play': el => { const id = el.dataset.value, rating = myRating(); if (L.eventReady(save.events, id) && !save.events[id]?.won && rating.complete) kickOff(L.eventOpponent(id, rating.ovr, Math.random), { mode: 'event', event: id }); },
-    'event-pack': el => buyEventPack(el.dataset.value, 'match'),
+    'event-play': el => {
+      const id = el.dataset.value, rating = myRating(), round = isSuper(id) ? superRound(id) : 0;
+      if (L.eventReady(save.events, id) && !save.events[id]?.won && rating.complete) kickOff(L.eventOpponent(id, rating.ovr, Math.random, round), { mode: 'event', event: id, round, super: isSuper(id) });
+    },
+    'event-pack': el => { if (!isSuper(el.dataset.value)) buyEventPack(el.dataset.value, 'match'); },
     kick: el => kick(Number(el.dataset.value)),
     'auto-pens': autoPens,
     shuffle: () => { offerList = null; render('shuffle'); },

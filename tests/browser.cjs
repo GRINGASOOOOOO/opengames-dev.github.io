@@ -759,13 +759,14 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
-  assert.equal(await page.locator('.fc-event-tile').count(), 113);
+  assert.equal(await page.locator('.fc-event-tile').count(), 116);
+  assert.equal(await page.locator('.fc-event-tile.is-super').count(), 3, 'three Super events');
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.fc-event-tile .fc-event-icon')].filter(svg => !svg.querySelector('path, circle, rect') || svg.innerHTML.includes('undefined')).length), 0, 'every event has its own icon');
   // The event furthest along is featured; group chips jump down the list.
   assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot');
   await press(page, '[data-action="event-jump"][data-value="Clubs"]');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Clubs');
-  assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
+  assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Super', 'Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
   await press(page, '[data-action="event-open"][data-value="boot"]');
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
@@ -822,6 +823,52 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="tab"][data-value="lab"]');
   await press(page, '[data-action="lab-mode"][data-value="dissolve"]');
   assert.equal(await page.locator('[data-action="dissolve"][data-value^="ev-"]').count(), 0);
+  // Super events: three rounds on Hard, each paying a Cosmic card. Round 1 of
+  // Immortals starts at 1–1 with 20 minutes left and needs a win; round 2
+  // needs three goals, so a 2–0 win leaves it open.
+  await edit('save.coins = 1000; save.events.immortals = { p: [5, 1, 1], won: false, r: 0 };');
+  await page.reload();
+  await page.clock.runFor(40);
+  await page.evaluate(() => { window.fcScore = [2, 1]; FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [...window.fcScore]; return match; }; });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  assert.equal(await page.locator('[data-action="event-open"][data-value="immortals"] .fc-event-twist').textContent(), '3 rounds · Hard');
+  await press(page, '[data-action="event-open"][data-value="immortals"]');
+  assert.equal(await page.locator('.fc-round').count(), 3);
+  assert.equal(await page.locator('.fc-round.is-current').count(), 1);
+  assert.equal(await page.locator('[data-action="event-pack"]').count(), 0, 'Super events have no drafts');
+  const cruyff = await page.evaluate(() => FootballLogic.superPrize('immortals', 0).id);
+  await press(page, '[data-action="event-play"]');
+  assert.match(await page.locator('#fc-stage').textContent(), /^Immortals · round 1 of 3 · Hard · 1–1 at 70′$/);
+  assert.equal(await page.locator('#fc-score').textContent(), '1–1');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Immortals round 1 won: Cruyff 123 and \+2,500 coins\. Round 2 is next/);
+  cupClub = await club();
+  assert.equal(cupClub.events.immortals.r, 1);
+  assert.equal(cupClub.events.immortals.won, false);
+  assert(cupClub.owned.includes(cruyff));
+  assert(cupClub.coins >= 3500, 'the round pays 2,500 coins on top of the match');
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await page.evaluate(() => { window.fcScore = [2, 0]; });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  await press(page, '[data-action="event-open"][data-value="immortals"]');
+  assert.equal(await page.locator('.fc-round.is-won').count(), 1);
+  await press(page, '[data-action="event-play"]');
+  assert.match(await page.locator('#fc-stage').textContent(), /^Immortals · round 2 of 3 · Hard/);
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Round 2 still open: you needed to win with three goals or more/);
+  assert.equal((await club()).events.immortals.r, 1, 'a missed round can be played again');
+  await press(page, '#overlay-action');
+  await clearRewards();
+  // A Cosmic card cannot be sold, bought, dissolved, or evolved.
+  await press(page, '[data-action="tab"][data-value="album"]');
+  await press(page, '[data-key="cell-EV-immortals"]');
+  await press(page, `[data-key="card-${cruyff}"]`);
+  assert.match(await page.locator('.fc-detail-actions').textContent(), /Challenge prize: it cannot be bought or sold/);
+  assert.equal(await page.locator('.fc-detail-actions [data-action="sell"], .fc-detail-actions [data-action="dissolve"], .fc-detail-actions [data-action="evolve"]').count(), 0);
+  await page.keyboard.press('Escape');
   // Team packs and event packs in the Packs tab.
   await edit('save.coins = 6000;');
   await page.reload();
@@ -1020,7 +1067,7 @@ async function run(browser, label, touch = false) {
   await page.reload();
   await page.clock.runFor(40);
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 113, with their icons), event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 116, with their icons), Super event rounds on Hard with Cosmic prizes, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

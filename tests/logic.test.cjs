@@ -542,9 +542,11 @@ test('Football cups: eight sides, round-robin groups, semi-finals, a final, and 
 });
 
 test('Football events: special cards, objectives that count during play, and challenge sides', () => {
-  assert.equal(Football.events.length, 113);
-  assert.deepEqual([...new Set(Football.events.map(event => event.group))].sort(), ['Clubs', 'Eras', 'Leagues & Cups', 'Legends', 'Nations', 'Positions', 'Specials']);
-  assert.equal(new Set(Football.events.map(event => event.id)).size, 113, 'event ids are unique');
+  assert.equal(Football.events.length, 116);
+  assert.deepEqual([...new Set(Football.events.map(event => event.group))].sort(), ['Clubs', 'Eras', 'Leagues & Cups', 'Legends', 'Nations', 'Positions', 'Specials', 'Super']);
+  assert.equal(new Set(Football.events.map(event => event.id)).size, 116, 'event ids are unique');
+  const regular = Football.events.filter(event => !event.super);
+  assert.equal(regular.length, 113, 'three of them are Super events');
   // The first two waves never share a player; the third wave may bring one
   // back, but never puts one player in two of its own events. In the fourth
   // wave the GOATs pick alone, then nine events share out the rest. The
@@ -561,7 +563,7 @@ test('Football events: special cards, objectives that count during play, and cha
   const eras8 = ['mixtape', 'sixties', 'seventies', 'y2k', 'thennow'];
   const fourth = ['goats', ...fifth], tiers = [third, ['goats'], fifth, wave5, wave6, ['leaders'], ['evergreens'], wave7, ['fifties'], nations8, eras8];
   const people = {}, tierPeople = tiers.map(() => ({}));
-  for (const event of Football.events) {
+  for (const event of regular) {
     const list = Football.eventCards[event.id], top = tiers.some(ids => ids.includes(event.id));
     assert.equal(list.length, 12, event.id);
     assert(list[0].ovr >= 110, `${event.id}'s headline card reaches 110`);
@@ -572,8 +574,8 @@ test('Football events: special cards, objectives that count during play, and cha
       const base = Football.byId[card.base];
       assert.equal(card.special, event.id);
       assert.equal(card.id, `ev-${event.id}-${base.id}`);
-      assert.equal(card.ovr, Math.min(Football.maxOvr, base.ovr + event.boost));
-      assert(card.stats.every(value => value <= Football.maxOvr));
+      assert.equal(card.ovr, Math.min(Football.eventMax, base.ovr + event.boost));
+      assert(card.stats.every(value => value <= Football.eventMax));
       assert.equal(Football.person(card), Football.person(base));
       assert.equal(Football.byId[card.id], card);
       assert.equal(Football.evolutionOf(card), null, 'event cards do not evolve');
@@ -584,15 +586,18 @@ test('Football events: special cards, objectives that count during play, and cha
     assert(list.every(card => card.ovr <= list[0].ovr), 'no card beats the headline');
   }
   assert(!Football.cards.some(card => card.special), 'event cards never come from packs or album sets');
-  assert.equal(Football.specials.length, 1356);
+  assert.equal(Football.specials.length, 1365);
   assert(Football.specials.filter(card => card.rarity === 'mythic').length >= 400, 'most event cards are Mythic');
   assert(Football.specials.filter(card => card.rarity === 'galactic').length >= 320, 'every headline and the top tier are Galactic');
   assert(Football.specials.every(card => card.ovr >= 102), 'every event card is Mythic or better');
-  assert.equal(Football.maxOvr, 120);
-  assert.equal(Math.max(...Football.specials.map(card => card.ovr)), 120, 'the best cards reach the new maximum');
+  assert.equal(Football.maxOvr, 130);
+  assert.equal(Football.eventMax, 120);
+  assert.equal(Math.max(...Football.specials.filter(card => !Football.eventById[card.special].super).map(card => card.ovr)), 120, 'the best regular event cards reach 120');
+  assert.equal(Math.max(...Football.specials.map(card => card.ovr)), 130, 'Super cards reach the maximum');
   assert.deepEqual(Football.eventCards.fame.slice(0, 3).map(card => card.ovr), [120, 120, 120], 'Pelé, Maradona, and Messi reach 120');
   assert(Football.specials.filter(card => card.ovr >= 100 && card.ovr < 110).every(card => card.rarity === 'mythic'));
-  assert(Football.specials.filter(card => card.ovr >= 110).every(card => card.rarity === 'galactic'));
+  assert(Football.specials.filter(card => card.ovr >= 110 && card.ovr <= 120).every(card => card.rarity === 'galactic'));
+  assert(Football.specials.filter(card => card.ovr > 120).every(card => card.rarity === 'cosmic' && Football.eventById[card.special].super), 'only Super cards are Cosmic');
   assert([...third, ...fourth, ...wave5, ...wave6, 'leaders', 'evergreens', ...wave7, 'fifties', ...nations8, ...eras8].every(id => Football.eventCards[id].every(card => card.rarity === 'galactic')), 'every card from the third wave on is Galactic');
   assert(Football.cards.every(card => card.ovr < 100 && !['mythic', 'galactic'].includes(card.rarity)), 'base cards stay below 100');
   // Earlier event cards keep their ids as events grow, and headlines stay put.
@@ -824,7 +829,7 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
   // Drafts: a guaranteed draft gives a featured player (the three best after
   // the challenge card) you are missing, and draws as usual once all three are yours.
   assert.equal(Football.draftPity, 10);
-  for (const event of Football.events) {
+  for (const event of Football.events.filter(event => !event.super)) {
     const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1);
     assert.equal(featured.length, 3, event.id);
     assert(!featured.includes(Football.eventCards[event.id][0]), `${event.id}: the challenge card is never featured`);
@@ -1010,7 +1015,7 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   for (const event of Football.events) {
     const [head, ...rest] = Football.eventCards[event.id];
     assert.equal(Football.tradeable(head), false, event.id);
-    assert(rest.every(Football.tradeable));
+    assert(event.super ? !rest.some(Football.tradeable) : rest.every(Football.tradeable), event.id);
   }
   for (const card of Football.cards.concat(Football.packSpecials)) {
     const price = Football.marketPrice(card), cheapest = Football.listingPrice({ id: card.id, r: .8 }), dearest = Football.listingPrice({ id: card.id, r: 1.05 });
@@ -1133,7 +1138,7 @@ test('football club levels, summary, and achievements', () => {
 });
 
 test('Football event challenges each have their own twist: a start and a goal', () => {
-  const twists = Football.twists, ids = Football.events.map(event => event.id);
+  const twists = Football.twists, ids = Football.events.filter(event => !event.super).map(event => event.id);
   assert.deepEqual(Object.keys(twists).sort(), ids.slice().sort());
   // No two events share a twist, and every kind of start is used.
   const pairs = new Set(ids.map(id => `${twists[id].setup}|${twists[id].goalText}`));
@@ -1235,4 +1240,76 @@ test('Football event challenges each have their own twist: a start and a goal', 
     }
     assert(met > 0, `${id} was never met`);
   }
+});
+
+test('Football Super events: three rounds on Hard for Cosmic cards up to 130', () => {
+  const ids = Football.superEvents.map(event => event.id);
+  assert.deepEqual(ids, ['immortals', 'titans', 'guardians']);
+  assert.equal(Football.rarityInfo.cosmic.min, 121);
+  assert(Football.rarityInfo.cosmic.value > Football.rarityInfo.galactic.value && Football.essence.cosmic.dissolve > Football.essence.galactic.dissolve);
+  const prizes = { immortals: ['Cruyff', 'Maradona', 'Pelé'], titans: ['Mbappé', 'Cristiano Ronaldo', 'Messi'], guardians: ['Maldini', 'Beckenbauer', 'Yashin'] };
+  for (const event of Football.superEvents) {
+    assert(event.super && event.group === 'Super' && Football.eventById[event.id] === event);
+    assert.equal(event.objectives.length, 3);
+    // Three cards, one per round: 123, 126, then 130. The 130 is the headline.
+    const cards = [0, 1, 2].map(round => Football.superPrize(event.id, round));
+    assert.deepEqual(cards.map(card => card.name), prizes[event.id]);
+    assert.deepEqual(cards.map(card => card.ovr), [123, 126, 130]);
+    assert.equal(Football.eventCards[event.id][0], cards[2]);
+    for (const card of cards) {
+      const base = Football.byId[card.base];
+      assert.equal(card.rarity, 'cosmic');
+      assert.equal(card.special, event.id);
+      assert.equal(Football.person(card), Football.person(base));
+      assert(card.stats.every(value => value <= Football.maxOvr));
+      assert.equal(Football.tradeable(card), false, `${card.id} never trades`);
+      assert(!Football.packSpecials.includes(card), `${card.id} never comes from a pack`);
+    }
+    assert.deepEqual(Football.openEventPack(event.id, seeded(3)), [], 'Super events have no drafts');
+    // Every round has its own twist, and the rounds differ.
+    const rounds = Football.superRounds[event.id];
+    assert.equal(rounds.length, 3);
+    assert.equal(new Set(rounds.map(twist => twist.line)).size, 3, `${event.id} rounds differ`);
+    rounds.forEach((twist, round) => {
+      assert.equal(Football.twistOf(event.id, round), twist);
+      assert(Number.isInteger(twist.edge) && twist.edge >= -3, `${event.id} round ${round + 1} edge ${twist.edge}`);
+    });
+    // The side is never weaker than the club, and never below the round's floor.
+    for (const [round, myOvr] of [[0, 90], [1, 116], [2, 120], [2, 100]]) {
+      const side = Football.superOpponent(event.id, round, myOvr, seeded(round * 7 + myOvr));
+      assert.equal(side.lineup.length, 11);
+      assert(new Set(side.lineup.map(card => card.id)).size === 11, 'no card plays twice');
+      assert(side.lineup.includes(Football.superPrize(event.id, round)), `${event.id} round ${round + 1} fields its prize`);
+      assert(side.ovr >= Football.superTarget(event.id, round, myOvr), `${event.id} round ${round + 1} vs ${myOvr}: side ${side.ovr}`);
+      assert.equal(side.lift, side.ovr - Football.rate(side.lineup, side.formation).ovr, 'a side short of its target is lifted to it');
+      assert(Football.superTarget(event.id, round, myOvr) >= Math.max(Football.superFloor[round], myOvr));
+      assert.equal(Football.eventOpponent(event.id, myOvr, seeded(1), round).round, round);
+    }
+  }
+  assert(Football.superFloor.every((floor, i) => i === 0 || floor > Football.superFloor[i - 1]), 'floors climb');
+  // No pack, market listing, or regular event pack ever holds a Cosmic card.
+  const rng = seeded(41);
+  for (let i = 0; i < 30; i++) assert(!Football.marketListings(rng).some(item => Football.byId[item.id].rarity === 'cosmic'));
+  for (const event of Football.events.filter(event => !event.super).slice(0, 20)) assert(!Football.openEventPack(event.id, rng).some(card => card.rarity === 'cosmic'));
+  // A round's twist is met only by a win that meets its goal.
+  const summary = extra => ({ win: true, gf: 3, ga: 0, start: [0, 0], scorers: [], topScorer: 1, late: false, ...extra });
+  assert.equal(Football.twistMet('immortals', summary(), null, 1), true, 'three goals');
+  assert.equal(Football.twistMet('immortals', summary({ gf: 2 }), null, 1), false);
+  assert.equal(Football.twistMet('immortals', summary({ win: false }), null, 0), false);
+  assert.equal(Football.twistMet('titans', summary({ topScorer: 2 }), null, 2), true, 'a brace');
+  assert.equal(Football.twistMet('titans', summary(), null, 2), false);
+  assert.equal(Football.twistMet('guardians', summary({ ga: 1, start: [1, 1] }), null, 0), true, 'no goals after 1–1');
+  assert.equal(Football.twistMet('guardians', summary({ ga: 1 }), null, 2), false);
+  // The objectives are hard ones: Hard matches, cups, and challenge wins.
+  const progress = {}, base = { type: 'match', gf: 1, ga: 0, win: true, hatTrick: false, chem: 20, topNation: 2, eras: {}, difficulty: 'normal', myOvr: 100 };
+  Football.applyObjectives(progress, { ...base, gf: 5 });
+  assert.deepEqual(progress.immortals.p, [0, 0, 0], 'a big win on Normal does not count');
+  Football.applyObjectives(progress, { ...base, gf: 5, difficulty: 'hard' });
+  assert.deepEqual(progress.immortals.p, [0, 0, 1]);
+  assert.deepEqual(progress.guardians.p, [1, 0, 0], 'a clean sheet on Hard');
+  assert.deepEqual(progress.titans.p, [0, 0, 0], 'an XI rated 100 is too weak');
+  Football.applyObjectives(progress, { ...base, difficulty: 'hard', myOvr: 112, challenge: true });
+  assert.deepEqual(progress.titans.p, [1, 0, 1]);
+  Football.applyObjectives(progress, { type: 'cup', placing: 'champion', difficulty: 'hard' });
+  assert.equal(progress.immortals.p[1], 1, 'a cup won on Hard');
 });

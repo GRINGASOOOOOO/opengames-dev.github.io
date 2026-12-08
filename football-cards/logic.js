@@ -9,13 +9,15 @@ const FootballLogic = (() => {
     GK: [], RB: ['CB', 'LB'], LB: ['CB', 'RB'], CB: ['RB', 'LB', 'DM'], DM: ['CM', 'CB'],
     CM: ['DM', 'AM'], AM: ['CM', 'ST', 'LW', 'RW'], RW: ['LW', 'AM', 'ST'], LW: ['RW', 'AM', 'ST'], ST: ['AM', 'RW', 'LW']
   };
-  // Ratings run up to 120: base cards stop below 100, event cards above 99
-  // are Mythic, and those of 110 or more are Galactic. Base cards play two
-  // above their listed ratings (see regularLift below); the Rare, Epic, and
-  // Legend thresholds sit two higher too, so every card keeps the rarity of
-  // its listed rating.
-  const maxOvr = 120, regularLift = 2;
+  // Ratings run up to 130: base cards stop below 100, event cards above 99
+  // are Mythic, and those of 110 or more are Galactic. Event cards stop at
+  // 120 (eventMax); only the three Super events' cards go beyond it, as
+  // Cosmic cards of 121 to 130. Base cards play two above their listed
+  // ratings (see regularLift below); the Rare, Epic, and Legend thresholds
+  // sit two higher too, so every card keeps the rarity of its listed rating.
+  const maxOvr = 130, eventMax = 120, regularLift = 2;
   const rarities = [
+    { id: 'cosmic', name: 'Cosmic', min: 121, value: 6000, gem: '✺' },
     { id: 'galactic', name: 'Galactic', min: 110, value: 2500, gem: '✦' },
     { id: 'mythic', name: 'Mythic', min: 100, value: 1000, gem: '❖' },
     { id: 'legend', name: 'Legend', min: 92, value: 400, gem: '★' },
@@ -23,7 +25,7 @@ const FootballLogic = (() => {
     { id: 'rare', name: 'Rare', min: 84, value: 60, gem: '◆' },
     { id: 'common', name: 'Common', min: 0, value: 25, gem: '●' }
   ];
-  const rank = { common: 0, rare: 1, epic: 2, legend: 3, mythic: 4, galactic: 5 };
+  const rank = { common: 0, rare: 1, epic: 2, legend: 3, mythic: 4, galactic: 5, cosmic: 6 };
   const rarityOf = ovr => rarities.find(rarity => ovr >= rarity.min);
   const rarityInfo = Object.fromEntries(rarities.map(rarity => [rarity.id, rarity]));
   const eraLabel = era => '’' + era;
@@ -155,6 +157,7 @@ const FootballLogic = (() => {
   const draftPity = 10;
   const eventFeatured = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name)).slice(0, 3);
   function openEventPack(id, rng = Math.random, owned = null, { featured = false } = {}) {
+    if (eventById[id].super) return []; // Super cards come only from rounds
     const list = eventCards[id].slice(1), missing = owned ? list.filter(card => !owned.has(card.id)) : list;
     const top = featured ? eventFeatured(id).filter(card => !owned || !owned.has(card.id)) : [];
     const from = top.length ? top : missing.length ? missing : list, drawn = [from[Math.floor(rng() * from.length)]];
@@ -622,7 +625,8 @@ const FootballLogic = (() => {
     epic: { duplicate: 60, dissolve: 100, craft: 400 },
     legend: { duplicate: 150, dissolve: 300, craft: 1200 },
     mythic: { duplicate: 300, dissolve: 600, craft: 3000 },
-    galactic: { duplicate: 600, dissolve: 1200, craft: 6000 }
+    galactic: { duplicate: 600, dissolve: 1200, craft: 6000 },
+    cosmic: { duplicate: 1200, dissolve: 2400, craft: 12000 }
   };
   const matchEssence = { win: 15, draw: 8, loss: 3 };
 
@@ -822,7 +826,7 @@ const FootballLogic = (() => {
   const won = s => s.type === 'match' && s.win;
   const inMatch = s => s.type === 'match';
   const sum = (tally = {}, keys) => keys.reduce((total, key) => total + (tally[key] || 0), 0);
-  const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][n] || String(n);
+  const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] || String(n);
   const demonyms = { BRA: 'Brazilian', ARG: 'Argentine', GER: 'German', ITA: 'Italian', FRA: 'French', ENG: 'English', ESP: 'Spanish', NED: 'Dutch', POR: 'Portuguese', URU: 'Uruguayan' };
   // Objective builders. `count` turns a summary (a match, an evolution, a
   // finished cup, or a completed set) into progress.
@@ -872,7 +876,15 @@ const FootballLogic = (() => {
     longGoals: n => goalTask(n === 1 ? 'Score from long range' : `Score ${n} goals from long range`, n, s => inMatch(s) ? s.kindGoals?.long || 0 : 0),
     fouled: n => goalTask(`Win ${n} free kicks or penalties in shooting range`, n, s => inMatch(s) ? s.fouled || 0 : 0),
     style: (id, n) => goalTask(`Win with ${word(n)} ${playStyleById[id].name} players in your XI`, 1, s => won(s) && (s.styles?.[id] || 0) >= n ? 1 : 0),
-    evolve: () => goalTask('Evolve a player', 1, s => s.type === 'evolve' ? 1 : 0)
+    evolve: () => goalTask('Evolve a player', 1, s => s.type === 'evolve' ? 1 : 0),
+    // Super event objectives: most need Hard, a strong club, or both.
+    hardWinBy: margin => goalTask(`Win by ${word(margin)} goals or more on Hard`, 1, s => won(s) && s.difficulty === 'hard' && s.gf - s.ga >= margin ? 1 : 0),
+    hardCup: () => goalTask('Win a cup on Hard', 1, s => s.type === 'cup' && s.placing === 'champion' && s.difficulty === 'hard' ? 1 : 0),
+    hardClean: n => goalTask(`Keep ${word(n)} clean sheets on Hard`, n, s => inMatch(s) && s.difficulty === 'hard' && s.ga === 0 ? 1 : 0),
+    hardHatTrick: () => goalTask('Score a hat-trick on Hard', 1, s => inMatch(s) && s.difficulty === 'hard' && s.hatTrick ? 1 : 0),
+    hardShootout: () => goalTask('Win a penalty shootout on Hard', 1, s => inMatch(s) && s.difficulty === 'hard' && s.shootout === 'won' ? 1 : 0),
+    strongWin: ovr => goalTask(`Win on Hard with an XI rated ${ovr} or more`, 1, s => won(s) && s.difficulty === 'hard' && s.myOvr >= ovr ? 1 : 0),
+    challenges: n => goalTask(`Win ${word(n)} event challenges`, n, s => s.challenge ? 1 : 0)
   };
   const byRating = (a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name);
   // The best free version of each matching player, highest rated first.
@@ -1247,6 +1259,29 @@ const FootballLogic = (() => {
     decadesEvent('y2k', 'Y2K', ['90s', '00s'], 'Careers that crossed into the new millennium.', [task.cupWins(3), task.late()]),
     decadesEvent('thennow', 'Then and Now', ['10s', '20s'], 'Stars of both the 2010s and the 2020s.', [task.evolve(), task.winBy(2)])
   ];
+  // ---- Super events ----
+  // Three events above all the rest. Their three cards each are Cosmic, rated
+  // 123, 126, and 130, beyond every other card, and only their challenges pay
+  // them: no pack, draft, or market holds one. Their objectives need Hard, a
+  // strong club, or both. The challenge is three rounds, each a match against
+  // a side stronger than the club, always on Hard, with its own twist; each
+  // round won pays the next card (`players`, in order), the last one a 130.
+  // A lost round can be played again.
+  const superEvents = [
+    { id: 'immortals', name: 'Immortals', group: 'Super', super: true, blurb: 'Three rounds against the greatest sides ever. The prize: Pelé 130.',
+      players: ['NED:Cruyff', 'ARG:Maradona', 'BRA:Pelé'], ratings: [123, 126, 130],
+      rounds: [['level', 'win'], ['full', 'three'], ['behind', 'win']],
+      objectives: [task.challenges(5), task.hardCup(), task.hardWinBy(4)] },
+    { id: 'titans', name: 'Titans', group: 'Super', super: true, blurb: 'The modern game’s giants, beyond 120. The prize: Messi 130.',
+      players: ['FRA:Mbappé', 'POR:Cristiano Ronaldo', 'ARG:Messi'], ratings: [123, 126, 130],
+      rounds: [['knockout', 'win'], ['second', 'two'], ['full', 'brace']],
+      objectives: [task.strongWin(112), task.hardHatTrick(), task.challenges(8)] },
+    { id: 'guardians', name: 'Guardians', group: 'Super', super: true, blurb: 'The wall nobody broke. The prize: Yashin 130.',
+      players: ['ITA:Maldini', 'GER:Beckenbauer', 'URS:Yashin'], ratings: [123, 126, 130],
+      rounds: [['level', 'clean'], ['second', 'clean'], ['full', 'clean']],
+      objectives: [task.hardClean(5), task.hardShootout(), task.challenges(5)] }
+  ];
+  events.push(...superEvents);
   // The best version of each matching player, highest rated first.
   function bestOf(rule) {
     const best = {};
@@ -1301,14 +1336,14 @@ const FootballLogic = (() => {
       if (pass === wave.head - 1) for (const id of wave.ids) firstPass[id] = picked[id].length;
     });
     // Packs from the third and fourth waves cost twice as much: their cards are Galactic.
-    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? maxOvr : 110, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
+    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? eventMax : 110, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
   }
   for (const id of pickOrder) {
     const event = eventById[id];
     event.boost = Math.max(event.boost, event.floor - Math.max(...picked[id].map(card => card.ovr)));
     const made = picked[id].map(base => {
-      const ovr = Math.min(maxOvr, base.ovr + event.boost);
-      const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(maxOvr, value + event.boost)) };
+      const ovr = Math.min(eventMax, base.ovr + event.boost);
+      const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(eventMax, value + event.boost)) };
       byId[card.id] = card;
       specials.push(card);
       return card;
@@ -1328,10 +1363,28 @@ const FootballLogic = (() => {
     card.ovr += regularLift;
     card.stats = card.stats.map(value => Math.min(99, value + regularLift));
   }
-  for (const event of events) event.boost -= regularLift;
+  for (const event of events) if (!event.super) event.boost -= regularLift;
+  // Super event cards come from each player's best version, raised to the
+  // event's ratings, stats too (up to 130). They keep the base card's play
+  // styles, as plus styles. The headline (the 130) comes first, like every
+  // event's.
+  for (const event of superEvents) {
+    const made = event.players.map((key, i) => {
+      const base = bestOf(card => person(card) === key)[0], ovr = event.ratings[i];
+      const card = { ...base, id: `ev-${event.id}-${base.id}`, base: base.id, special: event.id, ovr, rarity: rarityOf(ovr).id, stats: base.stats.map(value => Math.min(maxOvr, value + ovr - base.ovr)) };
+      styleCache[card.id] = stylesOf(base).map(style => ({ id: style.id, plus: true }));
+      byId[card.id] = card;
+      specials.push(card);
+      return card;
+    });
+    event.boost = made[2].ovr - byId[made[2].base].ovr;
+    eventCards[event.id] = made.slice().reverse();
+  }
+  // The card each round of a Super challenge pays: 123, 126, then 130.
+  const superPrize = (id, round) => eventCards[id][2 - round];
   // Event cards that packs may hold: all but each event's headline card,
-  // which only its challenge pays.
-  const packSpecials = specials.filter(card => eventCards[card.special][0] !== card);
+  // which only its challenge pays, and no Super card.
+  const packSpecials = specials.filter(card => !eventById[card.special].super && eventCards[card.special][0] !== card);
   // Adds a summary (a match, an evolution, a finished cup, or a finished set)
   // to every event's objectives; returns the objectives it completes.
   function applyObjectives(progress, summary) {
@@ -1454,30 +1507,59 @@ const FootballLogic = (() => {
     belgium: 3, croatia: -3, denmark: -9, scotland: -11, poland: -7, yugoslavia: -15, soviet: -8, czech: 0, fifties: 3, sixties: -5, seventies: -4,
     mixtape: -6, y2k: -11, thennow: 2
   };
-  const twists = {};
-  for (const event of events) {
-    const [setupId, goalSpec] = challengeTwists[event.id], setup = twistSetups[setupId];
-    const goal = typeof goalSpec === 'string' ? { id: goalSpec, ...twistGoals[goalSpec] } : { id: 'player', ...goalSpec };
+  function makeTwist(setupId, goalSpec, edge) {
+    const setup = twistSetups[setupId], goal = typeof goalSpec === 'string' ? { id: goalSpec, ...twistGoals[goalSpec] } : { id: 'player', ...goalSpec };
     // `tag` names the twist in a few words: the setup, or the goal when the
     // match is a plain 90 minutes.
     const tag = setupId === 'full' ? goal.short : setup.short;
-    twists[event.id] = { setup: setupId, goal: goal.id, start: setup, startText: setup.text, short: setup.short, tag, goalText: goal.text, goalShort: goal.short,
+    return { setup: setupId, goal: goal.id, start: setup, startText: setup.text, short: setup.short, tag, goalText: goal.text, goalShort: goal.short,
       line: setupId === 'full' ? goal.text : `${setup.short} · ${goal.text}`, test: goal.test, fits: goal.fits || null,
-      helps: goal.helps ? goal.helps.map(style => playStyleById[style].name) : null, aids: goal.aids || null, edge: twistEdges[event.id] };
+      helps: goal.helps ? goal.helps.map(style => playStyleById[style].name) : null, aids: goal.aids || null, edge };
   }
+  const twists = {};
+  for (const event of events) if (!event.super) twists[event.id] = makeTwist(...challengeTwists[event.id], twistEdges[event.id]);
+  // A Super challenge's three rounds, each with its own twist. A round's side
+  // is rated the club's level, plus three, plus the round's edge (never below
+  // -3, so the side is never weaker than the club, and Hard adds two more on
+  // the pitch). It is never below the round's floor (110, 114, 118), so a
+  // weaker club meets a side well above it. The edges come from simulated
+  // matches: at a club of 116 the rounds are won about 15%, 10%, and 5% of
+  // the time (see docs/DECISIONS.md).
+  const superEdges = { immortals: [-2, -3, -3], titans: [1, -3, -3], guardians: [-3, 2, -2] };
+  const superFloor = [110, 114, 118];
+  const superRounds = Object.fromEntries(superEvents.map(event => [event.id, event.rounds.map(([setupId, goalSpec], round) => ({ ...makeTwist(setupId, goalSpec, superEdges[event.id][round]), round }))]));
+  // The twist of an event's challenge: for a Super event, the given round's.
+  const twistOf = (id, round = 0) => eventById[id].super ? superRounds[id][Math.max(0, Math.min(2, round))] : twists[id];
   // Whether a won challenge met its event's goal. `pens` is the shootout, if any.
-  const twistMet = (id, summary, pens = null) => Boolean(summary.win) && twists[id].test(summary, pens);
+  const twistMet = (id, summary, pens = null, round = 0) => Boolean(summary.win) && twistOf(id, round).test(summary, pens);
   // The challenge side mixes the event's cards into a side near the club's
   // level: three above it, plus the twist's edge, and never below 78. Its
   // headline always plays; the event's other cards play while they are within
   // four of the target, so a Galactic event stays near the club instead of a
   // wall of 120s.
-  function eventOpponent(id, myOvr, rng = Math.random) {
+  function eventOpponent(id, myOvr, rng = Math.random, round = 0) {
+    if (eventById[id].super) return superOpponent(id, round, myOvr, rng);
     const formation = pick(Object.keys(formations), rng), target = clamp(myOvr + 3 + twists[id].edge, 78, 118);
     const own = eventCards[id].filter((card, i) => i === 0 || card.ovr <= target + 4);
     const candidates = own.concat(cards.filter(card => Math.abs(card.ovr - target) <= 4), target > 92 ? packSpecials.filter(card => Math.abs(card.ovr - target) <= 5) : []);
     const lineup = bestXI(candidates, formation, { target, rng, bias: card => card === own[0] ? -400 : card.special === id ? -120 : 0 });
     return { kind: 'event', key: id, name: `${eventById[id].name} XI`, formation, lineup, ovr: rate(lineup, formation).ovr };
+  }
+  // A Super round's side fields the cards of the rounds so far (the round's
+  // prize among them) and fills up with the strongest event cards near its
+  // target. No card goes past 130, so the side tops out near 121.
+  const superTarget = (id, round, myOvr) => clamp(Math.max(superFloor[round], myOvr + 3 + superRounds[id][round].edge), 100, maxOvr);
+  function superOpponent(id, round, myOvr, rng = Math.random) {
+    const formation = pick(Object.keys(formations), rng), target = superTarget(id, round, myOvr);
+    // Every event card within ten of the target (or of 120, the most any
+    // other card reaches) can play, so every position is always filled.
+    const own = eventCards[id].slice(2 - round), candidates = own.concat(packSpecials.filter(card => card.ovr >= Math.min(target, eventMax) - 10 && card.ovr <= target + 6));
+    const lineup = bestXI(candidates, formation, { target, rng, bias: card => own.includes(card) ? -400 : 0 });
+    // Regular cards stop at 120, so a side for a top club can fall short of
+    // its target. It then plays as if rated at the target: `lift` is added to
+    // its ratings on the pitch, like Hard's boost.
+    const rated = rate(lineup, formation).ovr, lift = Math.max(0, target - rated);
+    return { kind: 'event', key: id, round, name: `${eventById[id].name} XI`, formation, lineup, ovr: rated + lift, lift };
   }
   function matchSummary(match, extra = {}) {
     const [gf, ga] = match.score, scored = {}, nationCount = {}, eraCount = {}, clubCount = {}, goalsBy = {}, goalsNation = {}, kindGoals = {}, styles = {};
@@ -1522,7 +1604,8 @@ const FootballLogic = (() => {
   // event cards from their event pack's price. Selling pays far less than
   // buying, so the market is for picking a player, not for making coins.
   const niceCoins = value => value < 1000 ? Math.round(value / 10) * 10 : value < 10000 ? Math.round(value / 50) * 50 : Math.round(value / 100) * 100;
-  const tradeable = card => Boolean(card) && !(card.special && eventCards[card.special][0] === card);
+  // Challenge prizes never trade: an event's headline, and every Super card.
+  const tradeable = card => Boolean(card) && !(card.special && (eventById[card.special].super || eventCards[card.special][0] === card));
   function marketPrice(card) {
     if (card.special) return niceCoins(eventById[card.special].packCost * (1.4 + .08 * (card.ovr - 100)));
     return niceCoins(Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75)));
@@ -1679,6 +1762,7 @@ const FootballLogic = (() => {
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
     events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary, twists, twistSetups, twistMet,
+    eventMax, superEvents, superRounds, superFloor, superPrize, superOpponent, superTarget, twistOf, makeTwist,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, dutchClubs, trebleWinners, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),
     ballonCards, ballonWinner, ballonKeys: Object.keys(ballonEras), freeKickTakers,

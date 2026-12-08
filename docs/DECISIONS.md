@@ -358,6 +358,48 @@ football players that depend on the team, era, and nation.”
   then spread over the scene). An event page or draft that has just
   opened makes an entrance (emblem pop, title slide, scene fade) once, not
   on every re-render.
+- **Super events and Cosmic cards (user request, 2026-12-08).** The user
+  asked to “add 3 super events with REALLY challenging challenges and games
+  but in the end reward super good players that have higher ovr than the
+  max ovr”. Three Super events head the Events screen in their own group:
+  Immortals (Cruyff, Maradona, Pelé), Titans (Mbappé, Cristiano Ronaldo,
+  Messi), and Guardians (Maldini, Beckenbauer, Yashin). A new rarity above
+  Galactic, Cosmic (✺, 121–130), holds only their nine cards: each event
+  pays 123, 126, then 130, so the maximum rating is now 130, while every
+  regular event card still stops at 120 (`eventMax`). Cosmic cards come
+  only from winning rounds, never from packs, drafts, the market, or
+  opponents, and they cannot be bought, sold, dissolved, or evolved.
+  Each Super event first has three hard objectives (a cup won on Hard, a
+  win by four on Hard, five clean sheets on Hard, a hat-trick or a
+  shootout won on Hard, a win on Hard with an XI of 112 or more, or five
+  or eight event challenges won), each paying 2,000 coins instead of a
+  card. Then come three rounds, always on Hard and in order, each with its
+  own twist. Immortals: win from 1–1 at 70′, score three over 90
+  minutes, win from a goal down. Titans: win a knockout tie, win the
+  second half with two scorers, win with a brace. Guardians: concede
+  nothing from 1–1 at 70′, then over a second half, then over 90 minutes.
+  Round wins pay 2,500, 5,000, and 10,000 coins with the card, and a lost
+  or missed round can be played again. The side is the strongest cards in
+  the game plus the event's Cosmic cards up to that round's prize, which
+  always plays. Its target is the club's rating plus three plus a
+  per-round edge (`superEdges`), never below −3, so on paper the side is
+  never weaker than the club, and Hard adds two more on the pitch. Each
+  round also has a floor (110, 114, 118), so a weaker club meets a side
+  far above it. Regular cards stop at 120, so a side that falls short of
+  its target plays as if rated at it (`lift`, added on the pitch like
+  Hard's boost). The edges come from simulated matches (400 per round, a
+  4-3-3 club of the given rating, on Hard): at 116, the first rounds are
+  won in 15–20% of tries, the second in 7–10%, and the third in 2–5%
+  (Immortals' comeback is the hardest, at about 2%); at 112, the third
+  rounds fall to 0–3%; at 120, they rise to 7–9%. Three first picks
+  (golden goal, holding a 1–0 lead, and a shootout with no misses and a
+  save) were dropped because they hardly depended on the opponent: they
+  were won in 20–32% of tries even against the strongest possible side.
+  Super events get their own look: a nebula scene, prismatic tile borders,
+  a page that lists the three rounds with their prizes, a “ROUND N”
+  banner at kick-off, and Cosmic cards with a prismatic frame, a rainbow
+  rating, and a drifting nebula (still under reduced motion). The save
+  keeps each Super event's round (`r`, 0–3).
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

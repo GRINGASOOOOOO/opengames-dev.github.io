@@ -1155,6 +1155,37 @@ Not verified: Safari, Firefox, or a real phone or iPad.
 Not verified: Safari, Firefox, or a real phone or iPad; how the scenes
 feel on a slow device.
 
+### Football Cards: three Super events and Cosmic cards (2026-12-08)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Updated: 116
+  events (113 regular), 1,365 event cards, a maximum of 130 with regular
+  event cards capped at 120, and only Super cards Cosmic. The new test
+  checks each Super event's three cards (123, 126, 130, the right
+  players), that none is tradeable or in packs, drafts, or 30 market
+  rolls, that each round has its own twist, that the side fields the
+  round's prize and is never below its target or floor (clubs of 90, 100,
+  116, and 120), what meets each round's twist, and the Hard-only
+  objectives.
+- `tests/browser.cjs` passed with a new Super run: the three Super tiles,
+  the Super group first, no drafts, round 1 of Immortals kicking off at
+  1–1 on Hard with its stage line, a 2–1 win paying Cruyff 123 and
+  2,500 coins, round 2 left open by a 2–0 win (it needs three goals), and
+  the Cosmic card's sheet with no sell, buy, dissolve, or evolve button.
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed at all seven sizes in
+  Chromium; `tests/input-browser.cjs` passed.
+- Win rates from simulated matches (scratch script, 400 matches per
+  round, Hard): see `docs/DECISIONS.md`.
+- Chromium screenshots at 390×844 and 1180×820 of the event list, the
+  Super tiles, the Immortals page (objectives, rounds, the play button,
+  cards), the Titans rounds, a round 3 kick-off banner, the full-time
+  summary, the reveal of Pelé 130, and its card sheet. No console
+  errors. Fixed from those: a start like “1–1 with 20 minutes left” broke
+  after the score on every event page, and the 123 and 126 Super cards
+  could be sold.
+
+Not verified: Safari, Firefox, or a real phone or iPad; a full Super
+event played by hand from objectives to the 130 card.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
