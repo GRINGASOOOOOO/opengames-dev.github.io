@@ -400,6 +400,36 @@ football players that depend on the team, era, and nation.”
   banner at kick-off, and Cosmic cards with a prismatic frame, a rainbow
   rating, and a drifting nebula (still under reduced motion). The save
   keeps each Super event's round (`r`, 0–3).
+- **Start screen and accounts (user request, 2026-12-08).** The user asked
+  for “a main loading screen where I can make another account”. An account
+  here is a local profile, not a sign-up: a name and its own club, with no
+  email, password, or server, so the collection's “no accounts” promise
+  (no sign-in is ever needed) still holds. Every launch opens a start screen
+  over the board: a night stadium, a fan of three Cosmic cards, the title,
+  and a loading bar with steps and a tip (about 1.3 seconds; 0.25 under
+  reduced motion; it waits up to 3 seconds for a host page's copy). Then
+  it lists the accounts, each with its club's badge, name, level, rating,
+  coins, and when it was last played; the one last played is marked and
+  first in focus. “New account” asks for a name (up to 16 characters),
+  shows the club “<Name> FC” with a badge that can be shuffled, and starts
+  a new club with 1,000 coins and a starter XI. “Manage accounts” renames
+  or deletes (a second tap confirms; the last account cannot be deleted).
+  Up to six accounts. The Club tab's “Switch account” leads back; it is
+  not in settings, because one more button in that menu crashed headless
+  Chromium on entering fullscreen at 320×568 in the focus test.
+  The club saved before accounts becomes the first account, “Player 1”,
+  under the same key, so nothing is lost. Each other account's club is
+  `opengames:football-cards:save:<id>` (eight letters and digits); the list
+  is `opengames:football-cards:accounts` (names, summaries, and deleted
+  ids, so a deletion on one device is not undone by another's copy) and
+  the account in play is `opengames:football-cards:active`. The
+  `football-cards:saved` event now carries `{ account, text, accounts }`;
+  a host page answers with `football-cards:remote-save` and
+  `{ account, save, accounts }`, and is told of a switch
+  (`football-cards:account`) and a deletion (`football-cards:account-deleted`).
+  Lists merge; the newer club wins. The hosted claude.ai copy keeps one
+  private per-viewer document per club (the first club keeps the original
+  document) and one for the list, and deletes a club's document with it.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

@@ -1542,3 +1542,125 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
 @media (prefers-reduced-motion: reduce) {
   .fc-board .fc-event-tile.is-super::after { animation: none; }
 }
+
+/* Main screen: a floodlit stadium at night, a loading bar, then the accounts */
+.fc-home { position: absolute; inset: 0; z-index: 4; display: flex; overflow: hidden; isolation: isolate; color: #fff; border-radius: inherit;
+  background: radial-gradient(70% 45% at 50% 30%, #2f5a8a99, transparent 70%), linear-gradient(180deg, #0d1d33 0%, #081222 48%, #050a12 100%); }
+.fc-home[hidden] { display: none; }
+.fc-home-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.fc-home-sky i { position: absolute; display: block; }
+.fc-home-beam { top: -8%; width: 70%; height: 120%; transform-origin: 50% 0; opacity: .75; animation: fc-home-beam 9s ease-in-out infinite alternate;
+  background: conic-gradient(from 168deg at 50% 0%, transparent 0deg, #fff6d61c 8deg, #fff6d640 12deg, #fff6d61c 16deg, transparent 24deg); }
+.fc-home-beam.is-left { left: -26%; --from: -26deg; --to: -6deg; }
+.fc-home-beam.is-right { right: -26%; --from: 26deg; --to: 6deg; animation-delay: -4.5s; }
+@keyframes fc-home-beam { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
+.fc-home-lamps { top: 3%; width: 64px; height: 22px; border-radius: 4px; background: radial-gradient(circle, #fffbe8 0 2.2px, transparent 2.8px) 0 0 / 12.8px 11px, #1b2638; box-shadow: 0 0 22px 6px #fff4c855, 0 0 70px 18px #fff4c822; }
+.fc-home-lamps.is-left { left: 6%; transform: rotate(-8deg); }
+.fc-home-lamps.is-right { right: 6%; transform: rotate(8deg); }
+.fc-home-stand { left: 0; right: 0; bottom: 21%; height: 26%; opacity: .9;
+  background: radial-gradient(circle, #9fb6d633 1px, transparent 1.6px) 0 0 / 7px 6px, radial-gradient(circle, #f2c94c2e 1px, transparent 1.6px) 3px 3px / 11px 9px, linear-gradient(180deg, transparent, #0b1627 35%, #0a1322);
+  -webkit-mask: linear-gradient(transparent, #000 40%); mask: linear-gradient(transparent, #000 40%); }
+.fc-home-pitch { left: -30%; right: -30%; bottom: -10%; height: 34%; transform: perspective(260px) rotateX(52deg); transform-origin: 50% 100%;
+  background: radial-gradient(circle at 50% 46%, transparent 0 17%, #ffffff66 17.4% 18.4%, transparent 18.8%), linear-gradient(90deg, transparent 49.7%, #ffffff66 49.7% 50.3%, transparent 50.3%),
+    repeating-linear-gradient(90deg, #1f6e37 0 8%, #247b3e 8% 16%); box-shadow: inset 0 0 0 3px #ffffff55, 0 -20px 60px #4fd27a33; }
+.fc-home-spark { bottom: -10px; left: var(--x); width: 3px; height: 3px; border-radius: 50%; background: #fff2b8; box-shadow: 0 0 6px #ffd76a; opacity: 0; animation: fc-home-spark var(--s) linear var(--d) infinite; }
+@keyframes fc-home-spark { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: .9; } 100% { transform: translateY(-110cqh) translateX(18px); opacity: 0; } }
+.fc-home-inner { flex: 1 1 auto; min-width: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 16px 20px; }
+.fc-home.is-loading .fc-home-inner { justify-content: center; }
+.fc-home-brand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fc-home-fan { position: relative; width: 196px; height: 128px; }
+.fc-home-card { position: absolute; top: 6px; left: 50%; width: 76px; margin-left: -38px; transform-origin: 50% 120%; filter: drop-shadow(0 10px 14px #000a); animation: fc-home-deal .7s cubic-bezier(.2, .9, .3, 1.2) both; }
+.fc-home-card.is-0 { --turn: -16deg; --shift: -50px; animation-delay: .1s; }
+.fc-home-card.is-1 { --turn: 0deg; --shift: 0px; top: 0; width: 84px; margin-left: -42px; z-index: 1; animation-delay: .25s; }
+.fc-home-card.is-2 { --turn: 16deg; --shift: 50px; animation-delay: .4s; }
+.fc-home-card .fc-card { width: 100%; }
+@keyframes fc-home-deal { from { transform: translateY(30px) rotate(0deg) scale(.7); opacity: 0; } to { transform: translateX(var(--shift)) rotate(var(--turn)); opacity: 1; } }
+.fc-home-card { transform: translateX(var(--shift)) rotate(var(--turn)); }
+.fc-home-title { margin: 0; text-align: center; font-style: italic; font-weight: 900; text-transform: uppercase; line-height: .92; }
+.fc-home-title span { display: block; font-size: 14px; letter-spacing: 9px; padding-left: 9px; color: #cfe1ff; text-shadow: 0 2px 8px #000; }
+.fc-home-title b { display: block; font-size: 46px; letter-spacing: 1px; color: transparent; background: linear-gradient(180deg, #fffbe6 8%, #f6d36b 48%, #c48a22 52%, #f2c94c 92%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 3px 0 #5b3b08) drop-shadow(0 10px 18px #000c); }
+.fc-home-body { width: 100%; display: flex; justify-content: center; }
+.fc-home-load { width: min(330px, 100%); display: grid; gap: 8px; text-align: center; }
+.fc-home-bar { position: relative; height: 14px; overflow: hidden; border-radius: 8px; background: #ffffff17; box-shadow: inset 0 1px 3px #000a, 0 0 0 1px #ffffff2b; }
+.fc-home-bar i { position: absolute; inset: 0 auto 0 0; display: block; border-radius: inherit; background: linear-gradient(90deg, #b9831f, #f6d36b 55%, #fff4c2); box-shadow: 0 0 14px #f2c94c99; }
+.fc-home-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffffa0 48%, transparent 64%); animation: fc-home-shine 1.2s linear infinite; }
+@keyframes fc-home-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.fc-home-status { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #dce8f8; }
+.fc-home-status b { font-variant-numeric: tabular-nums; color: #f6d36b; }
+.fc-home-tip { margin: 4px 0 0; min-height: 2.8em; font-size: 12.5px; line-height: 1.4; color: #ffffffb8; }
+.fc-home-tip b { margin-right: 6px; padding: 1px 6px; border-radius: 6px; background: #f2c94c; color: #2a1c02; font-size: 10px; letter-spacing: .6px; text-transform: uppercase; }
+.fc-home-panel { width: min(460px, 100%); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; animation: fc-home-rise .35s ease-out both; }
+@keyframes fc-home-rise { from { transform: translateY(10px); opacity: 0; } }
+.fc-home-head { margin: 0; font-size: 12px; font-weight: 900; letter-spacing: 2.4px; text-transform: uppercase; text-align: center; color: #cfe1ff; }
+.fc-home-head:focus { outline: none; }
+.fc-accounts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fc-account { display: grid; gap: 6px; }
+.fc-board .fc-account-play { position: relative; overflow: hidden; width: 100%; display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: 16px; color: #fff; text-align: left; font-weight: 400;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c1) 34%, #0c1626), #0c1626e6 58%); box-shadow: 0 8px 18px #0008, inset 0 1px #ffffff1f; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.fc-board .fc-account-play:hover { background: linear-gradient(120deg, color-mix(in srgb, var(--c1) 44%, #0c1626), #101c30 58%); transform: translateY(-2px); box-shadow: 0 12px 22px #000a, inset 0 1px #ffffff26; }
+.fc-board .fc-account-play:active { transform: translateY(1px); }
+.fc-board .fc-account.is-active .fc-account-play { border-color: #f2c94c; box-shadow: 0 0 0 1px #f2c94c, 0 10px 24px #c8922a40, inset 0 1px #ffffff26; }
+.fc-account-badge { display: block; width: 54px; filter: drop-shadow(0 6px 8px #000a); }
+.fc-account-main { min-width: 0; display: grid; gap: 2px; }
+.fc-account-main b { overflow: hidden; font-size: 18px; font-weight: 900; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; }
+.fc-account-club { overflow: hidden; font-size: 12.5px; color: #ffffffc4; white-space: nowrap; text-overflow: ellipsis; }
+.fc-account-stats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.fc-account-stats i { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 9px; background: #ffffff1c; font-size: 11px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fc-account-stats .fc-coin { width: 11px; height: 11px; }
+.fc-account-main small { font-size: 10.5px; color: #ffffff8f; }
+.fc-account-go { padding: 7px 12px; border-radius: 18px; border: 1px solid #ffffff59; font-size: 12px; font-weight: 900; letter-spacing: .4px; text-transform: uppercase; }
+.fc-account.is-active .fc-account-go { border-color: #f6d36b; background: linear-gradient(135deg, #c8922a, #fff0b8 55%, #d9a441); color: #2a1c02; box-shadow: 0 3px 0 #6b4a0e; }
+.fc-account-tools { display: flex; justify-content: flex-end; gap: 6px; }
+.fc-board .fc-account-tools button { min-width: 88px; padding: 6px 12px; border: 1px solid #ffffff40; border-radius: 12px; background: #ffffff14; color: #fff; box-shadow: none; }
+.fc-board .fc-account-tools button:hover { background: #ffffff26; }
+.fc-board .fc-account-tools .fc-account-delete:not(.is-armed) { border-color: #ff8f7f80; color: #ffc2b8; }
+.fc-board .fc-account-tools button:disabled { opacity: .4; }
+.fc-board .fc-home-new, .fc-board .fc-home-go { min-height: 52px; border: 0; border-radius: 26px; color: #2a1c02; font-size: 16px; font-weight: 900; letter-spacing: .3px;
+  background: linear-gradient(135deg, #c8922a, #fff0b8 55%, #d9a441); box-shadow: 0 4px 0 #6b4a0e, 0 10px 22px #c8922a40; }
+.fc-board .fc-home-new:hover, .fc-board .fc-home-go:hover { background: linear-gradient(135deg, #b8821a, #ffe9a0 55%, #c9942f); }
+.fc-board .fc-home-new:active, .fc-board .fc-home-go:active { transform: translateY(3px); box-shadow: 0 1px 0 #6b4a0e; }
+.fc-board .fc-home-new:disabled { opacity: .45; box-shadow: none; }
+.fc-home-new span { font-size: 20px; line-height: 0; margin-right: 2px; }
+.fc-board .fc-home-manage, .fc-board .fc-home-back, .fc-board .fc-home-shuffle { justify-self: center; padding: 6px 16px; border: 1px solid #ffffff40; border-radius: 22px; background: #ffffff12; color: #fff; box-shadow: none; }
+.fc-board .fc-home-manage:hover, .fc-board .fc-home-back:hover, .fc-board .fc-home-shuffle:hover { background: #ffffff24; }
+.fc-board .fc-home-manage[aria-pressed="true"] { background: #fff; color: #0c1626; border-color: #fff; }
+.fc-home-note { margin: 0; font-size: 11.5px; line-height: 1.45; text-align: center; color: #ffffffa6; }
+.fc-home-form label { font-size: 11px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: #cfe1ff; }
+.fc-home-form input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 50px; padding: 0 14px; border: 1px solid #ffffff4d; border-radius: 12px; background: #ffffff14; color: #fff; font: inherit; font-size: 18px; font-weight: 800; }
+.fc-home-form input::placeholder { color: #ffffff6b; font-weight: 600; }
+.fc-home-form input:focus { outline: 3px solid #f2c94c; outline-offset: 1px; border-color: transparent; }
+.fc-home-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; border: 1px solid #ffffff2e; border-radius: 16px; background: linear-gradient(120deg, color-mix(in srgb, var(--c1) 34%, #0c1626), #0c1626e6 60%); }
+.fc-home-preview .fc-badge-art.is-big { width: 64px; }
+.fc-home-preview-text { flex: 1 1 120px; min-width: 0; display: grid; gap: 2px; }
+.fc-home-preview-text b { overflow: hidden; font-size: 18px; font-weight: 900; white-space: nowrap; text-overflow: ellipsis; }
+.fc-home-preview-text small { font-size: 12px; color: #ffffffb3; }
+.fc-home-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.fc-board .fc-home-actions .fc-home-back { min-width: 96px; min-height: 52px; }
+.fc-home :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* The club page says whose account it is. */
+.fc-club-owner { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .75; }
+@container fcboard (min-width: 640px) {
+  .fc-home-panel { width: min(680px, 100%); }
+  .fc-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fc-home-title b { font-size: 56px; }
+}
+@container fcboard (max-height: 520px) {
+  .fc-home-inner { gap: 10px; padding-top: 12px; }
+  .fc-home:not(.is-loading) .fc-home-fan { display: none; }
+  /* The title sits at the top here, where the lamps would cross it. */
+  .fc-home:not(.is-loading) .fc-home-lamps { display: none; }
+  .fc-home-title b { font-size: 34px; }
+}
+@container fcboard (max-height: 380px) {
+  .fc-home-fan { display: none; }
+}
+@container fcboard (max-width: 360px) {
+  .fc-board .fc-account-play { grid-template-columns: 44px minmax(0, 1fr); }
+  .fc-account-badge { width: 44px; }
+  .fc-account-go { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-home-beam, .fc-home-bar i::after, .fc-home-card, .fc-home-panel { animation: none; }
+  .fc-home-spark { display: none; }
+}

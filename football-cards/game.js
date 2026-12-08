@@ -4,6 +4,11 @@
   const board = $('board');
   const pauseButton = $('pause'), restartButton = $('restart'), resetButton = $('fc-reset');
   const saveKey = 'football-cards:save';
+  // Accounts: several clubs on one device, each with its own save. The first
+  // account keeps the original save key, so a club from before accounts
+  // simply becomes account one.
+  const accountsKey = 'football-cards:accounts', activeKey = 'football-cards:active', maxAccounts = 6;
+  const saveKeyOf = id => id === 'main' ? saveKey : `${saveKey}:${id}`;
   const tabs = [['club', 'Club'], ['packs', 'Packs'], ['market', 'Market'], ['squad', 'Squad'], ['album', 'Album'], ['lab', 'Lab'], ['match', 'Play']];
   // Tab icons: original line drawings on a 24 by 24 grid.
   const tabIcons = {
@@ -46,8 +51,16 @@
         <button type="button" data-action="auto-pens" data-key="auto-pens">Auto</button>
       </div>
     </section>
-    <div id="fc-sheet" class="fc-sheet" role="dialog" hidden></div>`;
+    <div id="fc-sheet" class="fc-sheet" role="dialog" hidden></div>
+    <section id="fc-home" class="fc-home is-loading" aria-labelledby="fc-home-title">
+      <div class="fc-home-sky" aria-hidden="true"><i class="fc-home-beam is-left"></i><i class="fc-home-beam is-right"></i><i class="fc-home-lamps is-left"></i><i class="fc-home-lamps is-right"></i><i class="fc-home-stand"></i><i class="fc-home-pitch"></i>${Array.from({ length: 12 }, (_, i) => `<i class="fc-home-spark" style="--x:${(i * 37 + 11) % 100}%;--d:${(i * 1.7) % 9}s;--s:${6 + (i * 5) % 7}s"></i>`).join('')}</div>
+      <div class="fc-home-inner">
+        <div class="fc-home-brand"><div id="fc-home-fan" class="fc-home-fan" aria-hidden="true"></div><h2 id="fc-home-title" class="fc-home-title"><span>Football</span> <b>Cards</b></h2></div>
+        <div id="fc-home-body" class="fc-home-body"></div>
+      </div>
+    </section>`;
   const tabList = board.querySelector('.fc-tabs'), viewEl = $('fc-view'), liveEl = $('fc-live'), sheetEl = $('fc-sheet');
+  const homeEl = $('fc-home'), homeBody = $('fc-home-body');
   const pitchCanvas = $('fc-pitch');
 
   // ---- Drawing helpers: original geometric flags, shirts, and cards ----
@@ -511,20 +524,29 @@
     if (c2 === c1) c2 = badgeColours.length - 1;
     return { name: 'My Club', shape: badgeShapes[pick(badgeShapes)], pattern: badgePatterns[pick(badgePatterns)], emblem: badgeEmblems[pick(badgeEmblems)], c1, c2 };
   }
-  function freshSave() {
+  // A saved badge keeps only the parts that check out.
+  function readClub(badge) {
+    if (!badge || typeof badge !== 'object') return null;
+    const colour = value => Number.isInteger(value) && value >= 0 && value < badgeColours.length;
+    return {
+      name: cleanName(badge.name) || 'My Club', shape: badgeShapes.includes(badge.shape) ? badge.shape : 'shield', pattern: badgePatterns.includes(badge.pattern) ? badge.pattern : 'plain',
+      emblem: badgeEmblems.includes(badge.emblem) ? badge.emblem : 'star', c1: colour(badge.c1) ? badge.c1 : 0, c2: colour(badge.c2) ? badge.c2 : badgeColours.length - 1
+    };
+  }
+  function freshSave(clubName = 'My Club', badge = null) {
     const { formation, lineup } = L.starterXI(Math.random);
     const xi = lineup.map(card => card.id);
     return {
       v: 7, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
       record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, drafts: {}, market: { items: L.marketListings(Math.random) },
-      club: freshClub(), form: [], claimed: [], level: 1, tally: freshTally()
+      club: { ...(badge || freshClub()), name: clubName }, form: [], claimed: [], level: 1, tally: freshTally()
     };
   }
-  function load() {
-    let raw = null;
-    try { raw = JSON.parse(OG.storage.get(saveKey, 'null')); } catch { raw = null; }
-    return normalize(raw) || freshSave();
+  // An account's club, or a fresh one if it has none (or it does not check out).
+  function readSave(id) {
+    try { return normalize(JSON.parse(OG.storage.get(saveKeyOf(id), 'null'))); } catch { return null; }
   }
+  const load = (id = active) => readSave(id) || freshSave();
   function normalize(raw) {
     if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
@@ -588,11 +610,7 @@
     // claimed achievements, the club level already paid out, and counters
     // for achievements. An older club starts at the level its record earns,
     // without back pay, and can claim the achievements it already meets.
-    const badge = raw.club && typeof raw.club === 'object' ? raw.club : null, colour = value => Number.isInteger(value) && value >= 0 && value < badgeColours.length;
-    const club = badge ? {
-      name: cleanName(badge.name) || 'My Club', shape: badgeShapes.includes(badge.shape) ? badge.shape : 'shield', pattern: badgePatterns.includes(badge.pattern) ? badge.pattern : 'plain',
-      emblem: badgeEmblems.includes(badge.emblem) ? badge.emblem : 'star', c1: colour(badge.c1) ? badge.c1 : 0, c2: colour(badge.c2) ? badge.c2 : badgeColours.length - 1
-    } : freshClub();
+    const club = readClub(raw.club) || freshClub();
     const goalPair = value => Array.isArray(value) && value.length === 2 && value.every(n => Number.isInteger(n) && n >= 0 && n <= 99);
     const form = (Array.isArray(raw.form) ? raw.form : []).filter(entry => entry && ['w', 'd', 'l'].includes(entry.r) && goalPair(entry.s)).slice(0, 10)
       .map(entry => ({ r: entry.r, s: [...entry.s], o: typeof entry.o === 'string' ? entry.o.slice(0, 40) : '', p: goalPair(entry.p) ? [...entry.p] : null }));
@@ -626,15 +644,78 @@
       results: cup.results.map(result => ({ round: result.round, a: result.a, b: result.b, score: [...result.score], pens: result.pens ? [...result.pens] : null }))
     };
   }
-  // Every save is also announced, so a host page can keep a copy elsewhere.
+  // Every save is also announced, with the account list, so a host page can
+  // keep a copy elsewhere.
   function persist(touch = true) {
     // The working formation and XI belong to the active squad.
     save.squads[save.active] = { name: save.squads[save.active].name, formation: save.formation, xi: save.xi.slice() };
     if (touch) save.savedAt = Date.now();
     const text = JSON.stringify(save);
-    OG.storage.set(saveKey, text);
-    window.dispatchEvent(new CustomEvent('football-cards:saved', { detail: text }));
+    OG.storage.set(saveKeyOf(active), text);
+    noteAccount(touch);
+    window.dispatchEvent(new CustomEvent('football-cards:saved', { detail: { account: active, text, accounts: JSON.stringify(accounts) } }));
   }
+
+  // ---- Accounts ----
+  // The list keeps each account's name and a summary of its club (badge,
+  // level, rating, coins) for the main screen. No sign-in and no password:
+  // an account is a club on this device (and in a host page's copy, if any).
+  const accountName = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 16) : '';
+  const validId = id => typeof id === 'string' && /^(main|[a-z0-9]{8})$/.test(id);
+  const plainBadge = { name: 'My Club', shape: 'shield', pattern: 'plain', emblem: 'star', c1: 0, c2: badgeColours.length - 1 };
+  function cleanAccount(entry) {
+    if (!entry || typeof entry !== 'object' || !validId(entry.id)) return null;
+    const n = (value, max) => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, max)) : 0, info = entry.info && typeof entry.info === 'object' ? entry.info : {};
+    return { id: entry.id, name: accountName(entry.name) || 'Player', created: n(entry.created, 9e15), played: n(entry.played, 9e15),
+      info: { club: readClub(info.club) || { ...plainBadge }, level: Math.max(1, n(info.level, L.maxLevel)), ovr: n(info.ovr, 999), coins: n(info.coins, 1e7), cards: n(info.cards, 1e5) } };
+  }
+  function cleanAccounts(raw) {
+    if (!raw || typeof raw !== 'object' || raw.v !== 1 || !Array.isArray(raw.list)) return null;
+    const gone = [...new Set(Array.isArray(raw.gone) ? raw.gone : [])].filter(validId).slice(-50), seen = new Set(gone), list = [];
+    for (const item of raw.list) {
+      const entry = cleanAccount(item);
+      if (entry && !seen.has(entry.id)) { seen.add(entry.id); list.push(entry); }
+    }
+    return { v: 1, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0, list, gone };
+  }
+  // There is always at least one account. Before accounts there was one
+  // club, saved under the original key: it becomes the first account.
+  function ensureAccounts(index) {
+    if (!index.list.length) index.list.push(cleanAccount({ id: index.gone.includes('main') ? newAccountId(index) : 'main', name: 'Player 1' }));
+    return index;
+  }
+  function newAccountId(index = accounts) {
+    for (;;) {
+      const id = Array.from({ length: 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+      if (!index.list.some(entry => entry.id === id) && !index.gone.includes(id)) return id;
+    }
+  }
+  function loadAccounts() {
+    let raw = null;
+    try { raw = JSON.parse(OG.storage.get(accountsKey, 'null')); } catch { raw = null; }
+    return ensureAccounts(cleanAccounts(raw) || { v: 1, savedAt: 0, list: [], gone: [] });
+  }
+  // Two copies of the list (this device's and a host page's) merge: every
+  // account in either, less any deleted in either; the newer copy's details win.
+  function mergeAccounts(mine, theirs) {
+    const newer = theirs.savedAt > mine.savedAt ? theirs : mine, older = newer === mine ? theirs : mine;
+    const gone = [...new Set([...mine.gone, ...theirs.gone])].slice(-50), dropped = new Set(gone), byId = new Map();
+    for (const entry of [...older.list, ...newer.list]) if (!dropped.has(entry.id)) byId.set(entry.id, entry);
+    return ensureAccounts({ v: 1, savedAt: Math.max(mine.savedAt, theirs.savedAt), list: [...byId.values()].sort((a, b) => a.created - b.created), gone });
+  }
+  const storeAccounts = () => OG.storage.set(accountsKey, JSON.stringify(accounts));
+  const account = () => accounts.list.find(entry => entry.id === active);
+  function noteAccount(touch) {
+    const entry = account();
+    // A fresh club stands in for an account played elsewhere until a host
+    // page's copy arrives; it leaves that account's summary alone.
+    if (!entry || (!touch && !save.savedAt && entry.played)) return;
+    entry.info = { club: { ...save.club }, level: save.level, ovr: myRating().ovr || 0, coins: save.coins, cards: save.owned.length };
+    if (touch) entry.played = accounts.savedAt = Date.now();
+    storeAccounts();
+  }
+  let accounts = loadAccounts(), active = OG.storage.get(activeKey, 'main');
+  if (!accounts.list.some(entry => entry.id === active)) active = accounts.list[0].id;
   let save = load(), owned = new Set(save.owned);
   const cardOf = id => L.byId[id];
   // Career evolution: an owned card becomes the same player's next, better
@@ -883,12 +964,13 @@
     const top = level.to == null, into = top ? 1 : (level.xp - level.from) / (level.to - level.from), next = L.levelReward(level.level + 1);
     const hero = `<section class="fc-club-hero" style="--c1:${badgeColours[save.club.c1]};--c2:${badgeColours[save.club.c2]}">
       <button type="button" class="fc-club-badge" data-action="badge-open" data-key="badge-open" aria-label="${esc(save.club.name)} badge. Edit the club's name and badge">${clubBadge()}</button>
-      <div class="fc-club-id"><h2 class="fc-club-name">${esc(save.club.name)}</h2>
+      <div class="fc-club-id"><p class="fc-club-owner">Account · <b>${esc(account().name)}</b></p><h2 class="fc-club-name">${esc(save.club.name)}</h2>
         <p class="fc-club-level"><b>Level ${level.level}</b><span>${top ? 'Top level' : `${(level.xp - level.from).toLocaleString('en')} / ${(level.to - level.from).toLocaleString('en')} XP`}</span></p>
         <span class="fc-xp fc-club-xp" role="img" aria-label="${top ? 'Top level reached' : `${Math.round(into * 100)}% of the way to level ${level.level + 1}`}"><i style="width:${(into * 100).toFixed(1)}%"></i></span>
         <p class="fc-club-next">${top ? 'The top level.' : `Level ${level.level + 1}: +${next.coins.toLocaleString('en')} coins${next.pack ? ' and a Premium pack' : ''}. XP comes from matches, cups, and events.`}</p></div></section>`;
     const quick = `<div class="fc-club-quick">${ready.length ? `<button type="button" class="primary fc-club-claims" data-action="club-claims" data-key="club-claims">Claim ${ready.length} achievement${ready.length > 1 ? 's' : ''}</button>` : ''}
-      <button type="button" data-action="go" data-value="match" data-key="club-go-match">Play a match</button><button type="button" data-action="go" data-value="packs" data-key="club-go-packs">Open packs</button><button type="button" data-action="go" data-value="squad" data-key="club-go-squad">Squad</button></div>`;
+      <button type="button" data-action="go" data-value="match" data-key="club-go-match">Play a match</button><button type="button" data-action="go" data-value="packs" data-key="club-go-packs">Open packs</button><button type="button" data-action="go" data-value="squad" data-key="club-go-squad">Squad</button>
+      <button type="button" data-action="home" data-key="club-accounts">Switch account</button></div>`;
     const recent = save.form.slice(0, 5).map(entry => `<li class="fc-result is-${entry.r}"><b class="fc-result-mark" aria-hidden="true">${entry.r.toUpperCase()}</b><span class="sr-only">${resultWord[entry.r]}</span>
       <span class="fc-result-team">${esc(entry.o)}</span><b class="fc-result-score">${entry.s[0]}–${entry.s[1]}${entry.p ? `<small>${entry.p[0]}–${entry.p[1]} pens</small>` : ''}</b></li>`).join('');
     const formHTML = `<section class="fc-club-card"><h3>Recent results</h3>${recent ? `<ol class="fc-results">${recent}</ol>` : '<p class="fc-note">No matches yet. Your results will show here.</p>'}</section>`;
@@ -1749,9 +1831,199 @@
     if (live && !target?.closest('#fc-live')) return liveEl.querySelector('.fc-live-controls:not([hidden]) button')?.focus({ preventScroll: true });
     (target || board).focus({ preventScroll: true });
   }
+  // ---- Main screen: a loading bar, then the accounts ----
+  let home = true, homeStage = 'load', manage = false, homeEdit = null, homeDraft = '', homeBadge = null, loadShare = 0, fanDone = false;
+  // A host page that keeps copies elsewhere (the hosted build) sets this, and
+  // the loading bar waits up to three seconds for its answer.
+  let hostAnswered = !window.footballCardsHost;
+  const loadStart = performance.now();
+  const loadTips = [
+    'Teammates who share a nation, an era, or a club add chemistry.',
+    'Every event has a twist: read the start and the goal before you kick off.',
+    'Evolve players in the Lab: Santos Neymar can become Barcelona Neymar.',
+    'Super events pay Cosmic cards rated up to 130.',
+    'Every tenth event draft without a featured player gives you one.',
+    'Claim achievements in Club for extra coins.',
+    'Duplicates turn into essence for crafting missing cards.',
+    'Hard matches pay more coins, and some objectives need them.'
+  ];
+  const loadTip = loadTips[Math.floor(Math.random() * loadTips.length)];
+  const clubNameOf = name => `${accountName(name) || 'Your'} FC`.slice(0, 24);
+  const loadStep = share => share >= 1 ? 'Ready' : share < .34 ? `Loading ${(L.cards.length + L.specials.length).toLocaleString('en')} cards` : share < .62 ? 'Reading your accounts' : hostAnswered ? 'Warming up' : 'Syncing your clubs';
+  const loadingHTML = () => `<div class="fc-home-load">
+      <div class="fc-home-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(loadShare * 100)}"><i id="fc-home-fill" style="width:${(loadShare * 100).toFixed(1)}%"></i></div>
+      <p class="fc-home-status"><span id="fc-home-step">${loadStep(loadShare)}</span><b id="fc-home-pct">${Math.round(loadShare * 100)}%</b></p>
+      <p class="fc-home-tip"><b>Tip</b>${esc(loadTip)}</p></div>`;
+  // The bar fills over about a second (a quarter of one with reduced motion),
+  // but stops short until a host page has answered.
+  function loadingTick() {
+    if (homeStage !== 'load') return;
+    const time = performance.now() - loadStart, waiting = !hostAnswered && time < 3000;
+    loadShare = Math.min(waiting ? .86 : 1, time / (reduced() ? 250 : 1300));
+    const fill = $('fc-home-fill');
+    if (fill) {
+      fill.style.width = (loadShare * 100).toFixed(1) + '%';
+      fill.parentElement.setAttribute('aria-valuenow', Math.round(loadShare * 100));
+      $('fc-home-pct').textContent = Math.round(loadShare * 100) + '%';
+      $('fc-home-step').textContent = loadStep(loadShare);
+    }
+    if (loadShare < 1) { requestAnimationFrame(loadingTick); return; }
+    homeStage = 'pick';
+    render(board.contains(document.activeElement) ? `account-${active}` : null);
+    ui.announce(accounts.list.length > 1 ? 'Choose an account.' : `Continue as ${account().name}, or make a new account.`);
+  }
+  function lastPlayed(time) {
+    if (!time) return 'Not played yet';
+    const days = Math.floor((Date.now() - time) / 864e5);
+    return days < 1 ? 'Played today' : days < 2 ? 'Played yesterday' : days < 30 ? `Played ${days} days ago` : 'Played a while ago';
+  }
+  function accountRow(entry) {
+    const me = entry.id === active, info = entry.info, coins = info.coins.toLocaleString('en');
+    const label = `${me ? 'Continue' : 'Play'} as ${entry.name}: ${info.club.name}, level ${info.level}, rated ${info.ovr || 'unrated'}, ${coins} coins. ${lastPlayed(entry.played)}.`;
+    const tools = manage ? `<div class="fc-account-tools">
+        <button type="button" data-action="account-rename" data-value="${entry.id}" data-key="account-rename-${entry.id}" aria-label="Rename ${esc(entry.name)}">Rename</button>
+        <button type="button" class="fc-account-delete" data-action="account-delete" data-value="${entry.id}" data-key="account-delete-${entry.id}" aria-label="Delete ${esc(entry.name)}" ${accounts.list.length < 2 ? 'disabled' : ''}>Delete</button></div>` : '';
+    return `<li class="fc-account${me ? ' is-active' : ''}" style="--c1:${badgeColours[info.club.c1]};--c2:${badgeColours[info.club.c2]}">
+      <button type="button" class="fc-account-play" data-action="account-play" data-value="${entry.id}" data-key="account-${entry.id}" aria-label="${esc(label)}">
+        <span class="fc-account-badge">${clubBadge(info.club)}</span>
+        <span class="fc-account-main" aria-hidden="true"><b>${esc(entry.name)}</b><span class="fc-account-club">${esc(info.club.name)}</span>
+          <span class="fc-account-stats"><i>Lv ${info.level}</i><i>${info.ovr || '–'} OVR</i><i>${coinIcon}${coins}</i></span><small>${lastPlayed(entry.played)}</small></span>
+        <span class="fc-account-go" aria-hidden="true">${me ? 'Continue' : 'Play'}</span></button>${tools}</li>`;
+  }
+  function accountsHTML() {
+    const full = accounts.list.length >= maxAccounts, where = window.footballCardsHost ? 'in this browser and with your copy of this page' : 'in this browser';
+    return `<div class="fc-home-panel">
+      <h3 class="fc-home-head" tabindex="-1" data-key="home-head">${accounts.list.length > 1 ? 'Choose your account' : 'Welcome back'}</h3>
+      <ul class="fc-accounts" aria-label="Accounts">${accounts.list.map(accountRow).join('')}</ul>
+      <button type="button" class="fc-home-new" data-action="account-new" data-key="account-new" ${full ? 'disabled' : ''}><span aria-hidden="true">+</span> New account</button>
+      <button type="button" class="fc-home-manage" data-action="account-manage" data-key="account-manage" aria-pressed="${manage}">Manage accounts</button>
+      <p class="fc-home-note">${full ? `${maxAccounts} accounts is the most. Delete one to make another. ` : ''}Each account is its own club with its own cards and coins, saved ${where}. No sign-in or password.</p></div>`;
+  }
+  function accountFormHTML() {
+    const editing = homeStage === 'rename', entry = editing ? accounts.list.find(item => item.id === homeEdit) : null;
+    const badge = entry ? entry.info.club : homeBadge, club = entry ? entry.info.club.name : clubNameOf(homeDraft);
+    return `<form class="fc-home-panel fc-home-form" data-action="${editing ? 'account-save' : 'account-create'}" data-value="${entry ? entry.id : ''}">
+      <h3 class="fc-home-head" tabindex="-1" data-key="home-head">${editing ? 'Rename account' : 'New account'}</h3>
+      <div class="fc-home-preview" style="--c1:${badgeColours[badge.c1]};--c2:${badgeColours[badge.c2]}">${clubBadge({ ...badge, name: club }, 'is-big')}
+        <span class="fc-home-preview-text"><b id="fc-home-club">${esc(club)}</b><small>${entry ? `Level ${entry.info.level} · ${entry.info.cards.toLocaleString('en')} cards` : 'A starter XI and 1,000 coins'}</small></span>
+        ${entry ? '' : '<button type="button" class="fc-home-shuffle" data-action="account-shuffle" data-key="account-shuffle">Shuffle badge</button>'}</div>
+      <label for="fc-account-name">Account name</label>
+      <input id="fc-account-name" name="name" maxlength="16" value="${esc(homeDraft)}" data-key="account-name" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" required>
+      <p class="fc-home-note">${entry ? 'Only the account name changes. Rename the club in Club.' : 'The club is named after you. You can rename it and change its badge in Club.'}</p>
+      <div class="fc-home-actions"><button type="button" class="fc-home-back" data-action="account-back" data-key="account-back">Back</button><button type="submit" class="fc-home-go" data-key="account-submit">${entry ? 'Save' : 'Create account'}</button></div></form>`;
+  }
+  function renderHome(key) {
+    // The fan shows the three 130s from the Super events.
+    if (!fanDone) { fanDone = true; $('fc-home-fan').innerHTML = [['titans', 2], ['immortals', 2], ['guardians', 2]].map(([id, round], i) => `<span class="fc-home-card is-${i}">${cardFace(L.superPrize(id, round))}</span>`).join(''); }
+    homeEl.classList.toggle('is-loading', homeStage === 'load');
+    homeBody.innerHTML = homeStage === 'load' ? loadingHTML() : homeStage === 'pick' ? accountsHTML() : accountFormHTML();
+    if (key == null) return;
+    const target = [...homeBody.querySelectorAll('[data-key]')].find(el => el.dataset.key === key && !el.disabled)
+      || homeBody.querySelector(homeStage === 'pick' ? `[data-key="account-${active}"]` : '#fc-account-name');
+    (target || homeEl).focus({ preventScroll: true });
+    if (target && target.id === 'fc-account-name') target.setSelectionRange(target.value.length, target.value.length);
+  }
+  function resetScreens() {
+    opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
+    squadsOpen = badgeOpen = false;
+    renaming = null;
+    rewardQueue = [];
+  }
+  function homeBack() {
+    const key = homeStage === 'rename' ? `account-rename-${homeEdit}` : 'account-new';
+    homeStage = 'pick';
+    homeEdit = null;
+    render(key);
+  }
+  function openHome() {
+    if (live) return;
+    picker = detail = null;
+    squadsOpen = badgeOpen = false;
+    home = true;
+    homeStage = 'pick';
+    manage = false;
+    render(`account-${active}`);
+  }
+  // Loads an account's club in place of the one in play.
+  function switchAccount(id) {
+    if (!accounts.list.some(entry => entry.id === id)) return;
+    stopLive();
+    active = id;
+    OG.storage.set(activeKey, id);
+    save = load(id);
+    owned = new Set(save.owned);
+    resetScreens();
+    view = 'club';
+    shownCoins = null;
+    persist(false);
+    // A host page then offers its copy of this account's club, if newer.
+    window.dispatchEvent(new CustomEvent('football-cards:account', { detail: { account: id } }));
+  }
+  function playAccount(id) {
+    if (id !== active) switchAccount(id);
+    home = manage = false;
+    render(`tab-${view}`);
+    ui.announce(`Playing as ${account().name}: ${save.club.name}.`);
+  }
+  function createAccount(name) {
+    const clean = accountName(name);
+    if (!clean || accounts.list.length >= maxAccounts) return;
+    const id = newAccountId(), now = Date.now();
+    accounts.list.push(cleanAccount({ id, name: clean, created: now, played: now }));
+    stopLive();
+    active = id;
+    OG.storage.set(activeKey, id);
+    save = freshSave(clubNameOf(clean), homeBadge);
+    owned = new Set(save.owned);
+    resetScreens();
+    view = 'club';
+    shownCoins = null;
+    home = manage = false;
+    homeStage = 'pick';
+    homeDraft = '';
+    persist();
+    render('tab-club');
+    OGAudio.play('success');
+    toast(`Welcome, ${clean}! A starter XI has signed.`, 'is-gold');
+    ui.announce(`Account ${clean} made. ${save.club.name} has a starter XI and 1,000 coins.`);
+  }
+  function renameAccount(id, name) {
+    const clean = accountName(name), entry = accounts.list.find(item => item.id === id);
+    if (!clean || !entry) return;
+    entry.name = clean;
+    accounts.savedAt = Date.now();
+    homeStage = 'pick';
+    homeEdit = null;
+    persist(false);
+    render(`account-${id}`);
+    ui.announce(`Account renamed ${clean}.`);
+  }
+  // An account and its club go for good; there is always one left.
+  function deleteAccount(id) {
+    const entry = accounts.list.find(item => item.id === id);
+    if (!entry || accounts.list.length < 2) return;
+    accounts.list = accounts.list.filter(item => item !== entry);
+    accounts.gone = [...accounts.gone, id].slice(-50);
+    accounts.savedAt = Date.now();
+    OG.storage.remove(saveKeyOf(id));
+    if (id === active) switchAccount(accounts.list[0].id);
+    else persist(false);
+    window.dispatchEvent(new CustomEvent('football-cards:account-deleted', { detail: { account: id } }));
+    render('account-new');
+    ui.announce(`${entry.name}'s account deleted.`);
+  }
   const renderers = { club: clubView, packs: packsView, market: marketView, squad: squadView, album: albumView, lab: labView, match: matchView };
   const chipRowKey = row => row.getAttribute('aria-labelledby') || row.getAttribute('aria-label') || '';
   function render(key = focusKey()) {
+    homeEl.hidden = !home;
+    board.classList.toggle('is-home', home);
+    if (home) {
+      tabList.hidden = viewEl.hidden = liveEl.hidden = sheetEl.hidden = true;
+      renderHome(key);
+      updateStats();
+      updateControls();
+      return;
+    }
     tabList.hidden = viewEl.hidden = Boolean(live);
     liveEl.hidden = !live;
     tabList.querySelectorAll('[role="tab"]').forEach(tab => {
@@ -2994,10 +3266,21 @@
     render(key);
   }
   function escape() {
+    if (home) { if (homeStage === 'new' || homeStage === 'rename') homeBack(); return; }
     if (picker || detail || squadsOpen || badgeOpen) closeSheet();
     else if (live && !live.done) togglePause();
   }
   const actions = {
+    'account-play': el => playAccount(el.dataset.value),
+    'account-new': () => { homeStage = 'new'; homeDraft = ''; homeBadge = freshClub(); render('account-name'); },
+    'account-shuffle': () => { homeBadge = freshClub(); render('account-shuffle'); },
+    'account-back': () => homeBack(),
+    'account-manage': () => { manage = !manage; render('account-manage'); },
+    'account-rename': el => { homeStage = 'rename'; homeEdit = el.dataset.value; homeDraft = accounts.list.find(entry => entry.id === homeEdit)?.name || ''; render('account-name'); },
+    'account-delete': el => confirmFirst(el, 'account-delete-' + el.dataset.value, () => deleteAccount(el.dataset.value)),
+    'account-create': form => createAccount(form.elements.name.value),
+    'account-save': form => renameAccount(form.dataset.value, form.elements.name.value),
+    home: () => openHome(),
     tab: el => setView(el.dataset.value),
     go: el => setView(el.dataset.value),
     era: el => { filter.era = el.dataset.value; render(); },
@@ -3109,6 +3392,12 @@
   });
   // Market and picker searches update the results only, so typing keeps its place.
   board.addEventListener('input', event => {
+    if (event.target.id === 'fc-account-name') {
+      homeDraft = event.target.value.slice(0, 16);
+      const preview = $('fc-home-club');
+      if (preview && homeStage === 'new') preview.textContent = clubNameOf(homeDraft);
+      return;
+    }
     if (event.target.id === 'fc-pick-search' && picker) {
       picker.query = event.target.value.slice(0, 40);
       updatePicker();
@@ -3129,6 +3418,7 @@
   // Escape in a name field cancels the rename, or closes the sheet.
   board.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !event.target.matches('input')) return;
+    if (event.target.id === 'fc-account-name') { event.preventDefault(); homeBack(); return; }
     if (event.target.id === 'fc-market-search') {
       // Escape clears the search; an empty field leaves Escape alone.
       if (!event.target.value) return;
@@ -3229,9 +3519,7 @@
     stopLive();
     save = freshSave();
     owned = new Set(save.owned);
-    opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
-    squadsOpen = badgeOpen = false;
-    rewardQueue = [];
+    resetScreens();
     view = 'squad';
     persist();
     render(null);
@@ -3240,25 +3528,37 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && live && !live.paused && !live.done) togglePause(); });
   window.addEventListener('blur', () => { if (live && !live.paused && !live.done) togglePause(); });
   OGInput.bind({ surface: board, pause: escape, restart, swipe: false });
-  // A host page that keeps a copy of the club elsewhere offers it here once it
-  // has loaded (detail: the stored save, or null). The newer copy wins.
+  // A host page that keeps a copy elsewhere offers it here once it has loaded:
+  // its account list, and the club of one account (detail: { account, save,
+  // accounts }, each null if it has none). Lists merge; the newer club wins.
   window.addEventListener('football-cards:remote-save', event => {
-    const remote = normalize(event.detail);
-    if (remote && remote.savedAt > save.savedAt) {
-      if (live) return;
-      save = remote;
-      owned = new Set(save.owned);
-      opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
-      squadsOpen = badgeOpen = false;
-    squadsOpen = badgeOpen = false;
-      rewardQueue = [];
-      persist(false);
-      render(null);
-      ui.announce('Your saved club has been restored.');
-    } else if (!remote || save.savedAt > remote.savedAt) persist(false);
+    let detail = event.detail && typeof event.detail === 'object' ? event.detail : {};
+    // An older host page sends the club itself, for the account in play.
+    if (Array.isArray(detail.owned)) detail = { account: active, save: detail };
+    hostAnswered = true;
+    const theirs = cleanAccounts(detail.accounts);
+    if (theirs) { accounts = mergeAccounts(accounts, theirs); storeAccounts(); }
+    const id = accounts.list.some(entry => entry.id === detail.account) ? detail.account : null, remote = id ? normalize(detail.save) : null;
+    if (id && id !== active) {
+      const local = readSave(id);
+      if (remote && (!local || remote.savedAt > local.savedAt)) OG.storage.set(saveKeyOf(id), JSON.stringify(remote));
+    } else if (id) {
+      if (remote && remote.savedAt > save.savedAt) {
+        if (live) return;
+        save = remote;
+        owned = new Set(save.owned);
+        resetScreens();
+        persist(false);
+        if (!home) { render(null); ui.announce('Your saved club has been restored.'); }
+      } else if (!remote || save.savedAt > remote.savedAt) persist(false);
+    }
+    // The account in play may have been deleted on another device.
+    if (!account()) { switchAccount(accounts.list[0].id); home = true; if (homeStage !== 'load') homeStage = 'pick'; }
+    if (home && homeStage !== 'load') render(focusKey());
   });
   persist(false);
   render(null);
+  requestAnimationFrame(loadingTick);
   // Tells a host page the game is listening for a remote copy.
-  window.dispatchEvent(new Event('football-cards:ready'));
+  window.dispatchEvent(new CustomEvent('football-cards:ready', { detail: { account: active } }));
 })();

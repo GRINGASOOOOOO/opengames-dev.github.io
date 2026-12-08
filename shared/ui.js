@@ -5,6 +5,9 @@ window.OG = (() => {
     },
     set(key, value) {
       try { localStorage.setItem('opengames:' + key, String(value)); } catch { /* Private browsing can disable storage. */ }
+    },
+    remove(key) {
+      try { localStorage.removeItem('opengames:' + key); } catch { /* As above. */ }
     }
   };
   function formatTime(seconds) {

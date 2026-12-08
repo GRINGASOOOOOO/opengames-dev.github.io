@@ -292,9 +292,17 @@ async function run(browser, label, touch = false) {
 
   // Football Cards: packs by era and nation, squad building, album, and a full match.
   await visit(page, 'football-cards');
-  await page.evaluate(() => localStorage.removeItem('opengames:football-cards:save'));
+  // The main screen loads, then lists the accounts; this enters the one in play.
+  const enter = async () => {
+    await page.clock.runFor(1600);
+    assert.equal(await page.locator('#fc-home').isVisible(), true, 'the main screen comes first');
+    await press(page, '.fc-account.is-active [data-action="account-play"]');
+    assert.equal(await page.locator('#fc-home').isVisible(), false);
+  };
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('opengames:football-cards:')) localStorage.removeItem(key); });
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   const club = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-cards:save')));
   assert.equal(await page.locator('#coins').textContent(), '1,000');
   assert.equal((await club()).xi.filter(Boolean).length, 11, 'a new club starts with a full XI');
@@ -441,12 +449,14 @@ async function run(browser, label, touch = false) {
   const saved = await club();
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   assert.equal(await page.locator('#coins').textContent(), saved.coins.toLocaleString('en'));
   assert.deepEqual((await club()).owned, saved.owned);
   // A malformed save falls back to a fresh club instead of breaking the page.
   await page.evaluate(() => localStorage.setItem('opengames:football-cards:save', '{"v":1,"owned":["nobody"],"coins":"lots"}'));
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   assert.equal(await page.locator('#coins').textContent(), '1,000');
   await press(page, '#settings summary');
   await press(page, '#fc-reset');
@@ -461,6 +471,7 @@ async function run(browser, label, touch = false) {
   });
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   let lab = await club();
   assert.equal(lab.v, 7);
   // Two wins and a loss make 100 club XP: level 2, without back pay (coins stay 2,345 below).
@@ -486,6 +497,7 @@ async function run(browser, label, touch = false) {
   });
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   lab = await club();
   assert.equal(lab.essence, 500);
   assert.equal(lab.evo, undefined);
@@ -497,6 +509,7 @@ async function run(browser, label, touch = false) {
   });
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="squad"]');
   assert.match(await page.locator('[data-key="slot-8"]').getAttribute('aria-label'), /Santos.*ready to evolve$/);
   await press(page, '[data-action="tab"][data-value="lab"]');
@@ -569,6 +582,7 @@ async function run(browser, label, touch = false) {
     save.form = [{ r: 'w', s: [1, 0], o: 'Harbour City', p: null }, { r: 'l', s: [0, 2], o: 'Northgate', p: null }];`);
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   assert.equal(await page.locator('#fc-tab-club').getAttribute('aria-selected'), 'true', 'the club page opens first');
   const claims = await page.locator('.fc-ach-claim').count();
   assert(claims >= 1 && await page.locator('[data-action="claim"][data-value="first-win"]').count() === 1, 'a win makes First Win ready');
@@ -618,6 +632,7 @@ async function run(browser, label, touch = false) {
     save.market.listed = [{ id: save.owned[0], offer: { club: L.teams[0], price: 900 } }];`);
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   let market = await club();
   assert.equal(market.market.listed, undefined, 'the old transfer list is dropped');
   await press(page, '[data-action="tab"][data-value="market"]');
@@ -683,6 +698,7 @@ async function run(browser, label, touch = false) {
   await edit('save.coins = 5000;');
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="match"]');
   assert.equal(await page.locator('[data-action="tab"][data-value="match"]').textContent(), 'Play');
   await press(page, '[data-action="play-mode"][data-value="cups"]');
@@ -720,6 +736,7 @@ async function run(browser, label, touch = false) {
     save.cup = cup;`);
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [1, 1]; return match; }; });
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="cups"]');
@@ -745,6 +762,7 @@ async function run(browser, label, touch = false) {
   await clearRewards();
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   if ((await club()).cup?.round <= 4) {
     await press(page, '[data-action="tab"][data-value="match"]');
     await press(page, '[data-action="play-mode"][data-value="cups"]');
@@ -757,6 +775,7 @@ async function run(browser, label, touch = false) {
   await edit('save.coins = 5000; save.events = { boot: { p: [12, 1, 0], won: false } };');
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
   assert.equal(await page.locator('.fc-event-tile').count(), 116);
@@ -783,6 +802,7 @@ async function run(browser, label, touch = false) {
   await edit("save.events.boot.p = [12, 1, 1];");
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   // The Golden Boot challenge starts a goal down and needs three goals: a
   // 2–1 win leaves it open, a 3–1 win completes it.
   await page.evaluate(() => { window.fcScore = [2, 1]; FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [...window.fcScore]; return match; }; });
@@ -829,6 +849,7 @@ async function run(browser, label, touch = false) {
   await edit('save.coins = 1000; save.events.immortals = { p: [5, 1, 1], won: false, r: 0 };');
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await page.evaluate(() => { window.fcScore = [2, 1]; FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [...window.fcScore]; return match; }; });
   await press(page, '[data-action="tab"][data-value="match"]');
   await press(page, '[data-action="play-mode"][data-value="events"]');
@@ -873,6 +894,7 @@ async function run(browser, label, touch = false) {
   await edit('save.coins = 6000;');
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="packs"]');
   await press(page, '[data-action="pack-source"][data-value="team"]');
   await press(page, '[data-action="club"][data-value="Real Madrid"]');
@@ -907,6 +929,7 @@ async function run(browser, label, touch = false) {
   await edit(`save.drafts = { kings: 9 }; save.coins = 40000;`);
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="packs"]');
   await press(page, '[data-action="pack-source"][data-value="event"]');
   await press(page, '[data-action="pack-event"][data-value="kings"]');
@@ -1016,6 +1039,7 @@ async function run(browser, label, touch = false) {
   // dissolving, rename, delete with two taps, and switch the squad a match uses.
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   await press(page, '[data-action="tab"][data-value="squad"]');
   await press(page, '[data-action="squads"]');
   assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Squads');
@@ -1066,8 +1090,97 @@ async function run(browser, label, touch = false) {
   await clearRewards();
   await page.reload();
   await page.clock.runFor(40);
+  await enter();
   assert.deepEqual((await club()).squads.map(squad => squad.name), ['My XI', 'Galácticos'], 'squads survive a reload');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 116, with their icons), Super event rounds on Hard with Cosmic prizes, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  // Accounts: the main screen lists them; each is its own club with its own save.
+  const accounts = () => page.evaluate(() => JSON.parse(localStorage.getItem('opengames:football-cards:accounts')));
+  const mainCoins = (await club()).coins;
+  assert.equal(await page.locator('.fc-club-owner').textContent(), 'Account · Player 1', 'a club from before accounts is account one');
+  await press(page, '[data-action="home"]');
+  assert.equal(await page.locator('#fc-home').isVisible(), true);
+  assert.equal(await page.locator('.fc-account').count(), 1);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'account-main', 'focus starts on the account in play');
+  assert.match(await page.locator('.fc-account.is-active [data-action="account-play"]').getAttribute('aria-label'), new RegExp(`^Continue as Player 1: Harbour Lions, level \\d+, rated \\d+, ${mainCoins.toLocaleString('en')} coins\\. Played today\\.$`));
+  await press(page, '[data-action="account-new"]');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-account-name');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#fc-account-name').count(), 0, 'Escape goes back to the list');
+  await press(page, '[data-action="account-new"]');
+  await page.fill('#fc-account-name', '  Leo  ');
+  assert.equal(await page.locator('#fc-home-club').textContent(), 'Leo FC');
+  await page.press('#fc-account-name', 'Enter');
+  assert.equal(await page.locator('#fc-home').isVisible(), false, 'a new account starts at once');
+  assert.equal(await page.locator('.fc-club-name').textContent(), 'Leo FC');
+  assert.equal(await page.locator('.fc-club-owner').textContent(), 'Account · Leo');
+  assert.equal(await page.locator('#coins').textContent(), '1,000');
+  let list = await accounts();
+  assert.deepEqual(list.list.map(entry => entry.name), ['Player 1', 'Leo']);
+  const leo = list.list[1].id;
+  assert.match(leo, /^[a-z0-9]{8}$/);
+  const leoSave = () => page.evaluate(id => JSON.parse(localStorage.getItem('opengames:football-cards:save:' + id)), leo);
+  assert.equal((await leoSave()).club.name, 'Leo FC');
+  assert.equal((await leoSave()).owned.length, 11, 'a new account starts with a starter XI');
+  assert.equal((await club()).coins, mainCoins, 'the first club is untouched');
+  await press(page, '[data-action="tab"][data-value="packs"]');
+  await press(page, '[data-action="open"]');
+  await clearRewards();
+  assert((await leoSave()).coins < 1000, "Leo's account spends its own coins");
+  assert.equal((await club()).coins, mainCoins);
+  // The Club tab leads back; the list shows both, Leo's first.
+  await press(page, '[data-action="tab"][data-value="club"]');
+  await press(page, '[data-action="home"]');
+  assert.equal(await page.locator('.fc-account').count(), 2);
+  assert.equal(await page.locator('.fc-account.is-active [data-action="account-play"]').getAttribute('data-value'), leo);
+  await press(page, '[data-action="account-play"][data-value="main"]');
+  assert.equal(await page.locator('#coins').textContent(), mainCoins.toLocaleString('en'));
+  assert.equal(await page.locator('.fc-club-owner').textContent(), 'Account · Player 1');
+  await page.reload();
+  await page.clock.runFor(40);
+  assert.equal(await page.locator('.fc-home-bar').count(), 1, 'the main screen opens with a loading bar');
+  await enter();
+  assert.equal(await page.locator('.fc-club-owner').textContent(), 'Account · Player 1', 'the last account in play is remembered');
+  // A host page's list merges in; its newer copy of an account's club wins.
+  await page.evaluate(leo => {
+    const mine = JSON.parse(localStorage.getItem('opengames:football-cards:accounts'));
+    const theirs = { ...mine, savedAt: mine.savedAt + 1, list: [...mine.list, { id: 'zz9host1', name: 'Mia', created: Date.now(), played: Date.now(), info: { club: mine.list[0].info.club, level: 4, ovr: 90, coins: 777, cards: 40 } }] };
+    const save = JSON.parse(localStorage.getItem('opengames:football-cards:save:' + leo));
+    window.dispatchEvent(new CustomEvent('football-cards:remote-save', { detail: { account: leo, save: { ...save, coins: 4321, savedAt: save.savedAt + 5 }, accounts: theirs } }));
+  }, leo);
+  list = await accounts();
+  assert.deepEqual(list.list.map(entry => entry.name), ['Player 1', 'Leo', 'Mia']);
+  assert.equal((await leoSave()).coins, 4321, 'a newer copy of another account is kept for later');
+  assert.equal((await club()).coins, mainCoins, 'the club in play is not touched');
+  // Manage: rename and delete (two taps; the last account cannot go).
+  await press(page, '[data-action="home"]');
+  assert.equal(await page.locator('.fc-account').count(), 3);
+  await press(page, '[data-action="account-manage"]');
+  await press(page, `[data-action="account-rename"][data-value="${leo}"]`);
+  assert.equal(await page.locator('#fc-account-name').inputValue(), 'Leo');
+  await page.fill('#fc-account-name', 'Leonardo');
+  await press(page, '.fc-home-go');
+  assert.equal((await accounts()).list[1].name, 'Leonardo');
+  assert.equal((await leoSave()).club.name, 'Leo FC', 'renaming an account leaves the club name');
+  await press(page, '[data-action="account-delete"][data-value="zz9host1"]');
+  assert.equal((await accounts()).list.length, 3, 'one tap only arms a delete');
+  await press(page, '[data-action="account-delete"][data-value="zz9host1"]');
+  list = await accounts();
+  assert.deepEqual(list.list.map(entry => entry.name), ['Player 1', 'Leonardo']);
+  assert.deepEqual(list.gone, ['zz9host1'], 'a deleted account stays deleted when lists merge');
+  await press(page, `[data-action="account-delete"][data-value="${leo}"]`);
+  await press(page, `[data-action="account-delete"][data-value="${leo}"]`);
+  assert.equal(await leoSave(), null, 'its club goes too');
+  assert.equal(await page.locator('[data-action="account-delete"][data-value="main"]').isDisabled(), true, 'the last account cannot be deleted');
+  // Six accounts at most.
+  for (let i = 2; i <= 6; i++) {
+    await press(page, '[data-action="account-new"]');
+    await page.fill('#fc-account-name', `Player ${i}`);
+    await press(page, '.fc-home-go');
+    await press(page, '[data-action="home"]');
+  }
+  assert.equal(await page.locator('.fc-account').count(), 6);
+  assert.equal(await page.locator('[data-action="account-new"]').isDisabled(), true);
+  await press(page, '[data-action="account-play"][data-value="main"]');
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 116, with their icons), Super event rounds on Hard with Cosmic prizes, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, accounts on the main screen (new, switch, rename, delete, host merge), pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

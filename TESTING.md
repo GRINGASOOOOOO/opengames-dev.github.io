@@ -1186,6 +1186,43 @@ feel on a slow device.
 Not verified: Safari, Firefox, or a real phone or iPad; a full Super
 event played by hand from objectives to the 130 card.
 
+### Football Cards: start screen and accounts (2026-12-08)
+
+- `node --test tests/logic.test.cjs` passed (37 tests; no rule changes).
+- `tests/browser.cjs` passed in Chromium. Every Football Cards reload now
+  goes through the start screen. New run: the owner line on the Club tab,
+  the way back from Club, focus on the account in play and its spoken
+  label, the new-account form (Escape goes back), making “Leo” (Leo FC,
+  1,000 coins, a separate save that spends its own coins), switching back,
+  a reload that remembers the account in play and shows the loading bar,
+  a host page's list and a newer club merging in, renaming, two-tap
+  deletion (the club's save goes, the id is remembered as deleted), the
+  last account that cannot be deleted, and six accounts disabling “New
+  account”.
+- `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed at all seven sizes in
+  Chromium; `tests/input-browser.cjs` passed. The focus test first crashed
+  the headless browser at 320×568 on entering fullscreen; hiding parts of
+  the page one at a time traced it to a “Switch account” button added to
+  the settings menu, which was removed.
+- Hosted copy: a scratch check with a fake per-viewer store adopted a
+  newer stored club, stored a pack's spend, wrote a first club and list
+  to an empty store, showed an account made elsewhere and played its
+  stored club, stored a new account's club on its own, and deleted that
+  document with the account. With no store, the start screen was ready in
+  about 1.8 seconds. The other hosted checks (play, squads, market,
+  picker, draft, layout) passed after clicking through the start screen.
+- Chromium screenshots at 390×844, 1180×820, 320×568, and 568×320 of the
+  loading bar, the account list, the new-account form, the club page, two
+  accounts, and the manage view. No console errors. Fixed from those: the
+  card fan was hidden on phones while loading; the first account showed
+  0 coins and no rating until it was played; at 320×568 and 568×320 the
+  new-account form ran off the right of the board (the name field's own
+  width held its column open); and on short boards the stadium lamps
+  crossed the title once it moved to the top.
+
+Not verified: Safari, Firefox, or a real phone or iPad; syncing between
+two real devices through the hosted page.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

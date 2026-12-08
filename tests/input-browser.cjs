@@ -138,6 +138,9 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
 
     // Football Cards: taps reach squad slots, the picker, and the face-down pack cards.
     await page.goto(base + 'football-cards/');
+    // The main screen loads, then a tap continues with the account.
+    await page.clock.runFor(1600);
+    await page.locator('[data-action="account-play"]').first().tap();
     await page.locator('[data-action="tab"][data-value="squad"]').tap();
     await page.locator('[data-action="slot"][data-value="10"]').tap();
     assert.equal(await page.locator('#fc-sheet').isVisible(),true);
@@ -166,7 +169,9 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8080/';
       // Football Cards' Restart only replays a live match, so it starts disabled.
       if(game !== 'football-cards') await restrictedPage.locator('#restart').click();
       if(game === 'football-cards') {
-        // Without storage the club page still opens first, and the packs work.
+        // Without storage the main screen still offers one account, the club
+        // page opens next, and the packs work.
+        await restrictedPage.locator('[data-action="account-play"]').click();
         assert.equal(await restrictedPage.locator('.fc-club-name').textContent(),'My Club');
         await restrictedPage.locator('[data-action="tab"][data-value="packs"]').click();
         await restrictedPage.locator('[data-action="open"]').click();
