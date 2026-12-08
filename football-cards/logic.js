@@ -829,54 +829,62 @@ const FootballLogic = (() => {
   const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] || String(n);
   const demonyms = { BRA: 'Brazilian', ARG: 'Argentine', GER: 'German', ITA: 'Italian', FRA: 'French', ENG: 'English', ESP: 'Spanish', NED: 'Dutch', POR: 'Portuguese', URU: 'Uruguayan' };
   // Objective builders. `count` turns a summary (a match, an evolution, a
-  // finished cup, or a completed set) into progress.
-  const goalTask = (text, goal, count) => ({ text, goal, count });
+  // finished cup, or a completed set) into progress. Regular objectives were
+  // made harder (user request, 2026-12-08): a feat is repeated (three times,
+  // or twice for rare ones) and a total doubles. `old` keeps the goal before
+  // that, so a save can keep the objectives it had already completed.
+  const goalTask = (text, goal, count, old = goal) => ({ text, goal, count, old });
+  const often = 3, rarely = 2;
+  // “Win with five Brazilian players in your XI” becomes “Win 3 matches with …”.
+  const winsWith = (what, rule, n = often) => goalTask(`Win ${n} matches with ${what}`, n, s => won(s) && rule(s) ? 1 : 0, 1);
   const task = {
-    goals: n => goalTask(`Score ${n} goals`, n, s => inMatch(s) ? s.gf : 0),
-    wins: n => goalTask(`Win ${n} matches`, n, s => won(s) ? 1 : 0),
-    matches: n => goalTask(`Play ${n} matches`, n, s => inMatch(s) ? 1 : 0),
-    clean: n => goalTask(n === 1 ? 'Keep a clean sheet' : `Keep ${n} clean sheets`, n, s => inMatch(s) && s.ga === 0 ? 1 : 0),
-    winBy: margin => goalTask(`Win by ${['', 'one', 'two', 'three'][margin]} goals or more`, 1, s => won(s) && s.gf - s.ga >= margin ? 1 : 0),
-    scoreIn: n => goalTask(`Score ${['', '', '', 'three', 'four'][n]} goals in a win`, 1, s => won(s) && s.gf >= n ? 1 : 0),
-    hatTrick: () => goalTask('One player scores a hat-trick', 1, s => inMatch(s) && s.hatTrick ? 1 : 0),
-    oneNil: () => goalTask('Win a match 1–0', 1, s => won(s) && s.gf === 1 && s.ga === 0 ? 1 : 0),
-    shootout: () => goalTask('Win a penalty shootout', 1, s => inMatch(s) && s.shootout === 'won' ? 1 : 0),
-    classic: () => goalTask('Beat a Classic side', 1, s => won(s) && s.kind === 'classic' ? 1 : 0),
-    hard: () => goalTask('Win on Hard', 1, s => won(s) && s.difficulty === 'hard' ? 1 : 0),
-    chem: value => goalTask(`Win with ${value} chemistry or more`, 1, s => won(s) && s.chem >= value ? 1 : 0),
-    giant: () => goalTask('Beat a side with a higher OVR', 1, s => won(s) && s.oppOvr > s.myOvr ? 1 : 0),
-    comeback: () => goalTask('Win after going behind', 1, s => won(s) && s.comeback ? 1 : 0),
-    late: () => goalTask('Score a winner after 80 minutes', 1, s => won(s) && s.late ? 1 : 0),
-    assists: n => goalTask(`Make ${n} assists`, n, s => inMatch(s) ? s.assists || 0 : 0),
-    nation: (code, n) => goalTask(`Win with ${n} ${demonyms[code]} players in your XI`, 1, s => won(s) && sum(s.nations, [code]) >= n ? 1 : 0),
-    nationGoals: (code, n) => goalTask(`${demonyms[code]} players score ${n} goals`, n, s => inMatch(s) ? sum(s.goalsNation, [code]) : 0),
-    posGoals: (positions, n, who) => goalTask(`${who} score${n === 1 ? 's' : ''} ${n === 1 ? 'a goal' : n + ' goals'}`, n, s => inMatch(s) ? sum(s.goalsBy, positions) : 0),
-    oneNation: n => goalTask(`Win with ${['', '', '', '', '', 'five'][n]} players from one nation`, 1, s => won(s) && s.topNation >= n ? 1 : 0),
-    oneClub: n => goalTask(`Win with ${['', '', '', 'three'][n]} players from one club`, 1, s => won(s) && s.topClub >= n ? 1 : 0),
-    eras: n => goalTask(`Win with players from ${['', '', '', '', '', 'five'][n]} different eras`, 1, s => won(s) && Object.keys(s.eras || {}).length >= n ? 1 : 0),
-    old: n => goalTask(`Win with ${['', '', '', '', '', 'five'][n]} ’60s or ’70s players`, 1, s => won(s) && sum(s.eras, ['60s', '70s']) >= n ? 1 : 0),
-    world: n => goalTask(`Win with ${['', '', '', '', '', 'five'][n]} players from World nations`, 1, s => won(s) && (s.world || 0) >= n ? 1 : 0),
-    twenties: n => goalTask(`Win with ${['', '', '', 'three'][n]} ’20s players in your XI`, 1, s => won(s) && sum(s.eras, ['20s']) >= n ? 1 : 0),
-    club: (club, n) => goalTask(`Win with ${word(n)} ${club} players in your XI`, 1, s => won(s) && sum(s.clubs, [club]) >= n ? 1 : 0),
-    era: (era, n) => goalTask(`Win with ${word(n)} ${eraLabel(era)} players in your XI`, 1, s => won(s) && sum(s.eras, [era]) >= n ? 1 : 0),
-    decades: (list, n) => goalTask(`Win with ${word(n)} ${list.map(eraLabel).join(' or ')} players in your XI`, 1, s => won(s) && sum(s.eras, list) >= n ? 1 : 0),
-    region: (codes, n, who) => goalTask(`Win with ${word(n)} ${who} in your XI`, 1, s => won(s) && sum(s.nations, codes) >= n ? 1 : 0),
-    regionGoals: (codes, n, who) => goalTask(`${who} score ${n} goals`, n, s => inMatch(s) ? sum(s.goalsNation, codes) : 0),
-    nationsCount: n => goalTask(`Win with players from ${word(n)} nations`, 1, s => won(s) && Object.keys(s.nations || {}).length >= n ? 1 : 0),
-    clubs: (list, n, who) => goalTask(`Win with ${word(n)} ${who} in your XI`, 1, s => won(s) && sum(s.clubs, list) >= n ? 1 : 0),
-    worldCup: n => goalTask(`Win with ${word(n)} World Cup winners in your XI`, 1, s => won(s) && (s.worldCup || 0) >= n ? 1 : 0),
-    europe: n => goalTask(`Win with ${word(n)} players from European Cup-winning sides`, 1, s => won(s) && (s.europe || 0) >= n ? 1 : 0),
-    beyond: n => goalTask(`Win with ${word(n)} players from clubs outside the top 5 leagues`, 1, s => won(s) && (s.beyond || 0) >= n ? 1 : 0),
-    ballon: n => goalTask(`Win with ${word(n)} Ballon d’Or winners in your XI`, 1, s => won(s) && (s.ballon || 0) >= n ? 1 : 0),
-    cupWins: n => goalTask(`Win ${n} cup matches`, n, s => won(s) && s.mode === 'cup' ? 1 : 0),
-    cup: () => goalTask('Win a cup', 1, s => s.type === 'cup' && s.placing === 'champion' ? 1 : 0),
-    final: () => goalTask('Reach a cup final', 1, s => s.type === 'cup' && ['champion', 'final'].includes(s.placing) ? 1 : 0),
-    set: () => goalTask('Complete an album set', 1, s => s.type === 'set' ? 1 : 0),
-    headers: n => goalTask(n === 1 ? 'Score a header' : `Score ${n} headers`, n, s => inMatch(s) ? s.kindGoals?.header || 0 : 0),
-    longGoals: n => goalTask(n === 1 ? 'Score from long range' : `Score ${n} goals from long range`, n, s => inMatch(s) ? s.kindGoals?.long || 0 : 0),
-    fouled: n => goalTask(`Win ${n} free kicks or penalties in shooting range`, n, s => inMatch(s) ? s.fouled || 0 : 0),
-    style: (id, n) => goalTask(`Win with ${word(n)} ${playStyleById[id].name} players in your XI`, 1, s => won(s) && (s.styles?.[id] || 0) >= n ? 1 : 0),
-    evolve: () => goalTask('Evolve a player', 1, s => s.type === 'evolve' ? 1 : 0),
+    goals: n => goalTask(`Score ${2 * n} goals`, 2 * n, s => inMatch(s) ? s.gf : 0, n),
+    wins: n => goalTask(`Win ${2 * n} matches`, 2 * n, s => won(s) ? 1 : 0, n),
+    matches: n => goalTask(`Play ${2 * n} matches`, 2 * n, s => inMatch(s) ? 1 : 0, n),
+    clean: n => { const goal = n === 1 ? often : 2 * n; return goalTask(`Keep ${goal} clean sheets`, goal, s => inMatch(s) && s.ga === 0 ? 1 : 0, n); },
+    winBy: margin => { const n = margin >= 3 ? rarely : often; return goalTask(`Win ${n} matches by ${word(margin)} goals or more`, n, s => won(s) && s.gf - s.ga >= margin ? 1 : 0, 1); },
+    scoreIn: goals => { const n = goals >= 4 ? rarely : often; return goalTask(`Score ${word(goals)} or more in ${n} wins`, n, s => won(s) && s.gf >= goals ? 1 : 0, 1); },
+    hatTrick: () => goalTask(`Score ${rarely} hat-tricks`, rarely, s => inMatch(s) && s.hatTrick ? 1 : 0, 1),
+    oneNil: () => goalTask(`Win ${rarely} matches 1–0`, rarely, s => won(s) && s.gf === 1 && s.ga === 0 ? 1 : 0, 1),
+    shootout: () => goalTask(`Win ${rarely} penalty shootouts`, rarely, s => inMatch(s) && s.shootout === 'won' ? 1 : 0, 1),
+    classic: () => goalTask(`Beat ${often} Classic sides`, often, s => won(s) && s.kind === 'classic' ? 1 : 0, 1),
+    hard: () => goalTask(`Win ${often} matches on Hard`, often, s => won(s) && s.difficulty === 'hard' ? 1 : 0, 1),
+    chem: value => winsWith(`${value} chemistry or more`, s => s.chem >= value),
+    giant: () => goalTask(`Beat ${often} sides with a higher OVR`, often, s => won(s) && s.oppOvr > s.myOvr ? 1 : 0, 1),
+    comeback: () => goalTask(`Win ${rarely} matches after going behind`, rarely, s => won(s) && s.comeback ? 1 : 0, 1),
+    late: () => goalTask(`Score ${rarely} winners after 80 minutes`, rarely, s => won(s) && s.late ? 1 : 0, 1),
+    assists: n => goalTask(`Make ${2 * n} assists`, 2 * n, s => inMatch(s) ? s.assists || 0 : 0, n),
+    nation: (code, n) => winsWith(`${word(n)} ${demonyms[code]} players in your XI`, s => sum(s.nations, [code]) >= n),
+    nationGoals: (code, n) => goalTask(`${demonyms[code]} players score ${2 * n} goals`, 2 * n, s => inMatch(s) ? sum(s.goalsNation, [code]) : 0, n),
+    // “A full-back scores a goal” becomes “Full-backs score 2 goals”.
+    posGoals: (positions, n, who) => { const goal = n === 1 ? rarely : 2 * n, plural = n === 1 ? `${who.slice(2, 3).toUpperCase()}${who.slice(3)}s` : who;
+      return goalTask(`${plural} score ${goal} goals`, goal, s => inMatch(s) ? sum(s.goalsBy, positions) : 0, n); },
+    oneNation: n => winsWith(`${word(n)} players from one nation`, s => s.topNation >= n),
+    oneClub: n => winsWith(`${word(n)} players from one club`, s => s.topClub >= n),
+    eras: n => winsWith(`players from ${word(n)} different eras`, s => Object.keys(s.eras || {}).length >= n),
+    old: n => winsWith(`${word(n)} ’60s or ’70s players`, s => sum(s.eras, ['60s', '70s']) >= n),
+    world: n => winsWith(`${word(n)} players from World nations`, s => (s.world || 0) >= n),
+    twenties: n => winsWith(`${word(n)} ’20s players in your XI`, s => sum(s.eras, ['20s']) >= n),
+    club: (club, n) => winsWith(`${word(n)} ${club} players in your XI`, s => sum(s.clubs, [club]) >= n),
+    era: (era, n) => winsWith(`${word(n)} ${eraLabel(era)} players in your XI`, s => sum(s.eras, [era]) >= n),
+    decades: (list, n) => winsWith(`${word(n)} ${list.map(eraLabel).join(' or ')} players in your XI`, s => sum(s.eras, list) >= n),
+    region: (codes, n, who) => winsWith(`${word(n)} ${who} in your XI`, s => sum(s.nations, codes) >= n),
+    regionGoals: (codes, n, who) => goalTask(`${who} score ${2 * n} goals`, 2 * n, s => inMatch(s) ? sum(s.goalsNation, codes) : 0, n),
+    nationsCount: n => winsWith(`players from ${word(n)} nations`, s => Object.keys(s.nations || {}).length >= n),
+    clubs: (list, n, who) => winsWith(`${word(n)} ${who} in your XI`, s => sum(s.clubs, list) >= n),
+    worldCup: n => winsWith(`${word(n)} World Cup winners in your XI`, s => (s.worldCup || 0) >= n),
+    europe: n => winsWith(`${word(n)} players from European Cup-winning sides`, s => (s.europe || 0) >= n),
+    beyond: n => winsWith(`${word(n)} players from clubs outside the top 5 leagues`, s => (s.beyond || 0) >= n),
+    ballon: n => winsWith(`${word(n)} Ballon d’Or winners in your XI`, s => (s.ballon || 0) >= n),
+    cupWins: n => goalTask(`Win ${2 * n} cup matches`, 2 * n, s => won(s) && s.mode === 'cup' ? 1 : 0, n),
+    cup: () => goalTask(`Win ${rarely} cups`, rarely, s => s.type === 'cup' && s.placing === 'champion' ? 1 : 0, 1),
+    final: () => goalTask(`Reach ${rarely} cup finals`, rarely, s => s.type === 'cup' && ['champion', 'final'].includes(s.placing) ? 1 : 0, 1),
+    set: () => goalTask(`Complete ${rarely} album sets`, rarely, s => s.type === 'set' ? 1 : 0, 1),
+    headers: n => { const goal = n === 1 ? often : 2 * n; return goalTask(`Score ${goal} headers`, goal, s => inMatch(s) ? s.kindGoals?.header || 0 : 0, n); },
+    longGoals: n => { const goal = n === 1 ? rarely : 2 * n; return goalTask(`Score ${goal} goals from long range`, goal, s => inMatch(s) ? s.kindGoals?.long || 0 : 0, n); },
+    fouled: n => goalTask(`Win ${2 * n} free kicks or penalties in shooting range`, 2 * n, s => inMatch(s) ? s.fouled || 0 : 0, n),
+    style: (id, n) => winsWith(`${word(n)} ${playStyleById[id].name} players in your XI`, s => (s.styles?.[id] || 0) >= n),
+    evolve: () => goalTask(`Evolve ${rarely} players`, rarely, s => s.type === 'evolve' ? 1 : 0, 1),
     // Super event objectives: most need Hard, a strong club, or both.
     hardWinBy: margin => goalTask(`Win by ${word(margin)} goals or more on Hard`, 1, s => won(s) && s.difficulty === 'hard' && s.gf - s.ga >= margin ? 1 : 0),
     hardCup: () => goalTask('Win a cup on Hard', 1, s => s.type === 'cup' && s.placing === 'champion' && s.difficulty === 'hard' ? 1 : 0),
@@ -1385,11 +1393,18 @@ const FootballLogic = (() => {
   // Event cards that packs may hold: all but each event's headline card,
   // which only its challenge pays, and no Super card.
   const packSpecials = specials.filter(card => !eventById[card.special].super && eventCards[card.special][0] !== card);
+  // A regular event's objectives count only while the club has joined it,
+  // and only on Normal or Hard: a club may join `eventSlots` at once. Super
+  // events always count; their objectives need Hard anyway.
+  const eventSlots = 3;
+  const eventCounts = (event, summary, joined) => event.super || ((!joined || joined.includes(event.id)) && summary.difficulty !== 'easy');
   // Adds a summary (a match, an evolution, a finished cup, or a finished set)
-  // to every event's objectives; returns the objectives it completes.
-  function applyObjectives(progress, summary) {
+  // to the objectives of the events it counts for (every event when `joined`
+  // is left out); returns the objectives it completes.
+  function applyObjectives(progress, summary, joined = null) {
     const done = [];
     for (const event of events) {
+      if (!eventCounts(event, summary, joined)) continue;
       const state = progress[event.id] ||= { p: [0, 0, 0], won: false };
       event.objectives.forEach((objective, i) => {
         if (state.p[i] >= objective.goal) return;
@@ -1761,7 +1776,7 @@ const FootballLogic = (() => {
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,
     cups, cupIds, cupStages, classicStrength, drawCup, standings, cupFixtures, cupNext, cupSide, cupRecord, cupAdvance, cupChampion, cupPlacing, winnerOf, resultOf,
-    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventOpponent, matchSummary, twists, twistSetups, twistMet,
+    events, eventById, eventCards, specials, packSpecials, applyObjectives, eventReady, eventSlots, eventCounts, eventOpponent, matchSummary, twists, twistSetups, twistMet,
     eventMax, superEvents, superRounds, superFloor, superPrize, superOpponent, superTarget, twistOf, makeTwist,
     market, marketPrice, sellValue, salePrice, tradeable, marketListings, listingPrice, buyNowPrice, marketSearch, cardMatches, squadChoices, positionGroups, niceCoins,
     top5, leagueClubs, brazilClubs, dutchClubs, trebleWinners, europeWinners, europeSide, worldCupCards, worldCupWinner, worldCupKeys: Object.keys(winnerEras),

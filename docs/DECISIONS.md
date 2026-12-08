@@ -430,6 +430,33 @@ football players that depend on the team, era, and nation.”
   Lists merge; the newer club wins. The hosted claude.ai copy keeps one
   private per-viewer document per club (the first club keeps the original
   document) and one for the list, and deletes a club's document with it.
+- **Harder event objectives, three events at a time (user request,
+  2026-12-08).** The user found regular event objectives too easy: “the
+  moment I win like 2 games I'm already getting bombarded by 20 event
+  cards”. The cause was that every match counted towards all 113 regular
+  events at once, and many objectives needed one result (“Win by two
+  goals”, “Keep a clean sheet”). Simulated friendlies on Normal (40 new
+  clubs) paid about 7 event cards after one match, 20 after three, and 96
+  after ten. Three changes: (1) a club joins up to three regular events
+  (`eventSlots`), and only their objectives count; an event leaves its slot
+  once its three objectives are done, and leaving early keeps its
+  progress. The Events screen shows the three slots, a Joined tag on
+  tiles, and Join, Leave, or Swap out on an event's page. Super events
+  need no slot. (2) Goals are higher: a feat is repeated three times
+  (twice for rare ones: hat-tricks, 1–0 wins, shootouts, comebacks, late
+  winners, wins by three, four goals in a win, cups, finals, sets,
+  evolutions), so “Win with five Brazilian players in your XI” is now
+  “Win 3 matches with …”, and a total doubles (“Score 24 goals”). (3)
+  Matches on Easy count for no regular event; the match report says so.
+  With three random events joined, the same simulation (60 clubs) paid
+  nothing in the first five matches, about 0.5 cards after ten and 1.6
+  after twenty for a new club (rated 82), and 0.6, 1.9, and 3.5 for a club
+  rated 94. With an XI that always fits the event's theme, the median
+  event's three objectives take about 68 matches for a new club and 30 at
+  95 (the quickest, 16 and 8). The save is now version 8: it keeps the
+  joined events, and an older save keeps every objective it had
+  completed under the old goal (each one's `old` goal), keeps the rest of
+  its progress, and joins the three open events it is furthest along in.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the
@@ -981,7 +1008,9 @@ football players that depend on the team, era, and nation.”
   games, goals, and assists, and goals for and against; version 7 added the
   club's name and badge, its last ten results, claimed achievements, the
   level already paid for, and counts of clean sheets, hat-tricks, the biggest
-  win, shootouts won, players bought and sold, and cards crafted and evolved.
+  win, shootouts won, players bought and sold, and cards crafted and evolved;
+  version 8 added the joined events and keeps objectives completed under
+  the old, easier goals (see “Harder event objectives”).
   Older saves are upgraded in place, so
   an update never resets a club, and any future format change must do the
   same. It is validated on load (unknown ids, duplicate people, and bad

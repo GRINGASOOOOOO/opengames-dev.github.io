@@ -1223,6 +1223,34 @@ event played by hand from objectives to the 130 card.
 Not verified: Safari, Firefox, or a real phone or iPad; syncing between
 two real devices through the hosted page.
 
+### Football Cards: harder event objectives, three events at a time (2026-12-08)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Updated: the new
+  goals and texts (with each one's old goal), one result no longer
+  completing a repeated feat or a themed win, and a new check that only
+  joined events count, never on Easy, while an evolution counts and Super
+  objectives need no slot.
+- `tests/browser.cjs` passed in Chromium. New: a version 7 save keeps its
+  completed objectives, carries its other progress, and joins the three
+  open events furthest along; a cup match win counts for the three joined
+  events only; three free slots; join, focus on Leave, leave (progress
+  kept), three joined events with their tags and the Joined 3/3 stat,
+  swapping one out; the joined event featured; a 4–0 win on Easy counting
+  for nothing, with the report saying so; and a 4–0 win on Hard finishing
+  Golden Boot's objectives and freeing its slot.
+- `SKIP_FIREFOX=1 tests/focus-browser.cjs` and `tests/input-browser.cjs`
+  passed. The hosted checks passed after a rebuild.
+- Payout simulations (scratch scripts, friendlies on Normal): see
+  `docs/DECISIONS.md`.
+- Chromium screenshots at 390×844 and 1180×820 of the Events screen with
+  two joined events and a free slot, and of an event page joined, not
+  joined, and with every slot taken. Fixed from those: the slots used a
+  class name the squad pitch already used, so all three sat on top of
+  each other, and the Cards stat label was cut off.
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the new pace
+feels over a long run of real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

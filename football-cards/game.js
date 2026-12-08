@@ -537,8 +537,8 @@
     const { formation, lineup } = L.starterXI(Math.random);
     const xi = lineup.map(card => card.id);
     return {
-      v: 7, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
-      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, drafts: {}, market: { items: L.marketListings(Math.random) },
+      v: 8, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
+      record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, joined: [], drafts: {}, market: { items: L.marketListings(Math.random) },
       club: { ...(badge || freshClub()), name: clubName }, form: [], claimed: [], level: 1, tally: freshTally()
     };
   }
@@ -548,7 +548,7 @@
   }
   const load = (id = active) => readSave(id) || freshSave();
   function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7].includes(raw.v) || !Array.isArray(raw.owned)) return null;
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
     if (!ownedIds.length) return null;
@@ -583,14 +583,24 @@
       }
     }
     // Version 4 added cups, trophies, and event progress; older saves start empty.
+    // Version 8 made regular objectives harder: one already completed under
+    // its old goal stays completed (its card was paid), and the rest keep
+    // their progress towards the new goal.
     const events = {};
     for (const event of L.events) {
       const state = raw.events?.[event.id];
       if (!state || typeof state !== 'object') continue;
-      events[event.id] = { p: event.objectives.map((objective, i) => Math.min(objective.goal, count(state.p?.[i]))), won: state.won === true };
+      events[event.id] = { p: event.objectives.map((objective, i) => { const value = count(state.p?.[i]); return raw.v < 8 && value >= objective.old ? objective.goal : Math.min(objective.goal, value); }), won: state.won === true };
       // A Super event keeps the rounds won (0 to 3); it is won after all three.
       if (event.super) { events[event.id].r = Math.min(3, count(state.r)); events[event.id].won = events[event.id].r >= 3; }
     }
+    // Version 8: the regular events whose objectives count, at most three,
+    // none with its objectives already done. An older club joins the three
+    // it is furthest along in, if it has started any.
+    const open = id => L.eventById[id] && !L.eventById[id].super && !L.eventReady(events, id);
+    const share = id => L.eventById[id].objectives.reduce((total, objective, i) => total + events[id].p[i] / objective.goal, 0);
+    const joined = raw.v >= 8 ? [...new Set(Array.isArray(raw.joined) ? raw.joined : [])].filter(open).slice(0, L.eventSlots)
+      : Object.keys(events).filter(id => open(id) && share(id) > 0).sort((a, b) => share(b) - share(a)).slice(0, L.eventSlots);
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
     // Drafts since each event last gave a featured player (added with event
     // drafts; older saves start at zero).
@@ -618,13 +628,13 @@
     const tally = Object.fromEntries(tallyKeys.map(key => [key, Math.min(count(raw.tally?.[key]), 99999)]));
     const record = { w: count(raw.record?.w), d: count(raw.record?.d), l: count(raw.record?.l), gf: count(raw.record?.gf), ga: count(raw.record?.ga) };
     const earned = L.clubLevel(L.clubXP(L.clubSummary({ record, trophies, events }))).level;
-    const level = raw.v === 7 && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= L.maxLevel ? Math.min(raw.level, earned) : earned;
+    const level = raw.v >= 7 && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= L.maxLevel ? Math.min(raw.level, earned) : earned;
     return {
-      v: 7, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      v: 8, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
       coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record, packs: count(raw.packs),
-      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, drafts, market: { items }, club, form, claimed, level, tally
+      xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, joined, drafts, market: { items }, club, form, claimed, level, tally
     };
   }
   // A saved cup is used only if every part of it checks out; otherwise it is dropped.
@@ -1154,8 +1164,52 @@
   const eventDone = id => { const event = L.eventById[id], state = eventState(id); return event.objectives.filter((objective, i) => state.p[i] >= objective.goal).length; };
   const eventSteps = id => { const event = L.eventById[id], state = eventState(id); return event.objectives.map((objective, i) => `<i class="${state.p[i] >= objective.goal ? 'on' : ''}"></i>`).join('')
     + (event.super ? [0, 1, 2].map(round => `<i class="is-final ${superRound(id) > round ? 'on' : ''}"></i>`).join('') : `<i class="is-final ${state.won ? 'on' : ''}"></i>`); };
-  // The event to show first: a challenge that is ready, then the one furthest
-  // along, then one that changes each day.
+  const isJoined = id => save.joined.includes(id);
+  // An event can be joined while it has objectives left (Super events need no slot).
+  const joinable = id => !isSuper(id) && !eventState(id).won && !L.eventReady(save.events, id);
+  // Joins an event, first swapping `out` out if every slot is taken. Progress
+  // in an event that is left is kept, but stops counting until it is joined again.
+  function joinEvent(id, out = null) {
+    if (!joinable(id) || isJoined(id)) return;
+    if (out && isJoined(out)) save.joined = save.joined.filter(other => other !== out);
+    if (save.joined.length >= L.eventSlots) return;
+    save.joined.push(id);
+    persist();
+    render('event-leave');
+    OGAudio.play('success');
+    ui.announce(`Joined ${L.eventById[id].name}${out ? ` in place of ${L.eventById[out].name}` : ''}. Its objectives count in matches on Normal and Hard.`);
+  }
+  function leaveEvent(id) {
+    if (!isJoined(id)) return;
+    save.joined = save.joined.filter(other => other !== id);
+    persist();
+    render('event-join');
+    ui.announce(`Left ${L.eventById[id].name}. Its progress is kept.`);
+  }
+  // A regular event's page: joined or not, and the way to join, leave, or swap.
+  function joinHTML(id) {
+    if (!joinable(id)) return '';
+    const free = L.eventSlots - save.joined.length;
+    if (isJoined(id)) return `<div class="fc-join is-joined"><p><b>Joined</b><span>These objectives count in every match you play on Normal or Hard. Leaving frees the slot and keeps your progress.</span></p>
+      <button type="button" data-action="event-leave" data-value="${id}" data-key="event-leave">Leave event</button></div>`;
+    if (free > 0) return `<div class="fc-join"><p><b>Not joined</b><span>Join to make these objectives count. ${free} of ${L.eventSlots} slots free; objectives count on Normal and Hard.</span></p>
+      <button type="button" class="primary" data-action="event-join" data-value="${id}" data-key="event-join">Join event</button></div>`;
+    return `<div class="fc-join is-full"><p><b>All ${L.eventSlots} slots taken</b><span>Swap an event out to join this one. The event you swap out keeps its progress.</span></p>
+      <div class="fc-join-swap">${save.joined.map(out => `<button type="button" data-action="event-swap" data-value="${id}" data-out="${out}" data-key="event-swap-${out}">Swap out ${esc(L.eventById[out].name)}</button>`).join('')}</div></div>`;
+  }
+  // The joined events at the top of the Events screen, and the free slots.
+  function slotsHTML() {
+    const slots = Array.from({ length: L.eventSlots }, (_, i) => {
+      const id = save.joined[i];
+      if (!id) return '<li class="fc-evslot is-free"><b>Free slot</b><span>Open an event and join it</span></li>';
+      const event = L.eventById[id];
+      return `<li class="fc-evslot special-${id}" style="${eventStyle(id)}"><button type="button" data-action="event-open" data-value="${id}" data-key="evslot-${id}" aria-label="Joined: ${esc(event.name)}, ${eventDone(id)} of 3 objectives">
+        <span class="fc-evslot-icon" aria-hidden="true">${eventIcon(id)}</span><span class="fc-evslot-text" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-steps">${eventSteps(id)}</span></span></button></li>`;
+    }).join('');
+    return `<section class="fc-evslots"><p class="fc-event-label">Your events · ${save.joined.length} of ${L.eventSlots} joined</p><ol>${slots}</ol></section>`;
+  }
+  // The event to show first: a challenge that is ready, then a joined event
+  // (the one furthest along), then any started one, then one that changes each day.
   function featuredEvent() {
     const open = L.events.filter(event => !eventState(event.id).won);
     if (!open.length) return null;
@@ -1164,6 +1218,8 @@
     // Super events are featured only once their challenge is ready.
     open.splice(0, open.length, ...open.filter(event => !event.super));
     if (!open.length) return null;
+    const mine = open.filter(event => isJoined(event.id));
+    if (mine.length) return mine.sort((a, b) => eventDone(b.id) - eventDone(a.id) || eventHave(b.id) - eventHave(a.id))[0];
     const started = open.filter(event => eventDone(event.id) > 0 || eventState(event.id).p.some(value => value > 0));
     if (started.length) return started.sort((a, b) => eventDone(b.id) - eventDone(a.id) || eventHave(b.id) - eventHave(a.id))[0];
     return open[Math.floor(Date.now() / 864e5) % open.length];
@@ -1175,23 +1231,23 @@
       const have = eventHave(event.id), total = L.eventCards[event.id].length, round = superRound(event.id);
       // A Super tile names its rounds instead of one twist, and its top card.
       const tag = event.super ? '3 rounds · Hard' : L.twists[event.id].tag, setup = event.super ? 'super' : L.twists[event.id].setup;
-      const status = state.won ? 'Won' : ready ? (event.super ? `Round ${round + 1}` : 'Ready') : `${done}/3`;
-      return `<button type="button" class="fc-event-tile special-${event.id}${event.super ? ' is-super' : ''}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}${event.super ? ', Super event' : ''}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? (event.super ? `, round ${round + 1} of 3 ready` : ', challenge ready') : ''}, ${have} of ${total} cards, challenge: ${event.super ? 'three rounds on Hard' : esc(tag)}">
+      const status = state.won ? 'Won' : ready ? (event.super ? `Round ${round + 1}` : 'Ready') : `${done}/3`, joined = isJoined(event.id);
+      return `<button type="button" class="fc-event-tile special-${event.id}${event.super ? ' is-super' : ''}${state.won ? ' is-complete' : ''}${ready ? ' is-ready' : ''}${joined ? ' is-joined' : ''}" style="${eventStyle(event.id)}" data-action="event-open" data-value="${event.id}" data-key="event-${event.id}" aria-label="${esc(event.name)}${event.super ? ', Super event' : ''}${joined ? ', joined' : ''}: ${done} of 3 objectives${state.won ? ', challenge won' : ready ? (event.super ? `, round ${round + 1} of 3 ready` : ', challenge ready') : ''}, ${have} of ${total} cards, challenge: ${event.super ? 'three rounds on Hard' : esc(tag)}">
         ${scene(event.id, 'tile')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(event.id)}</span>
         <span class="fc-event-top" aria-hidden="true"><span class="fc-event-emblem">${eventIcon(event.id)}</span><span class="fc-event-boost">${event.super ? `${L.rarityInfo.cosmic.gem} ${L.eventCards[event.id][0].ovr}` : `+${event.boost}`}</span></span>
         <span class="fc-event-main" aria-hidden="true"><b>${esc(event.name)}</b><span class="fc-event-blurb">${esc(event.blurb)}</span><span class="fc-event-twist twist-${setup}">${esc(tag)}</span></span>
         <span class="fc-steps" aria-hidden="true">${eventSteps(event.id)}</span>
-        <span class="fc-event-foot" aria-hidden="true"><span class="fc-event-count">${have}/${total}<small> cards</small></span><span class="fc-event-state">${status}</span></span></button>`;
+        <span class="fc-event-foot" aria-hidden="true"><span class="fc-event-count">${have}/${total}<small> cards</small></span>${joined ? '<span class="fc-event-joined">Joined</span>' : ''}<span class="fc-event-state">${status}</span></span></button>`;
     };
     const won = L.events.filter(event => eventState(event.id).won).length, cards = L.specials.filter(card => owned.has(card.id)).length;
     const readyCount = L.events.filter(event => !eventState(event.id).won && L.eventReady(save.events, event.id)).length;
     const hero = `<section class="fc-events-hero"><div class="fc-events-title"><p class="fc-kicker">Special events</p><h3>${L.events.length} events · ${L.specials.length} cards</h3>
-      <p class="fc-play-note">${L.events.length} special events with ${L.specials.length} boosted cards in their own designs, rated up to ${L.maxOvr}. Objectives count in every match you play; each pays an event card. Finish all three to unlock the challenge. The ${L.superEvents.length} Super events are the hardest: three rounds on Hard for Cosmic cards up to ${L.maxOvr}.</p></div>
-      <dl class="fc-events-stats"><div><dt>Won</dt><dd>${won}<small>/${L.events.length}</small></dd></div><div><dt>Event cards</dt><dd>${cards}<small>/${L.specials.length}</small></dd></div><div class="${readyCount ? 'is-ready' : ''}"><dt>Ready</dt><dd>${readyCount}</dd></div></dl></section>`;
+      <p class="fc-play-note">Join up to ${L.eventSlots} events at a time: their objectives count in matches on Normal and Hard, and each one you complete pays an event card. Finish all three to unlock the challenge. Super events need no slot: three rounds on Hard for Cosmic cards up to ${L.maxOvr}.</p></div>
+      <dl class="fc-events-stats"><div><dt>Won</dt><dd>${won}<small>/${L.events.length}</small></dd></div><div><dt>Cards</dt><dd>${cards}<small>/${L.specials.length}</small></dd></div><div class="${readyCount ? 'is-ready' : ''}"><dt>Ready</dt><dd>${readyCount}</dd></div><div><dt>Joined</dt><dd>${save.joined.length}<small>/${L.eventSlots}</small></dd></div></dl></section>`;
     const pick = featuredEvent();
     const feature = pick ? (() => {
       const ready = L.eventReady(save.events, pick.id), done = eventDone(pick.id);
-      const tag = ready ? 'Challenge ready' : done || eventState(pick.id).p.some(value => value > 0) ? 'Keep going' : 'Event of the day';
+      const tag = ready ? 'Challenge ready' : isJoined(pick.id) || done || eventState(pick.id).p.some(value => value > 0) ? 'Keep going' : 'Event of the day';
       return `<button type="button" class="fc-event-feature special-${pick.id}${ready ? ' is-ready' : ''}" style="${eventStyle(pick.id)}" data-action="event-feature" data-value="${pick.id}" data-key="feature-${pick.id}" aria-label="${tag}: ${esc(pick.name)}, ${done} of 3 objectives, ${eventHave(pick.id)} of ${L.eventCards[pick.id].length} cards">
         ${scene(pick.id, 'feature')}<span class="fc-event-mark" aria-hidden="true">${eventIcon(pick.id)}</span><span class="fc-feature-emblem" aria-hidden="true">${eventIcon(pick.id)}</span>
         <span class="fc-feature-text" aria-hidden="true"><small>${tag}</small><b>${esc(pick.name)}</b><span>${esc(pick.blurb)}</span><span class="fc-event-twist twist-${pick.super ? 'super' : L.twists[pick.id].setup}">${esc(pick.super ? `Round ${superRound(pick.id) + 1} of 3 · ${L.twistOf(pick.id, superRound(pick.id)).line}` : L.twists[pick.id].line)}</span><span class="fc-steps">${eventSteps(pick.id)}</span></span>
@@ -1202,7 +1258,7 @@
       return `<button type="button" class="fc-chip" data-action="event-jump" data-value="${esc(group)}" data-key="event-jump-${esc(group)}">${esc(group)}<small>${groupWon}/${list.length}</small></button>`; }).join('')}</div>`;
     const sections = eventGroups.map(group => { const list = L.events.filter(event => event.group === group), groupWon = list.filter(event => eventState(event.id).won).length;
       return `<div class="fc-events-group${group === 'Super' ? ' is-super' : ''}" data-group="${esc(group)}"><p class="fc-album-sub" tabindex="-1">${group}</p><span>${group === 'Super' ? `Cosmic cards up to ${L.maxOvr} · ` : ''}${groupWon} of ${list.length} won</span></div><div class="fc-events${group === 'Super' ? ' is-super' : ''}">${list.map(tile).join('')}</div>`; }).join('');
-    return `${hero}${feature}${jump}${sections}`;
+    return `${hero}${slotsHTML()}${feature}${jump}${sections}`;
   }
   // The Packs tab's event drafts: a rail of the group's events, the chosen
   // event's title, its three featured players, the guarantee counters, and
@@ -1342,6 +1398,7 @@
         <div class="fc-event-head-meta"><span>${have} / ${list.length} cards</span><span class="fc-xp" aria-hidden="true"><i style="width:${(have / list.length * 100).toFixed(1)}%"></i></span><span>${state.won ? 'Won' : `${eventDone(id)} / 3 objectives`}</span></div></section>
       <p class="fc-event-label">Objectives</p>
       <ol class="fc-objectives">${goals}</ol>
+      ${joinHTML(id)}
       <section class="fc-challenge${ready && !state.won ? ' is-ready' : ''}${state.won ? ' is-won' : ''}"><div class="fc-challenge-card">${headCard}</div>
         <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${twistHTML(id)}${challenge}</div></section>
       <div class="fc-event-actions">
@@ -1845,7 +1902,8 @@
     'Every tenth event draft without a featured player gives you one.',
     'Claim achievements in Club for extra coins.',
     'Duplicates turn into essence for crafting missing cards.',
-    'Hard matches pay more coins, and some objectives need them.'
+    'Hard matches pay more coins, and some objectives need them.',
+    'Join up to three events: only their objectives count, and never on Easy.'
   ];
   const loadTip = loadTips[Math.floor(Math.random() * loadTips.length)];
   const clubNameOf = name => `${accountName(name) || 'Your'} FC`.slice(0, 24);
@@ -2604,15 +2662,22 @@
     owned.add(card.id);
     save.owned.push(card.id);
   }
-  // Counts a summary towards every event; each finished objective pays a card.
+  // Counts a summary towards the joined events (and Super events); each
+  // finished objective pays a card. An event whose three objectives are done
+  // leaves its slot, so another can be joined.
   function noteProgress(summary) {
-    return L.applyObjectives(save.events, summary).map(({ event, index }) => {
+    const notes = L.applyObjectives(save.events, summary, save.joined).map(({ event, index }) => {
       const info = L.eventById[event];
       if (info.super) { save.coins += superObjectiveCoins; return `${info.name}: ${info.objectives[index].text} ✓ (+${superObjectiveCoins.toLocaleString('en')} coins)`; }
       const card = drawEventCard(event);
       if (card) { addCard(card); rewardQueue.push({ title: `${info.name} objective`, cards: [card] }); } else save.coins += 300;
       return `${info.name}: ${info.objectives[index].text} ✓${card ? '' : ' (+300 coins)'}`;
     });
+    for (const id of save.joined.filter(id => L.eventReady(save.events, id))) {
+      save.joined = save.joined.filter(other => other !== id);
+      notes.push(`${L.eventById[id].name}: challenge unlocked, and a slot is free to join another event`);
+    }
+    return notes;
   }
   function winEvent(id) {
     const info = L.eventById[id], state = save.events[id] ||= { p: [0, 0, 0], won: false };
@@ -2721,6 +2786,9 @@
       } else notes.push(`Next: ${L.cupStages[cup.round]}`);
     }
     if (summary.hatTrick) save.tally.hat++;
+    // Say why a match did not count towards any event.
+    if (live.difficulty === 'easy' && save.joined.length) notes.push('Event objectives do not count on Easy');
+    else if (!save.joined.length && L.events.some(event => !event.super && !L.eventReady(save.events, event.id))) notes.push('Join up to 3 events in Play › Events to earn event cards');
     notes.push(...noteProgress(summary));
     if (placing) notes.push(...noteProgress({ type: 'cup', placing, difficulty: live.difficulty }));
     notes.push(...levelUp());
@@ -3330,6 +3398,9 @@
     'cup-close': () => { save.cup = null; persist(); render('play-mode-cups'); },
     'event-open': el => openEvent(el.dataset.value),
     'event-feature': el => openEvent(el.dataset.value),
+    'event-join': el => joinEvent(el.dataset.value),
+    'event-leave': el => leaveEvent(el.dataset.value),
+    'event-swap': el => joinEvent(el.dataset.value, el.dataset.out),
     'event-back': () => { const key = `event-${eventOpen}`; eventOpen = null; render(key); viewEl.scrollTop = eventScroll; },
     'event-jump': el => {
       const head = [...viewEl.querySelectorAll('.fc-events-group')].find(item => item.dataset.group === el.dataset.value);

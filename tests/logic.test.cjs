@@ -714,7 +714,7 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, codes, who] of [['belgium', ['BEL'], 'Belgian'], ['croatia', ['CRO'], 'Croatian'], ['denmark', ['DEN'], 'Danish'], ['scotland', ['SCO'], 'Scottish'],
     ['poland', ['POL'], 'Polish'], ['yugoslavia', ['YUG', 'SRB'], 'Yugoslav or Serbian'], ['soviet', ['URS', 'RUS', 'UKR'], 'Soviet, Russian, or Ukrainian'], ['czech', ['TCH', 'CZE', 'SVK'], 'Czech or Slovak']]) {
     assert(Football.eventCards[id].every(card => codes.includes(card.nation)), id);
-    assert.equal(Football.eventById[id].objectives[0].text, `Win with five ${who} players in your XI`);
+    assert.equal(Football.eventById[id].objectives[0].text, `Win 3 matches with five ${who} players in your XI`);
   }
   assert(['YUG', 'SRB'].every(code => Football.eventCards.yugoslavia.some(card => card.nation === code)), 'Yugoslavia and Serbia');
   assert(['URS', 'RUS', 'UKR'].every(code => Football.eventCards.soviet.some(card => card.nation === code)), 'the USSR, Russia, and Ukraine');
@@ -723,46 +723,69 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, pair] of [['mixtape', ['70s', '80s']], ['y2k', ['90s', '00s']], ['thennow', ['10s', '20s']]]) {
     assert(Football.eventCards[id].every(card => pair.includes(card.era) && pair.every(era => Football.careerOf(card).some(version => version.era === era))), `${id}: careers across ${pair.join(' and ')}`);
   }
-  assert.equal(Football.eventById.y2k.objectives[0].text, 'Win with five ’90s or ’00s players in your XI');
+  assert.equal(Football.eventById.y2k.objectives[0].text, 'Win 3 matches with five ’90s or ’00s players in your XI');
   assert.deepEqual(['fifties', 'soviet', 'czech', 'mixtape', 'sixties', 'seventies', 'y2k', 'thennow'].map(id => Football.eventCards[id][0].name),
     ['Puskás', 'Yashin', 'Nedvěd', 'Maradona', 'Pelé', 'Cruyff', 'Ronaldo', 'Messi']);
-  // Objectives.
+  // Objectives. A feat must be repeated (three times, or twice for rare
+  // ones) and a total is doubled; each keeps its goal from before as `old`.
   const progress = {};
   const match = (gf, ga, extra = {}) => ({ type: 'match', gf, ga, win: gf > ga || extra.shootout === 'won', hatTrick: false, chem: 20, topNation: 2, eras: {}, kind: 'nation', difficulty: 'normal', ...extra });
+  const times = (n, summary) => Array.from({ length: n }, () => Football.applyObjectives(progress, summary)).flat();
+  assert.deepEqual(Football.eventById.gloves.objectives.map(objective => [objective.text, objective.goal, objective.old]),
+    [['Keep 6 clean sheets', 6, 3], ['Win 2 matches 1–0', 2, 1], ['Win 2 penalty shootouts', 2, 1]]);
+  assert.deepEqual(Football.eventById.boot.objectives.map(objective => objective.text), ['Score 24 goals', 'Win 2 matches by three goals or more', 'Score 2 hat-tricks']);
   let done = Football.applyObjectives(progress, match(1, 0));
-  assert(done.some(item => item.event === 'gloves' && item.index === 1), 'a 1–0 win');
-  assert.deepEqual(progress.gloves.p, [1, 1, 0]);
+  assert(!done.some(item => item.event === 'gloves'), 'one 1–0 win is not two');
+  done = Football.applyObjectives(progress, match(1, 0));
+  assert(done.some(item => item.event === 'gloves' && item.index === 1), 'two 1–0 wins');
+  assert.deepEqual(progress.gloves.p, [2, 2, 0]);
+  Football.applyObjectives(progress, match(4, 0, { hatTrick: true }));
+  assert.deepEqual(progress.boot.p, [6, 1, 1]);
   done = Football.applyObjectives(progress, match(4, 0, { hatTrick: true }));
   assert(done.some(item => item.event === 'boot' && item.index === 1) && done.some(item => item.event === 'boot' && item.index === 2));
-  assert.deepEqual(progress.boot.p, [5, 1, 1]);
   assert.equal(Football.applyObjectives(progress, match(4, 0, { hatTrick: true })).filter(item => item.event === 'boot').length, 0, 'an objective completes once');
-  Football.applyObjectives(progress, match(1, 1, { shootout: 'won' }));
-  assert.equal(progress.gloves.p[2], 1);
-  Football.applyObjectives(progress, { type: 'evolve' });
-  Football.applyObjectives(progress, { type: 'cup', placing: 'champion' });
-  Football.applyObjectives(progress, { type: 'set' });
-  assert.equal(progress.kids.p[1], 1);
-  assert.deepEqual(progress.fame.p.slice(0, 2), [1, 1]);
+  times(2, match(1, 1, { shootout: 'won' }));
+  assert.equal(progress.gloves.p[2], 2);
+  times(2, { type: 'evolve' });
+  times(2, { type: 'cup', placing: 'champion' });
+  times(2, { type: 'set' });
+  assert.equal(progress.kids.p[1], 2);
+  assert.deepEqual(progress.fame.p.slice(0, 2), [2, 2]);
   assert.equal(Football.eventReady(progress, 'boot'), false);
-  Football.applyObjectives(progress, match(7, 0));
+  Football.applyObjectives(progress, match(8, 0));
   assert.equal(Football.eventReady(progress, 'boot'), true);
-  // Club, era, region, and many-nations objectives.
-  done = Football.applyObjectives(progress, match(2, 0, { clubs: { 'Real Madrid': 3 }, eras: { '80s': 5 }, nations: { NGA: 2, SEN: 1, BRA: 1, ARG: 1, FRA: 1, ESP: 1 } }));
+  // Club, era, region, and many-nations objectives: three wins each.
+  assert.equal(Football.applyObjectives({}, match(2, 0, { clubs: { 'Real Madrid': 3 } })).some(item => item.event === 'madrid'), false, 'one win with the theme is not three');
+  done = times(3, match(2, 0, { clubs: { 'Real Madrid': 3 }, eras: { '80s': 5 }, nations: { NGA: 2, SEN: 1, BRA: 1, ARG: 1, FRA: 1, ESP: 1 } }));
   for (const [event, index] of [['madrid', 0], ['eighties', 0], ['africa', 0], ['globetrotters', 0]]) assert(done.some(item => item.event === event && item.index === index), `${event} ${index}`);
   assert(!done.some(item => item.event === 'barca' && item.index === 0), 'other clubs do not count');
   assert(!done.some(item => item.event === 'americas' && item.index === 0), 'two players from the Americas are not five');
   Football.applyObjectives(progress, match(1, 2, { clubs: { Barcelona: 5 } }));
   assert.equal(progress.barca.p[0], 0, 'a defeat does not count');
-  done = Football.applyObjectives(progress, match(1, 0, { worldCup: 5, europe: 3, beyond: 4, clubs: { Santos: 2, Flamengo: 1 }, nations: { ITA: 3 } }));
+  done = times(3, match(1, 0, { worldCup: 5, europe: 3, beyond: 4, clubs: { Santos: 2, Flamengo: 1 }, nations: { ITA: 3 } }));
   for (const [event, index] of [['worldcup', 0], ['brasileirao', 0], ['beyond', 0], ['chefs', 0]]) assert(done.some(item => item.event === event && item.index === index), `${event} ${index}`);
   assert(!done.some(item => item.event === 'europe' && item.index === 0), 'three European champions are not four');
-  done = Football.applyObjectives(progress, match(2, 1, { ballon: 3, clubs: { Milan: 2, Juventus: 2, Bayern: 3 } }));
+  done = times(3, match(2, 1, { ballon: 3, clubs: { Milan: 2, Juventus: 2, Bayern: 3 } }));
   for (const [event, index] of [['ballon', 0], ['seriea', 0]]) assert(done.some(item => item.event === event && item.index === index), `${event} ${index}`);
   assert(!done.some(item => item.event === 'bundesliga' && item.index === 0), 'three Bundesliga players are not four');
   // Fifth-wave objectives: fouls won, headers and long-range goals, and play styles in the XI.
-  done = Football.applyObjectives(progress, match(2, 0, { fouled: 3, kindGoals: { header: 1, long: 1 }, styles: { trickster: 3, aerial: 1 }, clubs: { Chelsea: 3 } }));
+  done = times(3, match(2, 0, { fouled: 3, kindGoals: { header: 1, long: 1 }, styles: { trickster: 3, aerial: 1 }, clubs: { Chelsea: 3 } }));
   for (const [event, index] of [['tricksters', 0], ['tricksters', 1], ['aerial', 0], ['snipers', 0], ['chelsea', 0]]) assert(done.some(item => item.event === event && item.index === index), `${event} ${index}`);
   assert(!done.some(item => item.event === 'aerial' && item.index === 1), 'one Aerial player is not two');
+  // Only joined events count, at most three, and never on Easy. An evolution
+  // or a set has no difficulty and counts; Super events need no slot.
+  assert.equal(Football.eventSlots, 3);
+  const slots = {};
+  Football.applyObjectives(slots, match(2, 0), ['boot', 'kids']);
+  assert.deepEqual(Object.keys(slots).filter(id => !Football.eventById[id].super).sort(), ['boot', 'kids']);
+  Football.applyObjectives(slots, match(3, 0, { difficulty: 'easy' }), ['boot']);
+  assert.equal(slots.boot.p[0], 2, 'a match on Easy does not count');
+  Football.applyObjectives(slots, match(3, 0, { difficulty: 'hard' }), ['boot']);
+  assert.equal(slots.boot.p[0], 5);
+  Football.applyObjectives(slots, { type: 'evolve' }, ['kids']);
+  assert.equal(slots.kids.p[1], 1);
+  Football.applyObjectives(slots, { ...match(1, 0, { difficulty: 'hard' }), myOvr: 112, challenge: true }, []);
+  assert.equal(slots.titans.p[0], 1, 'Super objectives count without a slot');
   // The challenge side mixes in the event's cards.
   const rival = Football.eventOpponent('boot', 85, seeded(5));
   assert.equal(rival.lineup.filter(Boolean).length, 11);
@@ -881,10 +904,12 @@ test('Football event objectives read comebacks, late winners, and who scored', (
   // and no Ballon d’Or winner: before 1995 it was only for Europeans.
   assert.deepEqual([summary.worldCup, summary.europe, summary.beyond, summary.ballon], [9, 1, 10, 0]);
   const progress = {};
-  const done = Football.applyObjectives(progress, summary).map(item => item.event + item.index);
+  const once = Football.applyObjectives(progress, summary).map(item => item.event + item.index);
+  assert(!once.includes('tango2'), 'one comeback is not two');
+  const done = once.concat(...[1, 2].map(() => Football.applyObjectives(progress, summary).map(item => item.event + item.index)));
   for (const expected of ['tango2', 'garra1', 'steel1', 'wall2', 'fullbacks0']) assert(done.includes(expected), expected);
-  assert.equal(progress.samba.p[1], 2, 'Brazilian goals count for Samba Stars');
-  assert.equal(progress.champagne.p[2], 1, 'a cup win counts for Champagne Football');
+  assert.equal(progress.samba.p[1], 6, 'Brazilian goals count for Samba Stars');
+  assert.equal(progress.champagne.p[2], 3, 'cup wins count for Champagne Football');
   const loss = Football.matchSummary({ ...match, score: [1, 2], events: match.events.slice(0, 2).concat({ side: 'away', type: 'goal', minute: 88, player: 9 }) });
   assert.equal(loss.comeback, false);
   assert.equal(loss.late, false);

@@ -473,7 +473,8 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await enter();
   let lab = await club();
-  assert.equal(lab.v, 7);
+  assert.equal(lab.v, 8);
+  assert.deepEqual(lab.joined, [], 'an older save with no event progress joins nothing');
   // Two wins and a loss make 100 club XP: level 2, without back pay (coins stay 2,345 below).
   assert.deepEqual([lab.form, lab.claimed, lab.level], [[], [], 2], 'an older save starts at its earned level');
   assert.equal(lab.club.name, 'My Club');
@@ -489,6 +490,31 @@ async function run(browser, label, touch = false) {
   assert.equal(lab.owned.length, 13);
   assert.deepEqual(lab.record, { w: 2, d: 0, l: 1, gf: 0, ga: 0 });
   assert.equal(lab.essence, 0);
+  // Version 8 made regular objectives harder. An objective completed under
+  // its old goal stays completed (its card was paid), the rest keep their
+  // progress, and the club joins the three open events it is furthest along in.
+  await page.evaluate(() => {
+    const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
+    Object.assign(save, { v: 7, savedAt: Date.now(), events: { boot: { p: [12, 1, 0], won: false }, gloves: { p: [1, 0, 0], won: false }, samba: { p: [1, 6, 1], won: false },
+      kids: { p: [2, 0, 0], won: false }, madrid: { p: [1, 1, 10], won: true }, tango: { p: [0, 3, 0], won: false } } });
+    delete save.joined;
+    localStorage.setItem(key, JSON.stringify(save));
+  });
+  await page.reload();
+  await page.clock.runFor(40);
+  await enter();
+  lab = await club();
+  assert.equal(lab.v, 8);
+  assert.deepEqual(lab.events.boot.p, [24, 2, 0], 'two Golden Boot objectives stay completed');
+  assert.deepEqual(lab.events.samba.p, [3, 12, 2], 'a finished event stays finished');
+  assert.deepEqual(lab.events.madrid.p, [3, 2, 10]);
+  assert.deepEqual(lab.events.tango.p, [0, 3, 0], 'progress short of the old goal carries over');
+  assert.deepEqual(lab.joined, ['boot', 'tango', 'kids'], 'the three open events furthest along');
+  await page.evaluate(() => {
+    const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
+    Object.assign(save, { events: {}, joined: [] });
+    localStorage.setItem(key, JSON.stringify(save));
+  });
   // Version 2's +1 levels are refunded as essence (30 + 60 for two Common levels).
   await page.evaluate(() => {
     const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
@@ -695,7 +721,8 @@ async function run(browser, label, touch = false) {
   await press(page, '#overlay-action');
   await clearRewards();
   // Cups: the entry fee, group matches and tables, penalties in a knockout, and withdrawing.
-  await edit('save.coins = 5000;');
+  // Three joined events ask for cup match wins; only joined events count.
+  await edit("save.coins = 5000; save.joined = L.events.filter(event => !event.super && event.objectives.some(objective => /cup matches$/.test(objective.text))).slice(0, 3).map(event => event.id);");
   await page.reload();
   await page.clock.runFor(40);
   await enter();
@@ -726,7 +753,9 @@ async function run(browser, label, touch = false) {
   cupClub = await club();
   assert.equal(cupClub.cup.results.length, 4, 'the whole first round of group matches is played');
   assert.equal(cupClub.cup.round, 1);
-  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBefore.map(([, goal, n]) => Math.min(goal, n + 1)), 'a cup match win counts for every "Win N cup matches" objective');
+  const cupJoined = cupClub.joined;
+  assert.equal(cupJoined.length, 3);
+  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBefore.map(([id, goal, n]) => cupJoined.includes(id) ? Math.min(goal, n + 1) : n), 'a cup match win counts for the joined events only');
   await press(page, '#overlay-action');
   await clearRewards();
   assert.equal(await page.locator('#overlay').evaluate(el => el.classList.contains('fc-overlay-bar')), false);
@@ -750,11 +779,11 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="kick"][data-value="1"]');
   await page.clock.runFor(2500);
   assert.match(await page.locator('#fc-shoot-group').getAttribute('aria-label'), /^Dive to stop /);
-  const cupWinsBeforePens = await cupWinProgress();
+  const cupWinsBeforePens = await cupWinProgress(), pensJoined = (await club()).joined;
   await press(page, '[data-action="auto-pens"]');
   assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Loss) 1–1 · \d+–\d+ pens$/);
   const pensWon = /^Win/.test(await page.locator('#overlay-title').textContent());
-  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBeforePens.map(([, goal, n]) => Math.min(goal, n + (pensWon ? 1 : 0))), 'a knockout won on penalties is a cup match win; one lost is not');
+  assert.deepEqual((await cupWinProgress()).map(([, , n]) => n), cupWinsBeforePens.map(([id, goal, n]) => Math.min(goal, n + (pensWon && pensJoined.includes(id) ? 1 : 0))), 'a knockout won on penalties is a cup match win; one lost is not');
   cupClub = await club();
   const semi = cupClub.cup.results.find(result => result.round === 3 && (result.a === 0 || result.b === 0));
   assert(semi.pens && semi.pens[0] !== semi.pens[1]);
@@ -772,7 +801,7 @@ async function run(browser, label, touch = false) {
     assert.equal((await club()).cup, null);
   }
   // Events: objectives, an event pack, the challenge, and the event album.
-  await edit('save.coins = 5000; save.events = { boot: { p: [12, 1, 0], won: false } };');
+  await edit('save.coins = 5000; save.events = { boot: { p: [24, 2, 0], won: false } }; save.joined = [];');
   await page.reload();
   await page.clock.runFor(40);
   await enter();
@@ -783,6 +812,7 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.fc-event-tile .fc-event-icon')].filter(svg => !svg.querySelector('path, circle, rect') || svg.innerHTML.includes('undefined')).length), 0, 'every event has its own icon');
   // The event furthest along is featured; group chips jump down the list.
   assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot');
+  assert.equal(await page.locator('.fc-evslot.is-free').count(), 3, 'three free slots');
   await press(page, '[data-action="event-jump"][data-value="Clubs"]');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Clubs');
   assert.deepEqual(await page.locator('.fc-album-sub').allTextContents(), ['Super', 'Legends', 'Leagues & Cups', 'Positions', 'Nations', 'Clubs', 'Eras', 'Specials']);
@@ -790,16 +820,74 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-objectives li').count(), 3);
   assert.equal(await page.locator('.fc-objectives li.is-done').count(), 2);
   assert.equal(await page.locator('[data-action="event-play"]').isDisabled(), true, 'the challenge needs all three objectives');
+  // Joining: only joined events count, three at a time. Leaving keeps the
+  // progress; with every slot taken, an event can be swapped in.
+  assert.match(await page.locator('.fc-join').textContent(), /Not joined.*3 of 3 slots free/);
+  await press(page, '[data-action="event-join"]');
+  assert.deepEqual((await club()).joined, ['boot']);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'event-leave', 'focus moves to Leave');
+  await press(page, '[data-action="event-leave"]');
+  assert.deepEqual((await club()).joined, []);
+  assert.deepEqual((await club()).events.boot.p, [24, 2, 0], 'leaving keeps the progress');
+  await press(page, '[data-action="event-join"]');
+  for (const id of ['samba', 'tango']) {
+    await press(page, '[data-action="event-back"]');
+    await press(page, `[data-action="event-open"][data-value="${id}"]`);
+    await press(page, '[data-action="event-join"]');
+  }
+  await press(page, '[data-action="event-back"]');
+  assert.equal(await page.locator('.fc-evslot button').count(), 3);
+  assert.equal(await page.locator('.fc-event-tile.is-joined').count(), 3);
+  assert.equal(await page.locator('.fc-events-stats div').nth(3).textContent(), 'Joined3/3');
+  await press(page, '[data-action="event-open"][data-value="gloves"]');
+  assert.equal(await page.locator('[data-action="event-join"]').count(), 0);
+  assert.equal(await page.locator('[data-action="event-swap"]').count(), 3, 'every slot is taken: swap one out');
+  await press(page, '[data-action="event-swap"][data-out="tango"]');
+  assert.deepEqual((await club()).joined, ['boot', 'samba', 'gloves']);
+  await press(page, '[data-action="event-back"]');
+  assert.equal(await page.locator('.fc-event-feature').getAttribute('data-value'), 'boot', 'the joined event furthest along is featured');
+  // A 4–0 win on Easy counts for nothing; on Hard it finishes Golden Boot's
+  // objectives, which frees its slot.
+  await edit('save.events.boot.p = [24, 1, 2];');
+  await page.reload();
+  await page.clock.runFor(40);
+  await enter();
+  await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [4, 0]; return match; }; });
+  await press(page, '#settings summary');
+  await press(page, '[data-difficulty="easy"]');
+  await press(page, '#settings summary');
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="friendly"]');
+  await press(page, '[data-action="play"][data-value="0"]');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Event objectives do not count on Easy/);
+  assert.deepEqual((await club()).events.boot.p, [24, 1, 2]);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await press(page, '#settings summary');
+  await press(page, '[data-difficulty="hard"]');
+  await press(page, '#settings summary');
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="0"]');
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('#overlay-message').textContent(), /Golden Boot: Win 2 matches by three goals or more ✓.*Golden Boot: challenge unlocked, and a slot is free/);
+  assert.deepEqual((await club()).joined, ['samba', 'gloves']);
+  await press(page, '#overlay-action');
+  await clearRewards();
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play-mode"][data-value="events"]');
+  await press(page, '[data-action="event-open"][data-value="boot"]');
+  assert.equal(await page.locator('.fc-join').count(), 0, 'a finished event needs no slot');
   // An earlier pack may have dropped a Golden Boot card, so count the new one.
-  const bootBefore = (await club()).owned.filter(id => id.startsWith('ev-boot-')).length;
+  const bootBefore = (await club()).owned.filter(id => id.startsWith('ev-boot-')).length, bootCoins = (await club()).coins;
   await press(page, '[data-action="event-pack"]');
   cupClub = await club();
-  assert.equal(cupClub.coins, 3500);
+  assert.equal(cupClub.coins, bootCoins - 1500);
   assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + 1);
   assert.equal(await page.locator('.fc-flip').count(), 3, 'an event card and two others');
   await clearRewards();
   assert.equal(await page.locator('[data-action="event-pack"]').count(), 1, 'an event pack returns to the event');
-  await edit("save.events.boot.p = [12, 1, 1];");
+  await edit("save.events.boot.p = [24, 2, 2];");
   await page.reload();
   await page.clock.runFor(40);
   await enter();

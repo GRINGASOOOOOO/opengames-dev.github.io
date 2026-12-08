@@ -703,7 +703,7 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-events-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: conic-gradient(from 148deg at 6% -12%, transparent 0 6deg, #ffffff17 6deg 20deg, transparent 20deg), conic-gradient(from 192deg at 94% -12%, transparent 0 6deg, #ffffff17 6deg 20deg, transparent 20deg); }
 .fc-events-title h3 { margin: 2px 0 4px; font: italic 900 22px/1.05 'Trebuchet MS', 'Segoe UI', sans-serif; text-shadow: 0 2px 8px #0008; }
 .fc-events-hero .fc-play-note { color: #ffffffb8; font-size: 11.5px; }
-.fc-events-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.fc-events-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .fc-events-stats div { min-width: 0; padding: 6px 4px; border-radius: 10px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff1f; text-align: center; }
 .fc-events-stats dt { font-size: 9.5px; text-transform: uppercase; letter-spacing: .8px; color: #ffffffa0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc-events-stats dd { margin: 2px 0 0; font: 900 18px/1 'Trebuchet MS', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
@@ -753,6 +753,33 @@ button.fc-missing:hover { background: repeating-linear-gradient(135deg, #e6e3d9 
 .fc-event-count small { font: 600 10px/1 system-ui, sans-serif; opacity: .75; }
 .fc-event-state { padding: 2px 8px; border-radius: 9px; background: #ffffff2b; font-size: 10.5px; font-weight: 900; white-space: nowrap; }
 .fc-board .fc-event-tile.is-ready { box-shadow: inset 0 0 0 2px #f0cf73, 0 4px 14px #c8922a55; }
+/* Joined events: a tag and a bright edge on their tiles, the row of slots
+   at the top of the Events screen, and the join panel on an event's page. */
+.fc-board .fc-event-tile.is-joined:not(.is-ready) { box-shadow: inset 0 0 0 2px #7fe0ff, 0 4px 14px #2fa8d855; }
+.fc-event-joined { margin-left: auto; padding: 2px 7px; border-radius: 9px; background: #7fe0ff; color: #06283a; font-size: 10px; font-weight: 900; letter-spacing: .3px; white-space: nowrap; }
+.fc-evslots { margin-top: 10px; }
+.fc-evslots ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.fc-evslot { min-width: 0; }
+.fc-evslot.is-free { min-height: 56px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 8px; border: 1.5px dashed var(--line); border-radius: 12px; color: var(--muted); }
+.fc-evslot.is-free b { font-size: 12px; color: var(--ink); }
+.fc-evslot.is-free span { font-size: 10.5px; line-height: 1.25; }
+.fc-board .fc-evslot button { position: relative; overflow: hidden; width: 100%; min-height: 56px; height: 100%; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 0; border-radius: 12px; text-align: left; font-weight: 400; color: #fff; background: var(--tile); box-shadow: inset 0 0 0 2px #7fe0ff, 0 3px 8px #25292133; }
+.fc-board .fc-evslot button { --tile: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--sp1) 55%, transparent), transparent 65%), linear-gradient(145deg, color-mix(in srgb, var(--sp2) 82%, #fff), var(--sp2) 48%, color-mix(in srgb, var(--sp2) 62%, #000)); }
+.fc-board .fc-evslot button:hover { background: var(--tile); }
+.fc-evslot-icon { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #ffffff1f; color: var(--sp1); }
+.fc-evslot-icon .fc-event-icon { width: 17px; height: 17px; }
+.fc-evslot-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fc-evslot-text b { overflow: hidden; font-size: 12px; line-height: 1.15; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 3px #0006; }
+.fc-evslot .fc-steps i { width: 9px; height: 5px; }
+.fc-evslot .fc-steps i.is-final { width: 13px; }
+.fc-join { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.fc-join p { flex: 1 1 200px; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-join p b { font-size: 13px; color: var(--ink); }
+.fc-join.is-joined { border-color: #7fd3ee; background: #eaf8fd; }
+.fc-join.is-joined p b { color: #0b5f7d; }
+.fc-join > button, .fc-join-swap button { min-height: 44px; }
+.fc-join-swap { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.fc-join-swap button { flex: 1 1 140px; }
 .fc-event-tile.is-ready .fc-event-state { background: linear-gradient(135deg, #c8922a, #fff0b8 55%, #d9a441); color: #2a1c02; animation: fc-glow 1.8s ease-in-out infinite; }
 .fc-event-tile.is-complete .fc-event-state { background: #2f9a55; color: #fff; }
 .fc-board .special-fame.fc-event-tile, .fc-board .special-fame.fc-event-feature, .special-fame .fc-event-head { --tile: linear-gradient(140deg, #fffaf0, #f0dca0 60%, #e2c374); color: #2a2214; }
@@ -1098,7 +1125,7 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-box-own::after { top: 26%; bottom: 26%; }
   .fc-box-opp, .fc-box-opp::after { top: 21%; bottom: 21%; right: -2px; }
   .fc-box-opp::after { top: 26%; bottom: 26%; }
-  .fc-slot { --a: calc((var(--y) - .04) / .82); --d: calc(1 - (var(--x) - .08) / .84); z-index: var(--zl, 1); }
+  .fc-evslot { --a: calc((var(--y) - .04) / .82); --d: calc(1 - (var(--x) - .08) / .84); z-index: var(--zl, 1); }
   .fc-flip { width: calc((100% - 32px) / 5); }
   .fc-reveal.size-3 .fc-flip { width: calc((100% - 16px) / 3); max-width: 150px; }
   .fc-reveal.size-30 .fc-flip { width: calc((100% - 54px) / 10); }
