@@ -882,7 +882,7 @@ async function run(browser, label, touch = false) {
   const bootBefore = (await club()).owned.filter(id => id.startsWith('ev-boot-')).length, bootCoins = (await club()).coins;
   await press(page, '[data-action="event-pack"]');
   cupClub = await club();
-  assert.equal(cupClub.coins, bootCoins - 1500);
+  assert.equal(cupClub.coins, bootCoins - 3750, 'a first-wave event draft costs 3,750');
   assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + 1);
   assert.equal(await page.locator('.fc-flip').count(), 3, 'an event card and two others');
   await clearRewards();
@@ -979,7 +979,7 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-detail-actions [data-action="sell"], .fc-detail-actions [data-action="dissolve"], .fc-detail-actions [data-action="evolve"]').count(), 0);
   await page.keyboard.press('Escape');
   // Team packs and event packs in the Packs tab.
-  await edit('save.coins = 6000;');
+  await edit('save.coins = 10000;');
   await page.reload();
   await page.clock.runFor(40);
   await enter();
@@ -1014,7 +1014,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 2, 'back to the event drafts: one draft or ten');
   // Every tenth draft without a featured player gives one you are missing.
-  await edit(`save.drafts = { kings: 9 }; save.coins = 40000;`);
+  await edit(`save.drafts = { kings: 9 }; save.coins = 100000;`);
   await page.reload();
   await page.clock.runFor(40);
   await enter();
@@ -1063,16 +1063,16 @@ async function run(browser, label, touch = false) {
   // Fifth-wave club events are top tier too.
   await press(page, '[data-action="pack-event"][data-value="giants"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Portuguese Giants draft$/);
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins');
   // So are the sixth wave's: the Superclásico's featured players are its best after Maradona.
   await press(page, '[data-action="pack-event"][data-value="superclasico"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Superclásico draft$/);
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins');
   assert.deepEqual(await page.locator('.fc-draft-star').evaluateAll(els => els.map(el => el.dataset.value)), await page.evaluate(() => FootballLogic.eventCards.superclasico.slice(1, 4).map(card => card.id)));
-  // The top tier: Leagues & Cups event packs cost 3,000 and hold Galactic cards.
+  // The top tier: Leagues & Cups event packs cost 7,500 and hold Galactic cards.
   await press(page, '[data-action="pack-event-group"][data-value="Leagues & Cups"]');
   assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['worldcup', 'europe', 'brasileirao', 'beyond', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'eredivisie']);
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins');
   await press(page, '[data-action="pack-event"][data-value="eredivisie"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Eredivisie Legends draft$/);
   assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
@@ -1081,12 +1081,12 @@ async function run(browser, label, touch = false) {
   }), 'the last event in a long rail stays in view');
   await press(page, '[data-action="pack-event-group"][data-value="Legends"]');
   await press(page, '[data-action="pack-event"][data-value="goats"]');
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins', 'the GOATs are top tier too');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins', 'the GOATs are top tier too');
   // The seventh wave adds six Legends and six Specials events.
   assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['fame', 'kings', 'goats', 'ballon', 'treble', 'heroes', 'icons', 'doubles', 'uncrowned', 'lastdance']);
   await press(page, '[data-action="pack-event"][data-value="lastdance"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^The Last Dance draft$/);
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins');
   await press(page, '[data-action="pack-event-group"][data-value="Specials"]');
   assert.equal(await page.locator('[data-action="pack-event"]').count(), 24, 'twenty-four Specials events');
   await press(page, '[data-action="pack-event"][data-value="giantkillers"]');
@@ -1100,7 +1100,7 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('[data-action="pack-event"]').count(), 26, 'twenty-six nation events');
   await press(page, '[data-action="pack-event"][data-value="czech"]');
   assert.match(await page.locator('.fc-draft-title').textContent(), /^Czech Mates draft$/);
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 3,000 coins');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins');
   assert(await page.locator('[data-action="pack-event"][aria-pressed="true"]').evaluate(el => {
     const row = el.parentElement.getBoundingClientRect(), chip = el.getBoundingClientRect();
     return chip.left >= row.left - 1 && chip.right <= row.right + 1 && chip.top >= row.top - 1 && chip.bottom <= row.bottom + 1;
@@ -1119,7 +1119,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="reveal-all"]');
   const topOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
   assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1);
-  assert.equal((await club()).coins, coinsBefore - 3000);
+  assert.equal((await club()).coins, coinsBefore - 7500);
   assert.equal(await page.locator('.fc-flip.rarity-galactic .fc-card-stars').count() >= 1, true, 'a Galactic card shows its stars');
   assert.match(await page.locator('.fc-flip.rarity-galactic .fc-card-ribbon').first().textContent(), /^Brasileirão Heroes$/, 'a long event name has a short ribbon');
   await press(page, '[data-action="opening-done"]');

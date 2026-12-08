@@ -568,7 +568,7 @@ test('Football events: special cards, objectives that count during play, and cha
     assert.equal(list.length, 12, event.id);
     assert(list[0].ovr >= 110, `${event.id}'s headline card reaches 110`);
     if (top) assert.equal(list[0].ovr, 120, `${event.id}'s headline card reaches 120`);
-    assert.equal(event.packCost, top ? 3000 : 1500, `${event.id} pack price`);
+    assert.equal(event.packCost, top ? 7500 : 3750, `${event.id} pack price`);
     assert.equal(event.objectives.length, 3);
     for (const card of list) {
       const base = Football.byId[card.base];
@@ -661,14 +661,14 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, code] of Object.entries(leagueOf)) assert(Football.eventCards[id].every(card => Football.leagueClubs[code].includes(card.club)), id);
   assert.equal(Football.top5.size, Object.values(Football.leagueClubs).flat().length, 'the top 5 are the five leagues, with no club in two');
   assert.deepEqual(fifth.map(id => Football.eventCards[id][0].name), ['Messi', 'Zico', 'Maradona', 'Haaland', 'Best', 'Cristiano Ronaldo', 'Platini', 'Beckenbauer', 'Dembélé']);
-  assert(fourth.every(id => Football.eventById[id].packCost === 3000));
+  assert(fourth.every(id => Football.eventById[id].packCost === 7500));
   // The fifth wave: play-style events hold players with that style, and club
   // events hold only those clubs' players.
   const hasStyle = (card, id) => Football.stylesOf(card).some(style => style.id === id);
   for (const [id, style] of [['tricksters', 'trickster'], ['aerial', 'aerial'], ['snipers', 'longshot']]) assert(Football.eventCards[id].every(card => hasStyle(card, style)), id);
   const clubsOf = { clasico: ['Real Madrid', 'Barcelona'], chelsea: ['Chelsea'], arsenal: ['Arsenal'], city: ['Manchester City'], psg: ['PSG'], dortmund: ['Borussia Dortmund'], giants: ['Benfica', 'Porto', 'Sporting CP'] };
   for (const [id, clubs] of Object.entries(clubsOf)) assert(Football.eventCards[id].every(card => clubs.includes(card.club)), id);
-  assert(wave5.every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  assert(wave5.every(id => Football.eventById[id].packCost === 7500 && Football.eventCards[id][0].ovr === 120));
   assert.deepEqual(['clasico', 'chelsea', 'arsenal', 'city'].map(id => Football.eventCards[id][0].name), ['Messi', 'Hazard', 'Henry', 'Haaland']);
   // The sixth wave: six more play styles, two derbies, three clubs, and the
   // Dutch league.
@@ -677,14 +677,14 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, clubs] of Object.entries(sixthClubs)) assert(Football.eventCards[id].every(card => clubs.includes(card.club)), id);
   assert(['Roma', 'Lazio'].every(club => Football.eventCards.rome.some(card => card.club === club)), 'both sides of Rome');
   assert(['Boca Juniors', 'River Plate'].every(club => Football.eventCards.superclasico.some(card => card.club === club)), 'both sides of Buenos Aires');
-  assert(wave6.every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  assert(wave6.every(id => Football.eventById[id].packCost === 7500 && Football.eventCards[id][0].ovr === 120));
   assert.equal(Football.eventById.eredivisie.group, 'Leagues & Cups');
   assert.deepEqual(['penalties', 'superclasico', 'napoli', 'eredivisie'].map(id => Football.eventCards[id][0].name), ['Pelé', 'Maradona', 'Careca', 'Gullit']);
   // The seventh wave: six Legends events and six Specials.
   const legends = Football.events.filter(event => event.group === 'Legends').map(event => event.id);
   assert.deepEqual(legends, ['fame', 'kings', 'goats', 'ballon', 'treble', 'heroes', 'icons', 'doubles', 'uncrowned', 'lastdance']);
   assert.equal(Football.events.filter(event => event.group === 'Specials').length, 24);
-  assert(['leaders', 'evergreens', ...wave7].every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  assert(['leaders', 'evergreens', ...wave7].every(id => Football.eventById[id].packCost === 7500 && Football.eventCards[id][0].ovr === 120));
   assert(Football.eventCards.treble.every(card => Football.trebleWinners[card.era].includes(card.club)), 'treble sides in their decades');
   const heroNations = Football.eventCards.heroes.map(card => card.nation);
   assert.equal(new Set(heroNations).size, 12, 'one hero per nation');
@@ -710,7 +710,7 @@ test('Football events: special cards, objectives that count during play, and cha
   assert.equal(groupIds('Nations').length, 26);
   assert.deepEqual(groupIds('Eras').slice(-6), ['fifties', 'sixties', 'seventies', 'mixtape', 'y2k', 'thennow']);
   assert.equal(groupIds('Eras').length, 13);
-  assert(['fifties', ...nations8, ...eras8].every(id => Football.eventById[id].packCost === 3000 && Football.eventCards[id][0].ovr === 120));
+  assert(['fifties', ...nations8, ...eras8].every(id => Football.eventById[id].packCost === 7500 && Football.eventCards[id][0].ovr === 120));
   for (const [id, codes, who] of [['belgium', ['BEL'], 'Belgian'], ['croatia', ['CRO'], 'Croatian'], ['denmark', ['DEN'], 'Danish'], ['scotland', ['SCO'], 'Scottish'],
     ['poland', ['POL'], 'Polish'], ['yugoslavia', ['YUG', 'SRB'], 'Yugoslav or Serbian'], ['soviet', ['URS', 'RUS', 'UKR'], 'Soviet, Russian, or Ukrainian'], ['czech', ['TCH', 'CZE', 'SVK'], 'Czech or Slovak']]) {
     assert(Football.eventCards[id].every(card => codes.includes(card.nation)), id);
@@ -1048,7 +1048,7 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
     assert(cheapest > sale && sale > 0, `${card.id}: buy ${cheapest}, sell ${sale}`);
     assert(sale <= value, `${card.id}: a sale pays no more than the card's value`);
     assert(Football.buyNowPrice(card) >= dearest && Football.buyNowPrice(card) > price, `${card.id}: buy now never undercuts a listing`);
-    if (card.special) assert(value <= Football.eventById[card.special].packCost * .6);
+    if (card.special) assert(value <= Football.eventById[card.special].packCost * .24, `${card.id}: a duplicate event card pays what it did before packs cost more`);
   }
   const pricey = id => Football.marketPrice(Football.byId[id]);
   assert(pricey('arg-10s-messi') > pricey('ita-00s-pirlo'), 'a higher rating costs more');
@@ -1070,11 +1070,14 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   assert.equal(Football.market.sale, .85);
   assert.equal(Football.marketOffer, undefined);
   assert.equal(Football.salePrice(Football.byId['arg-10s-messi']), Football.niceCoins(Football.sellValue(Football.byId['arg-10s-messi']) * .85));
+  // Pack prices: two and a half times the first ones.
+  assert.deepEqual(Object.values(Football.packs).map(pack => pack.cost), [750, 2000, 5000]);
+  assert.equal(Football.eventPack.cost, 3750);
   // On average, selling a whole Standard pack returns less than its price.
   const { cost, size, odds } = Football.packs.standard, total = Object.values(odds).reduce((sum, n) => sum + n, 0);
   const meanSale = rarity => { const list = Football.cards.filter(card => card.rarity === rarity); return list.reduce((sum, card) => sum + Football.salePrice(card), 0) / list.length; };
   const resale = size * Object.entries(odds).reduce((sum, [rarity, n]) => sum + n / total * meanSale(rarity), 0);
-  assert(resale < cost * .95, `a Standard pack resells for ${Math.round(resale)} of ${cost}`);
+  assert(resale < cost * .5, `a Standard pack resells for ${Math.round(resale)} of ${cost}`);
 });
 
 test('Football squad picker: search and filters narrow a slot\'s list', () => {

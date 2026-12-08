@@ -457,6 +457,23 @@ football players that depend on the team, era, and nation.”
   joined events, and an older save keeps every objective it had
   completed under the old goal (each one's `old` goal), keeps the rest of
   its progress, and joins the three open events it is furthest along in.
+- **Packs cost two and a half times as much (user request, 2026-12-08).**
+  Asked straight after the harder event objectives: “make the packs more
+  expensive”. Every price went up by the same factor, so the packs keep
+  their order: Standard 300 → 750, Premium 800 → 2,000, Legend 2,000 →
+  5,000, and an event draft 1,500 → 3,750 (3,000 → 7,500 for the
+  Galactic waves; ten drafts are ten times one). Measured on match coins
+  alone (60 simulated clubs, 20 friendlies each), a new club (rated 82,
+  about 350 coins a match on Normal) now needs about 2 matches for a
+  Standard pack, 6 for a Premium, 14 for a Legend, and 11 or 21 for a
+  draft; a club rated 94 (about 640 a match) needs about 1, 3, 8, and 6
+  or 12. The 1,000 starting coins still buy the first Standard pack.
+  Event cards on the market are priced from their draft, so they cost
+  two and a half times as much too, and the market stays no cheaper than
+  drafting; regular players' market prices are unchanged. What a
+  duplicate or a sale pays is unchanged: an event card's cap moved from
+  60% to 24% of its draft price, the same 900 or 1,800 coins. Match, cup,
+  level and achievement coins are unchanged.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

@@ -1251,6 +1251,25 @@ two real devices through the hosted page.
 Not verified: Safari, Firefox, or a real phone or iPad; how the new pace
 feels over a long run of real play.
 
+### Football Cards: packs cost two and a half times as much (2026-12-08)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Updated: event
+  draft prices (3,750 and 7,500), the three pack prices, a duplicate event
+  card paying what it did before, and a Standard pack reselling for under
+  half its price.
+- `tests/browser.cjs` updated for the new draft prices (the draft buttons'
+  labels, a first-wave draft taking 3,750 coins, a Galactic one 7,500) and
+  given enough coins for its drafts. It passed in Chromium, as did
+  `tests/input-browser.cjs` (a new club opens its first Standard pack with
+  the 1,000 starting coins) and `SKIP_FIREFOX=1 tests/focus-browser.cjs`.
+- The hosted checks passed after a rebuild; the hosted draft screen reads
+  “1 draft for 3,750 coins” and “10 drafts for 37,500 coins”.
+- Coins per match: a scratch simulation (60 clubs, 20 friendlies each);
+  see `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the new
+prices feel over a long run of real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

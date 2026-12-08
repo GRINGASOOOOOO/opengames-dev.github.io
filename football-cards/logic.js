@@ -104,13 +104,15 @@ const FootballLogic = (() => {
 
   // Packs are bought with coins earned in matches. Odds are relative weights;
   // rarities missing from a filtered pool are skipped and the rest rescaled.
+  // Prices are two and a half times what they were at first (300, 800, 2,000
+  // and 1,500 for an event draft), so a pack takes a few wins to pay for.
   const packs = {
-    standard: { name: 'Standard', cost: 300, size: 5, odds: { common: 50, rare: 35, epic: 13, legend: 2 }, eventChance: .03 },
-    premium: { name: 'Premium', cost: 800, size: 5, odds: { common: 12, rare: 46, epic: 34, legend: 8 }, guarantee: 'epic', eventChance: .1 },
-    legend: { name: 'Legend', cost: 2000, size: 3, odds: { common: 0, rare: 40, epic: 45, legend: 15 }, guarantee: 'legend', eventChance: .25 }
+    standard: { name: 'Standard', cost: 750, size: 5, odds: { common: 50, rare: 35, epic: 13, legend: 2 }, eventChance: .03 },
+    premium: { name: 'Premium', cost: 2000, size: 5, odds: { common: 12, rare: 46, epic: 34, legend: 8 }, guarantee: 'epic', eventChance: .1 },
+    legend: { name: 'Legend', cost: 5000, size: 3, odds: { common: 0, rare: 40, epic: 45, legend: 15 }, guarantee: 'legend', eventChance: .25 }
   };
   // An event pack holds one card of its event and two Rare or better cards.
-  const eventPack = { name: 'Event', cost: 1500, size: 3, odds: { rare: 55, epic: 35, legend: 10 } };
+  const eventPack = { name: 'Event', cost: 3750, size: 3, odds: { rare: 55, epic: 35, legend: 10 } };
   function canOpen(tier, filter) {
     const available = pool(filter), pack = packs[tier];
     if (!pack || !available.length) return false;
@@ -1626,12 +1628,13 @@ const FootballLogic = (() => {
     return niceCoins(Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75)));
   }
   // What a duplicate pays: its rarity's value, more for the best Legends, and
-  // for event cards at most 60% of their event pack's price. Selling a card
-  // pays 85% of that, at once: selling everything from a Standard pack returns
-  // about 260 coins on average, less than its 300 price.
+  // for event cards at most 24% of their event pack's price (900 or 1,800
+  // coins, as before packs cost more). Selling a card pays 85% of that, at
+  // once: selling everything from a Standard pack returns about 260 coins on
+  // average, far less than its 750 price.
   function sellValue(card) {
     const value = rarityInfo[card.rarity].value;
-    if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .6));
+    if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .24));
     return card.rarity === 'legend' ? Math.max(value, niceCoins(marketPrice(card) * .3)) : value;
   }
   const market = { size: 24, events: 6, refresh: 150, buyNow: 1.1, sale: .85 };
