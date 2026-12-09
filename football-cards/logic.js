@@ -88,7 +88,7 @@ const FootballLogic = (() => {
   const setKey = (region, era) => region + '-' + era;
   const setKeys = regions.flatMap(region => eras.map(era => setKey(region, era)));
   const setCards = (region, era) => cards.filter(card => card.region === region && card.era === era);
-  const setBonus = 400;
+  const setBonus = 200;
 
   // A pack's pool: any mix of era, nation (or World), and club (team packs).
   const fits = (card, filter = {}) => {
@@ -106,13 +106,16 @@ const FootballLogic = (() => {
   // rarities missing from a filtered pool are skipped and the rest rescaled.
   // Prices are two and a half times what they were at first (300, 800, 2,000
   // and 1,500 for an event draft), so a pack takes a few wins to pay for.
+  // The odds were made harder too: first they were Standard 50/35/13/2 with
+  // a 3% event card chance, Premium 12/46/34/8 with 10%, Legend 0/40/45/15
+  // with 25%, and a draft's other two cards 55/35/10.
   const packs = {
-    standard: { name: 'Standard', cost: 750, size: 5, odds: { common: 50, rare: 35, epic: 13, legend: 2 }, eventChance: .03 },
-    premium: { name: 'Premium', cost: 2000, size: 5, odds: { common: 12, rare: 46, epic: 34, legend: 8 }, guarantee: 'epic', eventChance: .1 },
-    legend: { name: 'Legend', cost: 5000, size: 3, odds: { common: 0, rare: 40, epic: 45, legend: 15 }, guarantee: 'legend', eventChance: .25 }
+    standard: { name: 'Standard', cost: 750, size: 5, odds: { common: 62, rare: 28, epic: 9, legend: 1 }, eventChance: .01 },
+    premium: { name: 'Premium', cost: 2000, size: 5, odds: { common: 25, rare: 48, epic: 23, legend: 4 }, guarantee: 'epic', eventChance: .05 },
+    legend: { name: 'Legend', cost: 5000, size: 3, odds: { common: 0, rare: 55, epic: 37, legend: 8 }, guarantee: 'legend', eventChance: .12 }
   };
   // An event pack holds one card of its event and two Rare or better cards.
-  const eventPack = { name: 'Event', cost: 3750, size: 3, odds: { rare: 55, epic: 35, legend: 10 } };
+  const eventPack = { name: 'Event', cost: 3750, size: 3, odds: { rare: 68, epic: 27, legend: 5 } };
   function canOpen(tier, filter) {
     const available = pool(filter), pack = packs[tier];
     if (!pack || !available.length) return false;
@@ -155,14 +158,17 @@ const FootballLogic = (() => {
   // are left (never the challenge card). A draft with featured set gives
   // one of the event's featured players (its three best after the challenge
   // card) you are missing; once you have all three it draws as usual.
-  // The game sets it on every tenth draft without a featured player.
-  const draftPity = 10;
+  // The game sets it on every tenth draft without a featured player. In any
+  // other draft a featured player is a third as likely as each of the event's
+  // other cards (it was as likely before the odds were made harder).
+  const draftPity = 10, draftStarWeight = 1 / 3;
   const eventFeatured = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name)).slice(0, 3);
   function openEventPack(id, rng = Math.random, owned = null, { featured = false } = {}) {
     if (eventById[id].super) return []; // Super cards come only from rounds
     const list = eventCards[id].slice(1), missing = owned ? list.filter(card => !owned.has(card.id)) : list;
-    const top = featured ? eventFeatured(id).filter(card => !owned || !owned.has(card.id)) : [];
-    const from = top.length ? top : missing.length ? missing : list, drawn = [from[Math.floor(rng() * from.length)]];
+    const stars = eventFeatured(id), top = featured ? stars.filter(card => !owned || !owned.has(card.id)) : [];
+    const from = top.length ? top : missing.length ? missing : list;
+    const drawn = [top.length ? from[Math.floor(rng() * from.length)] : weighted(from.map(card => [card, stars.includes(card) ? draftStarWeight : 1]), rng)];
     const groups = {};
     for (const card of cards) if (eventPack.odds[card.rarity]) (groups[card.rarity] ||= []).push(card);
     while (drawn.length < eventPack.size) {
@@ -320,14 +326,15 @@ const FootballLogic = (() => {
     list.push(opponent('classic', [pick(featured, rng), pick(eras, rng)], null, rng));
     return list;
   }
-  // Coins for a match: a base from the opponent's rating (250 at OVR 72,
-  // 40 more a point, never under 200), times the result's share and the
-  // difficulty, plus 25 a goal. A normal win over an OVR 80 side pays 570.
+  // Coins for a match: a base from the opponent's rating (125 at OVR 72,
+  // 20 more a point, never under 100), times the result's share and the
+  // difficulty, plus 10 a goal. A normal win over an OVR 80 side pays 285,
+  // half what it paid before coins were made harder to earn.
   function matchReward(opponentOvr, outcome, difficulty, goals = 0) {
     const scale = { easy: .8, normal: 1, hard: 1.3 }[difficulty] || 1;
-    const base = Math.max(200, 250 + 40 * (opponentOvr - 72));
+    const base = Math.max(100, 125 + 20 * (opponentOvr - 72));
     const share = { win: 1, draw: .45, loss: .2 }[outcome];
-    return Math.round(base * share * scale / 5) * 5 + goals * 25;
+    return Math.round(base * share * scale / 5) * 5 + goals * 10;
   }
 
   // ---- Play styles ----
@@ -706,11 +713,13 @@ const FootballLogic = (() => {
 
   // ---- Cups: eight sides, two groups of four, then semi-finals and a final ----
   // Every cup has an entry fee in coins and pays by how far the club gets.
+  // Prizes are half what they were at first; entry fees are unchanged, so a
+  // semi-final exit no longer covers the fee (the cup's match coins do).
   const cups = {
-    challenge: { name: 'Challenge Cup', entry: 200, prizes: { champion: 1000, final: 400, semi: 200, group: 0 }, pack: 'premium', blurb: 'Select and All-Star sides close to your level.' },
-    era: { name: 'Era Cup', entry: 300, prizes: { champion: 1200, final: 500, semi: 250, group: 0 }, pack: 'premium', blurb: 'Seven classic nations from one era.' },
-    nations: { name: 'Nations Trophy', entry: 400, prizes: { champion: 1500, final: 600, semi: 300, group: 0 }, pack: 'premium', blurb: 'Classic national sides from every era, near your level.' },
-    legends: { name: 'Legends Cup', entry: 800, minOvr: 85, prizes: { champion: 3000, final: 1200, semi: 600, group: 0 }, pack: 'legend', blurb: 'The seven greatest classic sides. Needs an XI of OVR 85.' }
+    challenge: { name: 'Challenge Cup', entry: 200, prizes: { champion: 500, final: 200, semi: 100, group: 0 }, pack: 'premium', blurb: 'Select and All-Star sides close to your level.' },
+    era: { name: 'Era Cup', entry: 300, prizes: { champion: 600, final: 250, semi: 130, group: 0 }, pack: 'premium', blurb: 'Seven classic nations from one era.' },
+    nations: { name: 'Nations Trophy', entry: 400, prizes: { champion: 750, final: 300, semi: 150, group: 0 }, pack: 'premium', blurb: 'Classic national sides from every era, near your level.' },
+    legends: { name: 'Legends Cup', entry: 800, minOvr: 85, prizes: { champion: 1500, final: 600, semi: 300, group: 0 }, pack: 'legend', blurb: 'The seven greatest classic sides. Needs an XI of OVR 85.' }
   };
   const cupIds = Object.keys(cups);
   const shuffle = (list, rng) => { const copy = [...list]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; };
@@ -1706,8 +1715,8 @@ const FootballLogic = (() => {
     while (level < maxLevel && xp >= levelStart(level + 1)) level++;
     return { level, xp, from: levelStart(level), to: level < maxLevel ? levelStart(level + 1) : null };
   }
-  // Each new level pays 100 coins a level; every fifth adds a Premium pack.
-  const levelReward = level => ({ coins: 100 * level, pack: level % 5 === 0 ? 'premium' : null });
+  // Each new level pays 50 coins a level; every fifth adds a Premium pack.
+  const levelReward = level => ({ coins: 50 * level, pack: level % 5 === 0 ? 'premium' : null });
   // A club's numbers, worked out from a saved club (and the XI's rating).
   function clubSummary(save, rating = null) {
     const ownedCards = (save.owned || []).map(id => byId[id]).filter(Boolean), record = save.record || {}, tally = save.tally || {};
@@ -1727,41 +1736,41 @@ const FootballLogic = (() => {
   const achievementGroups = ['Matches', 'Cups & events', 'Collection', 'Market & Lab', 'Squad'];
   const achievement = (group, id, name, text, goal, reward, value) => ({ group, id, name, text, goal, reward, value });
   const achievements = [
-    achievement('Matches', 'first-win', 'First Win', 'Win a match', 1, 100, c => c.wins),
-    achievement('Matches', 'wins-10', 'Winning Habit', 'Win 10 matches', 10, 300, c => c.wins),
-    achievement('Matches', 'wins-50', 'Contenders', 'Win 50 matches', 50, 1000, c => c.wins),
-    achievement('Matches', 'wins-200', 'Dynasty', 'Win 200 matches', 200, 3000, c => c.wins),
-    achievement('Matches', 'goals-50', 'Goal Machine', 'Score 50 goals', 50, 300, c => c.gf),
-    achievement('Matches', 'goals-250', 'Goal Factory', 'Score 250 goals', 250, 1200, c => c.gf),
-    achievement('Matches', 'goals-1000', 'Thousand Club', 'Score 1,000 goals', 1000, 4000, c => c.gf),
-    achievement('Matches', 'clean-10', 'Brick Wall', 'Keep 10 clean sheets', 10, 500, c => c.clean),
-    achievement('Matches', 'hat-trick', 'Hat-Trick Hero', 'Score a hat-trick', 1, 250, c => c.hatTricks),
-    achievement('Matches', 'thrashing', 'Thrashing', 'Win by five goals or more', 5, 400, c => c.bigWin),
-    achievement('Matches', 'ice-cold', 'Ice Cold', 'Win a penalty shootout', 1, 250, c => c.shootouts),
-    achievement('Cups & events', 'silverware', 'Silverware', 'Win a cup', 1, 500, c => c.trophies),
-    achievement('Cups & events', 'cabinet', 'Trophy Cabinet', 'Win 10 cups', 10, 2500, c => c.trophies),
-    achievement('Cups & events', 'sweep', 'Clean Sweep', `Win all ${cupIds.length} cups`, cupIds.length, 3000, c => c.cupsWon),
-    achievement('Cups & events', 'special-guest', 'Special Guest', 'Complete an event', 1, 400, c => c.eventsWon),
-    achievement('Cups & events', 'event-regular', 'Event Regular', 'Complete 10 different events', 10, 2000, c => c.eventsWon),
-    achievement('Cups & events', 'event-master', 'Event Master', 'Complete 25 different events', 25, 5000, c => c.eventsWon),
-    achievement('Collection', 'collector', 'Collector', 'Own 100 cards', 100, 300, c => c.cards),
-    achievement('Collection', 'curator', 'Curator', 'Own 500 cards', 500, 1500, c => c.cards),
-    achievement('Collection', 'museum', 'Museum', 'Own 1,000 cards', 1000, 4000, c => c.cards),
-    achievement('Collection', 'full-set', 'Full Set', 'Complete an album set', 1, 200, c => c.sets),
-    achievement('Collection', 'set-builder', 'Set Builder', 'Complete 10 album sets', 10, 1000, c => c.sets),
-    achievement('Collection', 'specials', 'Special Collection', 'Own 25 event cards', 25, 1500, c => c.eventCards),
-    achievement('Collection', 'galactic', 'Out of This World', 'Own a Galactic card', 1, 500, c => c.galactic),
-    achievement('Collection', 'packs-25', 'Pack Addict', 'Open 25 packs', 25, 300, c => c.packs),
-    achievement('Collection', 'packs-100', 'Pack Hoarder', 'Open 100 packs', 100, 1200, c => c.packs),
-    achievement('Market & Lab', 'first-signing', 'First Signing', 'Buy a player on the market', 1, 100, c => c.bought),
-    achievement('Market & Lab', 'big-spender', 'Big Spender', 'Buy 25 players on the market', 25, 800, c => c.bought),
-    achievement('Market & Lab', 'dealer', 'Wheeler-Dealer', 'Sell 10 players', 10, 400, c => c.sold),
-    achievement('Market & Lab', 'craftsman', 'Craftsman', 'Craft 5 cards in the Lab', 5, 400, c => c.crafted),
-    achievement('Market & Lab', 'late-bloomer', 'Late Bloomer', 'Evolve 3 players', 3, 500, c => c.evolved),
-    achievement('Squad', 'rotation', 'Squad Rotation', 'Have 3 squads', 3, 150, c => c.squads),
-    achievement('Squad', 'elite', 'Elite XI', 'Field an XI rated 90 or more', 90, 600, c => c.ovr),
-    achievement('Squad', 'galactic-xi', 'Galactic XI', 'Field an XI rated 110 or more', 110, 2500, c => c.ovr),
-    achievement('Squad', 'chemistry', 'Perfect Chemistry', 'Reach 33 chemistry in your XI', 33, 600, c => c.chem)
+    achievement('Matches', 'first-win', 'First Win', 'Win a match', 1, 50, c => c.wins),
+    achievement('Matches', 'wins-10', 'Winning Habit', 'Win 10 matches', 10, 150, c => c.wins),
+    achievement('Matches', 'wins-50', 'Contenders', 'Win 50 matches', 50, 500, c => c.wins),
+    achievement('Matches', 'wins-200', 'Dynasty', 'Win 200 matches', 200, 1500, c => c.wins),
+    achievement('Matches', 'goals-50', 'Goal Machine', 'Score 50 goals', 50, 150, c => c.gf),
+    achievement('Matches', 'goals-250', 'Goal Factory', 'Score 250 goals', 250, 600, c => c.gf),
+    achievement('Matches', 'goals-1000', 'Thousand Club', 'Score 1,000 goals', 1000, 2000, c => c.gf),
+    achievement('Matches', 'clean-10', 'Brick Wall', 'Keep 10 clean sheets', 10, 250, c => c.clean),
+    achievement('Matches', 'hat-trick', 'Hat-Trick Hero', 'Score a hat-trick', 1, 125, c => c.hatTricks),
+    achievement('Matches', 'thrashing', 'Thrashing', 'Win by five goals or more', 5, 200, c => c.bigWin),
+    achievement('Matches', 'ice-cold', 'Ice Cold', 'Win a penalty shootout', 1, 125, c => c.shootouts),
+    achievement('Cups & events', 'silverware', 'Silverware', 'Win a cup', 1, 250, c => c.trophies),
+    achievement('Cups & events', 'cabinet', 'Trophy Cabinet', 'Win 10 cups', 10, 1250, c => c.trophies),
+    achievement('Cups & events', 'sweep', 'Clean Sweep', `Win all ${cupIds.length} cups`, cupIds.length, 1500, c => c.cupsWon),
+    achievement('Cups & events', 'special-guest', 'Special Guest', 'Complete an event', 1, 200, c => c.eventsWon),
+    achievement('Cups & events', 'event-regular', 'Event Regular', 'Complete 10 different events', 10, 1000, c => c.eventsWon),
+    achievement('Cups & events', 'event-master', 'Event Master', 'Complete 25 different events', 25, 2500, c => c.eventsWon),
+    achievement('Collection', 'collector', 'Collector', 'Own 100 cards', 100, 150, c => c.cards),
+    achievement('Collection', 'curator', 'Curator', 'Own 500 cards', 500, 750, c => c.cards),
+    achievement('Collection', 'museum', 'Museum', 'Own 1,000 cards', 1000, 2000, c => c.cards),
+    achievement('Collection', 'full-set', 'Full Set', 'Complete an album set', 1, 100, c => c.sets),
+    achievement('Collection', 'set-builder', 'Set Builder', 'Complete 10 album sets', 10, 500, c => c.sets),
+    achievement('Collection', 'specials', 'Special Collection', 'Own 25 event cards', 25, 750, c => c.eventCards),
+    achievement('Collection', 'galactic', 'Out of This World', 'Own a Galactic card', 1, 250, c => c.galactic),
+    achievement('Collection', 'packs-25', 'Pack Addict', 'Open 25 packs', 25, 150, c => c.packs),
+    achievement('Collection', 'packs-100', 'Pack Hoarder', 'Open 100 packs', 100, 600, c => c.packs),
+    achievement('Market & Lab', 'first-signing', 'First Signing', 'Buy a player on the market', 1, 50, c => c.bought),
+    achievement('Market & Lab', 'big-spender', 'Big Spender', 'Buy 25 players on the market', 25, 400, c => c.bought),
+    achievement('Market & Lab', 'dealer', 'Wheeler-Dealer', 'Sell 10 players', 10, 200, c => c.sold),
+    achievement('Market & Lab', 'craftsman', 'Craftsman', 'Craft 5 cards in the Lab', 5, 200, c => c.crafted),
+    achievement('Market & Lab', 'late-bloomer', 'Late Bloomer', 'Evolve 3 players', 3, 250, c => c.evolved),
+    achievement('Squad', 'rotation', 'Squad Rotation', 'Have 3 squads', 3, 75, c => c.squads),
+    achievement('Squad', 'elite', 'Elite XI', 'Field an XI rated 90 or more', 90, 300, c => c.ovr),
+    achievement('Squad', 'galactic-xi', 'Galactic XI', 'Field an XI rated 110 or more', 110, 1250, c => c.ovr),
+    achievement('Squad', 'chemistry', 'Perfect Chemistry', 'Reach 33 chemistry in your XI', 33, 300, c => c.chem)
   ];
   const achievementById = Object.fromEntries(achievements.map(item => [item.id, item]));
   function achievementProgress(club, claimed = []) {
@@ -1772,7 +1781,7 @@ const FootballLogic = (() => {
   }
 
   return {
-    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, formations, maxOvr, teams, teamCounts, fits,
+    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftStarWeight, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, draftPity, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,

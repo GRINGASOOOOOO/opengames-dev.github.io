@@ -368,8 +368,10 @@
   const draftGroups = eventGroups.filter(group => group !== 'Super');
   const isSuper = id => Boolean(L.eventById[id].super);
   // Super objectives pay coins, not cards; each round won pays its Cosmic
-  // card and these coins.
-  const superObjectiveCoins = 2000, superRoundCoins = [2500, 5000, 10000];
+  // card and these coins. A regular event's challenge pays its headline card
+  // and coins, and an objective with no card left to give pays coins. All are
+  // half what they were before coins were made harder to earn.
+  const superObjectiveCoins = 1000, superRoundCoins = [1250, 2500, 5000], eventChallengeCoins = 500, eventSpareCoins = 150;
   const eventStyle = id => { const [main, dark, light] = eventLooks[id]; return `--sp1:${main};--sp2:${dark};--e1:${main};--e2:${dark};--e3:${light}`; };
   const finishClass = id => eventLooks[id][3] ? ` palette finish-${eventLooks[id][3]}` : '';
   // ---- Event scenes ----
@@ -1283,7 +1285,7 @@
     }).join('');
     const starsLeft = L.eventFeatured(id).filter(card => !owned.has(card.id)).length, left = draftsLeft(id);
     const guarantee = starsLeft ? (left <= 1 ? 'Next draft' : `${left} drafts`) : 'All 3 yours';
-    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card (one you are missing, while any are left) and two Rare or better. Every tenth draft without a featured player gives you one you are missing. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
+    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card (one you are missing, while any are left) and two Rare or better. A featured player is a third as likely as each of the event's other cards, and every tenth draft without one gives you one you are missing. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
       : missingEventCard(card, id, card === head ? 'Challenge' : 'Draft')).join('');
@@ -1403,7 +1405,7 @@
         <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${twistHTML(id)}${challenge}</div></section>
       <div class="fc-event-actions">
         <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Draft · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
-        <p class="fc-note">A draft holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Every tenth draft without one of the event's featured players gives you one. Event cards can also turn up in Premium and Legend packs.</p></div>
+        <p class="fc-note">A draft holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Its featured players are a third as likely as the others, and every tenth draft without one of them gives you one. Event cards can also turn up in Premium and Legend packs.</p></div>
       <p class="fc-event-label">${esc(event.name)} cards · ${have} / ${list.length}</p>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -2670,8 +2672,8 @@
       const info = L.eventById[event];
       if (info.super) { save.coins += superObjectiveCoins; return `${info.name}: ${info.objectives[index].text} ✓ (+${superObjectiveCoins.toLocaleString('en')} coins)`; }
       const card = drawEventCard(event);
-      if (card) { addCard(card); rewardQueue.push({ title: `${info.name} objective`, cards: [card] }); } else save.coins += 300;
-      return `${info.name}: ${info.objectives[index].text} ✓${card ? '' : ' (+300 coins)'}`;
+      if (card) { addCard(card); rewardQueue.push({ title: `${info.name} objective`, cards: [card] }); } else save.coins += eventSpareCoins;
+      return `${info.name}: ${info.objectives[index].text} ✓${card ? '' : ` (+${eventSpareCoins} coins)`}`;
     });
     for (const id of save.joined.filter(id => L.eventReady(save.events, id))) {
       save.joined = save.joined.filter(other => other !== id);
@@ -2683,10 +2685,10 @@
     const info = L.eventById[id], state = save.events[id] ||= { p: [0, 0, 0], won: false };
     if (state.won) return [];
     state.won = true;
-    save.coins += 1000;
+    save.coins += eventChallengeCoins;
     const head = L.eventCards[id][0];
     if (!owned.has(head.id)) { addCard(head); rewardQueue.push({ title: `${info.name} challenge`, cards: [head] }); }
-    return [`${info.name} complete: ${head.name} and +1,000 coins`];
+    return [`${info.name} complete: ${head.name} and +${eventChallengeCoins} coins`];
   }
   // A Super round won pays its Cosmic card and coins; the third wins the event.
   function winSuperRound(id, round) {

@@ -1270,6 +1270,29 @@ feels over a long run of real play.
 Not verified: Safari, Firefox, or a real phone or iPad; how the new
 prices feel over a long run of real play.
 
+### Football Cards: half the coins, harder odds (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Updated: match
+  coins (285 for a normal win over OVR 80, 80 at the floor on Easy),
+  level coins, and the share of packs with an event card. New: the odds
+  of every pack and of a draft's other cards, the event card chances, and
+  6,000 ordinary drafts giving a featured player in 1 of 9 (within 2
+  points).
+- `tests/browser.cjs` passed in Chromium, updated for the odds the Packs
+  screen shows, First Win paying 50, level 3 paying 150, and a Super
+  round paying 1,250. `tests/input-browser.cjs` and
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots at 390×844 of the Packs screen (Common 62%, Rare
+  28%, Epic 9%, Legend 1%, 1% event card chance) and of a draft's i panel
+  with the longer text; both fit with no sideways scroll and no console
+  errors.
+- Pace and odds: scratch simulations (60 clubs, 20 friendlies each;
+  20,000 packs per type; 400 runs of drafts); see `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the slower
+pace feels over a long run of real play.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

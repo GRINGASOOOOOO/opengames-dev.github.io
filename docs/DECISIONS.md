@@ -474,6 +474,34 @@ football players that depend on the team, era, and nation.”
   duplicate or a sale pays is unchanged: an event card's cap moved from
   60% to 24% of its draft price, the same 900 or 1,800 coins. Match, cup,
   level and achievement coins are unchanged.
+- **Half the coins, harder odds (user request, 2026-12-09).** Next: “Make
+  it harder to get coins and make the odds harder to get good cards”.
+  Coins: every way of earning them pays half. A match's base is 125 at
+  OVR 72 plus 20 a point (never under 100) and a goal adds 10, so a
+  normal win over an OVR 80 side pays 285 instead of 570; cup prizes,
+  club level coins (50 a level), achievements, album sets (200), a won
+  event's challenge (500), an objective with no card left (150), and
+  Super objectives (1,000) and rounds (1,250, 2,500, 5,000) are halved.
+  Cup entry fees stay, so a semi-final exit no longer covers the fee by
+  its prize alone. Free packs (every fifth level, cup wins, classic
+  friendlies) and what duplicates or sales pay are unchanged; the 1,000
+  starting coins still buy the first Standard pack. On match coins alone
+  (the same simulation as above), a new club earns about 170 a match and
+  needs about 4 matches for a Standard pack, 12 for a Premium, 29 for a
+  Legend, and 22 or 44 for a draft; a club rated 94 earns about 316 and
+  needs about 2, 6, 16, and 12 or 24. Odds (common/rare/epic/legend, and
+  the event card chance): Standard 50/35/13/2 and 3% → 62/28/9/1 and 1%;
+  Premium 12/46/34/8 and 10% → 25/48/23/4 and 5% (still at least one
+  Epic); Legend 0/40/45/15 and 25% → 0/55/37/8 and 12% (still at least
+  one Legend); a draft's other two cards 55/35/10 → 68/27/5. In 20,000
+  simulated packs, Legend cards per pack fell from 0.10 to 0.05
+  (Standard), 0.51 to 0.30 (Premium), and 1.27 to 1.15 (Legend), and the
+  best card's average rating by 1.5 to 2.5. In a draft, each of the
+  event's three featured players is a third as likely as each other card
+  (`draftStarWeight`): with none owned, 1 draft in 9 gives one, not 3 in
+  11. The tenth-draft guarantee stays, so collecting all three takes
+  about 10.6 drafts instead of 9.1. The draft's i panel and the event
+  page say so.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

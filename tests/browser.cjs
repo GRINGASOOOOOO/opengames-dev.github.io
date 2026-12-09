@@ -319,9 +319,9 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="era"][data-value="70s"]');
   assert.match(await page.locator('.fc-pack-name').textContent(), /Brazil ’70s/);
   // Each pack type shows its chance per card; Standard is chosen again below.
-  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Common 50%, Rare 35%, Epic 13%, Legend 2%');
+  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Common 62%, Rare 28%, Epic 9%, Legend 1%');
   await press(page, '[data-action="tier"][data-value="legend"]');
-  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Rare 40%, Epic 45%, Legend 15%');
+  assert.equal(await page.locator('.fc-odds').getAttribute('aria-label'), 'Chance per card: Rare 55%, Epic 37%, Legend 8%');
   assert.equal(await page.locator('.fc-pack').evaluate(el => el.classList.contains('tier-legend')), true);
   await press(page, '[data-action="tier"][data-value="standard"]');
   assert.equal(await page.locator('[data-action="tier"][data-value="standard"]').getAttribute('aria-pressed'), 'true');
@@ -616,7 +616,7 @@ async function run(browser, label, touch = false) {
   assert.deepEqual(await page.locator('.fc-result .fc-result-team').allTextContents(), ['Harbour City', 'Northgate']);
   let clubSave = await club();
   await press(page, '[data-action="claim"][data-value="first-win"]');
-  assert.equal((await club()).coins, clubSave.coins + 100);
+  assert.equal((await club()).coins, clubSave.coins + 50, 'First Win pays 50 coins');
   assert.deepEqual((await club()).claimed, ['first-win']);
   assert.equal(await page.locator('[data-action="claim"][data-value="first-win"]').count(), 0, 'an achievement pays once');
   assert.equal(await page.locator('.fc-ach-claim').count(), claims - 1);
@@ -634,13 +634,13 @@ async function run(browser, label, touch = false) {
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#fc-sheet').isVisible(), false);
   assert.equal(await page.locator('.fc-club-name').textContent(), 'Harbour Lions');
-  // Club XP comes at full time: 203 XP plus 49 for a 3–0 win passes level 3 (250 XP), which pays 300 coins.
+  // Club XP comes at full time: 203 XP plus 49 for a 3–0 win passes level 3 (250 XP), which pays 150 coins.
   await page.evaluate(() => { FootballLogic.simulate = match => { match.minute = 90; match.finished = true; match.score = [3, 0]; return match; }; });
   await press(page, '[data-action="go"][data-value="match"]');
   assert.equal(await page.locator('#fc-tab-match').getAttribute('aria-selected'), 'true');
   await press(page, '[data-action="play"][data-value="0"]');
   await press(page, '[data-action="skip"]');
-  assert.match(await page.locator('#overlay-message').textContent(), /Club level 3! \+300 coins/);
+  assert.match(await page.locator('#overlay-message').textContent(), /Club level 3! \+150 coins/);
   clubSave = await club();
   assert.equal(clubSave.level, 3);
   assert.deepEqual(clubSave.form[0], { ...clubSave.form[0], r: 'w', s: [3, 0] });
@@ -951,12 +951,12 @@ async function run(browser, label, touch = false) {
   assert.match(await page.locator('#fc-stage').textContent(), /^Immortals · round 1 of 3 · Hard · 1–1 at 70′$/);
   assert.equal(await page.locator('#fc-score').textContent(), '1–1');
   await press(page, '[data-action="skip"]');
-  assert.match(await page.locator('#overlay-message').textContent(), /Immortals round 1 won: Cruyff 123 and \+2,500 coins\. Round 2 is next/);
+  assert.match(await page.locator('#overlay-message').textContent(), /Immortals round 1 won: Cruyff 123 and \+1,250 coins\. Round 2 is next/);
   cupClub = await club();
   assert.equal(cupClub.events.immortals.r, 1);
   assert.equal(cupClub.events.immortals.won, false);
   assert(cupClub.owned.includes(cruyff));
-  assert(cupClub.coins >= 3500, 'the round pays 2,500 coins on top of the match');
+  assert(cupClub.coins >= 2250, 'the round pays 1,250 coins on top of the match');
   await press(page, '#overlay-action');
   await clearRewards();
   await page.evaluate(() => { window.fcScore = [2, 0]; });

@@ -412,11 +412,11 @@ test('Football opponents, offers, and rewards scale with strength and difficulty
   assert(Football.matchReward(80, 'win', 'normal') > Football.matchReward(80, 'draw', 'normal'));
   assert(Football.matchReward(80, 'loss', 'normal', 2) > 0);
   // Match coins: 570 for a normal win over an OVR 80 side, 25 more a goal.
-  assert.equal(Football.matchReward(80, 'win', 'normal'), 570);
-  assert.equal(Football.matchReward(80, 'win', 'normal', 3), 645);
-  assert.equal(Football.matchReward(80, 'draw', 'normal', 1), 280);
-  assert.equal(Football.matchReward(80, 'loss', 'normal'), 115);
-  assert.equal(Football.matchReward(60, 'win', 'easy'), 160, 'the floor of 200, at easy');
+  assert.equal(Football.matchReward(80, 'win', 'normal'), 285);
+  assert.equal(Football.matchReward(80, 'win', 'normal', 3), 315);
+  assert.equal(Football.matchReward(80, 'draw', 'normal', 1), 140);
+  assert.equal(Football.matchReward(80, 'loss', 'normal'), 55);
+  assert.equal(Football.matchReward(60, 'win', 'easy'), 80, 'the floor of 100, at easy');
 });
 
 test('Football careers order a player\'s versions, and evolution climbs to a better later version', () => {
@@ -833,8 +833,8 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
   // Event cards turn up now and then, more often in bigger packs, and match the pack.
   const share = tier => { let hits = 0; for (let i = 0; i < 2000; i++) hits += Football.openPack(tier, {}, rng).some(card => card.special); return hits / 2000; };
   const standard = share('standard'), legend = share('legend');
-  assert(standard > .01 && standard < .06, `standard ${standard}`);
-  assert(legend > .18 && legend < .33, `legend ${legend}`);
+  assert(standard > .003 && standard < .025, `standard ${standard}`);
+  assert(legend > .08 && legend < .17, `legend ${legend}`);
   for (let i = 0; i < 300; i++) {
     const cards = Football.openPack('legend', { era: '70s', nation: 'NED' }, rng);
     assert(cards.every(card => card.era === '70s' && card.nation === 'NED'));
@@ -852,6 +852,15 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
   // Drafts: a guaranteed draft gives a featured player (the three best after
   // the challenge card) you are missing, and draws as usual once all three are yours.
   assert.equal(Football.draftPity, 10);
+  // In an ordinary draft each featured player is a third as likely as each
+  // of the other eight cards: 1 in 9 drafts gives one, not 3 in 11.
+  assert.equal(Football.draftStarWeight, 1 / 3);
+  {
+    const stars = new Set(Football.eventFeatured('boot').map(card => card.id)), draftRng = seeded(41);
+    let hits = 0;
+    for (let i = 0; i < 6000; i++) hits += stars.has(Football.openEventPack('boot', draftRng, new Set()).find(card => card.special === 'boot').id);
+    assert(Math.abs(hits / 6000 - 1 / 9) < .02, `featured share ${hits / 6000}`);
+  }
   for (const event of Football.events.filter(event => !event.super)) {
     const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1);
     assert.equal(featured.length, 3, event.id);
@@ -1070,6 +1079,12 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   assert.equal(Football.market.sale, .85);
   assert.equal(Football.marketOffer, undefined);
   assert.equal(Football.salePrice(Football.byId['arg-10s-messi']), Football.niceCoins(Football.sellValue(Football.byId['arg-10s-messi']) * .85));
+  // Harder odds: fewer good cards and event cards in every pack and draft.
+  assert.deepEqual(Football.packs.standard.odds, { common: 62, rare: 28, epic: 9, legend: 1 });
+  assert.deepEqual(Football.packs.premium.odds, { common: 25, rare: 48, epic: 23, legend: 4 });
+  assert.deepEqual(Football.packs.legend.odds, { common: 0, rare: 55, epic: 37, legend: 8 });
+  assert.deepEqual(Object.values(Football.packs).map(pack => pack.eventChance), [.01, .05, .12]);
+  assert.deepEqual(Football.eventPack.odds, { rare: 68, epic: 27, legend: 5 });
   // Pack prices: two and a half times the first ones.
   assert.deepEqual(Object.values(Football.packs).map(pack => pack.cost), [750, 2000, 5000]);
   assert.equal(Football.eventPack.cost, 3750);
@@ -1121,8 +1136,8 @@ test('football club levels, summary, and achievements', () => {
   const top = Football.clubLevel(1e9);
   assert.equal(top.level, Football.maxLevel);
   assert.equal(top.to, null);
-  assert.deepEqual(Football.levelReward(4), { coins: 400, pack: null });
-  assert.deepEqual(Football.levelReward(10), { coins: 1000, pack: 'premium' });
+  assert.deepEqual(Football.levelReward(4), { coins: 200, pack: null });
+  assert.deepEqual(Football.levelReward(10), { coins: 500, pack: 'premium' });
   // The summary reads a save; junk values count as zero.
   const xi = Football.starterXI(seeded(4)).lineup.map(card => card.id);
   const save = {
