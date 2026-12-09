@@ -282,8 +282,12 @@
 .fc-squad-kit { flex: 0 0 26px; width: 26px; }
 .fc-squad-kit .fc-shirt { width: 100%; }
 .fc-squad-bar { display: flex; gap: 6px; }
-.fc-squad-bar .fc-seg { flex: 1; min-width: 0; }
-.fc-squad-bar .fc-seg button { padding-inline: 2px; font-size: 11px; }
+.fc-squad-bar .fc-form-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 4px; text-align: left; }
+.fc-form-open > span:not(.fc-shape) { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.fc-form-open small { font-size: 10px; font-weight: 600; color: var(--muted); }
+.fc-form-open > span > b { font-size: 14px; white-space: nowrap; }
+.fc-form-open .fc-form-map { flex: 0 0 auto; width: 27px; height: 36px; }
+.fc-form-open .fc-shape { margin-left: auto; }
 .fc-squad-bar > button { flex: 0 0 auto; font-size: 12px; padding-inline: 10px; }
 .fc-squad-meter { display: none; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .fc-squad-meter b { color: var(--ink); font-size: 15px; }
@@ -927,6 +931,7 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
 .fc-report-marks .is-low b { background: #8a3b3f; }
 .fc-report-goals small, .fc-timeline small { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: #f3d27a; }
 .fc-timeline li.is-booking::before { width: 6px; height: 9px; border-radius: 1px; background: #f5d33b; box-shadow: none; }
+.fc-timeline li.is-red::before { width: 6px; height: 9px; border-radius: 1px; background: #e2402f; box-shadow: none; }
 
 /* Play styles: up to three badges on the card face, a list in the detail sheet. */
 .fc-style-icon { width: 18px; height: 18px; flex: 0 0 auto; }
@@ -1691,3 +1696,31 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-home-beam, .fc-home-bar i::after, .fc-home-card, .fc-home-panel { animation: none; }
   .fc-home-spark { display: none; }
 }
+
+/* Formations: a small pitch with the eleven players, the shape's pips
+   (attack, midfield, defence, width), and a sheet with every formation. */
+.fc-form-map { display: block; overflow: visible; }
+.fc-form-map rect { fill: #2f7d46; stroke: #ffffffb0; stroke-width: 1.2; }
+.fc-form-map path, .fc-form-map circle { fill: none; stroke: #ffffff80; stroke-width: 1; }
+.fc-form-map .fc-form-dot { fill: #fffdf8; stroke: #252921; stroke-width: 1; }
+.fc-form-map .fc-form-dot.is-gk { fill: #f3d27a; }
+.fc-shape { display: grid; gap: 2px; }
+.fc-shape-row { display: flex; align-items: center; gap: 4px; font-size: 8.5px; line-height: 1; }
+.fc-shape-row b { flex: 0 0 auto; width: 27px; font-size: 8.5px; font-weight: 800; letter-spacing: .3px; color: var(--muted); }
+.fc-pips { display: flex; gap: 2px; }
+.fc-pips i { width: 9px; height: 5px; border-radius: 2px; background: #25292122; }
+.fc-pips i.on { background: var(--fc-accent); }
+.fc-board [aria-pressed="true"] .fc-pips i { background: #ffffff30; }
+.fc-board [aria-pressed="true"] .fc-pips i.on { background: #f3d27a; }
+.fc-board [aria-pressed="true"] .fc-shape-row b, .fc-board [aria-pressed="true"] .fc-form-text small { color: inherit; opacity: .78; }
+.fc-forms { display: flex; flex-direction: column; gap: 10px; }
+.fc-forms .fc-note { margin: 0; }
+.fc-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 6px; }
+.fc-form-tile { display: flex; align-items: center; gap: 10px; padding: 7px 9px; text-align: left; transition: transform .15s ease-out; }
+.fc-form-tile:hover { transform: translateY(-1px); }
+.fc-form-tile .fc-form-map { flex: 0 0 auto; width: 45px; height: 60px; }
+.fc-form-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fc-form-text > b { font-size: 15px; }
+.fc-form-text small { font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--muted); }
+@container fcboard (max-width: 380px) { .fc-form-open .fc-shape { display: none; } }
+@media (prefers-reduced-motion: reduce) { .fc-form-tile, .fc-form-tile:hover { transition: none; transform: none; } }

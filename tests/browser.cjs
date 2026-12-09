@@ -387,9 +387,22 @@ async function run(browser, label, touch = false) {
     await swap.click({force:true});
     assert.equal((await club()).xi[0], id);
   } else await page.keyboard.press('Escape');
+  // The formation sheet lists all fourteen shapes with their profiles.
+  await press(page, '[data-action="formations"]');
+  assert.equal(await page.locator('.fc-form-tile').count(), 14);
+  assert.equal(await page.locator('.fc-form-tile[aria-pressed="true"]').getAttribute('data-value'), '4-3-3');
+  assert.match(await page.locator('[data-value="5-4-1"]').getAttribute('aria-label'), /^5-4-1\. Park the bus.*attack 1, midfield 3, defence 5, width 3 of 5$/);
   await press(page, '[data-action="formation"][data-value="3-5-2"]');
+  assert.equal(await page.locator('#fc-sheet').isVisible(), false, 'choosing a formation closes the sheet');
   assert.equal(await page.locator('.fc-slot.fc-player').count(), 11);
   assert.equal((await club()).formation, '3-5-2');
+  assert.match(await page.locator('[data-action="formations"]').getAttribute('aria-label'), /^Formation 3-5-2\. /);
+  await press(page, '[data-action="formations"]');
+  await press(page, '[data-action="formation"][data-value="4-1-2-1-2"]');
+  assert.equal((await club()).formation, '4-1-2-1-2');
+  assert.equal(await page.locator('.fc-slot.fc-player').count(), 11, 'the XI moves into the diamond');
+  await press(page, '[data-action="formations"]');
+  await press(page, '[data-action="formation"][data-value="3-5-2"]');
   await press(page, '[data-action="tab"][data-value="album"]');
   assert.match(await page.locator('[data-key="cell-BRA-70s"]').getAttribute('aria-label'), new RegExp(`^Brazil 70s: ${opened.length} of ${await page.evaluate(() => FootballLogic.setCards('BRA', '70s').length)}$`));
   await press(page, '[data-key="cell-BRA-70s"]');
@@ -437,6 +450,44 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="play"][data-value="1"]');
   await press(page, '[data-action="skip"]');
   assert.match(await page.locator('#overlay-title').textContent(), /^(Win|Draw|Loss) \d+–\d+$/);
+  await press(page, '#overlay-action');
+  // A scripted match: a second yellow in the second minute, then the clock
+  // jumps to 43 and runs into first-half stoppage time.
+  if (await page.locator('.fc-opening').count()) await press(page, '[data-action="reveal-all"]');
+  await page.evaluate(() => {
+    const original = window.realPlayMinute = FootballLogic.playMinute;
+    FootballLogic.playMinute = (match, rng) => {
+      if (match.minute === 1 && !match.scripted) {
+        match.scripted = true;
+        match.minute = 2;
+        match.away.booked.push(2);
+        match.away.off.push(2);
+        const event = { minute: 2, plus: 0, side: 'home', chain: [9], player: 9, fouled: 9, foul: 2, booking: 2, red: 2, second: true, other: null, type: 'foul', kind: 'open', xg: 0, text: 'Second yellow: sent off!' };
+        match.events.push(event);
+        return event;
+      }
+      if (match.minute === 2 && match.scripted === true) { match.scripted = 'jumped'; match.minute = 43; }
+      return original(match, rng);
+    };
+  });
+  await press(page, '[data-action="tab"][data-value="match"]');
+  await press(page, '[data-action="play"][data-value="1"]');
+  await page.clock.runFor(3000);
+  assert.equal(await page.locator('#fc-timeline li.is-red').count(), 1);
+  assert.match(await page.locator('#fc-timeline li.is-red').textContent(), /^2′ .+, second yellow, sent off$/);
+  let stoppage = null;
+  // The match runs at 4× from earlier, so look often.
+  for (let i = 0; i < 600 && !stoppage; i++) {
+    await page.clock.runFor(40);
+    const text = await page.locator('#fc-clock').textContent();
+    if (/^45\+\d′$/.test(text)) stoppage = text;
+  }
+  assert(stoppage, 'the clock runs into stoppage time at 45');
+  await press(page, '[data-action="skip"]');
+  const report = await page.locator('#fc-report').textContent();
+  assert.match(report, /Offsides/);
+  assert.match(report, /Red cards/, 'a red card shows in the match report');
+  await page.evaluate(() => { FootballLogic.playMinute = window.realPlayMinute; });
   await press(page, '#overlay-action');
   if (await page.locator('.fc-opening').count()) await press(page, '[data-action="reveal-all"]');
   await press(page, '[data-action="tab"][data-value="match"]');
@@ -577,7 +628,8 @@ async function run(browser, label, touch = false) {
   // Club stats, goals for and against, and a report with statistics and ratings.
   assert(lab.xi.filter(Boolean).every(id => lab.stats[id][0] === 1), 'every starter has played one game');
   assert.deepEqual([lab.record.gf, lab.record.ga], (await page.locator('#fc-score').textContent()).split('–').map(Number));
-  assert.equal(await page.locator('.fc-report-stats .fc-rs').count(), 8);
+  const statRows = await page.locator('.fc-report-stats .fc-rs').count(), reds = /Red cards/.test(await page.locator('.fc-report-stats').innerHTML());
+  assert.equal(statRows, reds ? 10 : 9, 'nine rows with offsides, and a tenth when anyone was sent off');
   assert.equal(await page.locator('.fc-report-marks li').count(), 11);
   assert.match(await page.locator('.fc-report-stats').innerHTML(), /Expected goals[\s\S]*Yellow cards/);
   await press(page, '#overlay-action');

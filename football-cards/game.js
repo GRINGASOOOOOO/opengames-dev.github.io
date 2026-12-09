@@ -754,7 +754,7 @@
   let view = 'club', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
   let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
   let pickFilter = { rarity: 'ALL', era: 'ALL', events: false, sort: 'fit' };
-  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false;
+  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false, formationOpen = false;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
   let marketMode = 'buy', marketQuery = '', marketEvents = false, marketGroup = 'ALL';
@@ -859,9 +859,26 @@
     return `<div class="fc-lines" role="img" aria-label="Team ratings: ${lines.map(([, name, value]) => `${name} ${Math.round(value)}`).join(', ')}">${lines.map(([short, , value]) =>
       `<span class="fc-line"><b>${short}</b><span class="fc-line-bar"><i style="width:${Math.min(100, value / L.maxOvr * 100).toFixed(1)}%"></i></span><em>${Math.round(value)}</em></span>`).join('')}</div>`;
   }
+  // A formation's shape: attack, midfield, defence, and width, five pips each.
+  const shapeRows = [['att', 'ATT', 'attack'], ['mid', 'MID', 'midfield'], ['def', 'DEF', 'defence'], ['width', 'WIDE', 'width']];
+  const shapePips = info => shapeRows.map(([key, short]) => `<span class="fc-shape-row"><b>${short}</b><span class="fc-pips">${'<i class="on"></i>'.repeat(info[key])}${'<i></i>'.repeat(5 - info[key])}</span></span>`).join('');
+  const shapeLabel = info => shapeRows.map(([key, , name]) => `${name} ${info[key]}`).join(', ') + ' of 5';
+  // A small pitch with the formation's eleven players, attacking upwards.
+  const formationMap = name => `<svg class="fc-form-map" viewBox="0 0 60 80" aria-hidden="true"><rect x="1.5" y="1.5" width="57" height="77" rx="3"/><path d="M1.5 40h57M18 78.5v-12h24v12M18 1.5v12h24v-12"/><circle cx="30" cy="40" r="7"/>${L.formations[name].map(([pos, x, y]) => `<circle class="fc-form-dot${pos === 'GK' ? ' is-gk' : ''}" cx="${(5 + x * 50).toFixed(1)}" cy="${(75 - y * 68).toFixed(1)}" r="3.6"/>`).join('')}</svg>`;
+  function formationSheet() {
+    const tiles = formationNames.map(name => {
+      const info = L.formationInfo[name];
+      return `<button type="button" class="fc-form-tile" data-action="formation" data-value="${name}" data-key="formation-${name}" aria-pressed="${name === save.formation}" aria-label="${name}. ${info.text} ${shapeLabel(info)}">${formationMap(name)}<span class="fc-form-text" aria-hidden="true"><b>${name}</b><span class="fc-shape">${shapePips(info)}</span><small>${info.text}</small></span></button>`;
+    }).join('');
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Formation</b><button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-forms">
+        <p class="fc-note">Every shape adds up to the same strength. Midfield wins the ball; attack against the other side’s defence decides how many chances come and how good they are, and a light defence leaves room for counter-attacks. Wide shapes cross for headers; narrow ones play through the middle. Your players move to the new positions.</p>
+        <div class="fc-form-grid" role="group" aria-label="Formations">${tiles}</div>
+      </div>`;
+  }
   function squadView() {
     const cards = lineup(), rating = L.rate(cards, save.formation), slots = L.formations[save.formation];
-    const formationsHTML = formationNames.map(name => `<button type="button" data-action="formation" data-value="${name}" data-key="formation-${name}" aria-pressed="${name === save.formation}">${name}</button>`).join('');
+    const shape = L.formationInfo[save.formation];
     const slotsHTML = slots.map(([pos, x, y], i) => {
       // Nearer players stack in front: low y on a tall pitch, high x on a wide one.
       const style = `--x:${x};--y:${y};--zp:${30 - Math.round(y * 20)};--zl:${10 + Math.round(x * 20)}`, card = cards[i];
@@ -880,7 +897,7 @@
     ].join('');
     return `<div class="fc-squad">
       <button type="button" class="fc-squad-switch" data-action="squads" data-key="squad-name" aria-label="Squad: ${esc(squadName())}. ${save.squads.length} squad${save.squads.length > 1 ? 's' : ''}. Switch, create, or rename"><span class="fc-squad-kit" aria-hidden="true">${shirt(myKit())}</span><b aria-hidden="true">${esc(squadName())}</b><small aria-hidden="true">${save.squads.length} squad${save.squads.length > 1 ? 's' : ''} ▾</small></button>
-      <div class="fc-squad-bar"><div class="fc-seg" role="group" aria-label="Formation">${formationsHTML}</div><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
+      <div class="fc-squad-bar"><button type="button" class="fc-form-open" data-action="formations" data-key="formation-open" aria-label="Formation ${save.formation}. ${shape.text} Change formation">${formationMap(save.formation)}<span aria-hidden="true"><small>Formation</small><b>${save.formation} ▾</b></span><span class="fc-shape" aria-hidden="true">${shapePips(shape)}</span></button><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
       <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
       ${teamLines(rating)}
       <div class="fc-pitch-panel" role="group" aria-label="Starting XI, ${save.formation}" style="--b1:#${myKit().split(' ')[1]};--b2:#${myKit().split(' ')[2]}"><span class="fc-pitch-stand" aria-hidden="true"></span><span class="fc-turf" aria-hidden="true"><span class="fc-pitch-lines"><i class="fc-box fc-box-own"></i><i class="fc-box fc-box-opp"></i></span></span><span class="fc-pitch-goal" aria-hidden="true"></span>${slotsHTML}</div>
@@ -1576,7 +1593,7 @@
   function switchSquad(i) {
     if (!save.squads[i]) return;
     if (i !== save.active) { keepSquad(); useSquad(i); persist(); OGAudio.play('move'); }
-    squadsOpen = false;
+    squadsOpen = formationOpen = false;
     view = 'squad';
     render('squad-name');
     const rating = myRating();
@@ -2007,7 +2024,7 @@
   }
   function resetScreens() {
     opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
-    squadsOpen = badgeOpen = false;
+    squadsOpen = badgeOpen = formationOpen = false;
     renaming = null;
     rewardQueue = [];
   }
@@ -2020,7 +2037,7 @@
   function openHome() {
     if (live) return;
     picker = detail = null;
-    squadsOpen = badgeOpen = false;
+    squadsOpen = badgeOpen = formationOpen = false;
     home = true;
     homeStage = 'pick';
     manage = false;
@@ -2138,7 +2155,7 @@
         else if (chip.bottom > box.bottom) row.scrollTop += chip.bottom - box.bottom + 8;
       });
     }
-    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : '');
+    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : formationOpen ? formationSheet() : '');
     spunIn = detail;
     sheetEl.hidden = !sheet;
     sheetEl.innerHTML = sheet || '';
@@ -2204,7 +2221,7 @@
   function setView(next) {
     view = next;
     picker = detail = null;
-    squadsOpen = badgeOpen = false;
+    squadsOpen = badgeOpen = formationOpen = false;
     renaming = null;
     if (next !== 'album') albumSet = null;
     render(`tab-${next}`);
@@ -2304,13 +2321,18 @@
     ui.announce(`${card.name} in at ${L.formations[save.formation][slot][0]}. OVR ${rating.ovr}, chemistry ${rating.chem}.`);
   }
   function setFormation(name) {
-    if (!L.formations[name] || name === save.formation) return;
+    if (!L.formations[name]) return;
+    formationOpen = false;
+    if (name === save.formation) return render('formation-open');
     const players = lineup().filter(Boolean);
     save.formation = name;
     save.xi = L.bestXI(players, name).map(card => card ? card.id : null);
     offerList = null;
     persist();
-    render(`formation-${name}`);
+    OGAudio.play('move');
+    render('formation-open');
+    const rating = myRating();
+    ui.announce(`${name}. ${L.formationInfo[name].text} OVR ${rating.ovr}, chemistry ${rating.chem}.`);
   }
   function autoPick() {
     save.xi = L.bestXI(save.owned.map(cardOf), save.formation).map(card => card ? card.id : null);
@@ -2361,7 +2383,7 @@
       opponent, context, ids: save.xi.slice(), difficulty, match, rng: Math.random, clock: match.minute, speed: matchSpeed, twist,
       phase: 'flow', paused: false, done: false, shown: [...match.score], possession: 'home', carrier: null, ball: { u: .5, v: .5 },
       path: null, push: { home: 0, away: 0 }, flash: null, half: match.minute >= 45, time: 0, wait: 0, then: null, frame: 0, last: 0,
-      kits, colours: matchColours(kits.home, kits.away), trail: [], confetti: [], shootout: null
+      kits, colours: matchColours(kits.home, kits.away), trail: [], confetti: [], shootout: null, boards: [false, false]
     };
     picker = detail = null;
     setBar(false);
@@ -2396,21 +2418,25 @@
     live.ball = { u: .5, v: .5 };
     live.possession = side;
     const slots = L.formations[live.match[side].formation];
-    live.carrier = { side, slot: Math.max(0, slots.findIndex(([pos]) => pos === 'ST' || pos === 'AM')) };
+    live.carrier = { side, slot: Math.max(0, slots.findIndex(([pos], slot) => (pos === 'ST' || pos === 'AM') && !live.match[side].off.includes(slot))) };
     live.path = null;
     live.trail = [];
   }
   function setCommentary(text) { $('fc-commentary').textContent = text; }
   const scoreText = () => `You ${live.shown[0]}, ${live.opponent.name} ${live.shown[1]}`;
   function updateScore() { $('fc-score').textContent = `${live.shown[0]}–${live.shown[1]}`; }
-  function updateClock() { $('fc-clock').textContent = live.shootout ? `Pens ${live.shootout.state.score[0]}–${live.shootout.state.score[1]}` : `${Math.min(90, live.match.minute)}′`; }
-  // Goals (with penalties, free kicks, and headers marked) and yellow cards.
+  function updateClock() { $('fc-clock').textContent = live.shootout ? `Pens ${live.shootout.state.score[0]}–${live.shootout.state.score[1]}` : `${L.minuteText(live.match)}′`; }
+  // Goals (with penalties, free kicks, headers, corners, and counters
+  // marked), yellow cards, and red cards.
   const goalTag = { penalty: 'pen', freekick: 'FK', header: 'header', long: 'long range' };
+  const goalNote = event => event.setPiece === 'corner' ? 'corner' : event.counter ? 'counter' : goalTag[event.kind];
   function renderTimeline(upTo) {
-    const items = live.match.events.filter(event => (event.type === 'goal' || event.booking != null) && event.minute <= upTo);
+    const items = live.match.events.filter(event => (event.type === 'goal' || event.booking != null || event.red != null) && event.minute <= upTo);
     $('fc-timeline').innerHTML = items.map(event => {
-      if (event.type !== 'goal') { const side = other(event.side); return `<li class="is-${side} is-booking"><b>${event.minute}′</b> ${esc(shortName(live.match[side].lineup[event.booking]))}<span class="sr-only">, yellow card</span></li>`; }
-      return `<li class="is-${event.side}"><b>${event.minute}′</b> ${esc(shortName(live.match[event.side].lineup[event.player]))}${goalTag[event.kind] ? ` <small>${goalTag[event.kind]}</small>` : ''}</li>`;
+      const at = `<b>${L.minuteText(event)}′</b>`, side = other(event.side), red = event.red != null, card = red ? event.red : event.booking;
+      const booked = card == null ? '' : `<li class="is-${side} ${red ? 'is-red' : 'is-booking'}">${at} ${esc(shortName(live.match[side].lineup[card]))}<span class="sr-only">, ${red ? event.second ? 'second yellow, sent off' : 'red card' : 'yellow card'}</span></li>`;
+      if (event.type !== 'goal') return booked;
+      return booked + `<li class="is-${event.side}">${at} ${esc(shortName(live.match[event.side].lineup[event.player]))}${goalNote(event) ? ` <small>${goalNote(event)}</small>` : ''}</li>`;
     }).join('');
   }
   function updateLiveButtons() {
@@ -2428,7 +2454,7 @@
     if (Math.random() < .18) live.possession = other(live.possession);
     const side = live.possession, team = live.match[side], slots = L.formations[team.formation];
     const weights = { GK: .2, CB: .7, RB: 1, LB: 1, DM: 1.6, CM: 2, AM: 2, RW: 1.6, LW: 1.6, ST: 1.2 };
-    const options = slots.map(([pos], slot) => [slot, live.carrier?.side === side && live.carrier.slot === slot ? 0 : weights[pos]]);
+    const options = slots.map(([pos], slot) => [slot, (live.carrier?.side === side && live.carrier.slot === slot) || team.off.includes(slot) ? 0 : weights[pos]]);
     let roll = Math.random() * options.reduce((sum, [, w]) => sum + w, 0), slot = 0;
     for (const [i, w] of options) { roll -= w; if (roll < 0) { slot = i; break; } }
     live.path = { from: { ...live.ball }, points: [{ side, slot }], index: 0, t: 0, dur: .62 / Math.sqrt(live.speed) };
@@ -2460,15 +2486,20 @@
       post: { u: goalU, v: .5 + wide * .062, z: 1.4 },
       save: { side: defending, slot: event.other ?? keeperOf(defending) },
       tackle: { side: defending, slot: event.other ?? 1 },
+      block: { side: defending, slot: event.other ?? 1 },
       foul: { side: defending, slot: event.foul ?? 1 }
     };
-    points.push(ends[event.type]);
-    const name = slot => live.match[event.side].lineup[slot].name;
+    // An offside run ends where the pass finds the runner.
+    if (ends[event.type]) points.push(ends[event.type]);
+    const name = slot => live.match[event.side].lineup[slot].name, lead = event.counter ? 'On the counter: ' : '';
     setCommentary(event.kind === 'penalty' ? `Penalty! ${name(event.player)} steps up …` : event.kind === 'freekick' && event.foul != null ? `Free kick in range. ${name(event.player)} stands over it …`
+      : event.setPiece === 'corner' ? `Corner. ${name(event.chain[0])} swings it in for ${name(event.player)} …` : lead ? `${lead}${event.chain.map(name).join(' → ')} …`
       : event.kind === 'long' ? `${event.chain.slice(0, -1).map(name).join(' → ')}${event.chain.length > 1 ? ' → ' : ''}${name(event.player)} lines up a shot from distance …`
       : event.kind === 'header' ? `${name(event.chain[event.chain.length - 2])} swings in a cross for ${name(event.player)} …`
       : event.kind === 'breakaway' ? `${name(event.player)} breaks clear …` : event.chain.map(name).join(' → ') + ' …');
-    live.path = { from: { ...live.ball }, points, index: 0, t: 0, dur: .45 / Math.sqrt(live.speed), done: () => resolveEvent(event) };
+    // Tackles, blocks, offsides, and fouls play out quicker than shots.
+    const quick = ['tackle', 'block', 'offside', 'foul'].includes(event.type);
+    live.path = { from: { ...live.ball }, points, index: 0, t: 0, dur: (quick ? .3 : .4) / Math.sqrt(live.speed), done: () => resolveEvent(event) };
   }
   // Confetti in the scorer's colours for the club's goals (not with reduced motion).
   function burst(side) {
@@ -2477,7 +2508,7 @@
     for (let i = 0; i < 70; i++) live.confetti.push({ x: .5 + (Math.random() - .5) * .3, y: .35, vx: (Math.random() - .5) * .9, vy: -.35 - Math.random() * .6, spin: Math.random() * 6, rot: Math.random() * 6, life: 1.6 + Math.random() * .8, colour: '#' + colours[i % 2] });
   }
   function resolveEvent(event) {
-    setCommentary(`${event.minute}′ ${event.text}`);
+    setCommentary(`${L.minuteText(event)}′ ${event.text}`);
     const defending = other(event.side);
     if (event.type === 'goal') {
       live.shown[event.side === 'home' ? 0 : 1]++;
@@ -2486,31 +2517,48 @@
       live.flash = { text: live.match.golden ? 'GOLDEN GOAL' : 'GOAL', side: event.side, t: 1.8, sub: live.match[event.side].lineup[event.player].name };
       if (event.side === 'home') burst('home');
       OGAudio.play(event.side === 'home' ? 'success' : 'failure');
-      ui.announce(`${event.minute} minutes. ${event.text} ${scoreText()}.`);
+      ui.announce(`${L.minuteText(event)} minutes. ${event.text} ${scoreText()}.`);
       wait(1.6, () => { startPlay(defending); afterMinute(); });
       return;
     }
-    if (event.booking != null) live.flash = { text: 'YELLOW CARD', side: defending, t: 1.3, sub: live.match[defending].lineup[event.booking].name, card: true };
-    if (event.booking != null) renderTimeline(event.minute);
+    if (event.red != null) {
+      // Sent off: the player leaves the pitch, and the side plays on with ten.
+      live.flash = { text: 'RED CARD', side: defending, t: 1.7, sub: `${live.match[defending].lineup[event.red].name}${event.second ? ' · second yellow' : ''}`, colour: '#ff5b4d' };
+      ui.announce(`${L.minuteText(event)} minutes. ${event.text}`);
+    } else if (event.booking != null) live.flash = { text: 'YELLOW CARD', side: defending, t: 1.3, sub: live.match[defending].lineup[event.booking].name, card: true };
+    if (event.booking != null || event.red != null) renderTimeline(event.minute);
+    const carded = event.booking != null || event.red != null;
     if (event.type === 'foul') {
       // A free kick in midfield: the fouled side keeps the ball.
       live.possession = event.side;
       live.carrier = { side: event.side, slot: event.fouled };
       OGAudio.play('hit');
-      wait(event.booking != null ? 1.1 : .6, afterMinute);
+      wait(event.red != null ? 1.5 : carded ? 1.1 : .6, afterMinute);
       return;
     }
     live.possession = defending;
-    if (event.type === 'miss' || event.type === 'post') {
+    if (event.type === 'miss' || event.type === 'post' || event.type === 'offside') {
       live.carrier = { side: defending, slot: keeperOf(defending) };
       live.ball = spot(defending, live.carrier.slot);
     } else live.carrier = { side: defending, slot: event.other };
-    if (event.type === 'post' || event.type === 'save' || event.booking != null) OGAudio.play('hit');
-    wait(event.booking != null ? 1.1 : .5, afterMinute);
+    if (event.type === 'post' || event.type === 'save' || carded) OGAudio.play('hit');
+    wait(event.red != null ? 1.5 : carded ? 1.1 : ['tackle', 'block', 'offside'].includes(event.type) ? .3 : .45, afterMinute);
   }
   function afterMinute() {
-    if (live.match.finished) return finish();
-    if (live.match.minute === 45 && !live.half) {
+    const match = live.match;
+    if (match.finished) return finish();
+    // The fourth official's board: stoppage time, once each half.
+    const k = match.minute === 45 ? 0 : match.minute === 90 ? 1 : -1;
+    if (k >= 0 && match.added[k] && !live.boards[k]) {
+      live.boards[k] = true;
+      const n = match.added[k], text = `${n} minute${n === 1 ? '' : 's'} of stoppage time`;
+      live.flash = { text: `+${n}`, side: null, t: 1.5, sub: text.toUpperCase() };
+      setCommentary(`${match.minute}′ The board goes up: ${text}.`);
+      ui.announce(`${text}.`);
+      wait(1.1, afterMinute);
+      return;
+    }
+    if (k === 0 && !live.half && match.plus >= match.added[0]) {
       live.half = true;
       setCommentary(`Half-time. ${scoreText()}.`);
       ui.announce(`Half-time. ${scoreText()}.`);
@@ -2543,13 +2591,17 @@
     } else if (live.trail.length) live.trail.shift();
     if (live.done) return;
     if (live.phase === 'flow') {
-      live.clock += dt * 2.4 * live.speed;
+      live.clock += dt * 3 * live.speed;
       if (live.clock >= live.match.minute + 1) {
         const event = L.playMinute(live.match, live.rng);
         live.clock = live.match.minute;
         updateClock();
         if (event) startEvent(event);
-        else afterMinute();
+        else {
+          // Fouls, corners, and clearances that are not moments of their own.
+          if (live.match.note) setCommentary(`${L.minuteText(live.match)}′ ${live.match.note}`);
+          afterMinute();
+        }
       }
       if (live && !live.done && live.phase === 'flow' && !live.path) nextPass();
     } else if (live.phase === 'wait' && (live.wait -= dt) <= 0) {
@@ -2577,7 +2629,7 @@
       cancelAnimationFrame(live.frame);
       live.frame = 0;
       setBar(false);
-      ui.showOverlay('Paused', live.shootout ? `Penalties · ${live.match.score[0]}–${live.match.score[1]}, ${live.shootout.state.score[0]}–${live.shootout.state.score[1]} on penalties` : `${live.match.minute}′ · ${scoreText()}`, 'Resume', togglePause);
+      ui.showOverlay('Paused', live.shootout ? `Penalties · ${live.match.score[0]}–${live.match.score[1]}, ${live.shootout.state.score[0]}–${live.shootout.state.score[1]} on penalties` : `${L.minuteText(live.match)}′ · ${scoreText()}`, 'Resume', togglePause);
     } else {
       ui.hideOverlay();
       live.last = performance.now();
@@ -2838,7 +2890,7 @@
     for (const event of live.match.events) {
       if (event.type === 'goal') { add(event.side, event.player, 3, 'goals'); add(event.side, event.assist, 2, 'assists'); }
       if (event.type === 'save') add(other(event.side), event.other, 1.2, 'saves');
-      if (event.type === 'tackle') add(other(event.side), event.other, .6, 'tackles');
+      if (event.type === 'tackle' || event.type === 'block') add(other(event.side), event.other, .6, 'tackles');
     }
     const [goals, against] = live.match.score, winner = goals > against ? 'home' : goals < against ? 'away' : null;
     const best = Object.values(score).map(entry => ({ ...entry, card: live.match[entry.side].lineup[entry.slot] })).filter(entry => entry.card)
@@ -2850,7 +2902,7 @@
   }
   function showReport(outcome, shootout) {
     const match = live.match, stats = L.matchStats(match);
-    const scorers = side => match.events.filter(event => event.side === side && event.type === 'goal').map(event => `<li>${esc(shortName(match[side].lineup[event.player]))} ${event.minute}′${goalTag[event.kind] ? ` <small>${goalTag[event.kind]}</small>` : ''}</li>`).join('');
+    const scorers = side => match.events.filter(event => event.side === side && event.type === 'goal').map(event => `<li>${esc(shortName(match[side].lineup[event.player]))} ${L.minuteText(event)}′${goalNote(event) ? ` <small>${goalNote(event)}</small>` : ''}</li>`).join('');
     const bar = (label, [a, b], sr = label) => `<div class="fc-rs${a + b ? '' : ' is-none'}" role="img" aria-label="${sr}: you ${a}, ${esc(live.opponent.name)} ${b}"><b aria-hidden="true">${a}</b><span class="fc-rs-bar" aria-hidden="true"><i style="width:${(a + b ? a / (a + b) * 100 : 50).toFixed(0)}%"></i></span><b aria-hidden="true">${b}</b><em aria-hidden="true">${label}</em></div>`;
     const star = playerOfMatch(), pens = live.shootout?.state;
     // Marks out of ten for your XI, best first.
@@ -2862,7 +2914,7 @@
       <div class="fc-report-score"><span>${shirt(live.kits.home)}<b>${esc(live.match.home.name)}</b></span><strong>${match.score[0]}–${match.score[1]}</strong><span>${shirt(live.kits.away)}<b>${esc(live.opponent.name)}</b></span></div>
       ${shootout ? `<p class="fc-report-pens">${pens.score[0]}–${pens.score[1]} on penalties</p>` : ''}
       <div class="fc-report-goals"><ul>${scorers('home')}</ul><ul>${scorers('away')}</ul></div>
-      <div class="fc-report-stats">${bar('Possession %', stats.possession, 'Possession percent')}${bar('Shots', stats.shots)}${bar('On target', stats.onTarget, 'Shots on target')}${bar('Expected goals', stats.xg)}${bar('Corners', stats.corners)}${bar('Fouls', stats.fouls)}${bar('Yellow cards', stats.yellow)}${bar('Saves', stats.saves)}</div>
+      <div class="fc-report-stats">${bar('Possession %', stats.possession, 'Possession percent')}${bar('Shots', stats.shots)}${bar('On target', stats.onTarget, 'Shots on target')}${bar('Expected goals', stats.xg)}${bar('Corners', stats.corners)}${bar('Offsides', stats.offsides)}${bar('Fouls', stats.fouls)}${bar('Yellow cards', stats.yellow)}${stats.red[0] + stats.red[1] ? bar('Red cards', stats.red) : ''}${bar('Saves', stats.saves)}</div>
       ${star ? `<div class="fc-report-star">${cardFace(star.card, 'is-mini')}<p><small>Player of the match</small><b>${esc(star.card.name)}</b><span>${star.line}</span></p></div>` : ''}
       <div class="fc-report-marks"><p>Your ratings</p><ol aria-label="Your player ratings out of ten">${ratings}</ol></div>
     </div>`;
@@ -3120,6 +3172,7 @@
     for (const side of ['away', 'home']) {
       const team = live.match[side], [main, trim] = live.colours[side];
       L.formations[team.formation].forEach(([pos], slot) => {
+        if (team.off.includes(slot)) return;
         const point = spot(side, slot), [x, y, zc] = uv(point.u, point.v), r = r0 * cam.size(zc);
         things.push({ kind: 'player', x, y, zc, r, side, slot, main, trim, keeper: pos === 'GK', carrying: live.carrier?.side === side && live.carrier.slot === slot });
       });
@@ -3194,7 +3247,7 @@
     }
     if (live.flash) {
       ctx.globalAlpha = reduced() ? 1 : Math.min(1, live.flash.t * 2);
-      banner(ctx, w, h, live.flash.text, live.flash.sub, live.flash.side, live.flash.card ? '#f5d33b' : '#fff');
+      banner(ctx, w, h, live.flash.text, live.flash.sub, live.flash.side, live.flash.colour || (live.flash.card ? '#f5d33b' : '#fff'));
       ctx.globalAlpha = 1;
     }
     confetti(ctx, w, h);
@@ -3351,9 +3404,9 @@
     else if (live) kickOff(live.opponent, live.context);
   }
   function closeSheet() {
-    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : badgeOpen ? 'badge-open' : null;
+    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : badgeOpen ? 'badge-open' : formationOpen ? 'formation-open' : null;
     picker = detail = null;
-    squadsOpen = badgeOpen = false;
+    squadsOpen = badgeOpen = formationOpen = false;
     renaming = null;
     render(key);
   }
@@ -3399,6 +3452,7 @@
     rewards: () => { rewardReturn = view; showNextReward(); },
     card: el => { detail = el.dataset.value; render('close'); },
     formation: el => setFormation(el.dataset.value),
+    formations: () => { formationOpen = true; render('close'); },
     auto: autoPick,
     slot: el => { picker = { slot: Number(el.dataset.value), show: 'FIT', query: '', more: false }; render('close'); },
     'pick-more': () => { picker.more = !picker.more; render('pick-more'); },

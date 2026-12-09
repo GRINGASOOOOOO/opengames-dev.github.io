@@ -1364,6 +1364,48 @@ feel over a long run of real drafting.
 
 Not verified: Safari, Firefox, or a real phone or iPad.
 
+### Football Cards: a more realistic match and fourteen formations (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (38 tests). New: fourteen
+  formations, each with eleven slots, a back line that matches its name,
+  and a profile whose attack, midfield, and defence add up to 9; with the
+  same players, a midfield shape keeps at least 8 points more of the ball,
+  a defensive shape concedes under 0.85 times the shots of an attacking
+  one, an attacking shape takes over 1.15 times the shots, a wide shape
+  scores more of its goals with headers, and more goals come after the
+  60th minute than in the first 30; a side down to ten (300 matches)
+  scores less, concedes more, and keeps less of the ball. Rewritten: the
+  set-piece and statistics test, for blocks, offsides, corners from the
+  taker's delivery, counters after a tackle or block, red cards (never a
+  keeper; a sent-off player plays no more), stoppage time only at 45 and
+  90, and per-side ranges for shots, shots on target, corners, offsides,
+  fouls, yellow cards, saves, goals, expected goals, penalties, and red
+  cards.
+- `tests/browser.cjs` passed in Chromium. New: the formation sheet (14
+  tiles, the current one pressed, the 5-4-1 tile's spoken text), picking
+  3-5-2 and the diamond (the sheet closes, eleven players, the save and the
+  button's label change); a scripted match with a second yellow at 2′ that
+  shows in the timeline as a red card, a clock that reaches 45+N′, and a
+  report with Offsides and Red cards. Updated: the report has nine rows,
+  or ten when someone is sent off. The first run failed on the old count
+  of eight, and an earlier run on sampling the clock too slowly at 4×.
+  `tests/input-browser.cjs` and `SKIP_FIREFOX=1 tests/focus-browser.cjs`
+  passed.
+- The asset token moved from `?v=2026-12-02` to `?v=2026-12-09` on every
+  page (D13), since `game.js` now needs the new `logic.js`.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots at 390×844, 320×568, and 1180×820 of the Squad tab,
+  the formation sheet, the Squad tab after picking 5-3-2, a live match, and
+  the report. Fixed from them: the profile labels in the sheet took the
+  tile title's 15-pixel bold and ran into the bars. No sideways scroll, no
+  tile overflow, and no console errors at any size.
+- Balance: scratch simulations (600 to 1,600 matches a case) of the
+  statistics, win rates by rating, goal kinds, the formations with the same
+  players, and a side down to ten; see `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the longer
+match (about 80 to 100 seconds at 1×) feels over many games.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

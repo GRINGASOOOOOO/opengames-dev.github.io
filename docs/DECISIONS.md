@@ -142,7 +142,7 @@ future offline/PWA ideas in PLAN.md, avoiding cache invalidation complexity.
 | Memory | 2×2 / 4×4 / 5×4, giving 2 / 8 / 10 pairs; 850 ms mismatch reveal | Hard replaces the plan's example 6×6 to preserve 44px targets on small phones. Block a third flip; pause mismatch resolution; symbols have names and matched checks. |
 | Whac-A-Mole | 3×3 holes, 30-second rounds; 1450 / 1150 / 900 ms initial reaction windows, reduced by up to 260 ms during a round | No consecutive repeat hole, no double score on one mole, immediate replay; direct tap and numbered keys suit the mechanic. |
 | Flap | Gaps 0.32 / 0.28 / 0.25 of board height; speeds 0.27 / 0.32 / 0.37 boards per second, +0.002 per point up to 40 | See D11. Hovers until the first flap; ceiling is safe, ground and posts end the run; one point per post. |
-| Football Cards | See D14. Packs filtered by era and nation; 4 formations; a 90-minute match takes about a minute and a half at 1× (2×, 4×, Skip); opponents offered near your OVR | Ownership changes when a pack opens, not on reveal; no repeated card within a pack while unseen ones remain; the same person cannot appear twice in an XI. |
+| Football Cards | See D14. Packs filtered by era and nation; 14 formations; a 90-minute match takes about a minute and a half at 1× (2×, 4×, Skip); opponents offered near your OVR | Ownership changes when a pack opens, not on reveal; no repeated card within a pack while unseen ones remain; the same person cannot appear twice in an XI. |
 | Blocks | 10×20 well; starting level 1 / 3 / 6; gravity 1000 ms × 0.8^(level−1), at least 60 ms; level +1 per 10 lines | See D12. Bag of seven; wall kicks; 500 ms lock delay with up to 15 resets; 100/300/500/800 × level per clear, +1 per soft-drop row, +2 per hard-drop row. |
 
 Labyrinth/Memory begin through interaction. Snake/Mole/Flap/Blocks use an in-board Ready/Play
@@ -557,6 +557,45 @@ football players that depend on the team, era, and nation.”
   under the cards says how many event cards it held, or “No … card this
   time”; the i panel, the event page, and a loading tip say that most
   drafts hold none.
+- **A more realistic match and fourteen formations (user request,
+  2026-12-09).** The user asked to “make the gameplay more realistic and add
+  more formation to use”. This supersedes the figures under Match detail
+  and the four formations under Squad.
+  - *Formations.* Ten new shapes join 4-3-3, 4-4-2, 4-2-3-1, and 3-5-2:
+    4-1-4-1, 4-4-1-1, 4-3-2-1, 4-1-2-1-2 (diamond), 4-2-2-2, 4-2-4, 3-4-3,
+    3-4-1-2, 5-3-2, and 5-4-1. Each has a profile of attack, midfield,
+    defence, and width (1 to 5; the first three add up to 9) and a line of
+    text. Midfield wins more of the ball, attack against the other side's
+    defence decides how many chances come and how good they are, a light
+    defence leaves room for counter-attacks, and wide shapes cross for
+    more headers while narrow ones play through the middle. Players still
+    matter most: with the same players, the shapes earn 1.26 to 1.44
+    points a game against the others (simulated, 600 matches each), mostly
+    from which positions they ask for. The Squad tab's formation button
+    shows a mini pitch and the profile; it opens a sheet of fourteen tiles
+    (one column on a phone). Picking one moves the players and keeps the
+    best XI for the shape.
+  - *Match.* Shots can be blocked (a corner 42% of the time); strikers can
+    be caught offside; a defender who stops a breakaway with a foul may be
+    sent off; a second yellow is a red card; a sent-off player leaves the
+    pitch, and a side down to ten keeps less of the ball, scores less, and
+    concedes more. Booked players tackle more carefully. Corners are taken
+    (a header from the taker's delivery, a short corner, or a clearance),
+    a tackle or block can start a counter-attack, and players tire after
+    an hour (less for physical ones), so more goals come late. Most fouls
+    and corners happen off camera and are counted in the stats. Stoppage
+    time is added at 45 and 90 (about 2 and 4 minutes, more after goals and
+    cards), shown as 45+2′ and a board on the pitch. The report adds
+    offsides and red cards; the timeline marks goals from a corner or a
+    counter and shows red cards; marks drop 1.5 for a red card.
+  - *Figures* (simulated, even sides, per side a match): about 12 shots,
+    4.6 on target, 1.4 expected goals, 4.9 corners, 2 offsides, 10 fouls,
+    1.9 yellow cards, and 3.2 saves; 2.8 goals, 0.32 penalties, and 0.09
+    red cards a match. Win rates hardly moved (84 v 84: 36% each; 88 v 84:
+    66%; 84 v 88: 13%). Headers rose from about 6% of goals to 12–16%, and
+    breakaways from under 1% to 3–8%, so header and breakaway objectives
+    come sooner. A live match at 1× takes about
+    80 to 100 seconds with stoppage time.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the
@@ -989,7 +1028,7 @@ football players that depend on the team, era, and nation.”
   report. A player in any squad cannot be dissolved, and an evolution
   updates every squad that holds the card. Squads are stored by card id, so
   they never duplicate cards.
-- **Squad.** Four formations and a Best XI button. Chemistry (0–3 per player,
+- **Squad.** Four formations (fourteen since 2026-12-09) and a Best XI button. Chemistry (0–3 per player,
   33 total) counts teammates sharing a nation (2+ / 5+), era (2+ / 5+), and club
   (1+ / 3+); an off-position player gets none and a nearby position caps it at
   2. This is what makes era and nation packs matter. OVR is the plain average

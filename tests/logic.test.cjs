@@ -363,6 +363,60 @@ test('Football best XI uses natural positions, never repeats a player, and the s
   }
 });
 
+test('Football formations: fourteen shapes, each with a profile that changes the match', () => {
+  const names = Object.keys(Football.formations);
+  assert.deepEqual(names, ['4-3-3', '4-4-2', '4-2-3-1', '4-1-4-1', '4-4-1-1', '4-3-2-1', '4-1-2-1-2', '4-2-2-2', '4-2-4', '3-5-2', '3-4-3', '3-4-1-2', '5-3-2', '5-4-1']);
+  // The first four keep their slots, so saved XIs stay where they were.
+  assert.deepEqual(Football.formations['4-3-3'].map(([pos]) => pos), ['GK', 'LB', 'CB', 'CB', 'RB', 'CM', 'DM', 'CM', 'LW', 'ST', 'RW']);
+  assert.deepEqual(Football.formations['3-5-2'].map(([pos]) => pos), ['GK', 'CB', 'CB', 'CB', 'LW', 'CM', 'DM', 'CM', 'RW', 'ST', 'ST']);
+  for (const name of names) {
+    const slots = Football.formations[name], info = Football.formationInfo[name];
+    assert.equal(slots.length, 11, name);
+    assert.equal(slots[0][0], 'GK');
+    assert.equal(slots.filter(([pos]) => pos === 'GK').length, 1);
+    assert(slots.every(([pos, x, y]) => Football.positions.includes(pos) && x >= 0 && x <= 1 && y >= 0 && y <= 1));
+    // The outfield numbers match the name: 4-2-3-1 has four at the back.
+    assert.equal(slots.filter(([pos, , y]) => pos !== 'GK' && y < .35).length, Number(name[0]), `${name} back line`);
+    assert(info && info.att + info.mid + info.def === 9 && [info.att, info.mid, info.def, info.width].every(value => value >= 1 && value <= 5) && info.text.length > 10, name);
+  }
+  // The same players with different shapes, against a plain 4-3-3.
+  const rng = seeded(41);
+  const xi = Array.from({ length: 6 }, () => Football.bestXI(Football.cards, '4-3-3', { target: 86, rng }));
+  function series(shape, count = 160, setup = () => {}) {
+    const total = { possession: 0, shots: 0, against: 0, headers: 0, attempts: 0, gf: 0, ga: 0, late: 0, early: 0 };
+    for (let i = 0; i < count; i++) {
+      const match = Football.createMatch({ lineup: xi[i % 6], formation: '4-3-3' }, { lineup: xi[(i + 3) % 6], formation: '4-3-3' });
+      match.home.shape = { ...match.home.shape, ...shape };
+      setup(match);
+      Football.simulate(match, rng);
+      const stats = Football.matchStats(match);
+      total.possession += stats.possession[0];
+      total.shots += stats.shots[0];
+      total.against += stats.shots[1];
+      total.gf += match.score[0];
+      total.ga += match.score[1];
+      for (const event of match.events) {
+        if (event.side === 'home' && ['goal', 'save', 'miss', 'post', 'block'].includes(event.type)) { total.attempts++; if (event.kind === 'header') total.headers++; }
+        if (event.type === 'goal') { if (event.minute > 60) total.late++; else if (event.minute <= 30) total.early++; }
+      }
+    }
+    return total;
+  }
+  const crowded = series({ mid: 5, att: 2, def: 2 }), thin = series({ mid: 1, att: 4, def: 4 });
+  assert(crowded.possession > thin.possession + 160 * 8, `more in midfield, more of the ball: ${crowded.possession / 160} against ${thin.possession / 160}`);
+  const bus = series({ att: 1, mid: 3, def: 5 }), open = series({ att: 5, mid: 3, def: 1 });
+  assert(bus.against < open.against * .85, 'five at the back concedes fewer shots');
+  assert(open.shots > bus.shots * 1.15, 'an attacking shape takes more shots');
+  const wide = series({ width: 5 }), narrow = series({ width: 1 });
+  assert(wide.headers / wide.attempts > narrow.headers / narrow.attempts + .04, 'a wide shape crosses more');
+  // Legs tire: more goals in the last half hour than the first.
+  assert(wide.late + narrow.late > wide.early + narrow.early, 'more goals come late');
+  // A side reduced to ten from the start is outplayed.
+  const ten = series({}, 300, match => match.home.off.push(2));
+  const eleven = series({}, 300);
+  assert(ten.gf < eleven.gf && ten.ga > eleven.ga && ten.possession < eleven.possession, 'ten men score less and concede more');
+});
+
 test('Football matches last 90 minutes, record every goal, and favour the stronger side', () => {
   const rng = seeded(11);
   const squads = {};
@@ -1017,27 +1071,45 @@ test('Football play styles come from stats and position: up to three each, stron
 });
 
 test('Football matches have set pieces, fouls, cards, corners, and statistics that add up', () => {
-  const rng = seeded(21), kinds = {}, kindGoals = {};
+  const rng = seeded(21), kinds = {}, kindGoals = {}, totals = {};
   const team = formation => ({ lineup: Football.bestXI(Football.cards, formation, { target: 86, rng }), formation });
-  let goals = 0, fouls = 0, yellow = 0, corners = 0;
+  const add = (key, value) => totals[key] = (totals[key] || 0) + value;
+  const shotTypes = ['goal', 'save', 'miss', 'post', 'block'];
   for (let i = 0; i < 200; i++) {
     const match = Football.simulate(Football.createMatch(team('4-3-3'), team('4-4-2')), rng), stats = Football.matchStats(match);
-    for (const event of match.events) {
-      assert(['goal', 'save', 'miss', 'post', 'tackle', 'foul'].includes(event.type));
+    const off = { home: new Set(), away: new Set() };
+    match.events.forEach((event, n) => {
+      assert(['goal', 'save', 'miss', 'post', 'block', 'tackle', 'foul', 'offside'].includes(event.type));
       assert(['open', 'long', 'header', 'breakaway', 'freekick', 'penalty'].includes(event.kind));
       assert(event.xg >= 0 && event.xg <= 1);
-      if (event.type === 'foul') assert(event.foul != null && event.xg === 0 && /\S/.test(event.text));
+      if (['foul', 'tackle', 'offside'].includes(event.type)) assert.equal(event.xg, 0, 'no shot, no xG');
+      if (event.type === 'foul') assert(event.foul != null && /\S/.test(event.text));
       if (event.kind === 'penalty' || (event.kind === 'freekick' && event.foul != null)) assert(event.chain.length === 1 && event.player === event.chain[0] && event.foul != null, 'set pieces have one taker');
       if (event.booking != null) assert.equal(event.booking, event.foul);
-      if (['goal', 'save', 'miss', 'post'].includes(event.type)) { kinds[event.kind] = (kinds[event.kind] || 0) + 1; if (event.type === 'goal') kindGoals[event.kind] = (kindGoals[event.kind] || 0) + 1; }
-    }
+      // Stoppage minutes come at 45 and 90 only.
+      if (event.plus) assert([45, 90].includes(event.minute) && event.plus <= match.added[event.minute === 45 ? 0 : 1]);
+      // A corner brings a header from the corner taker's delivery; a counter follows a won ball.
+      if (event.setPiece === 'corner') assert(event.kind === 'header' && event.chain.length === 2 && event.chain[0] !== event.player);
+      if (event.counter) { const before = match.events[n - 1]; assert(before && before.side !== event.side && ['tackle', 'block'].includes(before.type), 'a counter follows a won ball'); }
+      // A player sent off takes no further part; keepers are never sent off.
+      const defending = event.side === 'home' ? 'away' : 'home';
+      assert(![...event.chain, event.player].some(slot => off[event.side].has(slot)), 'a sent-off player plays on');
+      if (event.other != null) assert(!off[defending].has(event.other));
+      if (event.red != null) { assert.notEqual(Football.formations[match[defending].formation][event.red][0], 'GK'); off[defending].add(event.red); add('red', 1); }
+      if (shotTypes.includes(event.type)) { kinds[event.kind] = (kinds[event.kind] || 0) + 1; if (event.type === 'goal') kindGoals[event.kind] = (kindGoals[event.kind] || 0) + 1; }
+      if (event.kind === 'penalty') add('pens', 1);
+    });
+    for (const name of ['home', 'away']) assert.deepEqual([...off[name]], match[name].off, 'red cards match the players sent off');
+    assert(match.added[0] >= 1 && match.added[0] <= 4 && match.added[1] >= 2 && match.added[1] <= 8, `stoppage ${match.added}`);
+    assert(match.minute === 90 && match.plus === match.added[1]);
     assert.equal(stats.possession[0] + stats.possession[1], 100);
     for (const s of [0, 1]) {
       assert(stats.shots[s] >= stats.onTarget[s] && stats.onTarget[s] >= match.score[s], 'shots ≥ on target ≥ goals');
       assert(stats.fouls[s] >= stats.yellow[s]);
       assert.equal(stats.saves[s], stats.onTarget[1 - s] - match.score[1 - s]);
     }
-    goals += match.score[0] + match.score[1]; fouls += stats.fouls[0] + stats.fouls[1]; yellow += stats.yellow[0] + stats.yellow[1]; corners += stats.corners[0] + stats.corners[1];
+    for (const key of ['shots', 'onTarget', 'xg', 'corners', 'offsides', 'fouls', 'yellow', 'saves']) add(key, stats[key][0] + stats[key][1]);
+    add('goals', match.score[0] + match.score[1]);
     const marks = Football.playerRatings(match, 'home');
     assert.equal(marks.length, 11);
     assert(marks.every(mark => mark >= 3 && mark <= 10));
@@ -1046,8 +1118,23 @@ test('Football matches have set pieces, fouls, cards, corners, and statistics th
   const rate = kind => (kindGoals[kind] || 0) / kinds[kind];
   assert(rate('penalty') > .6 && rate('penalty') < .92, `penalties ${rate('penalty')}`);
   assert(rate('long') < rate('open') && rate('freekick') < rate('open'), 'long shots and free kicks are harder');
-  assert(goals / 200 > 2 && goals / 200 < 3.6, `goals per match ${goals / 200}`);
-  assert(fouls / 200 > 1 && yellow / 200 > .4 && corners / 200 > 2);
+  // Per side, per match, about what a top league sees: a dozen shots, a
+  // third on target, five corners, two offsides, ten fouls, two bookings;
+  // per match, under three goals, a penalty in every third, and a red card
+  // in about one in ten.
+  const side = key => totals[key] / 400, game = key => (totals[key] || 0) / 200;
+  const within = (value, low, high, label) => assert(value > low && value < high, `${label} ${value}`);
+  within(side('shots'), 10, 14.5, 'shots a side');
+  within(side('onTarget'), 3.6, 5.6, 'on target a side');
+  within(side('corners'), 3.8, 6.2, 'corners a side');
+  within(side('offsides'), 1.2, 3, 'offsides a side');
+  within(side('fouls'), 8, 13, 'fouls a side');
+  within(side('yellow'), 1.3, 2.6, 'yellow cards a side');
+  within(side('saves'), 2.2, 4.2, 'saves a side');
+  within(game('goals'), 2.3, 3.4, 'goals a match');
+  within(game('xg') / game('goals'), .8, 1.2, 'expected goals against goals');
+  within(game('pens'), .12, .55, 'penalties a match');
+  within(game('red'), .02, .25, 'red cards a match');
   // A scorer's mark beats a team-mate who did nothing.
   const lineup = team('4-3-3'), match = Football.createMatch(lineup, team('4-3-3'));
   match.events.push({ minute: 10, side: 'home', type: 'goal', player: 10, assist: 9, chain: [9, 10], kind: 'open', xg: .3 });
