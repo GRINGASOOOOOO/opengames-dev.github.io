@@ -438,6 +438,98 @@ const FootballLogic = (() => {
   // 0 without the style, 1 with it, 1.6 with the plus style.
   const styleOf = (card, id) => { const found = stylesOf(card).find(style => style.id === id); return found ? (found.plus ? 1.6 : 1) : 0; };
 
+  // ---- Managers and tactics ----
+  // A manager decides how a side plays. Each tactic changes how much of the
+  // ball a side keeps, how it builds an attack (short passes, long balls,
+  // crosses, dribbles), where it shoots from, how hard it presses, and how
+  // high its defence stands. `fx` holds the full-strength effects; a
+  // manager's rating sets how strongly the side plays the plan (55% at 79,
+  // 100% at 97), and adds a little strength (up to +1.4). A side with no
+  // manager plays Balanced.
+  //   hold      share of the ball (a multiplier on midfield's pull)
+  //   volume    chances made with the ball; stifle: chances allowed
+  //   chain     passes before the final ball [fewest, most]; route: how
+  //   header, long, breakaway, quality: more of a kind of chance, better chances
+  //   carry     keeps the ball in the move; press: wins it back, more so
+  //             against long chains of passes
+  //   line      defensive line 1 (deep) to 5 (high): a high line is caught
+  //             by counters and catches more offsides; run: runs in behind
+  //             a high line, for more breakaways
+  //   counter   how often a won ball becomes a counter-attack
+  //   fouls, drawn, tire, block, offside: fouls given away and won, legs,
+  //             blocked shots, runs in behind
+  //   passes    passes a minute with the ball; acc: how many find a teammate
+  const balancedFx = { hold: 1, volume: 1, stifle: 1, chain: [1, 2], route: 'short', header: 0, long: 0, breakaway: 0, quality: 0, carry: 0, press: 0, line: 3, run: 0, counter: 1, fouls: 1, drawn: 0, tire: 1, block: 0, offside: 0, passes: 6, acc: .83 };
+  const tactics = {
+    balanced: { name: 'Balanced', text: 'No set plan: a mix of short and long passes, crosses, and shots.', fx: {} },
+    tiki: { name: 'Tiki-Taka', text: 'Short passes and patience: keeps the ball, works the clearest chances, and rarely shoots from distance or crosses.',
+      fx: { hold: 1.4, volume: .7, chain: [3, 6], header: -.06, long: -.08, quality: .01, carry: .02, press: .02, line: 4, counter: .8, fouls: .9, tire: .9, passes: 11, acc: .91 } },
+    press: { name: 'High Press', text: 'Hunts the ball high up the pitch: wins it back fast, above all from sides that pass short, and breaks at once. Fouls more and tires late.',
+      fx: { hold: 1.05, volume: .95, breakaway: .02, press: .07, line: 5, counter: 1.5, fouls: 1.4, tire: 1.5, passes: 6, acc: .8 } },
+    direct: { name: 'Route One', text: 'Long balls straight to the strikers: skips the press, wins headers and flick-ons, and gives the ball away often.',
+      fx: { hold: .8, volume: 1.6, chain: [1, 1], route: 'long', header: .1, long: .03, breakaway: .02, quality: -.02, carry: -.02, line: 2, run: .05, offside: .05, passes: 3.5, acc: .66 } },
+    wing: { name: 'Wing Play', text: 'Width and crosses: the ball goes out to the flanks and into the box, for plenty of headers.',
+      fx: { volume: 1.15, route: 'wide', header: .17, long: -.04, passes: 6, acc: .8 } },
+    counter: { name: 'Counter-Attack', text: 'Sits deep and strikes on the break: little of the ball, few chances given away, and fast breakaways against high lines.',
+      fx: { hold: .72, volume: .85, stifle: .8, breakaway: .1, quality: .05, line: 1, run: .06, counter: 2.8, tire: .95, block: .02, offside: .03, passes: 4, acc: .78 } },
+    bolt: { name: 'Catenaccio', text: 'A locked door: a deep, packed defence that blocks shots, gives away very little, and waits for its chance.',
+      fx: { hold: .85, volume: .75, stifle: .65, long: .02, breakaway: .03, press: .02, line: 1, counter: 1.4, fouls: 1.15, tire: .85, block: .08, passes: 4.5, acc: .8 } },
+    total: { name: 'Total Football', text: 'Everyone attacks and everyone defends: defenders join the passing, lots of the ball, and chances at both ends.',
+      fx: { hold: 1.2, volume: 1, stifle: 1.25, chain: [2, 4], route: 'mixed', long: .02, quality: .01, carry: .02, press: .03, line: 5, tire: 1.15, passes: 8.5, acc: .87 } },
+    shoot: { name: 'Shoot on Sight', text: 'Shoots early and from anywhere: plenty of long shots and fewer clear chances.',
+      fx: { hold: .95, volume: 1.3, header: -.02, long: .25, passes: 5, acc: .79 } },
+    flair: { name: 'Joga Bonito', text: 'Dribbles and tricks: beats defenders one on one, keeps the ball in the move, and wins free kicks and penalties.',
+      fx: { hold: 1.05, stifle: 1.03, chain: [2, 3], route: 'dribble', header: -.03, breakaway: .02, carry: .035, drawn: .05, passes: 7, acc: .85 } }
+  };
+  const tacticIds = Object.keys(tactics);
+  // A tactic's effects at a strength from 0 (Balanced) to 1 (the full plan).
+  const multipliers = ['hold', 'volume', 'stifle', 'counter', 'fouls', 'tire'];
+  function planOf(id, k = 1) {
+    const fx = { ...balancedFx, ...(tactics[id] || tactics.balanced).fx }, plan = { id: tactics[id] ? id : 'balanced', k, route: k > 0 ? fx.route : 'short' };
+    for (const key of Object.keys(balancedFx)) {
+      if (key === 'route') continue;
+      if (key === 'chain') plan.chain = fx.chain.map((n, i) => Math.round(balancedFx.chain[i] + k * (n - balancedFx.chain[i])));
+      else plan[key] = balancedFx[key] + k * (fx[key] - balancedFx[key]);
+    }
+    return plan;
+  }
+  // Managers, from the data file: a card of their own, with a rating, a
+  // tactic, a nation, an era, and the side they are best known for.
+  const nationByName = Object.fromEntries(Object.entries(nations).map(([code, [name]]) => [name, code]));
+  const managers = (data.managers || '').trim().split('\n').filter(Boolean).map(line => {
+    const [head, rest] = line.split(': '), [nation, era] = head.split(' '), [names, tactic, club, rating] = rest.split(','), [name, short] = names.split('|');
+    const ovr = Number(rating);
+    return { id: 'mgr-' + slug(name), manager: true, name, short: short || name, nation, era, tactic, club, ovr, rarity: rarityOf(ovr).id, region: regionOf(nation) };
+  });
+  const managerById = Object.fromEntries(managers.map(manager => [manager.id, manager]));
+  // A manager's kit: the club's colours, or the national side's.
+  const managerKit = manager => clubs[manager.club] || nations[nationByName[manager.club] || manager.nation][2];
+  const managerStrength = manager => clamp(.55 + .025 * (manager.ovr - 79), .55, 1);
+  const managerBoost = manager => Math.round(.08 * Math.max(0, manager.ovr - 80) * 10) / 10;
+  // A computer side's tactic comes from its name, so a side always plays the
+  // same way; harder sides play it more strongly.
+  const tacticStrength = { easy: .55, normal: .75, hard: .9 };
+  function opponentTactic(name, difficulty = 'normal') {
+    const plans = tacticIds.filter(id => id !== 'balanced');
+    return { tactic: plans[hash(String(name)) % plans.length], intensity: tacticStrength[difficulty] ?? .75 };
+  }
+  // Manager packs: one manager each, from one tactic or from all of them.
+  // Odds by rarity, as for player packs: Common 60%, Rare 28%, Epic 10%,
+  // Legend 2%. A duplicate pays coins and essence.
+  const managerPack = { cost: 3000, anyCost: 2000, odds: { common: 60, rare: 28, epic: 10, legend: 2 } };
+  const managerValue = { common: 150, rare: 300, epic: 600, legend: 1200 };
+  const managerPool = tactic => managers.filter(manager => !tactic || manager.tactic === tactic);
+  function openManagerPack(tactic = null, rng = Math.random) {
+    const groups = {};
+    for (const manager of managerPool(tactic)) (groups[manager.rarity] ||= []).push(manager);
+    const options = Object.keys(groups).map(rarity => [rarity, managerPack.odds[rarity] || 0]).filter(([, weight]) => weight > 0);
+    if (!options.length) return [];
+    const group = groups[weighted(options, rng)];
+    return [group[Math.floor(rng() * group.length)]];
+  }
+  // A new club's first manager: a Common one.
+  const starterManager = (rng = Math.random) => pick(managers.filter(manager => manager.rarity === 'common'), rng);
+
   // Match model, minute by minute, paced like a real match: about a dozen
   // shots a side (a quarter of them blocked, a third on target), ten or so
   // fouls, two bookings, five corners, and a couple of offsides. Each minute
@@ -454,12 +546,15 @@ const FootballLogic = (() => {
   // styles nudge these odds.
   const pace = { attack: .38, foul: .32, corner: .07 };
   function side(team) {
-    const rating = rate(team.lineup, team.formation), boost = team.boost || 0, styles = {};
+    // The manager's tactic (or a computer side's), at the strength they play it.
+    const manager = team.manager ? managerById[team.manager] : null;
+    const plan = manager ? planOf(manager.tactic, managerStrength(manager)) : planOf(tactics[team.tactic] ? team.tactic : 'balanced', team.tactic ? clamp(team.intensity ?? .75, 0, 1) : 0);
+    const rating = rate(team.lineup, team.formation), boost = (team.boost || 0) + (manager ? managerBoost(manager) : 0), styles = {};
     for (const card of team.lineup) for (const { id } of stylesOf(card)) styles[id] = (styles[id] || 0) + styleOf(card, id);
     // Stamina from the outfield players' physical stat: 0 tires most, 1 least.
     const legs = team.lineup.filter(card => card && outfield(card)), phy = legs.length ? legs.reduce((sum, card) => sum + card.stats[5], 0) / legs.length : 70;
     return {
-      ...team, rating, styles, shape: formationInfo[team.formation], stamina: clamp((phy - 68) / 24, 0, 1), off: [], booked: [],
+      ...team, rating, styles, plan, shape: formationInfo[team.formation], stamina: clamp((phy - 68) / 24, 0, 1), off: [], booked: [],
       gk: rating.gk + boost, def: rating.def + boost, mid: rating.mid + boost, att: rating.att + boost
     };
   }
@@ -472,7 +567,7 @@ const FootballLogic = (() => {
     const score = start.score ? [...start.score] : [0, 0], minute = start.minute || 0;
     return {
       home: side(home), away: side(away), minute, plus: 0, added: [minute >= 45 ? 0 : null, minute >= 90 ? 0 : null], score, start: [...score],
-      golden: Boolean(start.golden), mentality: 0, ai: 0, events: [], possession: [0, 0], quiet: { fouls: [0, 0], corners: [0, 0] }, next: null, note: null,
+      golden: Boolean(start.golden), mentality: 0, ai: 0, events: [], possession: [0, 0], passing: [[0, 0], [0, 0]], quiet: { fouls: [0, 0], corners: [0, 0] }, next: null, note: null,
       finished: Boolean(start.pens)
     };
   }
@@ -484,6 +579,11 @@ const FootballLogic = (() => {
   const headWeight = { GK: 0, CB: 1.4, RB: .2, LB: .2, DM: .4, CM: .6, AM: .6, RW: .7, LW: .7, ST: 5 };
   const longWeight = { GK: 0, CB: .2, RB: .3, LB: .3, DM: 1.2, CM: 2.4, AM: 2.4, RW: 1.4, LW: 1.4, ST: .6 };
   const crossWeight = { GK: 0, CB: 0, RB: 2, LB: 2, DM: .3, CM: .8, AM: .8, RW: 3, LW: 3, ST: .2 };
+  // Who plays the last pass in each tactic's build-up: a long ball from the
+  // back, the ball out wide, or anyone at all (defenders too) in Total Football.
+  const longBallWeight = { GK: 1.2, CB: 2.5, RB: 1, LB: 1, DM: 1.2, CM: .6, AM: 0, RW: 0, LW: 0, ST: 0 };
+  const wideWeight = { GK: 0, CB: 0, RB: 2.5, LB: 2.5, DM: .2, CM: .6, AM: .6, RW: 3, LW: 3, ST: .2 };
+  const mixWeight = { GK: .3, CB: 1.6, RB: 1.8, LB: 1.8, DM: 2, CM: 2.4, AM: 2.4, RW: 2, LW: 2, ST: 1.2 };
   // Who commits a foul away from goal, and who goes up for a corner.
   const foulWeight = { GK: 0, CB: 1.4, RB: 1.3, LB: 1.3, DM: 2, CM: 1.5, AM: .8, RW: .8, LW: .8, ST: .9 };
   const cornerWeight = { GK: 0, CB: 3, RB: .3, LB: .3, DM: 1, CM: .8, AM: .5, RW: .4, LW: .4, ST: 4 };
@@ -507,7 +607,7 @@ const FootballLogic = (() => {
   // goal adds a little to midfield all game; each player sent off costs
   // midfield, attack, and defence.
   function form(match, team) {
-    const late = Math.max(0, Math.min(90, match.minute) - 60) / 30, tired = late * (2.4 - 1.6 * (team.stamina ?? .5)), down = (team.off || []).length;
+    const late = Math.max(0, Math.min(90, match.minute) - 60) / 30, tired = late * (2.4 - 1.6 * (team.stamina ?? .5)) * (team.plan?.tire ?? 1), down = (team.off || []).length;
     const engine = match.minute > 70 ? Math.min(3, .8 * (team.styles.engine || 0)) : 0;
     return { mid: team.mid - tired - 6 * down + .8 * (team.styles.distributor || 0) + engine, att: team.att - tired - 4 * down, def: team.def - tired - 5 * down };
   }
@@ -571,6 +671,11 @@ const FootballLogic = (() => {
     if (event.foul != null && event.type !== 'foul') text = foulLines[event.kind] + ' ' + text;
     if (event.setPiece === 'corner') text = `${name(attackers, event.chain[0])} swings in the corner. ${text}`;
     if (event.counter) text = `On the counter! ${text}`;
+    // How the manager's tactic made the chance.
+    const passer = name(attackers, event.chain[0]);
+    const builds = { patient: `Patient build-up, ${event.chain.length - 1} passes. `, long: `Long ball forward from ${passer}. `, wide: `${name(attackers, event.chain[event.chain.length - 2])} takes it down the wing. `,
+      overlap: `${name(attackers, event.chain.find(slot => ['CB', 'GK'].includes(formations[attackers.formation][slot][0])))} joins the attack. `, dribble: `${name(attackers, event.player)} dances past a defender. `, press: 'Won back high up the pitch! ' };
+    if (event.build && builds[event.build] && event.foul == null) text = builds[event.build] + text;
     if (event.red != null) text += event.second ? ' Second yellow: {d} is sent off!' : ' Red card! {d} is sent off.';
     else if (event.booking != null) text += ' Yellow card for {d}.';
     event.text = text
@@ -584,9 +689,10 @@ const FootballLogic = (() => {
   }
   // One attack. `mode` is 'corner' (a header from a corner kick) or
   // 'counter' (a quick break from `from`, the player who won the ball).
-  function attack(match, sideName, rng, mode = null, from = null) {
+  function attack(match, sideName, rng, mode = null, from = null, won = null) {
     const defName = sideName === 'home' ? 'away' : 'home', attackers = match[sideName], defenders = match[defName];
     const mine = form(match, attackers), theirs = form(match, defenders), shape = attackers.shape, against = defenders.shape;
+    const plan = attackers.plan || planOf('balanced', 0), guard = defenders.plan || planOf('balanced', 0);
     const defenceMood = sideName === 'home' ? match.ai : match.mentality;
     const [scored, conceded] = sideName === 'home' ? match.score : [match.score[1], match.score[0]];
     // Leaders lift a side that is behind.
@@ -597,7 +703,7 @@ const FootballLogic = (() => {
     const card = slot => attackers.lineup[slot];
     const passer = c => 1 + .6 * styleOf(c, 'playmaker') + .4 * styleOf(c, 'technician');
     // How the chance comes, and who it falls to.
-    let kind = 'open', shooter, chain;
+    let kind = 'open', shooter, chain, build = won;
     if (mode === 'corner') {
       // The best crosser swings it in; the big players go up for it.
       const kicker = taker(attackers, 'crosser', c => c.stats[2]);
@@ -610,28 +716,43 @@ const FootballLogic = (() => {
       shooter = choose(attackers, shootWeight, rng, start, c => (c.stats[0] / 75) ** 3 * (shooting(c) / 75) ** 2 * (1 + .6 * styleOf(c, 'rapid')));
       chain = [...start, shooter];
       if (rng() < .5) chain.splice(chain.length - 1, 0, choose(attackers, passWeight, rng, chain, passer));
-      if (rng() < .45 + .15 * styleOf(card(shooter), 'rapid')) kind = 'breakaway';
+      if (rng() < .45 + .15 * styleOf(card(shooter), 'rapid') + 2 * plan.breakaway + 2 * plan.run * Math.max(0, guard.line - 3)) kind = 'breakaway';
     } else {
       // Width trades crosses for play through the middle.
       const roll = rng(), wide = shape.width - 3;
-      const header = .11 + .02 * wide + Math.min(.12, .03 * (attackers.styles.crosser || 0)) - .03 * styleOf(keeper, 'commander');
-      const long = .17 - .01 * wide + Math.min(.12, .03 * (attackers.styles.longshot || 0));
+      const header = Math.max(.02, .11 + .02 * wide + Math.min(.12, .03 * (attackers.styles.crosser || 0)) - .03 * styleOf(keeper, 'commander') + plan.header);
+      const long = Math.max(.02, .17 - .01 * wide + Math.min(.12, .03 * (attackers.styles.longshot || 0)) + plan.long);
       if (roll < header) { kind = 'header'; shooter = choose(attackers, headWeight, rng, [], c => (c.stats[5] / 75) ** 3 * (1 + 1.5 * styleOf(c, 'aerial'))); }
       else if (roll < header + long) { kind = 'long'; shooter = choose(attackers, longWeight, rng, [], c => (shooting(c) / 75) ** 3 * (1 + 1.5 * styleOf(c, 'longshot'))); }
       else {
         shooter = choose(attackers, shootWeight, rng, [], c => (shooting(c) / 75) ** 4 * (1 + .5 * styleOf(c, 'poacher')));
-        if (rng() < .2 * styleOf(card(shooter), 'rapid') * (1 - .3 * styleOf(keeper, 'sweeper')) + .015 * Math.max(0, -wide)) kind = 'breakaway';
+        if (rng() < .2 * styleOf(card(shooter), 'rapid') * (1 - .3 * styleOf(keeper, 'sweeper')) + .015 * Math.max(0, -wide) + plan.breakaway + plan.run * Math.max(0, guard.line - 3)) kind = 'breakaway';
       }
-      // The build-up: one or two passes; a header comes from a cross.
-      chain = [kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser')) : choose(attackers, passWeight, rng, [shooter], passer)];
-      if (rng() < .5) chain.unshift(choose(attackers, passWeight, rng, [shooter, chain[0]], passer));
+      if (plan.k === 0) {
+        // The build-up: one or two passes; a header comes from a cross.
+        chain = [kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser')) : choose(attackers, passWeight, rng, [shooter], passer)];
+        if (rng() < .5) chain.unshift(choose(attackers, passWeight, rng, [shooter, chain[0]], passer));
+      } else {
+        // The manager's build-up: so many passes, and the last one a long
+        // ball from the back, a ball out wide or a cross, or anyone's pass.
+        const route = plan.route, passes = plan.chain[0] + Math.floor(rng() * (plan.chain[1] - plan.chain[0] + 1)), weights = route === 'mixed' ? mixWeight : passWeight;
+        chain = [route === 'long' ? choose(attackers, longBallWeight, rng, [shooter], c => (c.stats[2] / 75) ** 2)
+          : kind === 'header' ? choose(attackers, crossWeight, rng, [shooter], c => 1 + 2 * styleOf(c, 'crosser'))
+          : route === 'wide' ? choose(attackers, wideWeight, rng, [shooter], c => 1 + styleOf(c, 'crosser') + .5 * styleOf(c, 'rapid'))
+          : choose(attackers, weights, rng, [shooter], passer)];
+        for (let i = 1; i < passes; i++) chain.unshift(choose(attackers, weights, rng, [chain[0]], passer));
+        build = route === 'long' ? 'long' : route === 'wide' && ['RB', 'LB', 'RW', 'LW'].includes(formations[attackers.formation][chain[chain.length - 1]][0]) ? 'wide'
+          : passes >= 4 ? 'patient' : route === 'mixed' && chain.some(slot => ['CB', 'GK'].includes(formations[attackers.formation][slot][0])) ? 'overlap'
+          : route === 'dribble' && rng() < .5 ? 'dribble' : null;
+      }
       chain.push(shooter);
     }
     const event = { minute: match.minute, plus: match.plus, side: sideName, chain, player: shooter, other: null, type: 'miss', kind, xg: 0 };
     if (mode === 'corner') event.setPiece = 'corner';
     if (mode === 'counter') event.counter = true;
+    if (build) event.build = build;
     // Runs in behind are flagged offside now and then (never a long shot or a corner).
-    const flag = mode === 'corner' || kind === 'long' ? 0 : (kind === 'header' ? .06 : .15) + .025 * styleOf(card(shooter), 'rapid') + .02 * styleOf(card(shooter), 'poacher') - (mode === 'counter' ? .05 : 0);
+    const flag = mode === 'corner' || kind === 'long' ? 0 : Math.max(0, (kind === 'header' ? .06 : .15) + .025 * styleOf(card(shooter), 'rapid') + .02 * styleOf(card(shooter), 'poacher') - (mode === 'counter' ? .05 : 0) + plan.offside + .015 * (guard.line - 3));
     if (rng() < flag) {
       event.type = 'offside';
       return describe(match, event, rng);
@@ -642,12 +763,14 @@ const FootballLogic = (() => {
     // counter catches a defence short, and a corner is played as it comes.
     const carry = Math.min(.08, chain.reduce((sum, slot) => sum + .025 * styleOf(card(slot), 'dribbler') + .02 * styleOf(card(slot), 'playmaker') + .015 * styleOf(card(slot), 'rapid') + .02 * styleOf(card(slot), 'technician'), 0));
     const styles = defenders.styles, press = Math.min(.08, .02 * (styles.tackler || 0) + .015 * (styles.enforcer || 0) + (chain.length > 2 ? .03 : .01) * (styles.interceptor || 0));
-    if (mode !== 'corner' && rng() < clamp(.33 - .011 * edge - .008 * (shape.width - 3) + press - carry, .12, .6) * (mode === 'counter' ? .6 : 1)) {
+    // A pressing side wins the ball more, above all from long chains of short passes.
+    const hunt = guard.press * (.3 + .5 * Math.max(0, chain.length - 2)) - plan.carry;
+    if (mode !== 'corner' && rng() < clamp(.33 - .011 * edge - .008 * (shape.width - 3) + press - carry + hunt, .12, .6) * (mode === 'counter' ? .6 : 1)) {
       const defender = choose(defenders, defendWeight, rng, [], c => (defending(c) / 70) ** 2 * (1 + styleOf(c, 'tackler') + .6 * styleOf(c, 'enforcer') + .4 * styleOf(c, 'interceptor')) * wary(defenders, defenders.lineup.indexOf(c)));
       event.other = defender;
       // Tricksters in the move draw fouls; enforcers commit more of them.
       const tricks = chain.reduce((sum, slot) => sum + styleOf(card(slot), 'trickster'), 0), hard = styleOf(defenders.lineup[defender], 'enforcer');
-      if (rng() < .3 + Math.min(.1, .04 * tricks) + .04 * hard) {
+      if (rng() < .3 + Math.min(.1, .04 * tricks) + .04 * hard + plan.drawn) {
         // A foul: sometimes a booking (a red card, often, for bringing down
         // a player through on goal), and sometimes a set piece in range
         // (more often when a trickster is brought down).
@@ -675,8 +798,10 @@ const FootballLogic = (() => {
       const stopper = .04 * styleOf(keeper, 'shotstopper');
       let onTarget = clamp(.47 + .012 * (finish - 78), .28, .72), chance = clamp(.31 + .012 * (finish - defenders.gk) + .004 * edge, .1, .7);
       if (kind === 'open') chance += .06 * styleOf(shot, 'finisher') - stopper;
+      if (!['penalty', 'freekick'].includes(kind)) chance += plan.quality;
       if (match.minute >= 80 && kind !== 'penalty') chance += .06 * styleOf(shot, 'clutch');
-      if (kind === 'long') { onTarget += -.12 + .06 * styleOf(shot, 'longshot'); chance += -.12 + .06 * styleOf(shot, 'longshot') - stopper; }
+      // A deep defence leaves room to shoot from distance.
+      if (kind === 'long') { onTarget += -.12 + .06 * styleOf(shot, 'longshot'); chance += -.12 + .06 * styleOf(shot, 'longshot') - stopper + .015 * (3 - guard.line); }
       if (kind === 'header') { onTarget -= .05; chance += -.04 + .06 * styleOf(shot, 'aerial') - .05 * styleOf(keeper, 'commander'); }
       if (kind === 'breakaway') { onTarget += .1; chance += .1 + .06 * styleOf(shot, 'finisher') - stopper - .06 * styleOf(keeper, 'sweeper'); }
       if (kind === 'freekick') { onTarget = .4 + .08 * styleOf(shot, 'deadball'); chance = .24 + .12 * styleOf(shot, 'deadball') - stopper; }
@@ -684,7 +809,7 @@ const FootballLogic = (() => {
       onTarget = clamp(onTarget, .2, .97);
       chance = clamp(chance, .06, .95);
       // A packed defence blocks more; nobody blocks a penalty, and a free kick's wall counts as a miss.
-      const block = ['penalty', 'freekick'].includes(kind) ? 0 : clamp({ open: .26, long: .3, header: .1, breakaway: .06 }[kind] + .01 * (against.def - 3) + .01 * ((styles.tackler || 0) + (styles.interceptor || 0)), 0, .5);
+      const block = ['penalty', 'freekick'].includes(kind) ? 0 : clamp({ open: .26, long: .3, header: .1, breakaway: .06 }[kind] + .01 * (against.def - 3) + .01 * ((styles.tackler || 0) + (styles.interceptor || 0)) + guard.block, 0, .5);
       event.xg = Math.round((1 - block) * onTarget * chance * 100) / 100;
       if (rng() < block) {
         event.type = 'block';
@@ -705,7 +830,7 @@ const FootballLogic = (() => {
   function loose(match, share, rng) {
     const roll = rng();
     if (roll < pace.foul) {
-      const hard = team => 1 + .1 * (team.styles.enforcer || 0), mine = (1 - share) * hard(match.home), theirs = share * hard(match.away);
+      const hard = team => (1 + .1 * (team.styles.enforcer || 0)) * (team.plan?.fouls ?? 1), mine = (1 - share) * hard(match.home), theirs = share * hard(match.away);
       const defName = rng() * (mine + theirs) < mine ? 'home' : 'away', sideName = defName === 'home' ? 'away' : 'home';
       const defenders = match[defName], attackers = match[sideName];
       const fouler = choose(defenders, foulWeight, rng, [], c => (1 + .5 * styleOf(c, 'enforcer')) * wary(defenders, defenders.lineup.indexOf(c)));
@@ -743,11 +868,23 @@ const FootballLogic = (() => {
     match.ai = match.minute > 65 && lead > 0 ? 1 : match.minute > 75 && lead < 0 ? -1 : 0;
     const ai = match.ai;
     // Who has the ball: midfield quality, numbers in the shape, and mentality.
-    const hold = (team, mood) => (form(match, team).mid * (1 + .02 * (team.shape.mid - 3))) ** 4 * (1 + .25 * mood);
-    const home = hold(match.home, m), away = hold(match.away, ai), share = home / (home + away);
+    // A pressing side rushes a short-passing side off the ball.
+    const rushed = (team, them) => team.plan && them.plan ? 1 - 2.5 * them.plan.press * Math.max(0, (team.plan.chain[0] + team.plan.chain[1]) / 2 - 1.5) / 3 : 1;
+    const hold = (team, them, mood) => (form(match, team).mid * (1 + .02 * (team.shape.mid - 3))) ** 4 * (1 + .25 * mood) * (team.plan?.hold ?? 1) * rushed(team, them);
+    const home = hold(match.home, match.away, m), away = hold(match.away, match.home, ai), share = home / (home + away);
     match.possession ||= [0, 0];
     match.possession[0] += share;
     match.possession[1] += 1 - share;
+    // Passes: each side's tactic sets how many it plays with the ball, and
+    // how many find a teammate (fewer against a press, more with the better
+    // midfield).
+    match.passing ||= [[0, 0], [0, 0]];
+    [[match.home, match.away, share], [match.away, match.home, 1 - share]].forEach(([team, them, part], i) => {
+      const plan = team.plan || balancedFx, tried = part * plan.passes;
+      const acc = clamp(plan.acc + .004 * (form(match, team).mid - form(match, them).mid) - .5 * ((them.plan || balancedFx).press || 0), .5, .96);
+      match.passing[i][0] += tried;
+      match.passing[i][1] += tried * acc;
+    });
     let event = null;
     const next = match.next;
     match.next = null;
@@ -759,14 +896,14 @@ const FootballLogic = (() => {
       if (roll < .3 - .05 * styleOf(keeper, 'commander')) event = attack(match, next.side, rng, 'corner');
       else if (roll < .4) event = attack(match, next.side, rng);
       else match.note = `${defenders.lineup[choose(defenders, headWeight, rng, [], c => c.stats[5])]?.name || 'A defender'} heads the corner clear.`;
-    } else if (next?.type === 'counter') event = attack(match, next.side, rng, 'counter', next.from);
+    } else if (next?.type === 'counter') event = attack(match, next.side, rng, 'counter', next.from, next.press ? 'press' : null);
     else {
       // How likely a chance is: more as legs tire (from 0.84 of the average
       // at kick-off to 1.16 at the end), more when either side attacks, and
       // more for an attacking shape against a light defence.
       const open = 1 + .14 * Math.max(m, 0) + .14 * Math.max(ai, 0) - .12 * Math.max(-m, 0) - .12 * Math.max(-ai, 0);
       const tempo = .84 + .32 * Math.min(90, match.minute) / 90;
-      const volume = (team, them) => 1 + .08 * (team.shape.att - 3) - .045 * (them.shape.def - 3);
+      const volume = (team, them) => (1 + .08 * (team.shape.att - 3) - .045 * (them.shape.def - 3)) * (team.plan?.volume ?? 1) * (them.plan?.stifle ?? 1);
       const hv = share * volume(match.home, match.away), av = (1 - share) * volume(match.away, match.home);
       if (rng() < pace.attack * tempo * open * (hv + av)) event = attack(match, rng() * (hv + av) < hv ? 'home' : 'away', rng);
       else event = loose(match, share, rng);
@@ -781,8 +918,11 @@ const FootballLogic = (() => {
         // defence or a side pushing forward, from a deep shape, and with
         // rapid players to run.
         const won = event.side === 'home' ? 'away' : 'home', lost = match[event.side], gain = match[won], mood = event.side === 'home' ? m : ai;
-        const chance = (.1 + Math.min(.06, .02 * (gain.styles.rapid || 0))) * (1 + .1 * (3 - lost.shape.def)) * (1 + .1 * (gain.shape.def - 3)) * (1 + .4 * Math.max(0, mood));
-        if (rng() < chance) match.next = { type: 'counter', side: won, from: event.other };
+        // The manager's tactic: counter-attacking and pressing sides break
+        // more often, above all against a high line.
+        const plan = gain.plan || balancedFx, line = (lost.plan || balancedFx).line;
+        const chance = (.1 + Math.min(.06, .02 * (gain.styles.rapid || 0))) * (1 + .1 * (3 - lost.shape.def)) * (1 + .1 * (gain.shape.def - 3)) * (1 + .4 * Math.max(0, mood)) * plan.counter * (1 + .18 * (line - 3));
+        if (rng() < chance) match.next = { type: 'counter', side: won, from: event.other, press: plan.press >= .04 && event.type === 'tackle' };
       }
     }
     // Stoppage time, shown when the 45 or 90 minutes are up: a minute or
@@ -809,6 +949,8 @@ const FootballLogic = (() => {
     const possession = total ? Math.round(match.possession[0] / total * 100) : 50;
     return {
       possession: [possession, 100 - possession],
+      passes: (match.passing || [[0, 0], [0, 0]]).map(([tried]) => Math.round(tried)),
+      accuracy: (match.passing || [[0, 0], [0, 0]]).map(([tried, done]) => tried ? Math.round(done / tried * 100) : 0),
       shots: sides.map(side => shots(side).length),
       onTarget: sides.map(side => by(side, event => ['goal', 'save'].includes(event.type)).length),
       xg: sides.map(side => Math.round(shots(side).reduce((sum, event) => sum + (event.xg || 0), 0) * 10) / 10),
@@ -2029,6 +2171,7 @@ const FootballLogic = (() => {
 
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftEventChance, draftPools, draftOdds, eventPool, poolOf, formations, formationInfo, minuteText, maxOvr, teams, teamCounts, fits,
+    tactics, tacticIds, planOf, managers, managerById, managerKit, managerStrength, managerBoost, opponentTactic, managerPack, managerValue, managerPool, openManagerPack, starterManager,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,

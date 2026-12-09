@@ -140,7 +140,8 @@ const FootballData = (() => {
     'Hajduk Split': 's fff 1d4fa0', 'Partizan': 'v 222 fff', 'FK Sarajevo': 's 7a1f2b fff', 'Austria Wien': 's 5b2a86 fff',
     'AEK Athens': 's f5d000 222', 'Al-Shabab': 's fff 222', 'Levante': 'v 1d4fa0 a50044', 'Colo-Colo': 's fff 222',
     'Wigan': 'v 1d4fa0 fff', 'Beşiktaş': 'v 222 fff', 'Perugia': 's c8102e fff', 'LAFC': 's 222 c9a227',
-    'Basel': 'd c8102e 1d4fa0', 'Vitória Setúbal': 'v 1b8a4c fff', 'Guingamp': 'v c8102e 222'
+    'Basel': 'd c8102e 1d4fa0', 'Vitória Setúbal': 'v 1b8a4c fff', 'Guingamp': 'v c8102e 222',
+    'Watford': 's f5d000 c8102e', 'Wimbledon': 's 1d3f9a f5d000', 'Foggia': 'v c8102e 222'
   };
   const cards = `
 BRA 60s: Pelé,ST,Santos,97; Garrincha,RW,Botafogo,92; Didi,CM,Botafogo,88; Nílton Santos,LB,Botafogo,87; Djalma Santos,RB,Palmeiras,86; Gilmar,GK,Santos,85; Zito,DM,Santos,84; Coutinho,ST,Santos,84; Vavá,ST,Palmeiras,83; Zagallo,LW,Botafogo,83; Pepe,LW,Santos,82; Mauro Ramos,CB,Santos,82; Bellini,CB,Vasco da Gama,81; Amarildo,ST,Botafogo,81; Julinho,RW,Palmeiras,84; Dorval,RW,Santos,81; Mengálvio,CM,Santos,80; Jair da Costa,RW,Inter,83; Ademir da Guia,CM,Palmeiras,85; Djalma Dias,CB,Palmeiras,80; Gérson,CM,Botafogo,85,1967; Tostão,ST,Cruzeiro,85,1967; Jairzinho,RW,Botafogo,83,1967; Rivelino,LW,Corinthians,82,1968
@@ -436,6 +437,88 @@ CMR 20s: Onana,GK,Inter,84,2023; Onana,GK,Manchester United,80,2024; Mbeumo,RW,B
 GAB 20s: Aubameyang,ST,Barcelona,81,2022; Aubameyang,ST,Marseille,80,2024
 LBR 00s: Weah,ST,Chelsea,78,2000
 `;
-  return { eras, featured, nations, clubs, cards };
+  // Managers: each line is "NAT ERA: Full Name|Short,tactic,Team,Rating".
+  // The team is the club or national side they are best known for (a
+  // nation's name uses its kit). Names are factual references; the tactic
+  // and the rating are this game's own opinion, like player ratings.
+  const managers = `
+ESP 10s: Pep Guardiola|Guardiola,tiki,Barcelona,97
+ENG 70s: Bob Paisley|Paisley,tiki,Liverpool,93
+ENG 70s: Brian Clough|Clough,tiki,Nottingham Forest,91
+ESP 10s: Vicente del Bosque|Del Bosque,tiki,Spain,90
+ESP 00s: Luis Aragonés|Aragonés,tiki,Spain,88
+GER 10s: Joachim Löw|Löw,tiki,Germany,88
+ESP 10s: Luis Enrique|Luis Enrique,tiki,Barcelona,87
+ESP 20s: Mikel Arteta|Arteta,tiki,Arsenal,85
+ITA 10s: Maurizio Sarri|Sarri,tiki,Napoli,83
+ITA 20s: Roberto De Zerbi|De Zerbi,tiki,Brighton,82
+GER 10s: Jürgen Klopp|Klopp,press,Liverpool,96
+ITA 80s: Arrigo Sacchi|Sacchi,press,Milan,95
+URS 80s: Valeriy Lobanovskyi|Lobanovskyi,press,Dynamo Kyiv,91
+GER 20s: Hansi Flick|Flick,press,Bayern,89
+ARG 10s: Marcelo Bielsa|Bielsa,press,Leeds United,87
+ARG 10s: Mauricio Pochettino|Pochettino,press,Tottenham,86
+GER 00s: Ralf Rangnick|Rangnick,press,Hoffenheim,84
+GER 20s: Julian Nagelsmann|Nagelsmann,press,Bayern,83
+ENG 60s: Stan Cullis|Cullis,direct,Wolves,92
+ENG 90s: Jack Charlton|Charlton,direct,Ireland,88
+NOR 90s: Egil Olsen|Olsen,direct,Norway,85
+ENG 80s: Graham Taylor|Taylor,direct,Watford,84
+ENG 00s: Sam Allardyce|Allardyce,direct,Bolton Wanderers,82
+WAL 10s: Tony Pulis|Pulis,direct,Stoke City,81
+ENG 80s: Dave Bassett|Bassett,direct,Wimbledon,79
+SCO 90s: Alex Ferguson|Ferguson,wing,Manchester United,97
+SCO 60s: Matt Busby|Busby,wing,Manchester United,92
+SCO 60s: Jock Stein|Stein,wing,Celtic,91
+SCO 60s: Bill Shankly|Shankly,wing,Liverpool,89
+NED 90s: Louis van Gaal|Van Gaal,wing,Ajax,88
+ENG 80s: Bobby Robson|Robson,wing,Ipswich,87
+ITA 10s: Antonio Conte|Conte,wing,Chelsea,86
+NED 80s: Guus Hiddink|Hiddink,wing,PSV,85
+NIR 00s: Martin O'Neill|O'Neill,wing,Celtic,82
+POR 10s: José Mourinho|Mourinho,counter,Inter,96
+FRA 10s: Zinedine Zidane|Zidane,counter,Real Madrid,92
+FRA 10s: Didier Deschamps|Deschamps,counter,France,89
+ARG 80s: Carlos Bilardo|Bilardo,counter,Argentina,88
+ESP 00s: Rafael Benítez|Benítez,counter,Liverpool,87
+BRA 00s: Luiz Felipe Scolari|Scolari,counter,Brazil,86
+ITA 10s: Claudio Ranieri|Ranieri,counter,Leicester City,85
+POR 10s: Fernando Santos|Fernando Santos,counter,Portugal,84
+ESP 10s: Unai Emery|Emery,counter,Sevilla,83
+ARG 60s: Helenio Herrera|Herrera,bolt,Inter,95
+ITA 80s: Giovanni Trapattoni|Trapattoni,bolt,Juventus,90
+ENG 60s: Alf Ramsey|Ramsey,bolt,England,89
+ARG 10s: Diego Simeone|Simeone,bolt,Atlético Madrid,88
+ITA 60s: Nereo Rocco|Rocco,bolt,Milan,87
+ITA 90s: Fabio Capello|Capello,bolt,Milan,87
+GER 00s: Otto Rehhagel|Rehhagel,bolt,Greece,85
+ITA 10s: Massimiliano Allegri|Allegri,bolt,Juventus,83
+SUI 60s: Karl Rappan|Rappan,bolt,Switzerland,81
+NED 70s: Rinus Michels|Michels,total,Ajax,97
+NED 90s: Johan Cruyff|Cruyff,total,Barcelona,93
+AUT 80s: Ernst Happel|Happel,total,Hamburger SV,89
+ROU 70s: Ștefan Kovács|Kovács,total,Ajax,88
+GER 70s: Helmut Schön|Schön,total,Germany,88
+HUN 60s: Gusztáv Sebes|Sebes,total,Hungary,86
+ESP 20s: Xabi Alonso|Xabi Alonso,total,Bayer Leverkusen,85
+AUS 20s: Ange Postecoglou|Postecoglou,total,Celtic,82
+HUN 60s: Béla Guttmann|Guttmann,shoot,Benfica,92
+ENG 60s: Bill Nicholson|Nicholson,shoot,Tottenham,88
+ITA 20s: Gian Piero Gasperini|Gasperini,shoot,Atalanta,86
+ENG 90s: Kevin Keegan|Keegan,shoot,Newcastle,84
+ITA 90s: Alberto Zaccheroni|Zaccheroni,shoot,Milan,84
+ARG 10s: Jorge Sampaoli|Sampaoli,shoot,Chile,83
+CZE 90s: Zdeněk Zeman|Zeman,shoot,Foggia,82
+ARG 90s: Osvaldo Ardiles|Ardiles,shoot,Tottenham,80
+ITA 00s: Carlo Ancelotti|Ancelotti,flair,Milan,95
+BRA 70s: Mário Zagallo|Zagallo,flair,Brazil,92
+FRA 00s: Arsène Wenger|Wenger,flair,Arsenal,90
+BRA 80s: Telê Santana|Telê Santana,flair,Brazil,89
+BRA 60s: Vicente Feola|Feola,flair,Brazil,88
+ARG 70s: César Luis Menotti|Menotti,flair,Argentina,87
+NED 00s: Frank Rijkaard|Rijkaard,flair,Barcelona,86
+BRA 10s: Tite|Tite,flair,Corinthians,83
+`;
+  return { eras, featured, nations, clubs, cards, managers };
 })();
 if (typeof module !== 'undefined') module.exports = FootballData;
