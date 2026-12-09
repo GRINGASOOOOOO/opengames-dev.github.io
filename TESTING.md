@@ -1419,6 +1419,53 @@ match (about 80 to 100 seconds at 1×) feels over many games.
 
 Not verified: Safari, Firefox, or a real phone or iPad.
 
+### Football Cards: managers and tactics (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (39 tests). New: the managers'
+  data (unique ids, a known tactic and rarity, ratings 79 to 97, at least
+  seven a tactic), `tacticEdges` (each tactic in range, High Press beats
+  Tiki-Taka), manager pack odds within 2.5 points of 60/28/10/2 over 6,000
+  draws, a chosen tactic dearer than any, a Common starter, a plan at
+  strength 0 equal to Balanced, a match built with a manager and a
+  computer side's tactic (90% on Hard), and simulated effects at full
+  strength against Balanced: Tiki-Taka plays over 1.6 times the passes at
+  over 88% accuracy; Route One under 0.7 times the passes at under 72%,
+  with more headers; Wing Play over 1.5 times the share of headed goals;
+  Shoot on Sight over 1.6 times the share of long-range goals, with more
+  shots; High Press beats Tiki-Taka by over 0.15 points a game (300
+  matches).
+- `tests/browser.cjs` passed in Chromium. New: a manager pack (ten tactic
+  chips, the High Press pack's name, opening and flipping it, the coins
+  paid, the card's spoken text), appointing the manager from the Squad
+  tab's manager sheet (the row pressed, the button's spoken text), the
+  card button opening the manager's card and Escape going back to the
+  sheet, the fixture's “They play …” text, the kick-off commentary naming
+  both tactics, the report's tactics line, a new squad copying the active
+  one's manager, and an older save loading as version 9 with one Common
+  manager for every squad. Updated: the report has eleven rows (Passes and
+  Pass accuracy after Possession), or twelve when someone is sent off.
+  The first run failed on an old check of save version 8 (two were
+  updated).
+  `tests/input-browser.cjs` and `SKIP_FIREFOX=1 tests/focus-browser.cjs`
+  passed.
+- The asset token moved from `?v=2026-12-09` to `?v=2026-12-09b` on every
+  page (D13): a second release on the same day.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots at 390×844, 320×568, 1180×820, and 844×390 of the
+  Squad tab with its manager button, the manager sheet, the Managers pack
+  source and its grid, a manager's card, a pack reveal, fixtures with the
+  other side's tactic, live commentary, and the report. Fixed from them:
+  at 320×568 the four pack sources ran off the screen (now two by two)
+  and the manager button squeezed out the squad's name; at 844×390 the
+  formation pips overlapped the pitch (this was so before this release;
+  narrow landscape now hides them). No sideways scroll and no console
+  errors at any size.
+- Balance: scratch simulations of each tactic against Balanced (1,000
+  matches each) and of every pairing of tactics (2,500 matches each); see
+  `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
