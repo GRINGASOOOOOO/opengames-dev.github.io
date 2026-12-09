@@ -1406,6 +1406,19 @@ Not verified: Safari, Firefox, or a real phone or iPad.
 Not verified: Safari, Firefox, or a real phone or iPad; how the longer
 match (about 80 to 100 seconds at 1×) feels over many games.
 
+### Football Cards: a dearer GOATs draft (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (38 tests). Updated: the GOATs
+  draft costs 15,000 and every other 120-rated draft 7,500; each event's
+  tier price; a duplicate event card pays at most 24% of its tier price.
+- `tests/browser.cjs` passed in Chromium. Updated: the GOATs draft buttons
+  read “1 draft for 15,000 coins” and “10 drafts for 150,000 coins”.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots of the GOATs draft at 390×844 and 320×568: both
+  prices fit their buttons; no sideways scroll and no console errors.
+
+Not verified: Safari, Firefox, or a real phone or iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not
