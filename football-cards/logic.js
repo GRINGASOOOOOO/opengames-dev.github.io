@@ -153,35 +153,39 @@ const FootballLogic = (() => {
     }
     return drawn.sort((a, b) => a.ovr - b.ovr || rank[a.rarity] - rank[b.rarity]);
   }
-  // An event pack is a draft: one card of the event (never the challenge
-  // card) and two others. The event's eleven draft cards are in three
-  // groups, best first by rating: pool A (the three featured players), pool B
-  // (the next four), and the rest (the last four). A draft's event card can
-  // be one you have. Pool A comes in 1% of drafts and pool B in 4%, so most
-  // drafts give one of the rest; every 50th draft without a pool A player
-  // gives one you are missing, and every 20th without a pool B player one of
-  // those. Before the pools, a draft always gave a card you were missing
-  // while any were left, and a featured player was guaranteed every 10th.
-  const draftPools = { a: { name: 'Pool A', size: 3, chance: .01, pity: 50 }, b: { name: 'Pool B', size: 4, chance: .04, pity: 20 } };
+  // An event pack is a draft of three cards. Only 40% of drafts hold an
+  // event card (never the challenge card); the rest are Rare or better. The
+  // event's eleven draft cards are in three groups, best first by rating:
+  // pool A (the three featured players), pool B (the next four), and the
+  // rest (the last four). An event card can be one you have. Per draft, pool
+  // A comes in 0.4%, pool B in 1.6%, and one of the rest in 38%; every 50th
+  // draft without a pool A player gives one you are missing, and every 20th
+  // without a pool B player one of those. Before, every draft held an event
+  // card (pool A 1%, pool B 4%), and before the pools a draft always gave a
+  // card you were missing while any were left.
+  const draftEventChance = .4;
+  const draftPools = { a: { name: 'Pool A', size: 3, chance: .004, pity: 50 }, b: { name: 'Pool B', size: 4, chance: .016, pity: 20 } };
   const draftOrder = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
   const eventPool = (id, pool) => pool === 'a' ? draftOrder(id).slice(0, 3) : pool === 'b' ? draftOrder(id).slice(3, 7) : draftOrder(id).slice(7);
   const eventFeatured = id => eventPool(id, 'a');
   const poolOf = card => card.special && !eventById[card.special].super ? (eventPool(card.special, 'a').includes(card) ? 'a' : eventPool(card.special, 'b').includes(card) ? 'b' : null) : null;
   // Each of an event's eleven draft cards with its pool and its chance in one
-  // draft, best first.
+  // draft, best first. They add up to `draftEventChance`.
   function draftOdds(id) {
-    const rest = 1 - draftPools.a.chance - draftPools.b.chance;
+    const rest = draftEventChance - draftPools.a.chance - draftPools.b.chance;
     return draftOrder(id).map((card, i) => {
       const pool = i < 3 ? 'a' : i < 7 ? 'b' : null;
       return { card, pool, chance: pool ? draftPools[pool].chance / draftPools[pool].size : rest / 4 };
     });
   }
-  // With `pool` ('a' or 'b') the event card is one from that pool you are
-  // missing; with none missing there it draws as usual.
+  // With `pool` ('a' or 'b') the draft holds an event card from that pool
+  // you are missing; with none missing there it draws as usual.
   function openEventPack(id, rng = Math.random, owned = null, { pool = null } = {}) {
     if (eventById[id].super) return []; // Super cards come only from rounds
     const top = pool ? eventPool(id, pool).filter(card => !owned || !owned.has(card.id)) : [];
-    const drawn = [top.length ? top[Math.floor(rng() * top.length)] : weighted(draftOdds(id).map(item => [item.card, item.chance]), rng)];
+    const roll = rng(), drawn = [];
+    if (top.length) drawn.push(top[Math.floor(rng() * top.length)]);
+    else if (roll < draftEventChance) drawn.push(weighted(draftOdds(id).map(item => [item.card, item.chance]), rng));
     const groups = {};
     for (const card of cards) if (eventPack.odds[card.rarity]) (groups[card.rarity] ||= []).push(card);
     while (drawn.length < eventPack.size) {
@@ -1800,7 +1804,7 @@ const FootballLogic = (() => {
   }
 
   return {
-    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftPools, draftOdds, eventPool, poolOf, formations, maxOvr, teams, teamCounts, fits,
+    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftEventChance, draftPools, draftOdds, eventPool, poolOf, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,

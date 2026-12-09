@@ -541,6 +541,22 @@ football players that depend on the team, era, and nation.”
   panel and the event page give the chances, and the event's card list
   tags each missing card Pool A or Pool B. Objectives still pay a card the
   club is missing, from any pool.
+- **Drafts that may hold no event card (user request, 2026-12-09).** Next:
+  “The odds aren't hard enough, I mean like make their be a chance that I
+  don't even get an event card”. Only 40% of drafts now hold an event card
+  (`draftEventChance`); in the rest, all three cards are Rare or better.
+  Pool A and pool B shrink with it, to 0.4% and 1.6% of drafts (the same
+  share of event cards as before), and one of the last four comes in 38%.
+  The user's guarantees stay: a due draft always holds the event card
+  from its pool, every 50th draft for pool A and every 20th for pool B.
+  Simulated (3,000 runs): ten drafts give about 4 event cards (was 10);
+  the first pool B player takes about 17 drafts and the first pool A
+  player about 45 (was 14 and 40), so nearly every pool player now comes
+  from a guarantee; the last four take about 23 drafts to collect (was 9),
+  and the whole event about 146 (was 140). After a draft, the summary
+  under the cards says how many event cards it held, or “No … card this
+  time”; the i panel, the event page, and a loading tip say that most
+  drafts hold none.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

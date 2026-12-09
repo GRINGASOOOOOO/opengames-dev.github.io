@@ -1342,6 +1342,28 @@ Not verified: Safari, Firefox, or a real phone or iPad.
 Not verified: Safari, Firefox, or a real phone or iPad; how the pools
 feel over a long run of real drafting.
 
+### Football Cards: drafts that may hold no event card (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Updated: 400
+  drafts with at most one event card each, about 40% holding one; 30,000
+  drafts with no event card in about 60%, pool A in about 0.4%, and pool B
+  in about 1.6%; each event's draft chances adding to 40%.
+- `tests/browser.cjs` passed in Chromium. Updated: a first-wave draft and
+  the first Kings of the Era draft may hold no event card, and the summary
+  says “1 Golden Boot card” or “No Golden Boot card this time”; ten drafts
+  hold at most ten event cards and the summary counts them; the Galactic
+  draft is set to a due pool B guarantee, so it always holds its event
+  card; the i panel's new text. `tests/input-browser.cjs` and
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots at 390×844 of a draft with no event card (“No Hall
+  of Fame card this time · 3 new”), one with an event card, ten drafts
+  (“4 Hall of Fame cards · 28 new · …”), and the i panel; no sideways
+  scroll and no console errors.
+- Draft pace: a scratch simulation (3,000 runs); see `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

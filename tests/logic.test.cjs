@@ -839,25 +839,30 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     const cards = Football.openPack('legend', { era: '70s', nation: 'NED' }, rng);
     assert(cards.every(card => card.era === '70s' && card.nation === 'NED'));
   }
-  // An event pack: one card of the event (never the challenge card; it can
-  // be one you have) and two Rare or better.
+  // An event pack: three cards, at most one of the event (never the
+  // challenge card; it can be one you have), the rest Rare or better.
   const owned = new Set(Football.eventCards.boot.slice(1, 11).map(card => card.id));
-  let repeats = 0;
-  for (let i = 0; i < 200; i++) {
+  let repeats = 0, withEvent = 0;
+  for (let i = 0; i < 400; i++) {
     const cards = Football.openEventPack('boot', rng, owned);
     assert.equal(cards.length, 3);
     const event = cards.filter(card => card.special === 'boot');
-    assert.equal(event.length, 1);
-    assert.notEqual(event[0], Football.eventCards.boot[0], 'never the challenge card');
-    repeats += owned.has(event[0].id);
+    assert(event.length <= 1);
+    if (event.length) {
+      withEvent++;
+      assert.notEqual(event[0], Football.eventCards.boot[0], 'never the challenge card');
+      repeats += owned.has(event[0].id);
+    }
     assert(cards.filter(card => !card.special).every(card => card.rarity !== 'common'));
   }
-  assert(repeats > 150, `with ten of eleven owned, most drafts repeat one (${repeats} of 200)`);
+  assert(withEvent > 120 && withEvent < 200, `about 40% of drafts hold an event card (${withEvent} of 400)`);
+  assert(repeats > withEvent * .75, `with ten of eleven owned, most event cards repeat one (${repeats} of ${withEvent})`);
   // Drafts: pool A is the three best after the challenge card (the featured
-  // players), pool B the next four, and the last four are the rest. Pool A
-  // comes in 1% of drafts and pool B in 4%; the game guarantees one you are
-  // missing after 50 and 20 drafts without one.
-  assert.deepEqual(Object.fromEntries(Object.entries(Football.draftPools).map(([pool, info]) => [pool, [info.size, info.chance, info.pity]])), { a: [3, .01, 50], b: [4, .04, 20] });
+  // players), pool B the next four, and the last four are the rest. Only 40%
+  // of drafts hold an event card: pool A in 0.4% and pool B in 1.6%; the game
+  // guarantees one you are missing after 50 and 20 drafts without one.
+  assert.equal(Football.draftEventChance, .4);
+  assert.deepEqual(Object.fromEntries(Object.entries(Football.draftPools).map(([pool, info]) => [pool, [info.size, info.chance, info.pity]])), { a: [3, .004, 50], b: [4, .016, 20] });
   for (const event of Football.events.filter(event => !event.super)) {
     const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1), odds = Football.draftOdds(event.id);
     assert.equal(featured.length, 3, event.id);
@@ -866,16 +871,20 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     assert.deepEqual(Football.eventPool(event.id, 'a'), featured, `${event.id}: pool A is the featured players`);
     assert.deepEqual(odds.map(item => item.pool), ['a', 'a', 'a', 'b', 'b', 'b', 'b', null, null, null, null], event.id);
     assert(odds.every((item, i) => !i || item.card.ovr <= odds[i - 1].card.ovr), `${event.id}: best first`);
-    assert(Math.abs(odds.reduce((sum, item) => sum + item.chance, 0) - 1) < 1e-9, event.id);
+    assert(Math.abs(odds.reduce((sum, item) => sum + item.chance, 0) - Football.draftEventChance) < 1e-9, event.id);
     assert(odds.every(item => Football.poolOf(item.card) === item.pool), `${event.id}: poolOf agrees`);
   }
   assert.equal(Football.poolOf(Football.eventCards.boot[0]), null, 'the challenge card is in no pool');
   assert.equal(Football.poolOf(Football.byId['arg-10s-messi']), null, 'nor is a regular card');
   {
-    const draftRng = seeded(41), seen = { a: 0, b: 0, null: 0 }, runs = 20000;
-    for (let i = 0; i < runs; i++) seen[Football.poolOf(Football.openEventPack('boot', draftRng, new Set()).find(card => card.special === 'boot'))]++;
-    assert(Math.abs(seen.a / runs - .01) < .004, `pool A share ${seen.a / runs}`);
-    assert(Math.abs(seen.b / runs - .04) < .008, `pool B share ${seen.b / runs}`);
+    const draftRng = seeded(41), seen = { a: 0, b: 0, null: 0, none: 0 }, runs = 30000;
+    for (let i = 0; i < runs; i++) {
+      const card = Football.openEventPack('boot', draftRng, new Set()).find(card => card.special === 'boot');
+      seen[card ? Football.poolOf(card) : 'none']++;
+    }
+    assert(Math.abs(seen.none / runs - .6) < .02, `no event card in ${seen.none / runs}`);
+    assert(Math.abs(seen.a / runs - .004) < .0015, `pool A share ${seen.a / runs}`);
+    assert(Math.abs(seen.b / runs - .016) < .004, `pool B share ${seen.b / runs}`);
   }
   // A guaranteed draft gives a missing player from its pool; with none
   // missing there it draws as usual.
@@ -888,7 +897,7 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     const all = new Set(list.map(card => card.id));
     for (let i = 0; i < 20; i++) {
       const pick = Football.openEventPack('boot', rng, all, { pool }).find(card => card.special === 'boot');
-      assert(pick && pick !== Football.eventCards.boot[0], `with all of pool ${pool} owned, it draws as usual`);
+      assert(pick !== Football.eventCards.boot[0], `with all of pool ${pool} owned, it draws as usual`);
     }
   }
   // Clubs rated above 90 meet sides that use event cards.

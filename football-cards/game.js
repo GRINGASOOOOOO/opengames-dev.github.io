@@ -840,7 +840,9 @@
     const cost = opening.free ? 0 : opening.event ? L.eventById[opening.event].packCost * opening.drafts : L.packs[opening.tier].cost;
     const again = !opening.free && save.coins >= cost && (opening.event || L.canOpen(opening.tier, opening.filter));
     const sets = completed.map(key => { const [region, era] = key.split('-'); return `<p class="fc-set-done">Set complete: ${esc(L.regionName(region))} ${L.eraLabel(era)} · +${L.setBonus}</p>`; }).join('');
-    return `<p class="fc-opening-sum">${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
+    const eventCards = opening.event ? results.filter(result => result.card.special === opening.event).length : null;
+    const eventLine = eventCards === null ? '' : `${eventCards ? `${eventCards} ${esc(L.eventById[opening.event].name)} card${eventCards > 1 ? 's' : ''}` : `No ${esc(L.eventById[opening.event].name)} card this time`} · `;
+    return `<p class="fc-opening-sum">${eventLine}${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
       <div class="fc-opening-buttons"><button type="button" class="primary" data-action="opening-done" data-key="opening-done">Done</button>
       ${opening.free ? '' : `<button type="button" data-action="open-again" data-key="open-again" ${again ? '' : 'disabled'}>Again · ${cost.toLocaleString('en')}</button>`}</div>`;
   }
@@ -1293,7 +1295,7 @@
         <span class="fc-draft-star-card" aria-hidden="true">${cardFace(card)}</span>${got ? '<span class="fc-draft-star-have" aria-hidden="true">✓ Yours</span>' : ''}</button>`;
     }).join('');
     const guarantee = pool => { const left = draftsLeft(id, pool); return !poolMissing(id, pool) ? `All ${L.draftPools[pool].size} yours` : draftDue(id) === pool ? 'Next draft' : left <= 1 ? 'After pool A' : `${left} drafts`; };
-    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card and two Rare or better. The event card can be one you already have. ${poolsText}. Most drafts give one of the other four. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
+    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards. Only ${chanceText(L.draftEventChance)} of drafts hold a ${esc(event.name)} card, and it can be one you already have; the other cards are Rare or better. ${poolsText}. An event card is most often one of the other four. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other cards')}</div>` : '';
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
       : missingEventCard(card, id, card === head ? 'Challenge' : L.draftPools[L.poolOf(card)]?.name || 'Draft')).join('');
@@ -1413,7 +1415,7 @@
         <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${twistHTML(id)}${challenge}</div></section>
       <div class="fc-event-actions">
         <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Draft · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
-        <p class="fc-note">A draft holds one ${esc(event.name)} card and two Rare or better cards. ${left ? `You are missing ${left} of its cards (not counting ${esc(head.name)}), but a draft can repeat one you have.` : 'You have every card it can give, so it will be a duplicate.'} ${poolsText}. Event cards can also turn up in Premium and Legend packs.</p></div>
+        <p class="fc-note">A draft holds three cards, and only ${chanceText(L.draftEventChance)} of drafts hold a ${esc(event.name)} card; the rest are Rare or better. ${left ? `You are missing ${left} of its cards (not counting ${esc(head.name)}), but a draft can repeat one you have.` : 'You have every card it can give, so any it gives will be a duplicate.'} ${poolsText}. Event cards can also turn up in Premium and Legend packs.</p></div>
       <p class="fc-event-label">${esc(event.name)} cards · ${have} / ${list.length}</p>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -1857,16 +1859,18 @@
     const next = L.cupNext(save.cup);
     ui.announce(`${info.name} entered. Group A: you, ${[1, 2, 3].map(i => save.cup.teams[i].name).join(', ')}. First match: ${save.cup.teams[next.rival].name}.`);
   }
-  // An event draft: one card of the event (it can be one you have) and two
-  // others. Pool A (the three best) comes in 1% of drafts and pool B (the
-  // next four) in 4%; every 50th draft without a pool A player gives one you
-  // are missing, and every 20th without a pool B player one of those. Ten
-  // drafts cost ten times one and are revealed together, best last.
+  // An event draft: three cards, and in 40% of drafts one is an event card
+  // (it can be one you have). Pool A (the three best) comes in 0.4% of
+  // drafts and pool B (the next four) in 1.6%; every 50th draft without a
+  // pool A player gives one you are missing, and every 20th without a pool B
+  // player one of those. Ten drafts cost ten times one and are revealed
+  // together, best last.
   const draftsLeft = (id, pool) => L.draftPools[pool].pity - (save.drafts[id]?.[pool] || 0);
   const poolMissing = (id, pool) => L.eventPool(id, pool).filter(card => !owned.has(card.id)).length;
   // The pool the next draft guarantees, if any: A first when both are due.
   const draftDue = id => ['a', 'b'].find(pool => draftsLeft(id, pool) <= 1 && poolMissing(id, pool)) || null;
-  const poolsText = `Pool A (the three best) comes in ${L.draftPools.a.chance * 100}% of drafts, and every ${L.draftPools.a.pity}th draft without one gives you one you are missing. Pool B (the next four) comes in ${L.draftPools.b.chance * 100}%, and every ${L.draftPools.b.pity}th draft without one gives you one`;
+  const chanceText = chance => `${Math.round(chance * 1000) / 10}%`;
+  const poolsText = `Pool A (the three best) comes in ${chanceText(L.draftPools.a.chance)} of drafts, and every ${L.draftPools.a.pity}th draft without one gives you one you are missing. Pool B (the next four) comes in ${chanceText(L.draftPools.b.chance)}, and every ${L.draftPools.b.pity}th draft without one gives you one`;
   function buyEventPack(id, back = null, n = 1) {
     const event = L.eventById[id];
     if (!event || ![1, 10].includes(n) || save.coins < event.packCost * n) return;
@@ -1874,7 +1878,7 @@
     const results = [];
     for (let i = 0; i < n; i++) {
       const drawn = L.openEventPack(id, Math.random, owned, { pool: draftDue(id) });
-      const got = L.poolOf(drawn.find(card => card.special === id)), counts = save.drafts[id] || {};
+      const eventCard = drawn.find(card => card.special === id), got = eventCard ? L.poolOf(eventCard) : null, counts = save.drafts[id] || {};
       for (const pool of ['a', 'b']) {
         counts[pool] = got === pool ? 0 : Math.min(L.draftPools[pool].pity - 1, (counts[pool] || 0) + 1);
         if (!counts[pool]) delete counts[pool];
@@ -1919,7 +1923,7 @@
     'Every event has a twist: read the start and the goal before you kick off.',
     'Evolve players in the Lab: Santos Neymar can become Barcelona Neymar.',
     'Super events pay Cosmic cards rated up to 130.',
-    `Event drafts guarantee a pool B player every ${L.draftPools.b.pity} drafts and a pool A player every ${L.draftPools.a.pity}.`,
+    `Most event drafts hold no event card, but a pool B player comes within ${L.draftPools.b.pity} drafts and a pool A player within ${L.draftPools.a.pity}.`,
     'Claim achievements in Club for extra coins.',
     'Duplicates turn into essence for crafting missing cards.',
     'Hard matches pay more coins, and some objectives need them.',

@@ -887,7 +887,9 @@ async function run(browser, label, touch = false) {
   const bootDraft = await page.locator('.fc-flip').evaluateAll(els => els.map(el => [el.dataset.value, el.getAttribute('aria-label')]));
   const bootRefund = bootDraft.reduce((sum, [, label]) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
   const bootGain = bootDraft.filter(([id, label]) => id.startsWith('ev-boot-') && !/duplicate/.test(label)).length;
-  assert.equal(bootDraft.filter(([id]) => id.startsWith('ev-boot-')).length, 1, 'one Golden Boot card');
+  const bootCards = bootDraft.filter(([id]) => id.startsWith('ev-boot-')).length;
+  assert(bootCards <= 1, 'at most one Golden Boot card');
+  assert.match(await page.locator('.fc-opening-sum').textContent(), bootCards ? /^1 Golden Boot card · / : /^No Golden Boot card this time · /);
   cupClub = await club();
   assert.equal(cupClub.coins, bootCoins - 3750 + bootRefund, 'a first-wave event draft costs 3,750');
   assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + bootGain);
@@ -1015,7 +1017,8 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="open-event"][data-value="1"]');
   await press(page, '[data-action="reveal-all"]');
   const eventOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
-  assert.equal(eventOpened.filter(id => id.startsWith('ev-kings-')).length, 1);
+  assert.equal(eventOpened.length, 3);
+  assert(eventOpened.filter(id => id.startsWith('ev-kings-')).length <= 1, 'a draft may hold no event card');
   assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era draft$/);
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 2, 'back to the event drafts: one draft or ten');
@@ -1037,7 +1040,7 @@ async function run(browser, label, touch = false) {
   assert.deepEqual(await page.locator('.fc-draft-pill').allTextContents(), ['Pool A', 'Pool B']);
   // With both due, pool A comes first and pool B in the next draft.
   await edit(`const pools = new Set([...L.eventPool('kings', 'a'), ...L.eventPool('kings', 'b')].map(card => card.id));
-    save.owned = save.owned.filter(id => !pools.has(id)); save.drafts = { kings: { a: 49, b: 19 } };`);
+    save.owned = save.owned.filter(id => !pools.has(id)); save.drafts = { kings: { a: 49, b: 19 }, brasileirao: { b: 19 } };`);
   await toKings();
   assert.deepEqual(await draftRows(), ['Next draft', 'After pool A']);
   const kingsCost = await page.evaluate(() => FootballLogic.eventById.kings.packCost);
@@ -1056,7 +1059,7 @@ async function run(browser, label, touch = false) {
   assert.deepEqual((await club()).drafts.kings, { a: 1 }, 'pool B starts again');
   await press(page, '[data-action="opening-done"]');
   assert.deepEqual(await draftRows(), ['49 drafts', '20 drafts']);
-  // Ten drafts: ten times the price, thirty cards, ten of the event's.
+  // Ten drafts: ten times the price, thirty cards, up to ten of the event's.
   const tenBefore = (await club()).coins;
   await press(page, '[data-action="open-event"][data-value="10"]');
   assert.equal(await page.locator('.fc-flip').count(), 30);
@@ -1066,13 +1069,15 @@ async function run(browser, label, touch = false) {
     .reduce((sum, label) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
   assert.equal((await club()).coins, tenBefore - kingsCost * 10 + dupCoins, 'ten drafts cost ten times one');
   const tenOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
-  assert.equal(tenOpened.filter(id => id.startsWith('ev-kings-')).length, 10);
+  const tenKings = tenOpened.filter(id => id.startsWith('ev-kings-')).length;
+  assert(tenKings <= 10, 'at most one event card a draft');
+  assert.match(await page.locator('.fc-opening-sum').textContent(), new RegExp(`^${tenKings ? `${tenKings} Kings of the Era cards? · ` : 'No Kings of the Era card this time · '}`), 'the summary counts the event cards');
   assert.equal(await page.locator('[data-action="open-again"]').textContent(), `Again · ${(kingsCost * 10).toLocaleString('en')}`);
   await press(page, '[data-action="opening-done"]');
   // The i button shows what a draft holds; More goes to the event's cards.
   await press(page, '[data-action="draft-info"]');
   assert.equal(await page.locator('#fc-draft-info').isVisible(), true);
-  assert.match(await page.locator('#fc-draft-info').textContent(), /can be one you already have\. Pool A \(the three best\) comes in 1% of drafts, and every 50th draft without one gives you one you are missing\. Pool B \(the next four\) comes in 4%, and every 20th draft without one gives you one\. Most drafts give one of the other four\./);
+  assert.match(await page.locator('#fc-draft-info').textContent(), /Only 40% of drafts hold a Kings of the Era card, and it can be one you already have; the other cards are Rare or better\. Pool A \(the three best\) comes in 0\.4% of drafts, and every 50th draft without one gives you one you are missing\. Pool B \(the next four\) comes in 1\.6%, and every 20th draft without one gives you one\./);
   assert.equal(await page.locator('[data-action="draft-info"]').getAttribute('aria-expanded'), 'true');
   await press(page, '[data-action="draft-more"]');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-draft-cards');
@@ -1143,7 +1148,7 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="open-event"][data-value="1"]');
   await press(page, '[data-action="reveal-all"]');
   const topOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
-  assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1);
+  assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1, 'a due pool B guarantee always holds the event card');
   const topRefund = (await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))))
     .reduce((sum, label) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
   assert.equal((await club()).coins, coinsBefore - 7500 + topRefund, 'a Galactic draft costs 7,500');
