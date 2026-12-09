@@ -1061,6 +1061,12 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   }
   const pricey = id => Football.marketPrice(Football.byId[id]);
   assert(pricey('arg-10s-messi') > pricey('ita-00s-pirlo'), 'a higher rating costs more');
+  // Regular players cost two and a half times their first price (Messi was
+  // 3,700, Pirlo 1,150); what they sell for is unchanged (940 and 340).
+  assert.equal(pricey('arg-10s-messi'), 9300);
+  assert.equal(pricey('ita-00s-pirlo'), 2900);
+  assert.deepEqual(['arg-10s-messi', 'ita-00s-pirlo'].map(id => Football.salePrice(Football.byId[id])), [940, 340]);
+  assert.equal(Football.market.refresh, 375, 'a new list costs 375');
   // Search: by name, club, nation, or event, accents ignored; event cards only on request.
   const pele = Football.marketSearch('pele');
   assert(pele.length >= 3 && pele.every(card => /Pelé/.test(card.name)) && pele.some(card => card.special) && pele.every(Football.tradeable));

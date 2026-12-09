@@ -1632,11 +1632,17 @@ const FootballLogic = (() => {
   const niceCoins = value => value < 1000 ? Math.round(value / 10) * 10 : value < 10000 ? Math.round(value / 50) * 50 : Math.round(value / 100) * 100;
   // Challenge prizes never trade: an event's headline, and every Super card.
   const tradeable = card => Boolean(card) && !(card.special && (eventById[card.special].super || eventCards[card.special][0] === card));
+  // A base card's first price, by rating: a regular card now costs two and a
+  // half times this on the market, the same rise packs and event drafts got.
+  // Event cards are priced from their draft, so they rose with it.
+  const basePrice = card => Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75));
+  const marketRise = 2.5;
   function marketPrice(card) {
     if (card.special) return niceCoins(eventById[card.special].packCost * (1.4 + .08 * (card.ovr - 100)));
-    return niceCoins(Math.max(2.2 * rarityInfo[card.rarity].value, 70 * 1.18 ** (card.ovr - 75)));
+    return niceCoins(basePrice(card) * marketRise);
   }
-  // What a duplicate pays: its rarity's value, more for the best Legends, and
+  // What a duplicate pays: its rarity's value, more for the best Legends (30%
+  // of their first price, before the market cost more), and
   // for event cards at most 24% of their event pack's price (900 or 1,800
   // coins, as before packs cost more). Selling a card pays 85% of that, at
   // once: selling everything from a Standard pack returns about 260 coins on
@@ -1644,9 +1650,9 @@ const FootballLogic = (() => {
   function sellValue(card) {
     const value = rarityInfo[card.rarity].value;
     if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .24));
-    return card.rarity === 'legend' ? Math.max(value, niceCoins(marketPrice(card) * .3)) : value;
+    return card.rarity === 'legend' ? Math.max(value, niceCoins(niceCoins(basePrice(card)) * .3)) : value;
   }
-  const market = { size: 24, events: 6, refresh: 150, buyNow: 1.1, sale: .85 };
+  const market = { size: 24, events: 6, refresh: 375, buyNow: 1.1, sale: .85 };
   const salePrice = card => niceCoins(sellValue(card) * market.sale);
   const marketWeights = { common: 1, rare: 4, epic: 4, legend: 1.5 };
   // Positions in four groups, for filtering the market.

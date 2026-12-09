@@ -1293,6 +1293,24 @@ prices feel over a long run of real play.
 Not verified: Safari, Firefox, or a real phone or iPad; how the slower
 pace feels over a long run of real play.
 
+### Football Cards: a dearer market (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). New: Messi 99 at
+  9,300 and Pirlo 92 at 2,900, their sale prices unchanged (940 and 340),
+  and a new list at 375. A scratch script compared every card before and
+  after: no sale or duplicate value changed, no event card price changed,
+  and regular prices rose 2.40 to 2.63 times (rounding).
+- `tests/browser.cjs` passed in Chromium unchanged (its market steps
+  read prices from the logic), as did `tests/input-browser.cjs` and
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs`.
+- The hosted checks passed after a rebuild (a new club still buys the
+  cheapest listing with its starting coins).
+- Chromium screenshots at 390×844 of the market and of a search for
+  Messi (prices up to 24,800): no button text cut off, no sideways scroll,
+  no console errors.
+
+Not verified: Safari, Firefox, or a real phone or iPad.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

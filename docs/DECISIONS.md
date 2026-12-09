@@ -502,6 +502,17 @@ football players that depend on the team, era, and nation.”
   11. The tenth-draft guarantee stays, so collecting all three takes
   about 10.6 drafts instead of 9.1. The draft's i panel and the event
   page say so.
+- **A dearer market (user request, 2026-12-09).** Then: “make the market
+  more expensive too”. Regular players now cost two and a half times
+  their first price (`marketRise`), the same rise packs got: a typical
+  Common about 560 coins (was 220), Rare 920 (370), Epic 1,800 (710),
+  Legend 3,450 (1,400), and the dearest, Messi 99, 9,300 (3,700); buying a
+  searched player still costs 10% more, and a new list costs 375 (was
+  150). Event cards are priced from their draft, so they already cost two
+  and a half times as much since the pack prices went up, and are left
+  there. What a card sells for, or pays as a duplicate, is unchanged for
+  every card: the best Legends' value still comes from their first price
+  (`basePrice`), not the new one.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the
