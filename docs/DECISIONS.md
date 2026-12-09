@@ -603,6 +603,63 @@ football players that depend on the team, era, and nation.”
   45,000 to buy (was 22,500), but a duplicate or a sale still pays what it
   did (at most 1,800 coins, from `tierCost`), so the dearer draft does not
   hand back more coins.
+- **Managers and tactics (user request, 2026-12-09).** Next: “Add manager
+  event packs, so basically a manager decides how a team plays, and has big
+  implications on the way a team passes or shoots the ball”.
+  - *Managers.* 76 managers from the 1960s on, named as factual references
+    (D03): each card shows a silhouette in a suit, never a likeness, with a
+    tie in the colours of the side the manager is best known for. They are
+    rated 79 to 97 (15 Common, 24 Rare, 22 Epic, 15 Legend), and each plays
+    one of nine tactics: Tiki-Taka, High Press, Route One, Wing Play,
+    Counter-Attack, Catenaccio, Total Football, Shoot on Sight, or Joga
+    Bonito. A manager plays the tactic at a strength set by their rating
+    (55% at 79, 100% at 97) and lifts the side by up to +1.4. A squad with
+    no manager plays Balanced. A computer side always plays the same tactic,
+    picked from its name, at 55%, 75%, or 90% on Easy, Normal, or Hard.
+  - *What a tactic changes.* How much of the ball a side keeps; how many
+    passes it plays and how many find a teammate; how a move is built
+    (patient chains of short passes, a long ball from the back, the ball out
+    wide and crossed, defenders joining in, or a dribble); how many chances
+    it makes and allows; the mix of headers, long shots, and breakaways and
+    how good the chances are; pressing (worth most against long chains of
+    passes, where a won ball springs a counter); the height of the defensive
+    line (a high one is caught by runs in behind and catches more
+    offsides); blocked shots; fouls given away and won; and how fast legs
+    tire. At full strength against Balanced (1,000 simulated matches each,
+    per side): Balanced plays about 290 passes at 83% with 50% of the ball;
+    Tiki-Taka about 615 at 91% with 58%, and 71% of its goals from open
+    play; Route One about 150 at 66% with 44%, 15 shots, 13% of goals
+    headers, and 3.3 offsides; Wing Play 17% headers; Counter-Attack 42% of
+    the ball and 25% of its goals from counters and breakaways; Catenaccio
+    concedes about 1.0 a game and scores 1.1; Total Football about 445
+    passes at 87%; Shoot on Sight 16 shots and 16% of its goals from long
+    range; Joga Bonito about 345 passes at 85% and more free kicks won.
+  - *Balance.* 2,500 simulated matches for every pairing of tactics, both
+    at full strength: every tactic averages 1.33 to 1.38 points a game
+    against the field, and Balanced 1.28, so any manager helps a little.
+    Each has clear matchups instead: High Press beats Tiki-Taka by 0.37
+    points a game (it hunts long chains of passes) and Total Football by
+    0.26 (a high line), Counter-Attack beats High Press by 0.18, Joga Bonito
+    beats Counter-Attack by 0.2, and so on; a manager's card lists up to two
+    tactics it beats and two it loses to (`tacticEdges`).
+  - *Packs.* The Packs tab has a fourth source, Managers: one manager a
+    pack, 2,000 coins for any tactic or 3,000 for a chosen one, at Common
+    60%, Rare 28%, Epic 10%, and Legend 2%. A duplicate pays 150, 300, 600,
+    or 1,200 coins and the rarity's essence. The source lists the tactic's
+    managers, collected ones in colour.
+  - *Squad.* Each squad has a manager, or none; a new squad copies the
+    active one's. The Squad tab has a manager button beside the squad's
+    name, which opens a sheet with the tactic, bars for its effects against
+    Balanced, its matchups, and the club's managers to appoint. Saves are
+    version 9: a new club starts with a Common manager, and an older club
+    gets one for all its squads.
+  - *Match.* Between moments the ball moves the tactic's way (short passes
+    to the nearest players, long balls to the strikers, out to the wings,
+    defenders passing, runs with the ball), and misplaced passes and the
+    other side's press give it away. The commentary names the build-up
+    (“12 passes: …”, “… goes long for …”), kick-off names both tactics,
+    fixtures show the other side's, and the report adds passes, pass
+    accuracy, and both tactics.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

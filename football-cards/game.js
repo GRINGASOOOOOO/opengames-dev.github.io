@@ -129,7 +129,7 @@
     return `<span class="fc-shirt" aria-hidden="true"><i style="background:${kitFill(kit)}"></i></span>`;
   }
   const nationName = code => L.nations[code][0];
-  const cardLabel = card => `${card.name}${card.special ? `, ${L.eventById[card.special].name} special` : ''}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}${L.stylesOf(card).length ? ', play styles: ' + styleNames(card).join(', ') : ''}`;
+  const cardLabel = card => card.manager ? managerLabel(card) : `${card.name}${card.special ? `, ${L.eventById[card.special].name} special` : ''}, ${card.pos}, rated ${card.ovr}, ${nationName(card.nation)}, ${card.era}, ${card.club}, ${L.rarityInfo[card.rarity].name}${L.stylesOf(card).length ? ', play styles: ' + styleNames(card).join(', ') : ''}`;
   // Event emblems (24 × 24, drawn in the current colour).
   const eventPaths = {
     boot: '<path d="M3 17.5c3.2 0 5.6-1.2 6.6-4.4L11 5h6.5l-.7 6.6c2.4.9 5 2.2 5.4 4.4v2.4H3z"/><path d="M5 20.5h2M10 20.5h2M15 20.5h2" stroke="currentColor" stroke-width="1.6"/>',
@@ -497,6 +497,53 @@
       <span class="fc-card-gem">${L.rarityInfo[card.rarity].gem}</span>
     </span>`;
   }
+  // ---- Managers: tactic icons and the manager card ----
+  // Original line drawings on a 24 by 24 grid, one for each tactic.
+  const tacticPaths = {
+    balanced: '<path d="M12 4v16M7.5 20h9M4.5 7.5h15"/><path d="M4.5 7.5 2 13.5h5zM19.5 7.5 17 13.5h5z" fill="currentColor" stroke-width="1.2"/>',
+    tiki: '<path d="M8.4 15.6h7.2M7.2 14.2l3.4-6.2M16.8 14.2l-3.4-6.2" stroke-dasharray="2 2.2"/><circle cx="12" cy="5.8" r="2.4" fill="currentColor" stroke="none"/><circle cx="5.6" cy="17" r="2.4" fill="currentColor" stroke="none"/><circle cx="18.4" cy="17" r="2.4" fill="currentColor" stroke="none"/>',
+    press: '<path d="m4.5 12.5 7.5-6.5 7.5 6.5M4.5 19l7.5-6.5 7.5 6.5"/>',
+    direct: '<path d="M4 20C6.5 9 13.5 5.5 20 6"/><path d="M15.8 2.8 20 6l-3.4 3.8"/><circle cx="4" cy="20" r="1.6" fill="currentColor" stroke="none"/>',
+    wing: '<path d="M5.5 3v11.5a4 4 0 0 0 4 4h8"/><path d="m14.5 15 3.5 3.5-3.5 3.5"/><circle cx="5.5" cy="3.4" r="1.7" fill="currentColor" stroke="none"/>',
+    counter: '<path d="M5 19 18 6"/><path d="M11 6h7v7"/><path d="M2.5 13.5 6 10M8 21.5l3.5-3.5"/>',
+    bolt: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor" stroke="none"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    total: '<path d="M19 12a7 7 0 0 1-11.9 5M5 12a7 7 0 0 1 11.9-5"/><path d="M17.4 3v4.2h-4.2M6.6 21v-4.2h4.2"/>',
+    shoot: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
+    flair: '<path d="M11 2.5c.9 4.9 2.7 6.7 7.5 7.5-4.8.8-6.6 2.6-7.5 7.5-.9-4.9-2.7-6.7-7.5-7.5 4.8-.8 6.6-2.6 7.5-7.5Z" fill="currentColor" stroke="none"/><path d="M19 15.5v5M16.5 18h5"/>'
+  };
+  const tacticIcon = (id, extra = '') => `<svg class="fc-event-icon fc-tactic-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${tacticPaths[id] || tacticPaths.balanced}</svg>`;
+  // Each tactic's two colours, for its packs, chips, and badges.
+  const tacticColours = {
+    balanced: ['#3f6377', '#d9c27a'], tiki: ['#1f6f5c', '#f1e3b0'], press: ['#b3261e', '#ffd166'], direct: ['#6b4423', '#f2c230'], wing: ['#1e63d6', '#bfe3ff'],
+    counter: ['#2b2d42', '#ef8354'], bolt: ['#0b2545', '#9fb9d6'], total: ['#e06c00', '#fff4e0'], shoot: ['#6a2bb0', '#ffc233'], flair: ['#0f7a43', '#ffd84d']
+  };
+  const tacticStyle = id => `--t1:${tacticColours[id][0]};--t2:${tacticColours[id][1]}`;
+  const tacticName = id => L.tactics[id].name;
+  const managerLabel = manager => `${manager.name}, manager, ${tacticName(manager.tactic)}, rated ${manager.ovr}, ${nationName(manager.nation)}, ${manager.era}, ${manager.club}, ${L.rarityInfo[manager.rarity].name}`;
+  // A manager in a suit, with a tie in the colours of the side they are best
+  // known for: a shaded silhouette, never a likeness.
+  const managerFigure = (manager, kit) => {
+    const hair = [...manager.name].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4, [, k1, k2] = kit.split(' ');
+    return `<span class="fc-card-player is-suit hair-${hair}"><i class="fc-card-torso"></i><i class="fc-card-shirt"></i><i class="fc-card-tie" style="background:linear-gradient(180deg, #${k1} 0 70%, #${k2} 70% 78%, #${k1} 78%)"></i><i class="fc-card-lapel"></i><i class="fc-card-square" style="background:#${k2}"></i><i class="fc-card-head"></i><i class="fc-card-hair"></i></span>`;
+  };
+  // The manager card: the same frame as a player card, a suit for a kit, the
+  // tactic on a ribbon and as a big emblem, and MGR for a position.
+  function managerFace(manager, extra = '') {
+    const kit = L.managerKit(manager), [, k1, k2] = kit.split(' '), crowned = manager.rarity === 'legend';
+    return `<span class="fc-card is-manager era-${manager.era} rarity-${manager.rarity} tactic-${manager.tactic}${crowned ? ' is-crowned' : ''} ${extra}" style="--kit:#${k1};--kit2:#${k2};${tacticStyle(manager.tactic)}" aria-hidden="true">
+      <span class="fc-card-frame"><span class="fc-card-face">
+      <span class="fc-card-pattern"></span><span class="fc-card-emblem">${tacticIcon(manager.tactic)}</span><span class="fc-card-glow"></span>
+      ${managerFigure(manager, kit)}
+      <span class="fc-card-side"><span class="fc-card-ovr">${manager.ovr}</span><span class="fc-card-pos">MGR</span></span>
+      <span class="fc-card-plate"><span class="fc-card-ribbon is-tactic">${tacticIcon(manager.tactic)}${esc(tacticName(manager.tactic))}</span><span class="fc-card-name" style="--nl:${Math.max(manager.short.length, 7)}">${esc(manager.short)}</span>
+        <span class="fc-card-meta">${flag(manager.nation, 'fc-card-flag')}<i></i><span class="fc-card-era">${L.eraLabel(manager.era)}</span><i></i>${crest(kit)}</span></span>
+      <span class="fc-card-glare"></span>
+      </span></span>${crowned ? laurels() : ''}
+      <span class="fc-card-gem">${L.rarityInfo[manager.rarity].gem}</span>
+    </span>`;
+  }
+  // Any card: a player's face or a manager's.
+  const anyFace = (card, extra = '') => card.manager ? managerFace(card, extra) : cardFace(card, extra);
   const particles = new Set(['van', 'de', 'di', 'da', 'dos', 'der', 'ter', 'den', 'Van', 'De', 'Di', 'Da', 'Mac', 'Le', 'La']);
   function shortName(card) {
     const words = card.name.split(' ');
@@ -537,9 +584,9 @@
   }
   function freshSave(clubName = 'My Club', badge = null) {
     const { formation, lineup } = L.starterXI(Math.random);
-    const xi = lineup.map(card => card.id);
+    const xi = lineup.map(card => card.id), boss = L.starterManager(Math.random).id;
     return {
-      v: 8, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi] }], active: 0, sets: [],
+      v: 9, savedAt: 0, coins: 1000, essence: 0, owned: [...xi], managers: [boss], formation, xi, squads: [{ name: 'My XI', formation, xi: [...xi], manager: boss }], active: 0, sets: [],
       record: { w: 0, d: 0, l: 0, gf: 0, ga: 0 }, packs: 0, xp: {}, stats: {}, cup: null, trophies: {}, events: {}, joined: [], drafts: {}, market: { items: L.marketListings(Math.random) },
       club: { ...(badge || freshClub()), name: clubName }, form: [], claimed: [], level: 1, tally: freshTally()
     };
@@ -550,7 +597,7 @@
   }
   const load = (id = active) => readSave(id) || freshSave();
   function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(raw.v) || !Array.isArray(raw.owned)) return null;
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(raw.v) || !Array.isArray(raw.owned)) return null;
     const count = value => Number.isFinite(value) && value >= 0 ? Math.floor(Math.min(value, 1e7)) : 0;
     const ownedIds = [...new Set(raw.owned)].filter(id => typeof id === 'string' && L.byId[id]);
     if (!ownedIds.length) return null;
@@ -565,10 +612,14 @@
         return id;
       });
     };
+    // Version 9 added managers: the club's managers, and one (or none) for
+    // each squad. An older club gets a Common manager for all its squads.
+    const older = raw.v < 9, managers = older ? [L.starterManager(Math.random).id] : [...new Set(Array.isArray(raw.managers) ? raw.managers : [])].filter(id => L.managerById[id]);
+    const readManager = id => older ? managers[0] : managers.includes(id) ? id : null;
     // Version 5 keeps several named squads; older saves get one, “My XI”.
     let squads = (Array.isArray(raw.squads) ? raw.squads : []).filter(squad => squad && typeof squad === 'object').slice(0, maxSquads)
-      .map((squad, i) => ({ name: cleanName(squad.name) || `Squad ${i + 1}`, formation: L.formations[squad.formation] ? squad.formation : '4-3-3', xi: readXI(squad.xi) }));
-    if (!squads.length) squads = [{ name: 'My XI', formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi: readXI(raw.xi) }];
+      .map((squad, i) => ({ name: cleanName(squad.name) || `Squad ${i + 1}`, formation: L.formations[squad.formation] ? squad.formation : '4-3-3', xi: readXI(squad.xi), manager: readManager(squad.manager) }));
+    if (!squads.length) squads = [{ name: 'My XI', formation: L.formations[raw.formation] ? raw.formation : '4-3-3', xi: readXI(raw.xi), manager: readManager(null) }];
     const active = Number.isInteger(raw.active) && raw.active >= 0 && raw.active < squads.length ? raw.active : 0;
     // The saved working XI and formation are the active squad's latest state.
     if (Array.isArray(raw.xi)) squads[active].xi = readXI(raw.xi);
@@ -641,8 +692,8 @@
     const earned = L.clubLevel(L.clubXP(L.clubSummary({ record, trophies, events }))).level;
     const level = raw.v >= 7 && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= L.maxLevel ? Math.min(raw.level, earned) : earned;
     return {
-      v: 8, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
-      coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
+      v: 9, savedAt: Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : 0,
+      coins: count(raw.coins), essence: count(raw.essence) + refund, owned: ownedIds, managers, formation: squads[active].formation, xi: [...squads[active].xi], squads, active,
       sets: [...new Set(Array.isArray(raw.sets) ? raw.sets : [])].filter(key => L.setKeys.includes(key)),
       record, packs: count(raw.packs),
       xp: perCard(raw.xp, 9999), stats, cup: validCup(raw.cup), trophies, events, joined, drafts, market: { items }, club, form, claimed, level, tally
@@ -669,7 +720,7 @@
   // keep a copy elsewhere.
   function persist(touch = true) {
     // The working formation and XI belong to the active squad.
-    save.squads[save.active] = { name: save.squads[save.active].name, formation: save.formation, xi: save.xi.slice() };
+    keepSquad();
     if (touch) save.savedAt = Date.now();
     const text = JSON.stringify(save);
     OG.storage.set(saveKeyOf(active), text);
@@ -748,13 +799,16 @@
   const lineup = () => save.xi.map(id => id ? cardOf(id) : null);
   const myRating = () => L.rate(lineup(), save.formation);
   const squadName = () => save.squads[save.active].name;
+  // The active squad's manager, if it has one.
+  const myManager = () => L.managerById[save.squads[save.active].manager] || null;
+  const myTactic = () => myManager()?.tactic || 'balanced';
   // Cards in any squad (the working XI included) stay out of dissolving and selling.
   const inSquads = () => new Set([...save.xi, ...save.squads.flatMap(squad => squad.xi)].filter(Boolean));
 
   let view = 'club', filter = { era: 'ANY', nation: 'ANY' }, tier = 'standard';
-  let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id;
+  let packSource = 'nation', teamFilter = { era: 'ANY', club: L.teams[0] }, packEvent = L.events[0].id, packTactic = null;
   let pickFilter = { rarity: 'ALL', era: 'ALL', events: false, sort: 'fit' };
-  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false, formationOpen = false;
+  let opening = null, picker = null, detail = null, albumSet = null, offerList = null, live = null, squadsOpen = false, renaming = null, badgeOpen = false, formationOpen = false, managerOpen = false;
   let labMode = 'evolve', labFilter = { era: 'ANY', nation: 'ANY' }, armed = null, armTimer = 0, flash = null, evolvedFrom = null;
   let lastDifficulty, matchSpeed = 1;
   let marketMode = 'buy', marketQuery = '', marketEvents = false, marketGroup = 'ALL';
@@ -791,9 +845,10 @@
   const currentFilter = () => packSource === 'team' ? { era: teamFilter.era, nation: 'ANY', club: teamFilter.club } : filter;
   function packsView() {
     if (opening) return openingView();
-    const sources = [['nation', 'Nation & era'], ['team', 'Teams'], ['event', 'Events']].map(([id, label]) => `<button type="button" data-action="pack-source" data-value="${id}" data-key="pack-source-${id}" aria-pressed="${packSource === id}">${label}</button>`).join('');
+    const sources = [['nation', 'Nation & era'], ['team', 'Teams'], ['event', 'Events'], ['manager', 'Managers']].map(([id, label]) => `<button type="button" data-action="pack-source" data-value="${id}" data-key="pack-source-${id}" aria-pressed="${packSource === id}">${label}</button>`).join('');
     const head = `<div class="fc-seg fc-pack-sources" role="group" aria-label="Pack source">${sources}</div>`;
     if (packSource === 'event') return `<div class="fc-packs">${head}${eventPacksView()}</div>`;
+    if (packSource === 'manager') return `<div class="fc-packs">${head}${managerPacksView()}</div>`;
     const team = packSource === 'team', active = currentFilter();
     const pack = L.packs[tier], available = L.pool(active), have = available.filter(card => owned.has(card.id)).length;
     const can = L.canOpen(tier, active), afford = save.coins >= pack.cost;
@@ -824,11 +879,12 @@
   }
   function flipCard(result, i, open) {
     const { card } = result, special = card.rarity === 'epic' || card.rarity === 'legend' || Boolean(card.special);
+    const teaser = card.manager ? `${flag(card.nation, 'fc-teaser-flag')}<b>MGR</b><span>${esc(tacticName(card.tactic))}</span>` : `${flag(card.nation, 'fc-teaser-flag')}<b>${card.pos}</b><span>${esc(card.club)}</span>`;
     const label = open ? `${cardLabel(card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}` : `Card ${i + 1}, face down`;
     return `<button type="button" class="fc-flip rarity-${card.rarity} ${special ? 'is-special' : ''}${card.special ? ` is-event special-${card.special}` : ''} ${open ? 'is-open is-settled' : ''}" data-action="${open ? 'card' : 'flip'}" data-value="${open ? card.id : i}" data-key="flip-${i}" style="--i:${i}" aria-label="${esc(label)}">
       <span class="fc-flip-inner"><span class="fc-back" aria-hidden="true"><span class="fc-back-mark"></span></span>
-      <span class="fc-front">${cardFace(card)}<span class="fc-badge ${result.isNew ? 'is-new' : 'is-dup'}" aria-hidden="true">${result.isNew ? 'New' : '+' + result.value}</span>
-      ${special ? `<span class="fc-teaser" aria-hidden="true">${flag(card.nation, 'fc-teaser-flag')}<b>${card.pos}</b><span>${esc(card.club)}</span></span>` : ''}</span></span>
+      <span class="fc-front">${anyFace(card)}<span class="fc-badge ${result.isNew ? 'is-new' : 'is-dup'}" aria-hidden="true">${result.isNew ? 'New' : '+' + result.value}</span>
+      ${special ? `<span class="fc-teaser" aria-hidden="true">${teaser}</span>` : ''}</span></span>
     </button>`;
   }
   function openingSummary() {
@@ -837,12 +893,13 @@
     const coins = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.value), 0);
     const gained = results.reduce((sum, result) => sum + (result.isNew ? 0 : result.essence), 0);
     const fresh = results.filter(result => result.isNew).length;
-    const cost = opening.free ? 0 : opening.event ? L.eventById[opening.event].packCost * opening.drafts : L.packs[opening.tier].cost;
-    const again = !opening.free && save.coins >= cost && (opening.event || L.canOpen(opening.tier, opening.filter));
+    const cost = opening.free ? 0 : opening.manager ? managerCost(opening.manager) : opening.event ? L.eventById[opening.event].packCost * opening.drafts : L.packs[opening.tier].cost;
+    const again = !opening.free && save.coins >= cost && (opening.manager || opening.event || L.canOpen(opening.tier, opening.filter));
     const sets = completed.map(key => { const [region, era] = key.split('-'); return `<p class="fc-set-done">Set complete: ${esc(L.regionName(region))} ${L.eraLabel(era)} · +${L.setBonus}</p>`; }).join('');
     const eventCards = opening.event ? results.filter(result => result.card.special === opening.event).length : null;
     const eventLine = eventCards === null ? '' : `${eventCards ? `${eventCards} ${esc(L.eventById[opening.event].name)} card${eventCards > 1 ? 's' : ''}` : `No ${esc(L.eventById[opening.event].name)} card this time`} · `;
-    return `<p class="fc-opening-sum">${eventLine}${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
+    const managerLine = opening.manager ? `${fresh ? `${esc(results[0].card.name)} joins your club. Appoint them in the Squad tab` : `You already have ${esc(results[0].card.name)}`} · ` : '';
+    return `<p class="fc-opening-sum">${managerLine}${eventLine}${fresh} new${coins ? ` · duplicates +${coins} coins, +${gained} essence` : ''}</p>${sets}
       <div class="fc-opening-buttons"><button type="button" class="primary" data-action="opening-done" data-key="opening-done">Done</button>
       ${opening.free ? '' : `<button type="button" data-action="open-again" data-key="open-again" ${again ? '' : 'disabled'}>Again · ${cost.toLocaleString('en')}</button>`}</div>`;
   }
@@ -895,8 +952,10 @@
       ...counts('era').map(([era, n]) => `<li><span class="fc-era-dot era-${era}"></span>${L.eraLabel(era)} <b>${n}</b></li>`),
       ...counts('club').map(([club, n]) => `<li>${shirt(L.data.clubs[club] || 's 999 fff')}${esc(club)} <b>${n}</b></li>`)
     ].join('');
+    const boss = myManager(), bossTactic = myTactic();
     return `<div class="fc-squad">
-      <button type="button" class="fc-squad-switch" data-action="squads" data-key="squad-name" aria-label="Squad: ${esc(squadName())}. ${save.squads.length} squad${save.squads.length > 1 ? 's' : ''}. Switch, create, or rename"><span class="fc-squad-kit" aria-hidden="true">${shirt(myKit())}</span><b aria-hidden="true">${esc(squadName())}</b><small aria-hidden="true">${save.squads.length} squad${save.squads.length > 1 ? 's' : ''} ▾</small></button>
+      <div class="fc-squad-top"><button type="button" class="fc-squad-switch" data-action="squads" data-key="squad-name" aria-label="Squad: ${esc(squadName())}. ${save.squads.length} squad${save.squads.length > 1 ? 's' : ''}. Switch, create, or rename"><span class="fc-squad-kit" aria-hidden="true">${shirt(myKit())}</span><b aria-hidden="true">${esc(squadName())}</b><small aria-hidden="true">${save.squads.length} squad${save.squads.length > 1 ? 's' : ''} ▾</small></button>
+      <button type="button" class="fc-manager-open" data-action="manager-open" data-key="manager-open" style="${tacticStyle(bossTactic)}" aria-label="Manager: ${boss ? `${esc(boss.name)}, ${esc(tacticName(boss.tactic))}, rated ${boss.ovr}` : 'none, Balanced'}. Change manager"><span class="fc-tactic-badge" aria-hidden="true">${tacticIcon(bossTactic)}</span><span aria-hidden="true"><small>${esc(tacticName(bossTactic))}</small><b>${boss ? esc(boss.short) : 'No manager'} ▾</b></span></button></div>
       <div class="fc-squad-bar"><button type="button" class="fc-form-open" data-action="formations" data-key="formation-open" aria-label="Formation ${save.formation}. ${shape.text} Change formation">${formationMap(save.formation)}<span aria-hidden="true"><small>Formation</small><b>${save.formation} ▾</b></span><span class="fc-shape" aria-hidden="true">${shapePips(shape)}</span></button><button type="button" data-action="auto" data-key="auto">Best XI</button></div>
       <div class="fc-squad-meter" aria-hidden="true"><span>OVR <b>${rating.ovr}</b></span><span class="fc-meter"><i style="width:${(rating.chem / 33 * 100).toFixed(1)}%"></i></span><span>Chem <b>${rating.chem}</b>/33</span></div>
       ${teamLines(rating)}
@@ -1100,10 +1159,12 @@
     const body = playMode === 'cups' ? cupsView(rating) : playMode === 'events' ? eventsView(rating) : friendliesView(rating);
     return `<div class="fc-match"><div class="fc-seg fc-play-modes" role="group" aria-label="Play">${modes}</div>${body}</div>`;
   }
+  // A computer side always plays the same tactic, picked from its name.
+  const rivalTactic = rival => L.opponentTactic(rival.name).tactic;
   function fixture(rival, rating, { action, value, key, label, tag = '', foot = '', badge = '' }) {
-    return `<button type="button" class="fc-offer fc-fixture kind-${rival.kind || 'cup'}" data-action="${action}" data-value="${value}" data-key="${key}" aria-label="${esc(label)}">
+    return `<button type="button" class="fc-offer fc-fixture kind-${rival.kind || 'cup'}" data-action="${action}" data-value="${value}" data-key="${key}" aria-label="${esc(label)}. They play ${esc(tacticName(rivalTactic(rival)))}">
       <span class="fc-fix-side is-home">${shirt(myKit())}<b>${esc(squadName())}</b><small>OVR ${rating.ovr}</small></span>
-      <span class="fc-fix-mid">${tag}<b class="fc-vs">VS</b><small>${rival.formation}</small></span>
+      <span class="fc-fix-mid">${tag}<b class="fc-vs">VS</b><small>${rival.formation}</small>${rival.name ? `<small class="fc-fix-tactic" style="${tacticStyle(rivalTactic(rival))}">${tacticIcon(rivalTactic(rival))}${esc(tacticName(rivalTactic(rival)))}</small>` : ''}</span>
       <span class="fc-fix-side is-away">${shirt(teamKit(rival))}<b>${esc(rival.name)}</b><small>${badge}OVR ${rival.ovr}</small></span>
       ${foot ? `<span class="fc-fix-foot">${foot}</span>` : ''}</button>`;
   }
@@ -1583,7 +1644,7 @@
       </div>`;
   }
   // Saves the working formation and XI into the active squad.
-  function keepSquad() { save.squads[save.active] = { name: squadName(), formation: save.formation, xi: save.xi.slice() }; }
+  function keepSquad() { save.squads[save.active] = { name: squadName(), formation: save.formation, xi: save.xi.slice(), manager: save.squads[save.active].manager || null }; }
   function useSquad(i) {
     save.active = i;
     save.formation = save.squads[i].formation;
@@ -1593,7 +1654,7 @@
   function switchSquad(i) {
     if (!save.squads[i]) return;
     if (i !== save.active) { keepSquad(); useSquad(i); persist(); OGAudio.play('move'); }
-    squadsOpen = formationOpen = false;
+    squadsOpen = formationOpen = managerOpen = false;
     view = 'squad';
     render('squad-name');
     const rating = myRating();
@@ -1603,7 +1664,7 @@
     if (save.squads.length >= maxSquads) return;
     keepSquad();
     const clean = cleanName(name) || `Squad ${save.squads.length + 1}`;
-    save.squads.push({ name: clean, formation: save.formation, xi: mode === 'empty' ? Array(11).fill(null) : save.xi.slice() });
+    save.squads.push({ name: clean, formation: save.formation, xi: mode === 'empty' ? Array(11).fill(null) : save.xi.slice(), manager: save.squads[save.active].manager || null });
     useSquad(save.squads.length - 1);
     persist();
     OGAudio.play('success');
@@ -1916,6 +1977,120 @@
     ui.announce(`${opening.title} opened. ${results.length} cards face down.${takeNotes()}`);
   }
 
+  // ---- Managers: packs, the manager's card, and appointing one ----
+  // A pack of one manager, from one tactic or from any. A new manager joins
+  // the club; a duplicate turns into coins and essence.
+  const managerCost = tactic => tactic && tactic !== 'ANY' ? L.managerPack.cost : L.managerPack.anyCost;
+  const planTactics = L.tacticIds.filter(id => id !== 'balanced');
+  function managerPackArt(tactic) {
+    const id = tactic || 'balanced';
+    return `<div class="fc-pack tier-legend is-manager" style="${tacticStyle(id)}" aria-hidden="true"><span class="fc-pack-band"></span>
+      <span class="fc-pack-icon">${tacticIcon(id)}</span><span class="fc-pack-era">MANAGER</span>
+      <span class="fc-pack-tier">${tactic ? esc(tacticName(tactic)) : 'Any tactic'}</span><span class="fc-pack-foil"></span></div>`;
+  }
+  function managerTile(manager) {
+    const have = save.managers.includes(manager.id);
+    return `<button type="button" class="fc-card-button${have ? '' : ' is-missing'}" data-action="card" data-value="${manager.id}" data-key="card-${manager.id}" aria-label="${esc(managerLabel(manager))}${have ? '' : ', not collected'}">${managerFace(manager, have ? '' : 'is-ghost')}</button>`;
+  }
+  function managerPacksView() {
+    const pool = L.managerPool(packTactic), cost = managerCost(packTactic), afford = save.coins >= cost;
+    const have = pool.filter(manager => save.managers.includes(manager.id)).length;
+    const odds = Object.fromEntries(Object.entries(L.managerPack.odds).filter(([rarity]) => pool.some(manager => manager.rarity === rarity)));
+    const chips = [chip('pack-tactic', 'ANY', `${tacticIcon('balanced')}<span>Any</span>`, !packTactic, 'Any tactic'),
+      ...planTactics.map(id => chip('pack-tactic', id, `${tacticIcon(id)}<span>${esc(tacticName(id))}</span>`, packTactic === id, tacticName(id)))].join('');
+    const list = pool.slice().sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name)).map(managerTile).join('');
+    return `<div class="fc-filter"><span class="fc-filter-label" id="fc-tactic-label">Tactic</span><div class="fc-chips fc-tactic-chips" role="group" aria-labelledby="fc-tactic-label">${chips}</div></div>
+      <section class="fc-pack-stage is-manager" style="${tacticStyle(packTactic || 'balanced')}">
+        <div class="fc-pack-show">${pack3d(managerPackArt(packTactic))}<span class="fc-pack-shadow" aria-hidden="true"></span></div>
+        <div class="fc-pack-side">
+          <p class="fc-pack-kicker">Manager pack · 1 manager</p>
+          <p class="fc-pack-name">${packTactic ? esc(tacticName(packTactic)) : 'Any tactic'}</p>
+          <p class="fc-pack-meta">${pool.length} managers · ${have} collected</p>
+          <span class="fc-pack-progress" aria-hidden="true"><i style="width:${(have / pool.length * 100).toFixed(1)}%"></i></span>
+          ${oddsBar(odds, 'Chance')}
+        </div>
+      </section>
+      <p class="fc-tactic-text">${packTactic ? esc(L.tactics[packTactic].text) : 'A manager from any of the nine tactics. A pack of one tactic costs more.'}</p>
+      <button type="button" class="primary fc-open" data-action="open-manager" data-key="open" ${afford ? '' : 'disabled'}>Open · ${coinIcon}${cost.toLocaleString('en')}</button>
+      <p class="fc-note">${afford ? 'A manager decides how your side plays. Appoint one in the Squad tab. Duplicates turn into coins and essence.' : `${(cost - save.coins).toLocaleString('en')} more coins needed`}</p>
+      <p class="fc-album-sub">${packTactic ? esc(tacticName(packTactic)) + ' managers' : 'All managers'} · ${have} / ${pool.length}</p>
+      <div class="fc-card-grid fc-manager-grid">${list}</div>`;
+  }
+  function buyManagerPack(tactic) {
+    const cost = managerCost(tactic);
+    if (save.coins < cost) return;
+    const [manager] = L.openManagerPack(tactic, Math.random);
+    if (!manager) return;
+    save.coins -= cost;
+    const isNew = !save.managers.includes(manager.id), value = L.managerValue[manager.rarity], essence = L.essence[manager.rarity].duplicate;
+    if (isNew) save.managers.push(manager.id); else { save.coins += value; save.essence += essence; }
+    save.packs++;
+    persist();
+    opening = { title: `${tactic ? tacticName(tactic) : 'Any tactic'} · Manager pack`, results: [{ card: manager, isNew, value, essence }], revealed: new Set(), completed: [], free: false, manager: tactic || 'ANY' };
+    view = 'packs';
+    picker = detail = null;
+    OGAudio.play('move');
+    render('flip-0');
+    ui.announce(`${opening.title} opened. One card face down.`);
+  }
+  // A tactic's effects as bars, each against Balanced (the tick).
+  const dialRows = [['hold', 'Possession', .7, 1.4], ['passes', 'Passes', 3.5, 11], ['header', 'Crosses', -.06, .17], ['long', 'Long shots', -.08, .25],
+    ['press', 'Pressing', 0, .07], ['counter', 'Counters', .8, 2.8], ['line', 'Defensive line', 1, 5, ['higher', 'deeper']]];
+  function tacticDials(id, k = 1) {
+    const plan = L.planOf(id, k), base = L.planOf('balanced', 0), share = (v, lo, hi) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    const word = ([key, , , , words = ['more', 'less']]) => Math.abs(plan[key] - base[key]) < 1e-6 ? 'as Balanced' : plan[key] > base[key] ? words[0] : words[1];
+    return `<div class="fc-dials" style="${tacticStyle(id)}" role="img" aria-label="${dialRows.map(row => `${row[1]}: ${word(row)}`).join(', ')}">${dialRows.map(([key, name, lo, hi]) =>
+      `<span class="fc-dial" aria-hidden="true"><b>${name}</b><span class="fc-dial-bar"><i style="width:${(share(plan[key], lo, hi) * 100).toFixed(0)}%"></i><em style="left:${(share(base[key], lo, hi) * 100).toFixed(0)}%"></em></span></span>`).join('')}</div>`;
+  }
+  const tacticHead = id => `<div class="fc-tactic-head" style="${tacticStyle(id)}"><span class="fc-tactic-badge" aria-hidden="true">${tacticIcon(id)}</span><p><b>${esc(tacticName(id))}</b><span>${esc(L.tactics[id].text)}</span></p></div>`;
+  function edgesText(id) {
+    const edges = L.tacticEdges[id], names = list => list.map(tacticName).join(' and ');
+    return [edges.strong.length ? `Strong against ${names(edges.strong)}.` : '', edges.weak.length ? `Weak against ${names(edges.weak)}.` : ''].filter(Boolean).join(' ');
+  }
+  function managerSheet() {
+    const manager = L.managerById[detail], have = save.managers.includes(manager.id), appointed = myManager()?.id === manager.id;
+    const strength = Math.round(L.managerStrength(manager) * 100), boost = L.managerBoost(manager), tactic = L.tactics[manager.tactic];
+    const action = !have ? `<p class="fc-note">Not in your club yet. ${esc(manager.short)} comes in ${esc(tactic.name)} manager packs, and in packs of any tactic.</p>
+        <button type="button" data-action="manager-pack-go" data-value="${manager.tactic}" data-key="manager-pack-go">${esc(tactic.name)} packs</button>`
+      : appointed ? `<p class="fc-note">Manages ${esc(squadName())}.</p>` : `<button type="button" class="primary" data-action="appoint" data-value="${manager.id}" data-key="appoint">Appoint for ${esc(squadName())}</button>`;
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">${esc(manager.name)}</b><button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-detail"><div class="fc-spin" title="Drag to spin the card"><div class="fc-spin-inner${spunIn === detail ? '' : ' is-intro'}">${managerFace(manager, `is-big${have ? '' : ' is-ghost'}`)}<span class="fc-back fc-spin-back" aria-hidden="true"><span class="fc-back-mark"></span></span></div><span class="fc-spin-hint" aria-hidden="true">⟲ Drag to spin</span></div>
+        <div class="fc-detail-info"><p>${L.rarityInfo[manager.rarity].gem} ${L.rarityInfo[manager.rarity].name} manager · ${esc(nationName(manager.nation))} · ${L.eraLabel(manager.era)}<br>Best known at ${esc(manager.club)}</p>
+          ${tacticHead(manager.tactic)}${tacticDials(manager.tactic, L.managerStrength(manager))}
+          <p class="fc-note">Plays it at ${strength}% strength${boost ? ` and lifts the side by +${boost}` : ''}. ${edgesText(manager.tactic)}</p>
+          <div class="fc-detail-actions">${action}</div></div>
+      </div>`;
+  }
+  // The Squad tab's manager sheet: the active squad's manager, and the club's others.
+  function managersSheet() {
+    const boss = myManager(), id = myTactic();
+    const list = save.managers.map(key => L.managerById[key]).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
+    const row = manager => {
+      const on = (boss?.id || null) === (manager?.id || null), key = manager ? manager.id : 'none', tactic = manager ? manager.tactic : 'balanced';
+      return `<li class="fc-mgr-row${on ? ' is-active' : ''}" style="${tacticStyle(tactic)}"><button type="button" class="fc-mgr-pick" data-action="appoint" data-value="${manager ? manager.id : ''}" data-key="appoint-${key}" aria-pressed="${on}" aria-label="${manager ? esc(managerLabel(manager)) : 'No manager: Balanced'}">
+        <span class="fc-tactic-badge" aria-hidden="true">${tacticIcon(tactic)}</span><span class="fc-mgr-info" aria-hidden="true"><b>${manager ? esc(manager.name) : 'No manager'}</b><small>${esc(tacticName(tactic))}${manager ? ` · ${L.rarityInfo[manager.rarity].name} · ${manager.ovr}` : ''}</small></span>${on ? '<span class="fc-squad-tag" aria-hidden="true">In charge</span>' : ''}</button>
+        ${manager ? `<button type="button" class="fc-squad-small" data-action="card" data-value="${manager.id}" data-key="manager-${manager.id}" aria-label="${esc(manager.name)}'s card">Card</button>` : ''}</li>`;
+    };
+    return `<div class="fc-sheet-head"><b id="fc-sheet-title">Manager</b><button type="button" data-action="close" data-key="close">Close</button></div>
+      <div class="fc-sheet-body fc-managers">
+        <p class="fc-note">The manager decides how ${esc(squadName())} plays: how much of the ball it keeps, how it passes, where it shoots from, and how it defends. ${boss ? `${esc(boss.short)} plays it at ${Math.round(L.managerStrength(boss) * 100)}% strength${L.managerBoost(boss) ? ` and lifts the side by +${L.managerBoost(boss)}` : ''}.` : ''}</p>
+        ${tacticHead(id)}${tacticDials(id, boss ? L.managerStrength(boss) : 0)}
+        ${boss ? `<p class="fc-note">${edgesText(id)}</p>` : ''}
+        <ul class="fc-mgr-list" aria-label="Your managers">${row(null)}${list.map(row).join('')}</ul>
+        <button type="button" data-action="manager-pack-go" data-value="" data-key="manager-pack-go">Manager packs</button>
+      </div>`;
+  }
+  function appointManager(id) {
+    if (id && !save.managers.includes(id)) return;
+    const fromCard = Boolean(detail);
+    save.squads[save.active].manager = id || null;
+    persist();
+    OGAudio.play('move');
+    render(fromCard ? 'close' : `appoint-${id || 'none'}`);
+    const boss = myManager();
+    ui.announce(boss ? `${boss.name} now manages ${squadName()}, playing ${tacticName(boss.tactic)}.` : `${squadName()} has no manager and plays Balanced.`);
+  }
+
   // ---- Rendering and focus ----
   function focusKey() {
     const active = document.activeElement;
@@ -2024,7 +2199,7 @@
   }
   function resetScreens() {
     opening = picker = detail = albumSet = offerList = eventOpen = rewardReturn = null;
-    squadsOpen = badgeOpen = formationOpen = false;
+    squadsOpen = badgeOpen = formationOpen = managerOpen = false;
     renaming = null;
     rewardQueue = [];
   }
@@ -2037,7 +2212,7 @@
   function openHome() {
     if (live) return;
     picker = detail = null;
-    squadsOpen = badgeOpen = formationOpen = false;
+    squadsOpen = badgeOpen = formationOpen = managerOpen = false;
     home = true;
     homeStage = 'pick';
     manage = false;
@@ -2155,7 +2330,7 @@
         else if (chip.bottom > box.bottom) row.scrollTop += chip.bottom - box.bottom + 8;
       });
     }
-    const sheet = !live && (picker ? pickerSheet() : detail ? detailSheet() : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : formationOpen ? formationSheet() : '');
+    const sheet = !live && (picker ? pickerSheet() : detail ? (L.managerById[detail] ? managerSheet() : detailSheet()) : squadsOpen ? squadsSheet() : badgeOpen ? badgeSheet() : formationOpen ? formationSheet() : managerOpen ? managersSheet() : '');
     spunIn = detail;
     sheetEl.hidden = !sheet;
     sheetEl.innerHTML = sheet || '';
@@ -2221,7 +2396,7 @@
   function setView(next) {
     view = next;
     picker = detail = null;
-    squadsOpen = badgeOpen = formationOpen = false;
+    squadsOpen = badgeOpen = formationOpen = managerOpen = false;
     renaming = null;
     if (next !== 'album') albumSet = null;
     render(`tab-${next}`);
@@ -2273,7 +2448,7 @@
       button.setAttribute('aria-label', `${cardLabel(result.card)}, ${result.isNew ? 'new' : `duplicate, +${result.value} coins`}`);
     }
     OGAudio.play(['legend', 'mythic', 'galactic', 'cosmic'].includes(result.card.rarity) ? 'success' : 'flip');
-    ui.announce(`${result.card.name}, ${result.card.ovr} ${result.card.pos}, ${L.rarityInfo[result.card.rarity].name}${result.isNew ? '' : ', duplicate'}.`);
+    ui.announce(`${result.card.name}, ${result.card.ovr} ${result.card.manager ? `manager, ${tacticName(result.card.tactic)}` : result.card.pos}, ${L.rarityInfo[result.card.rarity].name}${result.isNew ? '' : ', duplicate'}.`);
     if (opening.revealed.size === opening.results.length) {
       const actions = $('fc-opening-actions'), refocus = actions?.contains(document.activeElement);
       if (actions) actions.innerHTML = openingSummary();
@@ -2351,6 +2526,7 @@
   function spot(side, slot) {
     const [pos, x, y] = L.formations[live.match[side].formation][slot];
     let u = .05 + y * .5 + (pos === 'GK' ? 0 : live.push[side]), v = .1 + x * .8;
+    if (live.run?.side === side && live.run.slot === slot) { const [du, dv] = runOffset(); u += du; v += dv; }
     if (!reduced()) {
       const t = live.time + slot * 1.7 + (side === 'home' ? 0 : 3);
       u += Math.sin(t * .9) * .008;
@@ -2359,6 +2535,10 @@
     return side === 'home' ? { u, v } : { u: 1 - u, v: 1 - v };
   }
   const where = point => point.side ? spot(point.side, point.slot) : point;
+  // How far a player running with the ball is from their place, in their own half's terms.
+  const runOffset = (run = live.run) => run ? [0, 1].map(i => run.a[i] + (run.b[i] - run.a[i]) * run.w) : [0, 0];
+  // The runner eases back into place over the next movement of the ball.
+  const settleRun = () => { if (live.run && !live.run.back) live.run = { ...live.run, a: [0, 0], b: runOffset(), w: 1, back: true }; };
   const setBar = on => $('overlay').classList.toggle('fc-overlay-bar', on);
   function stageText(context, opponent) {
     if (context.mode === 'cup' && save.cup) return `${L.cups[save.cup.id].name}${save.cup.era ? ' ' + L.eraLabel(save.cup.era) : ''} · ${L.cupStages[save.cup.round]}${context.knockout ? ' · a draw goes to penalties' : ''}`;
@@ -2370,9 +2550,9 @@
     if (live) cancelAnimationFrame(live.frame);
     // Super rounds are always played on Hard.
     const difficulty = context.super ? 'hard' : context.mode === 'cup' && save.cup ? save.cup.difficulty : ui.difficulty;
-    const mine = { name: squadName(), lineup: lineup(), formation: save.formation };
+    const mine = { name: squadName(), lineup: lineup(), formation: save.formation, manager: myManager()?.id || null };
     liveEl.querySelector('.fc-bug-team .fc-side').textContent = squadName();
-    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: (L.difficultyBoost[difficulty] || 0) + (opponent.lift || 0) };
+    const theirs = { name: opponent.name, lineup: opponent.lineup, formation: opponent.formation, boost: (L.difficultyBoost[difficulty] || 0) + (opponent.lift || 0), ...L.opponentTactic(opponent.name, difficulty) };
     const kits = { home: myKit(), away: teamKit(opponent) };
     // An event challenge starts the way its twist says: a later minute, a
     // score already up, golden goal, or straight to penalties.
@@ -2405,16 +2585,17 @@
     updateScore();
     updateClock();
     updateLiveButtons();
-    setCommentary(twist ? `${twist.startText}. ${twist.goalText}.` : `Kick-off against ${opponent.name}.`);
+    setCommentary(twist ? `${twist.startText}. ${twist.goalText}.` : `Kick-off against ${opponent.name}. ${tacticsLine()}`);
     if (twist && !start.pens) live.flash = context.super ? { text: `ROUND ${context.round + 1}`, side: null, t: 2.8, sub: twist.setup === 'full' ? twist.goalText : `${twist.short} · ${twist.goalText}` }
       : { text: twist.setup === 'full' ? 'CHALLENGE' : twist.short.toUpperCase(), side: null, t: 2.8, sub: twist.goalText };
     render('ment-0');
-    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}${twist ? ` ${twist.startText}. ${twist.goalText}.` : ''}`);
+    ui.announce(`Kick-off. You against ${opponent.name}, OVR ${opponent.ovr}.${stage.textContent ? ' ' + stage.textContent + '.' : ''}${twist ? ` ${twist.startText}. ${twist.goalText}.` : ''} ${tacticsLine()}`);
     live.last = performance.now();
     live.frame = requestAnimationFrame(tick);
     if (start.pens) finish();
   }
   function startPlay(side) {
+    live.run = null;
     live.ball = { u: .5, v: .5 };
     live.possession = side;
     const slots = L.formations[live.match[side].formation];
@@ -2423,6 +2604,11 @@
     live.trail = [];
   }
   function setCommentary(text) { $('fc-commentary').textContent = text; }
+  // Who plays how: your manager's tactic, and theirs.
+  function tacticsLine() {
+    const boss = live.match.home.manager ? L.managerById[live.match.home.manager] : null;
+    return `${boss ? `${boss.short}'s side plays ${tacticName(boss.tactic)}` : 'You play Balanced'}; ${live.opponent.name} play ${tacticName(live.match.away.plan.id)}.`;
+  }
   const scoreText = () => `You ${live.shown[0]}, ${live.opponent.name} ${live.shown[1]}`;
   function updateScore() { $('fc-score').textContent = `${live.shown[0]}–${live.shown[1]}`; }
   function updateClock() { $('fc-clock').textContent = live.shootout ? `Pens ${live.shootout.state.score[0]}–${live.shootout.state.score[1]}` : `${L.minuteText(live.match)}′`; }
@@ -2450,19 +2636,61 @@
     live.wait = seconds / Math.sqrt(live.speed);
     live.then = then;
   }
+  // Between moments the ball moves the way each side's manager wants:
+  // short passes to the nearest players (Tiki-Taka), long balls from the
+  // back to the strikers (Route One), out to the wings (Wing Play), defenders
+  // in the passing (Total Football), and runs with the ball (Joga Bonito).
+  // Misplaced passes and the other side's press give the ball away.
+  const passWeights = { GK: .2, CB: .7, RB: 1, LB: 1, DM: 1.6, CM: 2, AM: 2, RW: 1.6, LW: 1.6, ST: 1.2 };
+  const passStyles = {
+    tiki: { near: 2.6, lift: { DM: 1.3, CM: 1.3, AM: 1.2, ST: .7 }, dur: .78 },
+    direct: { long: 5, lift: { CM: .6, AM: .6 }, dur: 1.35 },
+    wing: { lift: { RW: 2.4, LW: 2.4, RB: 1.8, LB: 1.8, CM: .8 } },
+    total: { lift: { GK: 1.6, CB: 1.9, RB: 1.3, LB: 1.3 }, dur: .9 },
+    flair: { lift: { AM: 1.4, RW: 1.4, LW: 1.4 }, dribble: .34 },
+    counter: { long: 2, lift: { ST: 1.6, RW: 1.3, LW: 1.3 }, dur: 1.15 },
+    bolt: { lift: { CB: 1.3, DM: 1.4 } },
+    shoot: { lift: { AM: 1.3, ST: 1.3 } }
+  };
+  const backLine = new Set(['GK', 'CB', 'RB', 'LB', 'DM']);
   function nextPass() {
-    if (Math.random() < .18) live.possession = other(live.possession);
-    const side = live.possession, team = live.match[side], slots = L.formations[team.formation];
-    const weights = { GK: .2, CB: .7, RB: 1, LB: 1, DM: 1.6, CM: 2, AM: 2, RW: 1.6, LW: 1.6, ST: 1.2 };
-    const options = slots.map(([pos], slot) => [slot, (live.carrier?.side === side && live.carrier.slot === slot) || team.off.includes(slot) ? 0 : weights[pos]]);
+    const mine = live.match[live.possession].plan, them = live.match[other(live.possession)].plan;
+    if (Math.random() < Math.min(.42, .18 * (1 - mine.acc) / .17 + 1.6 * them.press)) live.possession = other(live.possession);
+    const side = live.possession, team = live.match[side], slots = L.formations[team.formation], plan = team.plan, style = (plan.k && passStyles[plan.id]) || {};
+    const holder = live.carrier?.side === side && !team.off.includes(live.carrier.slot) ? live.carrier.slot : null, at = holder == null ? null : slots[holder];
+    const scale = (factor = 1) => 1 + plan.k * (factor - 1);
+    // A run with the ball, a few yards forward (on from the last run, if the
+    // same player has it). Otherwise the runner drifts back into shape.
+    const was = runOffset();
+    if (at && style.dribble && Math.random() < style.dribble * plan.k) {
+      const start = live.run?.side === side && live.run.slot === holder ? was : [0, 0];
+      live.run = null;
+      const base = spot(side, holder), sign = side === 'home' ? 1 : -1;
+      const end = [Math.min(.22, start[0] + .05 + Math.random() * .04), Math.max(-.12, Math.min(.12, start[1] + (Math.random() - .5) * .08))];
+      live.run = { side, slot: holder, a: start, b: end, w: 0 };
+      live.path = { from: { ...live.ball }, points: [{ u: base.u + sign * end[0], v: base.v + sign * end[1] }], index: 0, t: 0, dur: .7 / Math.sqrt(live.speed), run: true };
+      return;
+    }
+    settleRun();
+    const options = slots.map(([pos, x, y], slot) => {
+      if (slot === holder || team.off.includes(slot)) return [slot, 0];
+      let w = passWeights[pos] * scale(style.lift?.[pos]);
+      if (style.near && at) w /= 1 + scale(style.near) * 6 * Math.hypot(x - at[1], y - at[2]) ** 2;
+      if (style.long && at && backLine.has(at[0]) && ['ST', 'RW', 'LW'].includes(pos)) w *= scale(style.long);
+      return [slot, w];
+    });
     let roll = Math.random() * options.reduce((sum, [, w]) => sum + w, 0), slot = 0;
     for (const [i, w] of options) { roll -= w; if (roll < 0) { slot = i; break; } }
-    live.path = { from: { ...live.ball }, points: [{ side, slot }], index: 0, t: 0, dur: .62 / Math.sqrt(live.speed) };
+    live.path = { from: { ...live.ball }, points: [{ side, slot }], index: 0, t: 0, dur: .62 * scale(style.dur) / Math.sqrt(live.speed) };
   }
   function advancePath(dt) {
     const path = live.path;
     path.t += dt / path.dur;
     const from = path.from, to = where(path.points[path.index]), k = ease(Math.min(1, path.t));
+    if (live.run) {
+      if (path.run) live.run.w = k;
+      else if (live.run.back) { live.run.w = 1 - k; if (path.t >= 1) live.run = null; }
+    }
     // The ball lifts on longer passes and finishes at the shot's height.
     const lift = Math.min(7, Math.hypot((to.u - from.u) * 105, (to.v - from.v) * 68) * .15);
     live.ball = { u: from.u + (to.u - from.u) * k, v: from.v + (to.v - from.v) * k, z: (from.z || 0) + ((to.z || 0) - (from.z || 0)) * k + Math.sin(Math.PI * Math.min(1, path.t)) * lift };
@@ -2475,6 +2703,7 @@
     if (path.index >= path.points.length) { live.path = null; path.done?.(); }
   }
   function startEvent(event) {
+    settleRun();
     live.phase = 'event';
     live.possession = event.side;
     const attackingUp = event.side === 'home', goalU = attackingUp ? 1 : 0, defending = other(event.side);
@@ -2491,9 +2720,16 @@
     };
     // An offside run ends where the pass finds the runner.
     if (ends[event.type]) points.push(ends[event.type]);
-    const name = slot => live.match[event.side].lineup[slot].name, lead = event.counter ? 'On the counter: ' : '';
+    const name = slot => live.match[event.side].lineup[slot].name, lead = event.counter ? (event.build === 'press' ? 'Won back high! ' : 'On the counter: ') : '';
+    const names = () => event.chain.map(name).join(' → '), slots = L.formations[live.match[event.side].formation];
+    const joiner = event.chain.find(slot => ['CB', 'GK'].includes(slots[slot][0]));
     setCommentary(event.kind === 'penalty' ? `Penalty! ${name(event.player)} steps up …` : event.kind === 'freekick' && event.foul != null ? `Free kick in range. ${name(event.player)} stands over it …`
-      : event.setPiece === 'corner' ? `Corner. ${name(event.chain[0])} swings it in for ${name(event.player)} …` : lead ? `${lead}${event.chain.map(name).join(' → ')} …`
+      : event.setPiece === 'corner' ? `Corner. ${name(event.chain[0])} swings it in for ${name(event.player)} …` : lead ? `${lead}${names()} …`
+      : event.build === 'long' && event.chain.length > 1 ? `${name(event.chain[0])} goes long for ${name(event.player)} …`
+      : event.build === 'patient' ? `${event.chain.length - 1} passes: ${names()} …`
+      : event.build === 'wide' && event.kind !== 'header' ? `${name(event.chain[event.chain.length - 2])} takes it down the wing for ${name(event.player)} …`
+      : event.build === 'overlap' && joiner != null ? `${name(joiner)} joins the attack: ${names()} …`
+      : event.build === 'dribble' ? `${name(event.player)} takes on a defender …`
       : event.kind === 'long' ? `${event.chain.slice(0, -1).map(name).join(' → ')}${event.chain.length > 1 ? ' → ' : ''}${name(event.player)} lines up a shot from distance …`
       : event.kind === 'header' ? `${name(event.chain[event.chain.length - 2])} swings in a cross for ${name(event.player)} …`
       : event.kind === 'breakaway' ? `${name(event.player)} breaks clear …` : event.chain.map(name).join(' → ') + ' …');
@@ -2913,8 +3149,9 @@
       <p class="fc-report-title">Full time${shootout ? ' · penalties' : ''}</p>
       <div class="fc-report-score"><span>${shirt(live.kits.home)}<b>${esc(live.match.home.name)}</b></span><strong>${match.score[0]}–${match.score[1]}</strong><span>${shirt(live.kits.away)}<b>${esc(live.opponent.name)}</b></span></div>
       ${shootout ? `<p class="fc-report-pens">${pens.score[0]}–${pens.score[1]} on penalties</p>` : ''}
+      <p class="fc-report-tactics"><span style="${tacticStyle(match.home.plan.id)}">${tacticIcon(match.home.plan.id)}${esc(tacticName(match.home.plan.id))}${match.home.manager ? ` · ${esc(L.managerById[match.home.manager].short)}` : ''}</span><span style="${tacticStyle(match.away.plan.id)}">${tacticIcon(match.away.plan.id)}${esc(tacticName(match.away.plan.id))}</span></p>
       <div class="fc-report-goals"><ul>${scorers('home')}</ul><ul>${scorers('away')}</ul></div>
-      <div class="fc-report-stats">${bar('Possession %', stats.possession, 'Possession percent')}${bar('Shots', stats.shots)}${bar('On target', stats.onTarget, 'Shots on target')}${bar('Expected goals', stats.xg)}${bar('Corners', stats.corners)}${bar('Offsides', stats.offsides)}${bar('Fouls', stats.fouls)}${bar('Yellow cards', stats.yellow)}${stats.red[0] + stats.red[1] ? bar('Red cards', stats.red) : ''}${bar('Saves', stats.saves)}</div>
+      <div class="fc-report-stats">${bar('Possession %', stats.possession, 'Possession percent')}${bar('Passes', stats.passes)}${bar('Pass accuracy %', stats.accuracy, 'Pass accuracy percent')}${bar('Shots', stats.shots)}${bar('On target', stats.onTarget, 'Shots on target')}${bar('Expected goals', stats.xg)}${bar('Corners', stats.corners)}${bar('Offsides', stats.offsides)}${bar('Fouls', stats.fouls)}${bar('Yellow cards', stats.yellow)}${stats.red[0] + stats.red[1] ? bar('Red cards', stats.red) : ''}${bar('Saves', stats.saves)}</div>
       ${star ? `<div class="fc-report-star">${cardFace(star.card, 'is-mini')}<p><small>Player of the match</small><b>${esc(star.card.name)}</b><span>${star.line}</span></p></div>` : ''}
       <div class="fc-report-marks"><p>Your ratings</p><ol aria-label="Your player ratings out of ten">${ratings}</ol></div>
     </div>`;
@@ -3404,15 +3641,16 @@
     else if (live) kickOff(live.opponent, live.context);
   }
   function closeSheet() {
-    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : badgeOpen ? 'badge-open' : formationOpen ? 'formation-open' : null;
+    if (detail && managerOpen) { const back = `manager-${detail}`; detail = null; return render(back); }
+    const key = picker ? `slot-${picker.slot}` : detail ? (opening ? `flip-${opening.results.findIndex(result => result.card.id === detail)}` : `card-${detail}`) : squadsOpen ? 'squad-name' : badgeOpen ? 'badge-open' : formationOpen ? 'formation-open' : managerOpen ? 'manager-open' : null;
     picker = detail = null;
-    squadsOpen = badgeOpen = formationOpen = false;
+    squadsOpen = badgeOpen = formationOpen = managerOpen = false;
     renaming = null;
     render(key);
   }
   function escape() {
     if (home) { if (homeStage === 'new' || homeStage === 'rename') homeBack(); return; }
-    if (picker || detail || squadsOpen || badgeOpen) closeSheet();
+    if (picker || detail || squadsOpen || badgeOpen || formationOpen || managerOpen) closeSheet();
     else if (live && !live.done) togglePause();
   }
   const actions = {
@@ -3432,7 +3670,12 @@
     nation: el => { filter.nation = el.dataset.value; render(); },
     tier: el => { tier = el.dataset.value; render(); },
     open: () => openPack(tier, currentFilter()),
-    'open-again': () => opening.event ? buyEventPack(opening.event, null, opening.drafts) : openPack(opening.tier, opening.filter),
+    'open-again': () => opening.manager ? buyManagerPack(opening.manager === 'ANY' ? null : opening.manager) : opening.event ? buyEventPack(opening.event, null, opening.drafts) : openPack(opening.tier, opening.filter),
+    'pack-tactic': el => { packTactic = el.dataset.value === 'ANY' ? null : el.dataset.value; render(); },
+    'open-manager': () => buyManagerPack(packTactic),
+    'manager-open': () => { managerOpen = true; render('close'); },
+    appoint: el => appointManager(el.dataset.value),
+    'manager-pack-go': el => { packTactic = el.dataset.value || null; packSource = 'manager'; opening = null; setView('packs'); },
     'pack-source': el => { packSource = el.dataset.value; render(`pack-source-${packSource}`); },
     'team-era': el => { teamFilter.era = el.dataset.value; render(); },
     club: el => { teamFilter.club = el.dataset.value; render(); },

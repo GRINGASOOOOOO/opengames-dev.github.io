@@ -467,7 +467,7 @@ const FootballLogic = (() => {
     press: { name: 'High Press', text: 'Hunts the ball high up the pitch: wins it back fast, above all from sides that pass short, and breaks at once. Fouls more and tires late.',
       fx: { hold: 1.05, volume: .95, breakaway: .02, press: .07, line: 5, counter: 1.5, fouls: 1.4, tire: 1.5, passes: 6, acc: .8 } },
     direct: { name: 'Route One', text: 'Long balls straight to the strikers: skips the press, wins headers and flick-ons, and gives the ball away often.',
-      fx: { hold: .8, volume: 1.6, chain: [1, 1], route: 'long', header: .1, long: .03, breakaway: .02, quality: -.02, carry: -.02, line: 2, run: .05, offside: .05, passes: 3.5, acc: .66 } },
+      fx: { hold: .8, volume: 1.6, chain: [1, 1], route: 'long', header: .1, long: .03, breakaway: .02, quality: -.014, carry: -.02, line: 2, run: .05, offside: .05, passes: 3.5, acc: .66 } },
     wing: { name: 'Wing Play', text: 'Width and crosses: the ball goes out to the flanks and into the box, for plenty of headers.',
       fx: { volume: 1.15, route: 'wide', header: .17, long: -.04, passes: 6, acc: .8 } },
     counter: { name: 'Counter-Attack', text: 'Sits deep and strikes on the break: little of the ball, few chances given away, and fast breakaways against high lines.',
@@ -475,9 +475,9 @@ const FootballLogic = (() => {
     bolt: { name: 'Catenaccio', text: 'A locked door: a deep, packed defence that blocks shots, gives away very little, and waits for its chance.',
       fx: { hold: .85, volume: .75, stifle: .65, long: .02, breakaway: .03, press: .02, line: 1, counter: 1.4, fouls: 1.15, tire: .85, block: .08, passes: 4.5, acc: .8 } },
     total: { name: 'Total Football', text: 'Everyone attacks and everyone defends: defenders join the passing, lots of the ball, and chances at both ends.',
-      fx: { hold: 1.2, volume: 1, stifle: 1.25, chain: [2, 4], route: 'mixed', long: .02, quality: .01, carry: .02, press: .03, line: 5, tire: 1.15, passes: 8.5, acc: .87 } },
+      fx: { hold: 1.2, volume: 1, stifle: 1.21, chain: [2, 4], route: 'mixed', long: .02, quality: .012, carry: .02, press: .03, line: 5, tire: 1.15, passes: 8.5, acc: .87 } },
     shoot: { name: 'Shoot on Sight', text: 'Shoots early and from anywhere: plenty of long shots and fewer clear chances.',
-      fx: { hold: .95, volume: 1.3, header: -.02, long: .25, passes: 5, acc: .79 } },
+      fx: { hold: .95, volume: 1.4, header: -.02, long: .26, passes: 5, acc: .79 } },
     flair: { name: 'Joga Bonito', text: 'Dribbles and tricks: beats defenders one on one, keeps the ball in the move, and wins free kicks and penalties.',
       fx: { hold: 1.05, stifle: 1.03, chain: [2, 3], route: 'dribble', header: -.03, breakaway: .02, carry: .035, drawn: .05, passes: 7, acc: .85 } }
   };
@@ -513,6 +513,21 @@ const FootballLogic = (() => {
     const plans = tacticIds.filter(id => id !== 'balanced');
     return { tactic: plans[hash(String(name)) % plans.length], intensity: tacticStrength[difficulty] ?? .75 };
   }
+  // Each tactic's clearest matchups, from 2,500 simulated matches a pairing
+  // (both sides at full strength): up to two tactics it beats, and two it
+  // loses to, by a tenth of a point a game or more. Every tactic averages
+  // 1.33 to 1.38 points a game against the field, and Balanced 1.28.
+  const tacticEdges = {
+    tiki: { strong: ['wing', 'flair'], weak: ['press', 'bolt'] },
+    press: { strong: ['tiki', 'total'], weak: ['counter'] },
+    direct: { strong: [], weak: ['tiki', 'shoot'] },
+    wing: { strong: ['counter'], weak: ['tiki'] },
+    counter: { strong: ['press', 'total'], weak: ['flair', 'tiki'] },
+    bolt: { strong: ['tiki', 'counter'], weak: [] },
+    total: { strong: [], weak: ['press', 'counter'] },
+    shoot: { strong: ['direct'], weak: [] },
+    flair: { strong: ['counter', 'direct'], weak: ['tiki', 'press'] }
+  };
   // Manager packs: one manager each, from one tactic or from all of them.
   // Odds by rarity, as for player packs: Common 60%, Rare 28%, Epic 10%,
   // Legend 2%. A duplicate pays coins and essence.
@@ -2171,7 +2186,7 @@ const FootballLogic = (() => {
 
   return {
     data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftEventChance, draftPools, draftOdds, eventPool, poolOf, formations, formationInfo, minuteText, maxOvr, teams, teamCounts, fits,
-    tactics, tacticIds, planOf, managers, managerById, managerKit, managerStrength, managerBoost, opponentTactic, managerPack, managerValue, managerPool, openManagerPack, starterManager,
+    tactics, tacticIds, planOf, managers, managerById, managerKit, managerStrength, managerBoost, opponentTactic, tacticEdges, managerPack, managerValue, managerPool, openManagerPack, starterManager,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
     eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,

@@ -1473,3 +1473,68 @@ test('Football Super events: three rounds on Hard for Cosmic cards up to 130', (
   Football.applyObjectives(progress, { type: 'cup', placing: 'champion', difficulty: 'hard' });
   assert.equal(progress.immortals.p[1], 1, 'a cup won on Hard');
 });
+
+test('Football managers: data, packs, and tactics that change how a side passes and shoots', () => {
+  const plans = Football.tacticIds.filter(id => id !== 'balanced');
+  assert.equal(plans.length, 9);
+  assert(Football.managers.length >= 70);
+  assert.equal(new Set(Football.managers.map(manager => manager.id)).size, Football.managers.length);
+  for (const manager of Football.managers) {
+    assert(manager.manager && manager.id.startsWith('mgr-'), manager.name);
+    assert(plans.includes(manager.tactic), `${manager.name} has a tactic`);
+    assert(Football.nations[manager.nation] && Football.eras.includes(manager.era), manager.name);
+    assert(manager.ovr >= 79 && manager.ovr <= 97, manager.name);
+    assert.match(Football.managerKit(manager), /^[a-z] [0-9a-f]{3,6} [0-9a-f]{3,6}$/, `${manager.name}'s kit`);
+    const strength = Football.managerStrength(manager), boost = Football.managerBoost(manager);
+    assert(strength >= .55 && strength <= 1 && boost >= 0 && boost <= 1.4, manager.name);
+  }
+  for (const id of plans) assert(Football.managerPool(id).length >= 7, `${id} has managers`);
+  // Every tactic names the tactics it beats and loses to.
+  for (const id of plans) {
+    const edges = Football.tacticEdges[id];
+    for (const other of [...edges.strong, ...edges.weak]) assert(plans.includes(other) && other !== id, `${id} against ${other}`);
+  }
+  assert(Football.tacticEdges.press.strong.includes('tiki') && Football.tacticEdges.tiki.weak.includes('press'));
+  // A pack gives one manager of its tactic, at about the listed odds.
+  const rng = seeded(8), tally = {};
+  for (const id of plans) for (let i = 0; i < 20; i++) { const got = Football.openManagerPack(id, rng); assert.equal(got.length, 1); assert.equal(got[0].tactic, id); }
+  for (let i = 0; i < 6000; i++) { const [manager] = Football.openManagerPack(null, rng); tally[manager.rarity] = (tally[manager.rarity] || 0) + 1; }
+  for (const [rarity, share] of Object.entries(Football.managerPack.odds)) assert(Math.abs(tally[rarity] / 6000 * 100 - share) < 2.5, `${rarity}: ${tally[rarity]}`);
+  assert(Football.managerPack.cost > Football.managerPack.anyCost);
+  assert.equal(Football.starterManager(rng).rarity, 'common');
+  // A plan at strength 0 is Balanced; a manager plays theirs at their strength.
+  const flat = ({ id, k, route, ...rest }) => rest;
+  assert.deepEqual(flat(Football.planOf('tiki', 0)), flat(Football.planOf('balanced', 1)));
+  assert(Football.planOf('tiki', .5).passes > Football.planOf('balanced').passes && Football.planOf('tiki', .5).passes < Football.planOf('tiki', 1).passes);
+  const team = (formation, seed) => ({ lineup: Football.bestXI(Football.cards, formation, { target: 86, rng: seeded(seed) }), formation });
+  const boss = Football.managers.find(manager => manager.tactic === 'wing');
+  const match = Football.createMatch({ ...team('4-3-3', 1), manager: boss.id }, { ...team('4-4-2', 2), ...Football.opponentTactic('Rivals', 'hard') });
+  assert.equal(match.home.plan.id, 'wing');
+  assert.equal(match.home.plan.k, Football.managerStrength(boss));
+  assert.equal(match.away.plan.id, Football.opponentTactic('Rivals').tactic, 'a computer side always plays the same way');
+  assert.equal(match.away.plan.k, .9);
+  // In matches: Tiki-Taka keeps the ball and passes most, Route One goes
+  // long and wins headers, Wing Play crosses, Shoot on Sight shoots from
+  // distance, and a High Press beats Tiki-Taka.
+  function run(tactic, against = 'balanced', n = 160) {
+    const sim = seeded(tactic.length * 31 + against.length), out = { points: 0, possession: 0, passes: 0, accuracy: 0, shots: 0, headers: 0, long: 0 };
+    for (let i = 0; i < n; i++) {
+      const forms = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2'], a = team(forms[i % 4], 100 + i % 12), b = team(forms[(i + 1) % 4], 200 + i % 12);
+      const m = Football.simulate(Football.createMatch({ ...a, tactic, intensity: tactic === 'balanced' ? 0 : 1 }, { ...b, tactic: against, intensity: against === 'balanced' ? 0 : 1 }), sim), stats = Football.matchStats(m);
+      out.points += m.score[0] > m.score[1] ? 3 : m.score[0] === m.score[1] ? 1 : 0;
+      out.possession += stats.possession[0] / n; out.passes += stats.passes[0] / n; out.accuracy += stats.accuracy[0] / n;
+      for (const event of m.events) if (event.side === 'home' && ['goal', 'miss', 'post', 'save', 'block'].includes(event.type) && !event.setPiece) {
+        out.shots++;
+        if (event.kind === 'header') out.headers++;
+        if (event.kind === 'long') out.long++;
+      }
+    }
+    return { ...out, ppg: out.points / n, headerShare: out.headers / out.shots, longShare: out.long / out.shots };
+  }
+  const base = run('balanced'), tiki = run('tiki'), direct = run('direct'), wing = run('wing'), shoot = run('shoot');
+  assert(tiki.passes > base.passes * 1.6 && tiki.accuracy > 88 && tiki.possession > base.possession + 5, `tiki ${tiki.passes} ${tiki.accuracy} ${tiki.possession}`);
+  assert(direct.passes < base.passes * .7 && direct.accuracy < 72 && direct.headerShare > base.headerShare, `direct ${direct.passes} ${direct.accuracy}`);
+  assert(wing.headerShare > base.headerShare * 1.5, `wing headers ${wing.headerShare} vs ${base.headerShare}`);
+  assert(shoot.longShare > base.longShare * 1.6 && shoot.shots > base.shots, `long shots ${shoot.longShare} vs ${base.longShare}`);
+  assert(run('press', 'tiki', 300).ppg > run('tiki', 'press', 300).ppg + .15, 'a high press beats tiki-taka');
+});

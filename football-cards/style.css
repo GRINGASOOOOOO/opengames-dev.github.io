@@ -1724,3 +1724,92 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
 .fc-form-text small { font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--muted); }
 @container fcboard (max-width: 380px) { .fc-form-open .fc-shape { display: none; } }
 @media (prefers-reduced-motion: reduce) { .fc-form-tile, .fc-form-tile:hover { transition: none; transform: none; } }
+
+/* Managers: a manager card (a suit and a tie in the colours of the side
+   they are best known for), tactic badges, Manager packs, the Squad tab's
+   manager button and sheet, and a tactic's effects as bars. */
+.fc-tactic-icon { overflow: visible; }
+.fc-card.is-manager .fc-card-pos { font-size: 7.4cqw; letter-spacing: .2cqw; }
+.fc-card.is-manager .fc-card-emblem { color: var(--t2); opacity: .2; }
+.fc-card.is-manager .fc-card-emblem .fc-tactic-icon { stroke-width: 1.6; }
+.fc-card-ribbon.is-tactic { background: var(--t1); color: #fff; box-shadow: inset 0 0 0 .5cqw #ffffff59, 0 .6cqw 1.6cqw #0007; }
+.fc-card-player.is-suit .fc-card-torso { background: linear-gradient(180deg, #3a4357, #1d2230 62%, #12151d); }
+.era-60s .fc-card-player.is-suit .fc-card-torso, .era-70s .fc-card-player.is-suit .fc-card-torso { background: linear-gradient(180deg, #5a4e40, #3a3128 62%, #211c16); }
+.fc-card-shirt { background: linear-gradient(180deg, #ffffff, #d9dde3); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M40 61C44 64.5 56 64.5 60 61L57.5 86L50 97L42.5 86Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M40 61C44 64.5 56 64.5 60 61L57.5 86L50 97L42.5 86Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.fc-card-tie { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M47.6 65.2H52.4L53.5 69L52.3 89L50 93.5L47.7 89L46.5 69Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M47.6 65.2H52.4L53.5 69L52.3 89L50 93.5L47.7 89L46.5 69Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.fc-card-tie::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #00000038, transparent 45%, #ffffff2e 55%, #00000038); }
+.fc-card-lapel { background: linear-gradient(180deg, #4b5670, #262c3b); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M40 61L42.5 86L36.5 76.5L38.6 69.5L33.5 65.5Z'/%3E%3Cpath d='M60 61L57.5 86L63.5 76.5L61.4 69.5L66.5 65.5Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M40 61L42.5 86L36.5 76.5L38.6 69.5L33.5 65.5Z'/%3E%3Cpath d='M60 61L57.5 86L63.5 76.5L61.4 69.5L66.5 65.5Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.era-60s .fc-card-lapel, .era-70s .fc-card-lapel { background: linear-gradient(180deg, #6e604f, #40362c); }
+.fc-card-square { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M66.5 81L76.5 79.6L76 84H67Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 110' preserveAspectRatio='none'%3E%3Cpath d='M66.5 81L76.5 79.6L76 84H67Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.fc-tactic-badge { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--t1); color: var(--t2); box-shadow: inset 0 0 0 2px #ffffff59, 0 2px 5px #25292133; }
+.fc-tactic-badge .fc-tactic-icon { width: 19px; height: 19px; }
+/* Manager packs */
+.fc-pack.is-manager { --p1: var(--t1); --p2: var(--t2); }
+.fc-pack.is-manager .fc-pack-icon { position: absolute; left: 50%; top: 7%; display: grid; place-items: center; width: 46cqw; aspect-ratio: 1; border-radius: 50%; transform: translateX(-50%); color: var(--t1);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--t2) 55%, #fff), var(--t2)); box-shadow: 0 0 0 2cqw #ffffff59, 0 3cqw 6cqw #0006; }
+.fc-pack.is-manager .fc-pack-icon .fc-tactic-icon { width: 62%; height: 62%; }
+.fc-pack-stage.is-manager { --glow: var(--t1); }
+.fc-tactic-chips .fc-chip .fc-tactic-icon { width: 14px; height: 14px; }
+.fc-tactic-text { margin: 8px 2px 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-manager-grid { margin-top: 6px; }
+.fc-manager-grid .fc-card.is-ghost { filter: grayscale(.85) opacity(.5); }
+.fc-reveal.size-1 .fc-flip { width: min(56%, 220px, 40cqh); max-width: 220px; }
+.fc-pack-sources button { padding-inline: 4px; white-space: nowrap; }
+/* The Squad tab: the squad and its manager side by side */
+.fc-squad-top { flex: 0 0 auto; display: flex; gap: 6px; }
+.fc-squad-top .fc-squad-switch { flex: 1 1 55%; min-width: 0; }
+.fc-manager-open { flex: 1 1 45%; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 3px 9px 3px 4px; text-align: left; border-radius: 10px; }
+.fc-manager-open > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.fc-manager-open small { font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-manager-open b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container fcboard (orientation: landscape) and (min-width: 380px) {
+  .fc-squad-top { grid-column: 2; flex-direction: column; }
+  .fc-squad-top .fc-squad-switch, .fc-manager-open { flex: 0 0 auto; }
+  .fc-manager-open .fc-tactic-badge { width: 26px; height: 26px; }
+  .fc-manager-open .fc-tactic-badge .fc-tactic-icon { width: 16px; height: 16px; }
+  .fc-manager-open b { font-size: 13px; }
+}
+/* The manager sheet and a manager's card */
+.fc-managers { display: flex; flex-direction: column; gap: 10px; }
+.fc-managers .fc-note, .fc-detail-info .fc-tactic-head + .fc-dials + .fc-note { margin: 0; }
+.fc-tactic-head { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--t1) 11%, #fff); border: 1px solid color-mix(in srgb, var(--t1) 35%, transparent); }
+.fc-tactic-head p { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.35; }
+.fc-tactic-head b { font-size: 15px; }
+.fc-tactic-head .fc-tactic-badge { width: 38px; height: 38px; }
+.fc-tactic-head .fc-tactic-badge .fc-tactic-icon { width: 22px; height: 22px; }
+.fc-dials { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 6px 14px; margin: 2px 0; }
+.fc-dial { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 11px; }
+.fc-dial b { font-weight: 700; color: var(--muted); }
+.fc-dial-bar { position: relative; height: 7px; border-radius: 4px; background: #2529211a; }
+.fc-dial-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--t1) 55%, #fff), var(--t1)); }
+.fc-dial-bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: .55; }
+.fc-mgr-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 6px; }
+.fc-mgr-row { display: flex; gap: 6px; align-items: stretch; }
+.fc-mgr-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 9px 5px 5px; text-align: left; font-weight: 400; }
+.fc-mgr-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fc-mgr-info b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-mgr-info small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-board [aria-pressed="true"] .fc-mgr-info small { color: inherit; opacity: .8; }
+/* Fixtures and the report: each side's tactic */
+.fc-fix-mid .fc-fix-tactic { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 6px; border-radius: 9px; background: var(--t1); color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-fix-tactic .fc-tactic-icon { flex: 0 0 auto; width: 11px; height: 11px; }
+.fc-report-tactics { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 11px; font-weight: 700; }
+.fc-report-tactics span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 8px; border-radius: 10px; background: var(--t1); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 0 0 1px #ffffff40; }
+.fc-report-tactics .fc-tactic-icon { flex: 0 0 auto; width: 12px; height: 12px; }
+/* A narrow landscape board: the side column has room for words, not pips or badges. */
+@container fcboard (orientation: landscape) and (min-width: 380px) and (max-width: 700px) {
+  .fc-squad-bar .fc-form-open .fc-shape, .fc-manager-open .fc-tactic-badge { display: none; }
+  .fc-manager-open { padding-left: 9px; }
+}
+/* A narrow portrait board: the four pack sources in two rows, and the squad
+   and manager buttons without their small second lines. */
+@container fcboard (max-width: 330px) {
+  .fc-pack-sources { display: grid; grid-template-columns: 1fr 1fr; }
+  .fc-pack-sources button + button { border-left: 0; }
+  .fc-pack-sources button:nth-child(even) { border-left: 1px solid var(--line); }
+  .fc-pack-sources button:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .fc-squad-top .fc-squad-switch small, .fc-manager-open small { display: none; }
+  .fc-squad-top .fc-squad-switch { flex: 1 1 0; gap: 6px; padding-inline: 8px; }
+  .fc-manager-open { flex: 1.25 1 0; gap: 5px; padding-right: 6px; }
+  .fc-manager-open .fc-tactic-badge { width: 28px; height: 28px; }
+}

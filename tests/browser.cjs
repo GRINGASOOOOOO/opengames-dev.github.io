@@ -524,7 +524,7 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await enter();
   let lab = await club();
-  assert.equal(lab.v, 8);
+  assert.equal(lab.v, 9);
   assert.deepEqual(lab.joined, [], 'an older save with no event progress joins nothing');
   // Two wins and a loss make 100 club XP: level 2, without back pay (coins stay 2,345 below).
   assert.deepEqual([lab.form, lab.claimed, lab.level], [[], [], 2], 'an older save starts at its earned level');
@@ -555,7 +555,7 @@ async function run(browser, label, touch = false) {
   await page.clock.runFor(40);
   await enter();
   lab = await club();
-  assert.equal(lab.v, 8);
+  assert.equal(lab.v, 9);
   assert.deepEqual(lab.events.boot.p, [24, 2, 0], 'two Golden Boot objectives stay completed');
   assert.deepEqual(lab.events.samba.p, [3, 12, 2], 'a finished event stays finished');
   assert.deepEqual(lab.events.madrid.p, [3, 2, 10]);
@@ -578,6 +578,11 @@ async function run(browser, label, touch = false) {
   lab = await club();
   assert.equal(lab.essence, 500);
   assert.equal(lab.evo, undefined);
+  // Version 9 added managers: an older club gets a Common one for every squad.
+  assert.equal(lab.v, 9);
+  assert.equal(lab.managers.length, 1);
+  assert.equal(await page.evaluate(id => FootballLogic.managerById[id].rarity, lab.managers[0]), 'common');
+  assert(lab.squads.every(squad => squad.manager === lab.managers[0]));
   // Career evolution: Santos Neymar with 8 XP evolves into Barcelona Neymar in the same XI slot.
   await page.evaluate(() => {
     const key = 'opengames:football-cards:save', save = JSON.parse(localStorage.getItem(key));
@@ -629,7 +634,8 @@ async function run(browser, label, touch = false) {
   assert(lab.xi.filter(Boolean).every(id => lab.stats[id][0] === 1), 'every starter has played one game');
   assert.deepEqual([lab.record.gf, lab.record.ga], (await page.locator('#fc-score').textContent()).split('–').map(Number));
   const statRows = await page.locator('.fc-report-stats .fc-rs').count(), reds = /Red cards/.test(await page.locator('.fc-report-stats').innerHTML());
-  assert.equal(statRows, reds ? 10 : 9, 'nine rows with offsides, and a tenth when anyone was sent off');
+  assert.equal(statRows, reds ? 12 : 11, 'eleven rows with passes and pass accuracy, and a twelfth when anyone was sent off');
+  assert.match(await page.locator('.fc-report-stats').innerHTML(), /Possession %[\s\S]*Passes[\s\S]*Pass accuracy %/);
   assert.equal(await page.locator('.fc-report-marks li').count(), 11);
   assert.match(await page.locator('.fc-report-stats').innerHTML(), /Expected goals[\s\S]*Yellow cards/);
   await press(page, '#overlay-action');
@@ -1208,6 +1214,50 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-flip.rarity-galactic .fc-card-stars').count() >= 1, true, 'a Galactic card shows its stars');
   assert.match(await page.locator('.fc-flip.rarity-galactic .fc-card-ribbon').first().textContent(), /^Brasileirão Heroes$/, 'a long event name has a short ribbon');
   await press(page, '[data-action="opening-done"]');
+  await edit('save.coins += 6000;');
+  await page.reload();
+  await page.clock.runFor(40);
+  await enter();
+  await press(page, '[data-action="tab"][data-value="packs"]');
+  // Manager packs: one manager of the pack's tactic, who joins the club and
+  // can be appointed from the Squad tab's manager sheet.
+  await press(page, '[data-action="pack-source"][data-value="manager"]');
+  assert.equal(await page.locator('[data-action="pack-tactic"]').count(), 10, 'any tactic and the nine tactics');
+  await press(page, '[data-action="pack-tactic"][data-value="press"]');
+  assert.equal(await page.locator('.fc-pack-name').textContent(), 'High Press');
+  const beforeBoss = await club();
+  await press(page, '[data-action="open-manager"]');
+  assert.equal(await page.locator('.fc-flip').count(), 1);
+  await press(page, '[data-action="flip"]');
+  const boss = await page.locator('.fc-flip').getAttribute('data-value'), bossInfo = await page.evaluate(id => ({ ...FootballLogic.managerById[id], value: FootballLogic.managerValue[FootballLogic.managerById[id].rarity] }), boss);
+  assert.equal(bossInfo.tactic, 'press', 'a High Press pack holds a High Press manager');
+  let afterBoss = await club();
+  assert(afterBoss.managers.includes(boss));
+  assert.equal(afterBoss.coins, beforeBoss.coins - 3000 + (beforeBoss.managers.includes(boss) ? bossInfo.value : 0));
+  assert.match(await page.locator('.fc-flip').getAttribute('aria-label'), new RegExp(`^${bossInfo.name}, manager, High Press, rated ${bossInfo.ovr}`));
+  await press(page, '[data-action="opening-done"]');
+  await press(page, '[data-action="tab"][data-value="squad"]');
+  await press(page, '[data-action="manager-open"]');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Manager');
+  await press(page, `[data-key="appoint-${boss}"]`);
+  afterBoss = await club();
+  assert.equal(afterBoss.squads[afterBoss.active].manager, boss);
+  assert.equal(await page.locator(`[data-key="appoint-${boss}"]`).getAttribute('aria-pressed'), 'true');
+  await press(page, `[data-key="manager-${boss}"]`);
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), bossInfo.name);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#fc-sheet-title').textContent(), 'Manager', 'closing the card goes back to the manager sheet');
+  await page.keyboard.press('Escape');
+  assert.match(await page.locator('[data-key="manager-open"]').getAttribute('aria-label'), new RegExp(`^Manager: ${bossInfo.name}, High Press`));
+  // Matches play the manager's way, and the report shows both tactics.
+  await press(page, '[data-action="tab"][data-value="match"]');
+  assert.match(await page.locator('[data-key="offer-0"]').getAttribute('aria-label'), /\. They play [A-Z]/);
+  await press(page, '[data-action="play"][data-value="0"]');
+  assert.match(await page.locator('#fc-commentary').textContent(), new RegExp(`${bossInfo.short}'s side plays High Press; .+ play `));
+  await press(page, '[data-action="skip"]');
+  assert.match(await page.locator('.fc-report-tactics').textContent(), new RegExp(`High Press · ${bossInfo.short}`));
+  await press(page, '#overlay-action');
+  await clearRewards();
   // Squads: create and name one, start an empty one, keep squad players from
   // dissolving, rename, delete with two taps, and switch the squad a match uses.
   await page.reload();
@@ -1223,6 +1273,7 @@ async function run(browser, label, touch = false) {
   assert.equal(squads.active, 1);
   assert.equal(squads.squads[1].name, 'Dream Team', 'names are trimmed and spaces collapsed');
   assert.deepEqual(squads.squads[1].xi, squads.squads[0].xi, 'Copy this XI copies the players');
+  assert.equal(squads.squads[1].manager, squads.squads[0].manager, 'and the manager');
   assert.match(await page.locator('[data-key="squad-name"]').getAttribute('aria-label'), /^Squad: Dream Team\. 2 squads/);
   await press(page, '[data-action="squads"]');
   await page.fill('#fc-new-squad', 'Kids');
