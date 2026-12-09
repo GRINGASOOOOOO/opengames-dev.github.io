@@ -1563,7 +1563,7 @@ const FootballLogic = (() => {
     { ids: ['fame', 'boot', 'gloves', 'captains', 'derby', 'kings', 'retro', 'samba', 'tango', 'steel', 'catenaccio', 'champagne', 'albion', 'tiki', 'orange', 'navigators', 'garra', 'world', 'playmakers', 'wingers', 'wall', 'engines', 'fullbacks', 'oneclub', 'kids'], passes: [8, 4], head: 1 },
     { ids: ['asia', 'celtic', 'nordic', 'africa', 'americas', 'eastern', 'madrid', 'barca', 'bayern', 'milan', 'juve', 'inter', 'liverpool', 'united', 'ajax', 'numberten', 'speed', 'magic', 'power', 'globetrotters', 'eighties', 'nineties', 'millennium', 'modern', 'nextgen'], passes: [8, 4], head: 1 },
     { ids: ['worldcup', 'europe', 'brasileirao', 'chefs', 'beyond'], passes: Array(12).fill(1), head: 12, fresh: true },
-    { ids: ['goats'], passes: [12], head: 1, fresh: true },
+    { ids: ['goats'], passes: [12], head: 1, fresh: true, rise: 2 },
     { ids: ['ballon', 'freekick', 'magicians', 'stars', 'premier', 'laliga', 'seriea', 'bundesliga', 'ligue1'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['tricksters', 'aerial', 'snipers', 'clasico', 'chelsea', 'arsenal', 'city', 'psg', 'dortmund', 'giants'], passes: Array(12).fill(1), head: 12, fresh: true },
     { ids: ['poachers', 'clutch', 'enforcers', 'crossers', 'penalties', 'ballwinners', 'spurs', 'atletico', 'rome', 'superclasico', 'napoli', 'eredivisie'], passes: Array(12).fill(1), head: 12, fresh: true },
@@ -1590,7 +1590,12 @@ const FootballLogic = (() => {
       if (pass === wave.head - 1) for (const id of wave.ids) firstPass[id] = picked[id].length;
     });
     // Packs from the third and fourth waves cost twice as much: their cards are Galactic.
-    for (const id of wave.ids) Object.assign(eventById[id], { floor: wave.fresh ? eventMax : 110, packCost: wave.fresh ? eventPack.cost * 2 : eventPack.cost });
+    // A wave's rise makes its draft dearer again (the GOATs draft costs
+    // double, at the user's request); tierCost keeps what duplicates pay.
+    for (const id of wave.ids) {
+      const tierCost = wave.fresh ? eventPack.cost * 2 : eventPack.cost;
+      Object.assign(eventById[id], { floor: wave.fresh ? eventMax : 110, tierCost, packCost: tierCost * (wave.rise || 1) });
+    }
   }
   for (const id of pickOrder) {
     const event = eventById[id];
@@ -1878,13 +1883,14 @@ const FootballLogic = (() => {
   }
   // What a duplicate pays: its rarity's value, more for the best Legends (30%
   // of their first price, before the market cost more), and
-  // for event cards at most 24% of their event pack's price (900 or 1,800
-  // coins, as before packs cost more). Selling a card pays 85% of that, at
-  // once: selling everything from a Standard pack returns about 260 coins on
-  // average, far less than its 750 price.
+  // for event cards at most 24% of their draft's tier price (900 or 1,800
+  // coins, as before packs cost more; the dearer GOATs draft pays the
+  // same). Selling a card pays 85% of that, at once: selling everything
+  // from a Standard pack returns about 260 coins on average, far less than
+  // its 750 price.
   function sellValue(card) {
     const value = rarityInfo[card.rarity].value;
-    if (card.special) return Math.min(value, niceCoins(eventById[card.special].packCost * .24));
+    if (card.special) return Math.min(value, niceCoins(eventById[card.special].tierCost * .24));
     return card.rarity === 'legend' ? Math.max(value, niceCoins(niceCoins(basePrice(card)) * .3)) : value;
   }
   const market = { size: 24, events: 6, refresh: 375, buyNow: 1.1, sale: .85 };

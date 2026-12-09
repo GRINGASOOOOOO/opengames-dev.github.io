@@ -1163,7 +1163,8 @@ async function run(browser, label, touch = false) {
   }), 'the last event in a long rail stays in view');
   await press(page, '[data-action="pack-event-group"][data-value="Legends"]');
   await press(page, '[data-action="pack-event"][data-value="goats"]');
-  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 7,500 coins', 'the GOATs are top tier too');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="1"]').getAttribute('aria-label'), '1 draft for 15,000 coins', 'the GOATs draft costs double');
+  assert.equal(await page.locator('[data-action="open-event"][data-value="10"]').getAttribute('aria-label'), '10 drafts for 150,000 coins');
   // The seventh wave adds six Legends and six Specials events.
   assert.deepEqual(await page.locator('[data-action="pack-event"]').evaluateAll(els => els.map(el => el.dataset.value)), ['fame', 'kings', 'goats', 'ballon', 'treble', 'heroes', 'icons', 'doubles', 'uncrowned', 'lastdance']);
   await press(page, '[data-action="pack-event"][data-value="lastdance"]');

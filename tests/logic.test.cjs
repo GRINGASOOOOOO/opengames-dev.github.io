@@ -622,7 +622,8 @@ test('Football events: special cards, objectives that count during play, and cha
     assert.equal(list.length, 12, event.id);
     assert(list[0].ovr >= 110, `${event.id}'s headline card reaches 110`);
     if (top) assert.equal(list[0].ovr, 120, `${event.id}'s headline card reaches 120`);
-    assert.equal(event.packCost, top ? 7500 : 3750, `${event.id} pack price`);
+    assert.equal(event.packCost, event.id === 'goats' ? 15000 : top ? 7500 : 3750, `${event.id} pack price`);
+    assert.equal(event.tierCost, top ? 7500 : 3750, `${event.id} tier price`);
     assert.equal(event.objectives.length, 3);
     for (const card of list) {
       const base = Football.byId[card.base];
@@ -715,7 +716,8 @@ test('Football events: special cards, objectives that count during play, and cha
   for (const [id, code] of Object.entries(leagueOf)) assert(Football.eventCards[id].every(card => Football.leagueClubs[code].includes(card.club)), id);
   assert.equal(Football.top5.size, Object.values(Football.leagueClubs).flat().length, 'the top 5 are the five leagues, with no club in two');
   assert.deepEqual(fifth.map(id => Football.eventCards[id][0].name), ['Messi', 'Zico', 'Maradona', 'Haaland', 'Best', 'Cristiano Ronaldo', 'Platini', 'Beckenbauer', 'Dembélé']);
-  assert(fourth.every(id => Football.eventById[id].packCost === 7500));
+  assert(fifth.every(id => Football.eventById[id].packCost === 7500));
+  assert.equal(Football.eventById.goats.packCost, 15000, 'the GOATs draft costs double');
   // The fifth wave: play-style events hold players with that style, and club
   // events hold only those clubs' players.
   const hasStyle = (card, id) => Football.stylesOf(card).some(style => style.id === id);
@@ -1166,7 +1168,7 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
     assert(cheapest > sale && sale > 0, `${card.id}: buy ${cheapest}, sell ${sale}`);
     assert(sale <= value, `${card.id}: a sale pays no more than the card's value`);
     assert(Football.buyNowPrice(card) >= dearest && Football.buyNowPrice(card) > price, `${card.id}: buy now never undercuts a listing`);
-    if (card.special) assert(value <= Football.eventById[card.special].packCost * .24, `${card.id}: a duplicate event card pays what it did before packs cost more`);
+    if (card.special) assert(value <= Football.eventById[card.special].tierCost * .24, `${card.id}: a duplicate event card pays what it did before packs cost more`);
   }
   const pricey = id => Football.marketPrice(Football.byId[id]);
   assert(pricey('arg-10s-messi') > pricey('ita-00s-pirlo'), 'a higher rating costs more');

@@ -596,6 +596,13 @@ football players that depend on the team, era, and nation.”
     breakaways from under 1% to 3–8%, so header and breakaway objectives
     come sooner. A live match at 1× takes about
     80 to 100 seconds with stoppage time.
+- **A dearer GOATs draft (user request, 2026-12-09).** Next: “Can u make
+  the goats draft more expensive”. The GOATs draft now costs 15,000 coins
+  (150,000 for ten), double the other 120-rated drafts, through a `rise`
+  on its wave. Its cards' market prices follow the draft, so a GOAT costs
+  45,000 to buy (was 22,500), but a duplicate or a sale still pays what it
+  did (at most 1,800 coins, from `tierCost`), so the dearer draft does not
+  hand back more coins.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the
