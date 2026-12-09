@@ -513,6 +513,34 @@ football players that depend on the team, era, and nation.”
   there. What a card sells for, or pays as a duplicate, is unchanged for
   every card: the best Legends' value still comes from their first price
   (`basePrice`), not the new one.
+- **Event drafts: pool A and pool B (user request, 2026-12-09).** The user
+  asked to “make the event drafts harder to get good cards also, like make
+  the odds a lot harder so that the players have to grind more”, then, while
+  that was being built, proposed the design: “we add pool a and pool b, a
+  pool b player is guaranteed in about 20 drafts while a pool a player is
+  guaranteed in about 50”. The event's eleven draft cards, best first by
+  rating, are now pool A (the three featured players), pool B (the next
+  four), and the rest (the last four). A draft's event card can repeat one
+  the club has (it used to be a missing one while any were left). Pool A
+  comes in 1% of drafts (a third of a percent each), pool B in 4% (1% each),
+  and the rest in 95% (about 24% each). Every 50th draft without a pool A
+  player gives one the club is missing, and every 20th without a pool B
+  player one of those (`draftPools`); each pool keeps its own count, and
+  when both are due the pool A player comes first and the pool B player in
+  the next draft. Low natural chances were chosen so the guarantees do most
+  of the work, as the user described. Simulated (3,000 runs): the first
+  pool B player takes about 14 drafts and the first pool A player about 40
+  (61% of pool A players come from the guarantee); all four of pool B take
+  about 73 drafts, all three of pool A about 139, and the whole event about
+  139, against about 5, 11, and 11 with the earlier rule (a missing card
+  every draft, featured players a third as likely, a guarantee every 10th
+  draft). A save keeps both counts per event as `{ a, b }`; an older save's
+  one count (drafts since a featured player) carries over as pool A's. A
+  draft's other two cards were also made harder again: Rare 80%, Epic 17%,
+  Legend 3% (was 68/27/5). The draft screen shows both counters, the i
+  panel and the event page give the chances, and the event's card list
+  tags each missing card Pool A or Pool B. Objectives still pay a card the
+  club is missing, from any pool.
 - **Card face after the user's examples (user request, 2026-12-07).** The
   user sent four screenshots of cards from another football game and asked
   “can u make the cards look like these”. The layout ideas were taken; the

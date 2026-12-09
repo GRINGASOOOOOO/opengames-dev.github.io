@@ -1360,8 +1360,8 @@ button.fc-missing.is-event:hover { background: var(--miss); filter: brightness(1
   .fc-draft-tab-name { font-size: 11px; letter-spacing: 0; }
   .fc-draft-tab-art { width: 26px; height: 28px; }
   .fc-draft-tab-art .fc-event-icon { width: 17px; height: 17px; }
-  .fc-draft-odds { justify-items: stretch; }
-  .fc-draft-odds p { gap: 6px; font-size: 12px; background: #05060cb0; padding-left: 0; }
+  .fc-draft-odds { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+  .fc-draft-odds p { min-width: 0; gap: 6px; font-size: 12px; background: #05060cb0; padding-left: 0; }
   .fc-draft-odds-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .fc-draft-odds b { min-width: 0; padding-inline: 8px; }
   .fc-draft-pill { padding-inline: 10px; font-size: 11px; }

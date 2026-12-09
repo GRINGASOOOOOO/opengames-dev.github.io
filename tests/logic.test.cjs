@@ -839,44 +839,57 @@ test('Football team packs, event packs, event cards in packs, and opponents for 
     const cards = Football.openPack('legend', { era: '70s', nation: 'NED' }, rng);
     assert(cards.every(card => card.era === '70s' && card.nation === 'NED'));
   }
-  // An event pack: one card of the event (a missing one first) and two Rare or better.
+  // An event pack: one card of the event (never the challenge card; it can
+  // be one you have) and two Rare or better.
   const owned = new Set(Football.eventCards.boot.slice(1, 11).map(card => card.id));
-  for (let i = 0; i < 50; i++) {
+  let repeats = 0;
+  for (let i = 0; i < 200; i++) {
     const cards = Football.openEventPack('boot', rng, owned);
     assert.equal(cards.length, 3);
     const event = cards.filter(card => card.special === 'boot');
     assert.equal(event.length, 1);
-    assert.equal(event[0].id, Football.eventCards.boot[11].id, 'the only missing non-headline card');
+    assert.notEqual(event[0], Football.eventCards.boot[0], 'never the challenge card');
+    repeats += owned.has(event[0].id);
     assert(cards.filter(card => !card.special).every(card => card.rarity !== 'common'));
   }
-  // Drafts: a guaranteed draft gives a featured player (the three best after
-  // the challenge card) you are missing, and draws as usual once all three are yours.
-  assert.equal(Football.draftPity, 10);
-  // In an ordinary draft each featured player is a third as likely as each
-  // of the other eight cards: 1 in 9 drafts gives one, not 3 in 11.
-  assert.equal(Football.draftStarWeight, 1 / 3);
-  {
-    const stars = new Set(Football.eventFeatured('boot').map(card => card.id)), draftRng = seeded(41);
-    let hits = 0;
-    for (let i = 0; i < 6000; i++) hits += stars.has(Football.openEventPack('boot', draftRng, new Set()).find(card => card.special === 'boot').id);
-    assert(Math.abs(hits / 6000 - 1 / 9) < .02, `featured share ${hits / 6000}`);
-  }
+  assert(repeats > 150, `with ten of eleven owned, most drafts repeat one (${repeats} of 200)`);
+  // Drafts: pool A is the three best after the challenge card (the featured
+  // players), pool B the next four, and the last four are the rest. Pool A
+  // comes in 1% of drafts and pool B in 4%; the game guarantees one you are
+  // missing after 50 and 20 drafts without one.
+  assert.deepEqual(Object.fromEntries(Object.entries(Football.draftPools).map(([pool, info]) => [pool, [info.size, info.chance, info.pity]])), { a: [3, .01, 50], b: [4, .04, 20] });
   for (const event of Football.events.filter(event => !event.super)) {
-    const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1);
+    const featured = Football.eventFeatured(event.id), rest = Football.eventCards[event.id].slice(1), odds = Football.draftOdds(event.id);
     assert.equal(featured.length, 3, event.id);
     assert(!featured.includes(Football.eventCards[event.id][0]), `${event.id}: the challenge card is never featured`);
     assert(rest.every(card => featured.includes(card) || card.ovr <= featured[2].ovr), `${event.id}: featured are the best`);
+    assert.deepEqual(Football.eventPool(event.id, 'a'), featured, `${event.id}: pool A is the featured players`);
+    assert.deepEqual(odds.map(item => item.pool), ['a', 'a', 'a', 'b', 'b', 'b', 'b', null, null, null, null], event.id);
+    assert(odds.every((item, i) => !i || item.card.ovr <= odds[i - 1].card.ovr), `${event.id}: best first`);
+    assert(Math.abs(odds.reduce((sum, item) => sum + item.chance, 0) - 1) < 1e-9, event.id);
+    assert(odds.every(item => Football.poolOf(item.card) === item.pool), `${event.id}: poolOf agrees`);
   }
-  const stars = Football.eventFeatured('boot');
-  const have = new Set([stars[0].id, stars[1].id]);
-  for (let i = 0; i < 20; i++) {
-    const pick = Football.openEventPack('boot', rng, have, { featured: true }).find(card => card.special === 'boot');
-    assert.equal(pick.id, stars[2].id, 'the missing featured player');
+  assert.equal(Football.poolOf(Football.eventCards.boot[0]), null, 'the challenge card is in no pool');
+  assert.equal(Football.poolOf(Football.byId['arg-10s-messi']), null, 'nor is a regular card');
+  {
+    const draftRng = seeded(41), seen = { a: 0, b: 0, null: 0 }, runs = 20000;
+    for (let i = 0; i < runs; i++) seen[Football.poolOf(Football.openEventPack('boot', draftRng, new Set()).find(card => card.special === 'boot'))]++;
+    assert(Math.abs(seen.a / runs - .01) < .004, `pool A share ${seen.a / runs}`);
+    assert(Math.abs(seen.b / runs - .04) < .008, `pool B share ${seen.b / runs}`);
   }
-  const allStars = new Set(stars.map(card => card.id));
-  for (let i = 0; i < 20; i++) {
-    const pick = Football.openEventPack('boot', rng, allStars, { featured: true }).find(card => card.special === 'boot');
-    assert(!allStars.has(pick.id), 'with every featured player owned, a missing card instead');
+  // A guaranteed draft gives a missing player from its pool; with none
+  // missing there it draws as usual.
+  for (const pool of ['a', 'b']) {
+    const list = Football.eventPool('boot', pool), have = new Set(list.slice(1).map(card => card.id));
+    for (let i = 0; i < 20; i++) {
+      const pick = Football.openEventPack('boot', rng, have, { pool }).find(card => card.special === 'boot');
+      assert.equal(pick.id, list[0].id, `the missing pool ${pool} player`);
+    }
+    const all = new Set(list.map(card => card.id));
+    for (let i = 0; i < 20; i++) {
+      const pick = Football.openEventPack('boot', rng, all, { pool }).find(card => card.special === 'boot');
+      assert(pick && pick !== Football.eventCards.boot[0], `with all of pool ${pool} owned, it draws as usual`);
+    }
   }
   // Clubs rated above 90 meet sides that use event cards.
   const offers = Football.offers(100, 'normal', rng);
@@ -1090,7 +1103,7 @@ test('Football market: listings, prices, search, direct sales, and no coins to b
   assert.deepEqual(Football.packs.premium.odds, { common: 25, rare: 48, epic: 23, legend: 4 });
   assert.deepEqual(Football.packs.legend.odds, { common: 0, rare: 55, epic: 37, legend: 8 });
   assert.deepEqual(Object.values(Football.packs).map(pack => pack.eventChance), [.01, .05, .12]);
-  assert.deepEqual(Football.eventPack.odds, { rare: 68, epic: 27, legend: 5 });
+  assert.deepEqual(Football.eventPack.odds, { rare: 80, epic: 17, legend: 3 });
   // Pack prices: two and a half times the first ones.
   assert.deepEqual(Object.values(Football.packs).map(pack => pack.cost), [750, 2000, 5000]);
   assert.equal(Football.eventPack.cost, 3750);

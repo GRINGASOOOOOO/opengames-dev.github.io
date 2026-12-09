@@ -1311,6 +1311,37 @@ pace feels over a long run of real play.
 
 Not verified: Safari, Firefox, or a real phone or iPad.
 
+### Football Cards: event drafts with pool A and pool B (2026-12-09)
+
+- `node --test tests/logic.test.cjs` passed (37 tests). Rewritten: the
+  draft checks. New: the pools' sizes, chances, and guarantees; every
+  regular event's eleven draft cards in pools A, B, and the rest, best
+  first, with chances adding to one; 20,000 drafts giving pool A in about
+  1% and pool B in about 4%; a draft repeating cards the club has; and a
+  guaranteed draft giving the missing player from its pool, or drawing as
+  usual once that pool is complete.
+- `tests/browser.cjs` passed in Chromium. New: an old save's single count
+  showing as pool A's (41 drafts) with pool B at 20; with both due, Next
+  draft and After pool A, then a pool A player, then a pool B player in
+  the next draft, each count starting again; a first-wave draft that may
+  repeat a card (its coins counted with any duplicate refund, also for the
+  Galactic draft); and the i panel's text. It ran before the counter-row
+  CSS fix below, which only applies to boards narrower than 420 pixels;
+  `SKIP_FIREFOX=1 tests/focus-browser.cjs` passed again after it, and
+  `tests/input-browser.cjs` passed.
+- The hosted checks passed after a rebuild.
+- Chromium screenshots at 390×844, 320×568, and 1180×820 of the draft
+  screen (with pool A 13 drafts away and pool B due), its i panel, and the
+  event's card list with Pool A and Pool B tags. Fixed from them: at 320
+  wide the counter rows ran past the board and cut off their counts (the
+  grid column took the rows' full unwrapped width); the column is now
+  capped, so the label shortens to “player…” and the count shows. No
+  sideways scroll and no console errors at any size.
+- Draft pace: a scratch simulation (3,000 runs); see `docs/DECISIONS.md`.
+
+Not verified: Safari, Firefox, or a real phone or iPad; how the pools
+feel over a long run of real drafting.
+
 ## Device checks still needed
 
 Touch and mobile layouts were tested through desktop browser emulation, not

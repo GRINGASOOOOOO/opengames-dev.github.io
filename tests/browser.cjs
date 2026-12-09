@@ -881,10 +881,16 @@ async function run(browser, label, touch = false) {
   // An earlier pack may have dropped a Golden Boot card, so count the new one.
   const bootBefore = (await club()).owned.filter(id => id.startsWith('ev-boot-')).length, bootCoins = (await club()).coins;
   await press(page, '[data-action="event-pack"]');
-  cupClub = await club();
-  assert.equal(cupClub.coins, bootCoins - 3750, 'a first-wave event draft costs 3,750');
-  assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + 1);
   assert.equal(await page.locator('.fc-flip').count(), 3, 'an event card and two others');
+  // The event card can repeat one the club has; a duplicate pays coins back.
+  await press(page, '[data-action="reveal-all"]');
+  const bootDraft = await page.locator('.fc-flip').evaluateAll(els => els.map(el => [el.dataset.value, el.getAttribute('aria-label')]));
+  const bootRefund = bootDraft.reduce((sum, [, label]) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
+  const bootGain = bootDraft.filter(([id, label]) => id.startsWith('ev-boot-') && !/duplicate/.test(label)).length;
+  assert.equal(bootDraft.filter(([id]) => id.startsWith('ev-boot-')).length, 1, 'one Golden Boot card');
+  cupClub = await club();
+  assert.equal(cupClub.coins, bootCoins - 3750 + bootRefund, 'a first-wave event draft costs 3,750');
+  assert.equal(cupClub.owned.filter(id => id.startsWith('ev-boot-')).length, bootBefore + bootGain);
   await clearRewards();
   assert.equal(await page.locator('[data-action="event-pack"]').count(), 1, 'an event pack returns to the event');
   await edit("save.events.boot.p = [24, 2, 2];");
@@ -922,7 +928,7 @@ async function run(browser, label, touch = false) {
   await press(page, '#overlay-action');
   await clearRewards();
   await press(page, '[data-action="tab"][data-value="album"]');
-  assert.equal(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), `Golden Boot event cards: ${bootBefore + 2} of 12`, 'the pack card and the headline');
+  assert.equal(await page.locator('[data-key="cell-EV-boot"]').getAttribute('aria-label'), `Golden Boot event cards: ${bootBefore + bootGain + 1} of 12`, 'any new draft card and the headline');
   await press(page, '[data-key="cell-EV-boot"]');
   await press(page, `[data-key="card-${headline}"]`);
   assert.equal(await page.locator('[data-action="dissolve"]').count(), 0, 'event cards cannot be dissolved');
@@ -1013,25 +1019,43 @@ async function run(browser, label, touch = false) {
   assert.match(await page.locator('.fc-opening-title').textContent(), /^Kings of the Era draft$/);
   await press(page, '[data-action="opening-done"]');
   assert.equal(await page.locator('[data-action="open-event"]').count(), 2, 'back to the event drafts: one draft or ten');
-  // Every tenth draft without a featured player gives one you are missing.
+  // Pool A (the featured players) is guaranteed every 50th draft without
+  // one, pool B (the next four) every 20th. An old save's one count, the
+  // drafts since a featured player, carries over as pool A's.
+  const draftRows = () => page.locator('.fc-draft-odds b').allTextContents();
+  const toKings = async () => {
+    await page.reload();
+    await page.clock.runFor(40);
+    await enter();
+    await press(page, '[data-action="tab"][data-value="packs"]');
+    await press(page, '[data-action="pack-source"][data-value="event"]');
+    await press(page, '[data-action="pack-event"][data-value="kings"]');
+  };
   await edit(`save.drafts = { kings: 9 }; save.coins = 100000;`);
-  await page.reload();
-  await page.clock.runFor(40);
-  await enter();
-  await press(page, '[data-action="tab"][data-value="packs"]');
-  await press(page, '[data-action="pack-source"][data-value="event"]');
-  await press(page, '[data-action="pack-event"][data-value="kings"]');
-  assert.equal(await page.locator('.fc-draft-odds b').first().textContent(), 'Next draft');
+  await toKings();
+  assert.deepEqual(await draftRows(), ['41 drafts', '20 drafts']);
+  assert.deepEqual(await page.locator('.fc-draft-pill').allTextContents(), ['Pool A', 'Pool B']);
+  // With both due, pool A comes first and pool B in the next draft.
+  await edit(`const pools = new Set([...L.eventPool('kings', 'a'), ...L.eventPool('kings', 'b')].map(card => card.id));
+    save.owned = save.owned.filter(id => !pools.has(id)); save.drafts = { kings: { a: 49, b: 19 } };`);
+  await toKings();
+  assert.deepEqual(await draftRows(), ['Next draft', 'After pool A']);
   const kingsCost = await page.evaluate(() => FootballLogic.eventById.kings.packCost);
+  const kingsB = await page.evaluate(() => FootballLogic.eventPool('kings', 'b').map(card => card.id));
   await press(page, '[data-action="open-event"][data-value="1"]');
   await press(page, '[data-action="reveal-all"]');
   const guaranteed = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
-  assert.equal(guaranteed.filter(id => kingsStars.includes(id)).length, 1, 'the tenth draft gives a featured player');
-  const { drafts: kingsDrafts, owned: clubOwned } = await club();
-  assert.equal(kingsDrafts.kings, undefined, 'and the count starts again');
+  assert.equal(guaranteed.filter(id => kingsStars.includes(id)).length, 1, 'the 50th draft gives a pool A player');
+  assert.deepEqual((await club()).drafts.kings, { b: 19 }, 'pool A starts again; pool B is still due');
   await press(page, '[data-action="opening-done"]');
-  const allStars = kingsStars.every(id => clubOwned.includes(id));
-  assert.equal(await page.locator('.fc-draft-odds b').first().textContent(), allStars ? 'All 3 yours' : '10 drafts');
+  assert.deepEqual(await draftRows(), ['50 drafts', 'Next draft']);
+  await press(page, '[data-action="open-event"][data-value="1"]');
+  await press(page, '[data-action="reveal-all"]');
+  const guaranteedB = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
+  assert.equal(guaranteedB.filter(id => kingsB.includes(id)).length, 1, 'then the 20th draft gives a pool B player');
+  assert.deepEqual((await club()).drafts.kings, { a: 1 }, 'pool B starts again');
+  await press(page, '[data-action="opening-done"]');
+  assert.deepEqual(await draftRows(), ['49 drafts', '20 drafts']);
   // Ten drafts: ten times the price, thirty cards, ten of the event's.
   const tenBefore = (await club()).coins;
   await press(page, '[data-action="open-event"][data-value="10"]');
@@ -1048,6 +1072,7 @@ async function run(browser, label, touch = false) {
   // The i button shows what a draft holds; More goes to the event's cards.
   await press(page, '[data-action="draft-info"]');
   assert.equal(await page.locator('#fc-draft-info').isVisible(), true);
+  assert.match(await page.locator('#fc-draft-info').textContent(), /can be one you already have\. Pool A \(the three best\) comes in 1% of drafts, and every 50th draft without one gives you one you are missing\. Pool B \(the next four\) comes in 4%, and every 20th draft without one gives you one\. Most drafts give one of the other four\./);
   assert.equal(await page.locator('[data-action="draft-info"]').getAttribute('aria-expanded'), 'true');
   await press(page, '[data-action="draft-more"]');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'fc-draft-cards');
@@ -1119,7 +1144,9 @@ async function run(browser, label, touch = false) {
   await press(page, '[data-action="reveal-all"]');
   const topOpened = await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.dataset.value));
   assert.equal(topOpened.filter(id => id.startsWith('ev-brasileirao-')).length, 1);
-  assert.equal((await club()).coins, coinsBefore - 7500);
+  const topRefund = (await page.locator('.fc-flip').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))))
+    .reduce((sum, label) => sum + Number(label.match(/duplicate, \+(\d+) coins/)?.[1] || 0), 0);
+  assert.equal((await club()).coins, coinsBefore - 7500 + topRefund, 'a Galactic draft costs 7,500');
   assert.equal(await page.locator('.fc-flip.rarity-galactic .fc-card-stars').count() >= 1, true, 'a Galactic card shows its stars');
   assert.match(await page.locator('.fc-flip.rarity-galactic .fc-card-ribbon').first().textContent(), /^Brasileirão Heroes$/, 'a long event name has a short ribbon');
   await press(page, '[data-action="opening-done"]');
@@ -1268,7 +1295,7 @@ async function run(browser, label, touch = false) {
   assert.equal(await page.locator('.fc-account').count(), 6);
   assert.equal(await page.locator('[data-action="account-new"]').isDisabled(), true);
   await press(page, '[data-action="account-play"][data-value="main"]');
-  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 116, with their icons), Super event rounds on Hard with Cosmic prizes, event cards, team packs, event drafts (featured players, the tenth-draft guarantee, ten drafts), named squads, accounts on the main screen (new, switch, rename, delete, host merge), pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
+  console.log(`${label}: Football Cards packs, keyboard reveal, squad, squad picker search and filters, album, match pause/replay/skip, difficulty change, saving, reset, save upgrades and refunds, career evolution (regular cards two above their listing), Lab crafting/dissolving, match XP, remote restore, cups with group tables and penalties, special events (all 116, with their icons), Super event rounds on Hard with Cosmic prizes, event cards, team packs, event drafts (featured players, pool A and pool B guarantees, repeats, ten drafts), named squads, accounts on the main screen (new, switch, rename, delete, host merge), pack odds, the featured event and group jumps, the club page (achievements, badge editor, name, results, level-ups), the transfer market (buy, position filters, search, direct sales), play styles, and match statistics and ratings passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

@@ -108,14 +108,14 @@ const FootballLogic = (() => {
   // and 1,500 for an event draft), so a pack takes a few wins to pay for.
   // The odds were made harder too: first they were Standard 50/35/13/2 with
   // a 3% event card chance, Premium 12/46/34/8 with 10%, Legend 0/40/45/15
-  // with 25%, and a draft's other two cards 55/35/10.
+  // with 25%, and a draft's other two cards 55/35/10 (then 68/27/5).
   const packs = {
     standard: { name: 'Standard', cost: 750, size: 5, odds: { common: 62, rare: 28, epic: 9, legend: 1 }, eventChance: .01 },
     premium: { name: 'Premium', cost: 2000, size: 5, odds: { common: 25, rare: 48, epic: 23, legend: 4 }, guarantee: 'epic', eventChance: .05 },
     legend: { name: 'Legend', cost: 5000, size: 3, odds: { common: 0, rare: 55, epic: 37, legend: 8 }, guarantee: 'legend', eventChance: .12 }
   };
   // An event pack holds one card of its event and two Rare or better cards.
-  const eventPack = { name: 'Event', cost: 3750, size: 3, odds: { rare: 68, epic: 27, legend: 5 } };
+  const eventPack = { name: 'Event', cost: 3750, size: 3, odds: { rare: 80, epic: 17, legend: 3 } };
   function canOpen(tier, filter) {
     const available = pool(filter), pack = packs[tier];
     if (!pack || !available.length) return false;
@@ -153,22 +153,35 @@ const FootballLogic = (() => {
     }
     return drawn.sort((a, b) => a.ovr - b.ovr || rank[a.rarity] - rank[b.rarity]);
   }
-  // One event card (a missing one if any, never the headline) and two others.
-  // An event pack is a draft. Its event card is one you are missing if any
-  // are left (never the challenge card). A draft with featured set gives
-  // one of the event's featured players (its three best after the challenge
-  // card) you are missing; once you have all three it draws as usual.
-  // The game sets it on every tenth draft without a featured player. In any
-  // other draft a featured player is a third as likely as each of the event's
-  // other cards (it was as likely before the odds were made harder).
-  const draftPity = 10, draftStarWeight = 1 / 3;
-  const eventFeatured = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name)).slice(0, 3);
-  function openEventPack(id, rng = Math.random, owned = null, { featured = false } = {}) {
+  // An event pack is a draft: one card of the event (never the challenge
+  // card) and two others. The event's eleven draft cards are in three
+  // groups, best first by rating: pool A (the three featured players), pool B
+  // (the next four), and the rest (the last four). A draft's event card can
+  // be one you have. Pool A comes in 1% of drafts and pool B in 4%, so most
+  // drafts give one of the rest; every 50th draft without a pool A player
+  // gives one you are missing, and every 20th without a pool B player one of
+  // those. Before the pools, a draft always gave a card you were missing
+  // while any were left, and a featured player was guaranteed every 10th.
+  const draftPools = { a: { name: 'Pool A', size: 3, chance: .01, pity: 50 }, b: { name: 'Pool B', size: 4, chance: .04, pity: 20 } };
+  const draftOrder = id => eventCards[id].slice(1).sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name));
+  const eventPool = (id, pool) => pool === 'a' ? draftOrder(id).slice(0, 3) : pool === 'b' ? draftOrder(id).slice(3, 7) : draftOrder(id).slice(7);
+  const eventFeatured = id => eventPool(id, 'a');
+  const poolOf = card => card.special && !eventById[card.special].super ? (eventPool(card.special, 'a').includes(card) ? 'a' : eventPool(card.special, 'b').includes(card) ? 'b' : null) : null;
+  // Each of an event's eleven draft cards with its pool and its chance in one
+  // draft, best first.
+  function draftOdds(id) {
+    const rest = 1 - draftPools.a.chance - draftPools.b.chance;
+    return draftOrder(id).map((card, i) => {
+      const pool = i < 3 ? 'a' : i < 7 ? 'b' : null;
+      return { card, pool, chance: pool ? draftPools[pool].chance / draftPools[pool].size : rest / 4 };
+    });
+  }
+  // With `pool` ('a' or 'b') the event card is one from that pool you are
+  // missing; with none missing there it draws as usual.
+  function openEventPack(id, rng = Math.random, owned = null, { pool = null } = {}) {
     if (eventById[id].super) return []; // Super cards come only from rounds
-    const list = eventCards[id].slice(1), missing = owned ? list.filter(card => !owned.has(card.id)) : list;
-    const stars = eventFeatured(id), top = featured ? stars.filter(card => !owned || !owned.has(card.id)) : [];
-    const from = top.length ? top : missing.length ? missing : list;
-    const drawn = [top.length ? from[Math.floor(rng() * from.length)] : weighted(from.map(card => [card, stars.includes(card) ? draftStarWeight : 1]), rng)];
+    const top = pool ? eventPool(id, pool).filter(card => !owned || !owned.has(card.id)) : [];
+    const drawn = [top.length ? top[Math.floor(rng() * top.length)] : weighted(draftOdds(id).map(item => [item.card, item.chance]), rng)];
     const groups = {};
     for (const card of cards) if (eventPack.odds[card.rarity]) (groups[card.rarity] ||= []).push(card);
     while (drawn.length < eventPack.size) {
@@ -1787,9 +1800,9 @@ const FootballLogic = (() => {
   }
 
   return {
-    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftStarWeight, formations, maxOvr, teams, teamCounts, fits,
+    data, eras, featured, nations, regions, positions, rarities, rarityInfo, cards, byId, packs, eventPack, draftPools, draftOdds, eventPool, poolOf, formations, maxOvr, teams, teamCounts, fits,
     statNames, difficultyBoost, setBonus, setKeys, essence, matchEssence, playStyles, playStyleById, stylesOf, styleOf, matchStats, playerRatings,
-    eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, draftPity, fit, fitMultiplier,
+    eraLabel, regionName, regionOf, person, kitOf, rarityOf, regularLift, setKey, setCards, pool, canOpen, openPack, openEventPack, eventFeatured, fit, fitMultiplier,
     chemistry, rate, bestXI, opponent, offers, matchReward, createMatch, playMinute, simulate, starterXI, seeded,
     careerOf, evolutionOf, matchXP, eraYear,
     penaltyKick, penaltyGuess: guess, createShootout, nextKick, takeKick, autoShootout,

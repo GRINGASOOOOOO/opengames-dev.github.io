@@ -604,9 +604,18 @@
     const joined = raw.v >= 8 ? [...new Set(Array.isArray(raw.joined) ? raw.joined : [])].filter(open).slice(0, L.eventSlots)
       : Object.keys(events).filter(id => open(id) && share(id) > 0).sort((a, b) => share(b) - share(a)).slice(0, L.eventSlots);
     const trophies = Object.fromEntries(L.cupIds.map(id => [id, count(raw.trophies?.[id])]).filter(([, n]) => n > 0));
-    // Drafts since each event last gave a featured player (added with event
-    // drafts; older saves start at zero).
-    const drafts = Object.fromEntries(L.events.map(event => [event.id, Math.min(L.draftPity - 1, count(raw.drafts?.[event.id]))]).filter(([, n]) => n > 0));
+    // Drafts since each event last gave a pool A and a pool B player, as
+    // { a, b } (added with event drafts; older saves start at zero). Before
+    // the pools a save kept one number, the drafts since a featured (pool A)
+    // player, which carries over as `a`.
+    const drafts = Object.fromEntries(L.events.map(event => {
+      const old = raw.drafts?.[event.id], counts = {};
+      for (const pool of ['a', 'b']) {
+        const n = Math.min(L.draftPools[pool].pity - 1, count(typeof old === 'number' ? (pool === 'a' ? old : 0) : old?.[pool]));
+        if (n > 0) counts[pool] = n;
+      }
+      return [event.id, counts];
+    }).filter(([, counts]) => Object.keys(counts).length));
     // Version 6 added the transfer market and club stats for each card
     // (games, goals, assists). Listings that do not check out are drawn again.
     // Early version 6 saves also kept a transfer list for bids; selling is
@@ -1263,12 +1272,12 @@
     return `${hero}${slotsHTML()}${feature}${jump}${sections}`;
   }
   // The Packs tab's event drafts: a rail of the group's events, the chosen
-  // event's title, its three featured players, the guarantee counters, and
+  // event's title, its three pool A players, the pool A and B counters, and
   // one or ten drafts. The cards it can give are listed below.
   let draftInfo = false;
   function eventPacksView() {
     const id = packEvent, event = L.eventById[id], list = L.eventCards[id], cost = event.packCost, head = list[0];
-    const hot = featuredEvent()?.id, have = eventHave(id), missing = list.slice(1).filter(card => !owned.has(card.id)).length;
+    const hot = featuredEvent()?.id, have = eventHave(id);
     const groups = draftGroups.map(group => chip('pack-event-group', group, esc(group), event.group === group, `${group} events`)).join('');
     const rail = L.events.filter(item => item.group === event.group).map(item => {
       const got = eventHave(item.id), total = L.eventCards[item.id].length, tag = item.id === hot ? 'Hot' : got === total ? 'Complete' : `${got}/${total}`;
@@ -1277,18 +1286,17 @@
     }).join('');
     const stars = L.eventFeatured(id).map((card, i) => {
       const got = owned.has(card.id);
-      return `<button type="button" class="fc-draft-star rarity-${card.rarity}${got ? ' is-owned' : ''}" style="--k:${i}" data-action="card" data-value="${card.id}" data-key="star-${card.id}" aria-label="Featured: ${esc(cardLabel(card))}${got ? ', collected' : ', not collected yet'}">
+      return `<button type="button" class="fc-draft-star rarity-${card.rarity}${got ? ' is-owned' : ''}" style="--k:${i}" data-action="card" data-value="${card.id}" data-key="star-${card.id}" aria-label="Pool A: ${esc(cardLabel(card))}${got ? ', collected' : ', not collected yet'}">
         <span class="fc-draft-star-glow" aria-hidden="true"></span><span class="fc-draft-star-kit" aria-hidden="true">${playerFigure(card)}</span>
         <span class="fc-draft-star-name${card.name.length > 14 ? ' is-longer' : card.name.length > 10 ? ' is-long' : ''}" aria-hidden="true">${esc(card.name)}</span>
         <span class="fc-draft-star-ovr" aria-hidden="true"><small>Overall</small><b>${card.ovr}</b><em>${card.pos}</em></span>
         <span class="fc-draft-star-card" aria-hidden="true">${cardFace(card)}</span>${got ? '<span class="fc-draft-star-have" aria-hidden="true">✓ Yours</span>' : ''}</button>`;
     }).join('');
-    const starsLeft = L.eventFeatured(id).filter(card => !owned.has(card.id)).length, left = draftsLeft(id);
-    const guarantee = starsLeft ? (left <= 1 ? 'Next draft' : `${left} drafts`) : 'All 3 yours';
-    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card (one you are missing, while any are left) and two Rare or better. A featured player is a third as likely as each of the event's other cards, and every tenth draft without one gives you one you are missing. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
+    const guarantee = pool => { const left = draftsLeft(id, pool); return !poolMissing(id, pool) ? `All ${L.draftPools[pool].size} yours` : draftDue(id) === pool ? 'Next draft' : left <= 1 ? 'After pool A' : `${left} drafts`; };
+    const info = draftInfo ? `<div id="fc-draft-info" class="fc-draft-info"><p>Each draft holds ${L.eventPack.size} cards: one ${esc(event.name)} card and two Rare or better. The event card can be one you already have. ${poolsText}. Most drafts give one of the other four. ${esc(head.name)} ${head.ovr} comes only from the event's challenge. Duplicates turn into coins and essence.</p>${oddsBar(L.eventPack.odds, 'Other two cards')}</div>` : '';
     const cards = list.map(card => owned.has(card.id)
       ? `<button type="button" class="fc-card-button" data-action="card" data-value="${card.id}" data-key="card-${card.id}" aria-label="${esc(cardLabel(card))}">${cardFace(card)}</button>`
-      : missingEventCard(card, id, card === head ? 'Challenge' : 'Draft')).join('');
+      : missingEventCard(card, id, card === head ? 'Challenge' : L.draftPools[L.poolOf(card)]?.name || 'Draft')).join('');
     const short = save.coins < cost ? `${(cost - save.coins).toLocaleString('en')} more coins needed for a draft` : save.coins < cost * 10 ? `${(cost * 10 - save.coins).toLocaleString('en')} more coins needed for ten` : 'Ten drafts are revealed together, best last';
     return `<div class="fc-filter"><span class="fc-filter-label" id="fc-event-group-label">Group</span><div class="fc-chips" role="group" aria-labelledby="fc-event-group-label">${groups}</div></div>
       <section class="fc-draft special-${id}${takeArrival()}" style="${eventStyle(id)}" aria-labelledby="fc-draft-title">
@@ -1302,8 +1310,8 @@
           ${info}
           <div class="fc-draft-stars">${stars}</div>
           <div class="fc-draft-odds">
-            <p><span class="fc-draft-pill is-star">Featured</span><span class="fc-draft-odds-text">player guaranteed in</span><b>${guarantee}</b></p>
-            <p><span class="fc-draft-pill is-event">Event card</span><span class="fc-draft-odds-text">in every draft · new left</span><b>${missing || 'None'}</b></p></div>
+            <p><span class="fc-draft-pill is-star">Pool A</span><span class="fc-draft-odds-text">player guaranteed in</span><b>${guarantee('a')}</b></p>
+            <p><span class="fc-draft-pill is-event">Pool B</span><span class="fc-draft-odds-text">player guaranteed in</span><b>${guarantee('b')}</b></p></div>
           <div class="fc-draft-buy">
             <button type="button" class="fc-draft-go" data-action="open-event" data-value="1" data-key="open-event" ${save.coins >= cost ? '' : 'disabled'} aria-label="1 draft for ${cost.toLocaleString('en')} coins"><b>1 draft</b><span>${coinIcon}${cost.toLocaleString('en')}</span></button>
             <button type="button" class="fc-draft-go" data-action="open-event" data-value="10" data-key="open-event-10" ${save.coins >= cost * 10 ? '' : 'disabled'} aria-label="10 drafts for ${(cost * 10).toLocaleString('en')} coins"><b>10 drafts</b><span>${coinIcon}${(cost * 10).toLocaleString('en')}</span></button></div>
@@ -1405,7 +1413,7 @@
         <div class="fc-challenge-side"><p class="fc-event-label">Challenge</p>${twistHTML(id)}${challenge}</div></section>
       <div class="fc-event-actions">
         <button type="button" class="fc-event-pack-go" data-action="event-pack" data-value="${id}" data-key="event-pack" ${save.coins >= event.packCost ? '' : 'disabled'}>Draft · ${coinIcon}${event.packCost.toLocaleString('en')}</button>
-        <p class="fc-note">A draft holds one ${esc(event.name)} card${left ? ` you are missing (${left} left, not counting ${esc(head.name)})` : ' (you have every one it can give, so it will be a duplicate)'} and two Rare or better cards. Its featured players are a third as likely as the others, and every tenth draft without one of them gives you one. Event cards can also turn up in Premium and Legend packs.</p></div>
+        <p class="fc-note">A draft holds one ${esc(event.name)} card and two Rare or better cards. ${left ? `You are missing ${left} of its cards (not counting ${esc(head.name)}), but a draft can repeat one you have.` : 'You have every card it can give, so it will be a duplicate.'} ${poolsText}. Event cards can also turn up in Premium and Legend packs.</p></div>
       <p class="fc-event-label">${esc(event.name)} cards · ${have} / ${list.length}</p>
       <div class="fc-card-grid">${cards}</div>
     </div>`;
@@ -1849,19 +1857,29 @@
     const next = L.cupNext(save.cup);
     ui.announce(`${info.name} entered. Group A: you, ${[1, 2, 3].map(i => save.cup.teams[i].name).join(', ')}. First match: ${save.cup.teams[next.rival].name}.`);
   }
-  // An event draft: one card of the event (a missing one if any) and two
-  // others. Every tenth draft without a featured player gives one. Ten
+  // An event draft: one card of the event (it can be one you have) and two
+  // others. Pool A (the three best) comes in 1% of drafts and pool B (the
+  // next four) in 4%; every 50th draft without a pool A player gives one you
+  // are missing, and every 20th without a pool B player one of those. Ten
   // drafts cost ten times one and are revealed together, best last.
-  const draftsLeft = id => L.draftPity - (save.drafts[id] || 0);
+  const draftsLeft = (id, pool) => L.draftPools[pool].pity - (save.drafts[id]?.[pool] || 0);
+  const poolMissing = (id, pool) => L.eventPool(id, pool).filter(card => !owned.has(card.id)).length;
+  // The pool the next draft guarantees, if any: A first when both are due.
+  const draftDue = id => ['a', 'b'].find(pool => draftsLeft(id, pool) <= 1 && poolMissing(id, pool)) || null;
+  const poolsText = `Pool A (the three best) comes in ${L.draftPools.a.chance * 100}% of drafts, and every ${L.draftPools.a.pity}th draft without one gives you one you are missing. Pool B (the next four) comes in ${L.draftPools.b.chance * 100}%, and every ${L.draftPools.b.pity}th draft without one gives you one`;
   function buyEventPack(id, back = null, n = 1) {
     const event = L.eventById[id];
     if (!event || ![1, 10].includes(n) || save.coins < event.packCost * n) return;
     save.coins -= event.packCost * n;
-    const stars = new Set(L.eventFeatured(id).map(card => card.id)), results = [];
+    const results = [];
     for (let i = 0; i < n; i++) {
-      const drawn = L.openEventPack(id, Math.random, owned, { featured: draftsLeft(id) <= 1 });
-      save.drafts[id] = drawn.some(card => stars.has(card.id)) ? 0 : Math.min(L.draftPity - 1, (save.drafts[id] || 0) + 1);
-      if (!save.drafts[id]) delete save.drafts[id];
+      const drawn = L.openEventPack(id, Math.random, owned, { pool: draftDue(id) });
+      const got = L.poolOf(drawn.find(card => card.special === id)), counts = save.drafts[id] || {};
+      for (const pool of ['a', 'b']) {
+        counts[pool] = got === pool ? 0 : Math.min(L.draftPools[pool].pity - 1, (counts[pool] || 0) + 1);
+        if (!counts[pool]) delete counts[pool];
+      }
+      if (Object.keys(counts).length) save.drafts[id] = counts; else delete save.drafts[id];
       results.push(...drawn.map(claim));
       save.packs++;
     }
@@ -1901,7 +1919,7 @@
     'Every event has a twist: read the start and the goal before you kick off.',
     'Evolve players in the Lab: Santos Neymar can become Barcelona Neymar.',
     'Super events pay Cosmic cards rated up to 130.',
-    'Every tenth event draft without a featured player gives you one.',
+    `Event drafts guarantee a pool B player every ${L.draftPools.b.pity} drafts and a pool A player every ${L.draftPools.a.pity}.`,
     'Claim achievements in Club for extra coins.',
     'Duplicates turn into essence for crafting missing cards.',
     'Hard matches pay more coins, and some objectives need them.',
