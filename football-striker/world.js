@@ -490,19 +490,39 @@ const StrikerWorld = (() => {
       const t = ground[y * MW + x], px = x * T, py = y * T;
       const base = t === GR || t === PITCH || t === TRACK ? grass : GROUND_COLOR[t];
       g.fillStyle = base; g.fillRect(px, py, T, T);
-      if (t === GR || t === PITCH || t === TRACK) for (let i = 0; i < 3; i++) { g.fillStyle = rng() < .5 ? darker(grass, .9) : darker(grass, .96); g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 2, 1); }
-      else if (t === WALK) { g.fillStyle = '#bdb5a3'; g.fillRect(px, py + 15, T, 1); g.fillRect(px + 15, py, 1, T); }
+      if (t === GR || t === PITCH || t === TRACK) {
+        // Tufts, light blades and the odd daisy.
+        for (let i = 0; i < 5; i++) { g.fillStyle = rng() < .5 ? darker(grass, .88) : darker(grass, .95); g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 2, 1); }
+        for (let i = 0; i < 2; i++) { g.fillStyle = '#ffffff16'; g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 14), 1, 2); }
+        if (t === GR && rng() < .03) { const fx = px + 2 + Math.floor(rng() * 11), fy = py + 2 + Math.floor(rng() * 11); g.fillStyle = rng() < .5 ? '#f4f2e8' : '#f2c94c'; g.fillRect(fx, fy, 1, 1); g.fillRect(fx + 2, fy + 1, 1, 1); g.fillRect(fx + 1, fy + 3, 1, 1); }
+      } else if (t === WALK) {
+        // Paving slabs, each a touch different, with joints.
+        for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) { g.fillStyle = darker('#d6cfbf', .93 + rng() * .07); g.fillRect(px + sx * 8, py + sy * 8, 8, 8); }
+        g.fillStyle = '#b9b19f'; g.fillRect(px, py + 15, T, 1); g.fillRect(px + 15, py, 1, T); g.fillRect(px, py + 7, T, 1); g.fillRect(px + (y % 2 ? 3 : 11), py, 1, 7); g.fillRect(px + (y % 2 ? 11 : 3), py + 8, 1, 7);
+        // Kerb where the pavement meets the road.
+        const roadAt = (dx, dy) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < MW && ny < MH && ground[ny * MW + nx] === ROAD; };
+        if (roadAt(0, 1)) { g.fillStyle = '#ece6d8'; g.fillRect(px, py + 13, T, 1); g.fillStyle = '#8f897c'; g.fillRect(px, py + 14, T, 2); }
+        if (roadAt(0, -1)) { g.fillStyle = '#8f897c'; g.fillRect(px, py, T, 1); g.fillStyle = '#ece6d8'; g.fillRect(px, py + 1, T, 1); }
+        if (roadAt(1, 0)) { g.fillStyle = '#ece6d8'; g.fillRect(px + 13, py, 1, T); g.fillStyle = '#8f897c'; g.fillRect(px + 14, py, 2, T); }
+        if (roadAt(-1, 0)) { g.fillStyle = '#8f897c'; g.fillRect(px, py, 1, T); g.fillStyle = '#ece6d8'; g.fillRect(px + 1, py, 1, T); }
+      }
       else if (t === PLAZA) { g.fillStyle = '#cbc0a9'; g.fillRect(px, py + 7, T, 1); g.fillRect(px + ((y % 2) ? 4 : 12), py, 1, 7); g.fillRect(px + ((y % 2) ? 12 : 4), py + 8, 1, 8); }
       else if (t === SAND) { for (let i = 0; i < 4; i++) { g.fillStyle = '#d6c08a'; g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 1, 1); } }
-      else if (t === ROAD) { if (rng() < .3) { g.fillStyle = '#45494b'; g.fillRect(px + Math.floor(rng() * 12), py + Math.floor(rng() * 12), 3, 2); } }
+      else if (t === ROAD || t === PARKING) {
+        // Asphalt grain, patches and the odd crack.
+        for (let i = 0; i < 7; i++) { g.fillStyle = rng() < .5 ? '#56595c' : '#404447'; g.fillRect(px + Math.floor(rng() * 16), py + Math.floor(rng() * 16), 1, 1); }
+        if (rng() < .25) { g.fillStyle = '#45494b'; g.fillRect(px + Math.floor(rng() * 12), py + Math.floor(rng() * 12), 3 + Math.floor(rng() * 3), 2); }
+        if (rng() < .05) { g.fillStyle = '#3a3d40'; let cx = px + 3 + Math.floor(rng() * 9), cy = py + 2; for (let k = 0; k < 6; k++) { g.fillRect(cx, cy + k * 2, 1, 2); cx += rng() < .5 ? 1 : -1; } }
+        if (t === PARKING) { g.fillStyle = '#62666a'; if (x % 3 === 0) g.fillRect(px, py, 1, T); }
+      }
       else if (t === PIER) { g.fillStyle = '#86633f'; for (let i = 0; i < 4; i++) g.fillRect(px, py + i * 4 + 3, T, 1); }
       else if (t === HEDGE) { circle(g, px + 8, py + 8, 7, '#355f33'); circle(g, px + 6, py + 6, 4, '#447a40'); }
       else if (t === DIRT) { if (rng() < .5) { g.fillStyle = '#b39668'; g.fillRect(px + Math.floor(rng() * 14), py + Math.floor(rng() * 14), 2, 2); } }
       else if (t === BRIDGE) { g.fillStyle = '#9c968a'; g.fillRect(px, py, T, T); g.fillStyle = '#6b665c'; g.fillRect(px, py + 7, T, 2); }
-      else if (t === PARKING) { g.fillStyle = '#62666a'; if (x % 3 === 0) g.fillRect(px, py, 1, T); }
       else if (t === WATER) {
         const edge = [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < MW && ny < MH && ground[ny * MW + nx] !== WATER && ground[ny * MW + nx] !== BRIDGE; });
-        if (edge) { g.fillStyle = '#8fc1d8'; g.fillRect(px, py, T, 2); }
+        if (edge) { g.fillStyle = '#8fc1d8'; g.fillRect(px, py, T, 2); g.fillStyle = '#4f8fb855'; g.fillRect(px, py + 2, T, 3); }
+        else { g.fillStyle = '#36729a'; if (rng() < .6) g.fillRect(px + Math.floor(rng() * 10), py + Math.floor(rng() * 14), 6, 1); }
       }
     }
     // Road markings: dashed centre lines and zebra crossings.
@@ -520,6 +540,18 @@ const StrikerWorld = (() => {
       g.fillStyle = '#f2efe4';
     }
     for (const d of world.decals) drawDecal(g, d, grass);
+    // Everything standing casts a soft shadow down and to the right (the sun is up and to the left).
+    const shapes = new Map();
+    const silhouette = src => {
+      if (!shapes.has(src)) { const c = canvas(src.width, src.height), cg = c.getContext('2d'); cg.drawImage(src, 0, 0); cg.globalCompositeOperation = 'source-in'; cg.fillStyle = '#14231a'; cg.fillRect(0, 0, c.width, c.height); shapes.set(src, c); }
+      return shapes.get(src);
+    };
+    for (const p of world.props) {
+      const sh = silhouette(p.img), tall = p.img.height > 40;
+      g.globalAlpha = .16; g.drawImage(sh, Math.round(p.x + (tall ? 9 : 5)), Math.round(p.y + (tall ? 6 : 3)));
+      g.globalAlpha = .1; g.drawImage(sh, Math.round(p.x + (tall ? 14 : 7)), Math.round(p.y + (tall ? 9 : 4)));
+    }
+    g.globalAlpha = 1;
     world.img = img;
     // Minimap: one pixel per tile.
     const mini = canvas(MW, MH), m = mini.getContext('2d');
@@ -760,6 +792,18 @@ const StrikerWorld = (() => {
       const still = o.still;
       for (let i = 0; i < 140; i++) { const rx = (i * 97 + (still ? 0 : t * 260)) % (W + 40) - 20, ry = (i * 53 + (still ? 0 : t * 520)) % (H + 20) - 10; ctx.fillRect(Math.round(rx), Math.round(ry), 1, 5); }
     }
+    // Cloud shadows drift over the city on bright days.
+    if (!night && o.weather !== 'rain') {
+      const blob = cloudImg();
+      for (let i = 0; i < 4; i++) {
+        const span = world.PW + 500, bx = ((i * 977 + (o.still ? 0 : t) * 9) % span) - 250, by = (i * 613) % Math.max(1, world.PH - 100);
+        const sx = Math.round(bx - cam.x), sy = Math.round(by - cam.y);
+        if (sx > -260 && sx < W + 20 && sy > -170 && sy < H + 20) ctx.drawImage(blob, sx, sy);
+      }
+    }
+    // Morning and evening light
+    const warm = hour >= 6 && hour < 9 ? .1 * (1 - (hour - 6) / 3) : hour >= 16.5 && hour < 18.5 ? .12 * (hour - 16.5) / 2 : 0;
+    if (warm > 0) { ctx.fillStyle = `rgba(255, 178, 102, ${warm})`; ctx.fillRect(0, 0, W, H); }
     // Daylight
     if (dark > 0) {
       ctx.fillStyle = `rgba(22, 30, 62, ${dark})`; ctx.fillRect(0, 0, W, H);
@@ -774,7 +818,21 @@ const StrikerWorld = (() => {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
+    ctx.drawImage(vignetteImg(), 0, 0);
   }
+  const cloudImg = () => sprite('cloud', 260, 170, g => {
+    for (const [cx, cy, r] of [[90, 90, 70], [160, 80, 60], [130, 110, 55], [60, 100, 45]]) {
+      const grad = g.createRadialGradient(cx, cy, 4, cx, cy, r);
+      grad.addColorStop(0, 'rgba(18, 30, 24, 0.07)'); grad.addColorStop(1, 'rgba(18, 30, 24, 0)');
+      g.fillStyle = grad; g.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+  });
+  // A soft darkening towards the screen corners.
+  const vignetteImg = () => sprite('vignette', 640, 360, g => {
+    const grad = g.createRadialGradient(320, 180, 150, 320, 180, 400);
+    grad.addColorStop(0, 'rgba(12, 22, 16, 0)'); grad.addColorStop(1, 'rgba(12, 22, 16, 0.28)');
+    g.fillStyle = grad; g.fillRect(0, 0, 640, 360);
+  });
   function randomGrassSpot(world, rng = Math.random) {
     for (let i = 0; i < 4000; i++) {
       const x = 2 + Math.floor(rng() * (world.MW - 4)), y = 2 + Math.floor(rng() * (world.MH - 4)), g = world.ground[y * world.MW + x];

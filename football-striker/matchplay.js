@@ -3,7 +3,8 @@
    opponents and keepers are run by a small AI. The pitch scrolls with play. */
 const StrikerMatch = (() => {
   let S = null;
-  const PL = 880, PWD = 560, M = 56, GOAL = 33, BAR = 24, HALF = 150;
+  const PL = 880, PWD = 560, M = 132, GOAL = 33, BAR = 24, HALF = 150;
+  const STAND = M - 44; // depth of the stands around the pitch (the rest is boards and run-off)
   const FW = PL + M * 2, FH = PWD + M * 2;
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
   const SLOT = { ST: 9, LW: 8, RW: 10, CAM: 6, CM: 7, CDM: 5, LB: 1, RB: 4, CB: 2 };
@@ -58,6 +59,10 @@ const StrikerMatch = (() => {
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
     };
     if (entry) m.shots = [score[0] + Math.round(rng() * 5 * entry / 90), score[1] + Math.round(rng() * 5 * entry / 90)];
+    // Evening and night matches are played under floodlights.
+    const hour = S.wd ? S.wd().hour : 15;
+    m.night = hour >= 18.5 || hour < 6;
+    m.parts = []; m.trail = []; m.shake = 0; m.ripple = null;
     kickoff(m, entry >= 45 ? 1 : 0);
     if (entry) say(m, `${entry}' You come off the bench. ${plan.us.short || plan.us.name} ${m.score[0]}–${m.score[1]} ${plan.them.short || plan.them.name}.`);
     return m;
@@ -91,6 +96,7 @@ const StrikerMatch = (() => {
   // ---------- Simulation ----------
   function update(m, dt, inp) {
     m.t += dt;
+    effects(m, dt);
     for (const pp of m.popups) pp.t -= dt;
     m.popups = m.popups.filter(pp => pp.t > 0);
     for (const l of m.log) l.t -= dt;
@@ -356,6 +362,7 @@ const StrikerMatch = (() => {
   }
   function shoot(m, p, power, inp) {
     const b = m.ball, goalX = p.team ? -30 : PL + 30;
+    burst(m, b.x, b.y, 6, ['#9fc78a', '#f4f2e8'], 'turf');
     const aimY = p.human && Math.abs(inp.y) > .25 ? PWD / 2 + Math.sign(inp.y) * (GOAL - 6) * Math.min(1, Math.abs(inp.y) * 1.2) : PWD / 2 + (rnd() < .5 ? -1 : 1) * (GOAL - 9) * (.5 + rnd() * .5);
     const d = Math.hypot((p.team ? 0 : PL) - p.x, aimY - p.y);
     let acc, speed;
@@ -604,6 +611,8 @@ const StrikerMatch = (() => {
       OGAudio.play('success');
     } else { popup(m, `${m.plan.them.short || 'They'} score`, '#f3dcd6', true); say(m, `${min}' ${m.plan.them.name} score.`); OGAudio.play('failure'); }
     m.assistArm = null;
+    burst(m, b.x, b.y, 70, m.kits[team], 'confetti');
+    m.shake = .45; m.ripple = { side: team ? 0 : 1, t: .9, y: b.y };
     b.vx *= .15; b.vy *= .15;
     m.phase = 'goal'; m.wait = 2.2; m.nextKick = 1 - team;
   }
@@ -627,19 +636,80 @@ const StrikerMatch = (() => {
     say(m, `46' Second half. ${choice === 'attack' ? 'You urged the team to go for it.' : choice === 'tight' ? 'You told the team to stay compact.' : 'You kept everyone calm.'}`);
   }
 
+  // ---------- Effects (look only; the match never reads them) ----------
+  function burst(m, x, y, n, colors, kind) {
+    if (!m.parts || (typeof OG !== 'undefined' && OG.reducedMotion && OG.reducedMotion.matches)) return;
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, sp = kind === 'confetti' ? 40 + rnd() * 160 : 20 + rnd() * 50;
+      m.parts.push({ x, y, z: kind === 'confetti' ? 20 + rnd() * 30 : 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .6, vz: kind === 'confetti' ? 60 + rnd() * 120 : 30 + rnd() * 40, t: kind === 'confetti' ? 1.6 + rnd() * .8 : .35 + rnd() * .2, color: colors[i % colors.length], kind });
+    }
+  }
+  function effects(m, dt) {
+    if (!m.parts) return;
+    for (const q of m.parts) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vz -= (q.kind === 'confetti' ? 90 : 300) * dt; q.z = Math.max(0, q.z + q.vz * dt); q.vx *= Math.exp(-1.5 * dt); q.vy *= Math.exp(-1.5 * dt); }
+    m.parts = m.parts.filter(q => q.t > 0);
+    m.shake = Math.max(0, m.shake - dt);
+    if (m.ripple) { m.ripple.t -= dt; if (m.ripple.t <= 0) m.ripple = null; }
+    const b = m.ball;
+    m.trail.unshift({ x: b.x, y: b.y - b.z, fast: !b.owner && Math.hypot(b.vx, b.vy) > 280 });
+    m.trail.length = Math.min(m.trail.length, 5);
+  }
+
   // ---------- Drawing ----------
+  // The ground: mown stripes both ways, a little wear, the lines, the boards and the empty stands.
   function makeField() {
     const c = document.createElement('canvas'); c.width = FW; c.height = FH;
     const g = c.getContext('2d');
-    g.fillStyle = '#4a7341'; g.fillRect(0, 0, FW, FH);
-    for (let x = 0; x < FW; x += 64) { g.fillStyle = (x / 64) % 2 ? '#5a8a4e' : '#527f47'; g.fillRect(x, 0, 64, FH); }
-    g.fillStyle = '#3a5a34'; g.fillRect(0, 0, FW, 18); g.fillRect(0, FH - 18, FW, 18);
+    let seed = 11; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    // Stands: concrete tiers rising away from the pitch, roof edge outside.
+    g.fillStyle = '#3b4146'; g.fillRect(0, 0, FW, FH);
+    const tierRows = Math.floor(STAND / 6);
+    for (let k = 0; k < tierRows; k++) {
+      const shade = 70 + k * 3, col = `rgb(${shade}, ${shade + 6}, ${shade + 10})`;
+      g.fillStyle = col;
+      const d = STAND - k * 6; // distance of this row from the stand's inner edge
+      g.fillRect(STAND - d, STAND - d, FW - 2 * (STAND - d), 5);
+      g.fillRect(STAND - d, FH - STAND + d - 5, FW - 2 * (STAND - d), 5);
+      g.fillRect(STAND - d, STAND - d, 5, FH - 2 * (STAND - d));
+      g.fillRect(FW - STAND + d - 5, STAND - d, 5, FH - 2 * (STAND - d));
+    }
+    g.fillStyle = '#23282c'; g.fillRect(0, 0, FW, 6); g.fillRect(0, FH - 6, FW, 6); g.fillRect(0, 0, 6, FH); g.fillRect(FW - 6, 0, 6, FH);
+    // Aisles cut through the tiers
+    g.fillStyle = '#2f3438';
+    for (let x = 90; x < FW - 60; x += 150) { g.fillRect(x, 6, 4, STAND - 6); g.fillRect(x, FH - STAND, 4, STAND - 6); }
+    for (let y = 120; y < FH - 60; y += 160) { g.fillRect(6, y, STAND - 6, 4); g.fillRect(FW - STAND, y, STAND - 6, 4); }
+    // Floodlight towers in the corners
+    for (const [fx, fy] of [[14, 14], [FW - 30, 14], [14, FH - 30], [FW - 30, FH - 30]]) {
+      g.fillStyle = '#1f2326'; g.fillRect(fx, fy, 16, 16);
+      g.fillStyle = '#e9eef0'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.fillRect(fx + 2 + i * 5, fy + 2 + j * 5, 3, 3);
+    }
+    // Walkway, then the grass run-off
+    g.fillStyle = '#5c6266'; g.fillRect(STAND, STAND, FW - 2 * STAND, FH - 2 * STAND);
+    const grassX = STAND + 8, grassY = STAND + 8, gw = FW - 2 * grassX, gh = FH - 2 * grassY;
+    g.fillStyle = '#4f7c45'; g.fillRect(grassX, grassY, gw, gh);
+    for (let x = M; x < M + PL; x += 64) { g.fillStyle = ((x - M) / 64) % 2 ? '#5a8a4e' : '#527f47'; g.fillRect(x, M, Math.min(64, M + PL - x), PWD); }
+    // Cross-mowing: every other band across is a shade lighter.
+    g.fillStyle = '#ffffff0d'; for (let y = M; y < M + PWD; y += 112) g.fillRect(M, y, PL, 56);
+    // Grass grain and wear in the goalmouths and centre circle.
+    for (let i = 0; i < 9000; i++) { g.fillStyle = r() < .5 ? '#00000012' : '#ffffff10'; g.fillRect(grassX + Math.floor(r() * gw), grassY + Math.floor(r() * gh), r() < .7 ? 2 : 1, 1); }
+    const wear = (x, y, rx, ry) => { const grad = g.createRadialGradient(x, y, 2, x, y, Math.max(rx, ry)); grad.addColorStop(0, 'rgba(176, 160, 104, .35)'); grad.addColorStop(1, 'rgba(176, 160, 104, 0)'); g.save(); g.translate(x, y); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-x, -y); g.fillStyle = grad; g.beginPath(); g.arc(x, y, Math.max(rx, ry), 0, Math.PI * 2); g.fill(); g.restore(); };
+    wear(M + 18, M + PWD / 2, 30, 46); wear(M + PL - 18, M + PWD / 2, 30, 46); wear(M + PL / 2, M + PWD / 2, 26, 18);
+    // Advertising boards round the pitch
     const ads = ['PRO SPORT', 'TECHZONE', 'AUTOCITY', 'FRESHMART', 'LUMIÈRE', 'PRIME ESTATES', 'ATELIER'];
     const adCol = ['#2f5f8a', '#252921', '#b8483a', '#3c7a4a', '#7a6a4a', '#2f6b5e', '#5b3a6e'];
-    for (const y of [6, FH - 30]) for (let i = 0, x = 4; x < FW; i++, x += 128) {
-      g.fillStyle = adCol[i % adCol.length]; g.fillRect(x, y + 12, 124, 12);
-      if (typeof StrikerFont !== 'undefined') { const t = ads[i % ads.length], w = StrikerFont.measure(t, 9); StrikerFont.draw(g, t, x + 62 - w / 2, y + 22, { size: 9, color: '#f4f2e8' }); }
+    for (const y of [M - 28, M + PWD + 16]) for (let i = 0, x = M - 20; x < M + PL + 10; i++, x += 128) {
+      g.fillStyle = '#00000040'; g.fillRect(x + 2, y + 12, 124, 3);
+      g.fillStyle = adCol[i % adCol.length]; g.fillRect(x, y, 124, 12);
+      g.fillStyle = '#ffffff22'; g.fillRect(x, y, 124, 2);
+      if (typeof StrikerFont !== 'undefined') { const t = ads[i % ads.length], w = StrikerFont.measure(t, 9); StrikerFont.draw(g, t, x + 62 - w / 2, y + 10, { size: 9, color: '#f4f2e8' }); }
     }
+    for (const x of [M - 40, M + PL + 28]) for (let i = 0, y = M; y < M + PWD; i++, y += 112) {
+      if (Math.abs(y + 52 - (M + PWD / 2)) < 70) continue; // leave room behind the goal
+      g.fillStyle = adCol[(i + 3) % adCol.length]; g.fillRect(x, y, 12, 104); g.fillStyle = '#ffffff22'; g.fillRect(x, y, 2, 104);
+    }
+    // Dugouts on the far side
+    for (const dx of [-150, 70]) { g.fillStyle = '#2b3136'; g.fillRect(M + PL / 2 + dx, M + PWD + 32, 80, 14); g.fillStyle = '#8fc1e355'; g.fillRect(M + PL / 2 + dx + 2, M + PWD + 34, 76, 4); }
+    // Lines
     const L = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(M + x1, M + y1); g.lineTo(M + x2, M + y2); g.stroke(); };
     g.strokeStyle = '#f4f2e8'; g.lineWidth = 2;
     g.strokeRect(M, M, PL, PWD);
@@ -652,13 +722,18 @@ const StrikerMatch = (() => {
       g.strokeRect(M + (side ? PL - 46 : 0), M + PWD / 2 - 77, 46, 154);
       g.fillRect(M + x0 + s * 92 - 2, M + PWD / 2 - 2, 4, 4);
       g.beginPath(); g.arc(M + x0 + s * 92, M + PWD / 2, 77, side ? Math.PI * .7 : -Math.PI * .3, side ? Math.PI * 1.3 : Math.PI * .3); g.stroke();
-      for (const cy of [0, PWD]) { g.beginPath(); g.arc(M + x0, M + cy, 9, 0, Math.PI * 2); g.stroke(); }
-      // Goal and net
+      for (const cy of [0, PWD]) {
+        g.beginPath(); g.arc(M + x0, M + cy, 9, 0, Math.PI * 2); g.stroke();
+        // Corner flags
+        g.fillStyle = '#f4f2e8'; g.fillRect(M + x0 - 1, M + cy - 12, 2, 12); g.fillStyle = '#e0483a'; g.fillRect(M + x0 + 1, M + cy - 12, 6, 4);
+      }
+      // Goal: net with depth, posts and their shadow
       const gx = M + x0 + (side ? 0 : -22);
-      g.fillStyle = '#f4f2e822'; g.fillRect(gx, M + PWD / 2 - GOAL, 22, GOAL * 2);
-      g.strokeStyle = '#f4f2e855'; g.lineWidth = 1;
-      for (let k = 0; k <= GOAL * 2; k += 6) L(x0 + (side ? 0 : -22), PWD / 2 - GOAL + k, x0 + (side ? 22 : 0), PWD / 2 - GOAL + k);
-      for (let k = 0; k <= 22; k += 6) L(x0 + (side ? k : -k), PWD / 2 - GOAL, x0 + (side ? k : -k), PWD / 2 + GOAL);
+      g.fillStyle = '#00000030'; g.fillRect(gx + (side ? 4 : 4), M + PWD / 2 - GOAL + 4, 22, GOAL * 2);
+      g.fillStyle = '#f4f2e826'; g.fillRect(gx, M + PWD / 2 - GOAL, 22, GOAL * 2);
+      g.strokeStyle = '#f4f2e866'; g.lineWidth = 1;
+      for (let k = 0; k <= GOAL * 2; k += 5) L(x0 + (side ? 0 : -22), PWD / 2 - GOAL + k, x0 + (side ? 22 : 0), PWD / 2 - GOAL + k);
+      for (let k = 0; k <= 22; k += 5) L(x0 + (side ? k : -k), PWD / 2 - GOAL, x0 + (side ? k : -k), PWD / 2 + GOAL);
       g.strokeStyle = '#f4f2e8'; g.lineWidth = 3;
       L(x0, PWD / 2 - GOAL, x0 + (side ? 22 : -22), PWD / 2 - GOAL); L(x0, PWD / 2 + GOAL, x0 + (side ? 22 : -22), PWD / 2 + GOAL);
       L(x0 + (side ? 22 : -22), PWD / 2 - GOAL, x0 + (side ? 22 : -22), PWD / 2 + GOAL);
@@ -666,13 +741,53 @@ const StrikerMatch = (() => {
     }
     return c;
   }
+  // The crowd, in three poses (still, swaying, arms up), mostly in the home side's colours with the away end behind one goal.
+  function makeCrowd(m) {
+    const frames = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = FW; c.height = FH; return c; });
+    const gs = frames.map(c => c.getContext('2d'));
+    let seed = 5 + Math.floor(m.usR * 13); const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const home = m.plan.isHome ? m.kits[0] : m.kits[1], away = m.plan.isHome ? m.kits[1] : m.kits[0];
+    const skins = ['#f2d3b8', '#e2b48c', '#c99368', '#a86f47', '#7d4f31', '#55331f'], other = ['#f4f2e8', '#252921', '#3f5a7a', '#7a7f86', '#b9a77a'];
+    const awayEnd = m.plan.isHome ? 'right' : 'left';
+    const seatRows = Math.floor(STAND / 6);
+    const fan = (x, y, end) => {
+      if (r() < .14) return;
+      const kit = end ? away : home, shirt = r() < .65 ? kit[r() < .7 ? 0 : 1] : other[Math.floor(r() * other.length)], skin = skins[Math.floor(r() * skins.length)];
+      const sway = r() < .5, cheers = r() < .7;
+      gs.forEach((g, f) => {
+        const dy = f === 1 && sway ? -1 : f === 2 && cheers ? -2 : 0;
+        g.fillStyle = shirt; g.fillRect(x, y + 2 + dy, 3, 3);
+        g.fillStyle = skin; g.fillRect(x + 1, y + dy, 2, 2);
+        if (f === 2 && cheers) { g.fillStyle = skin; g.fillRect(x - 1, y - 2 + dy, 1, 2); g.fillRect(x + 3, y - 2 + dy, 1, 2); }
+      });
+    };
+    for (let k = 0; k < seatRows - 1; k++) {
+      const d = STAND - k * 6 - 6; // row distance from the walkway
+      for (let x = STAND - d + 4; x < FW - (STAND - d) - 6; x += 4) { fan(x, STAND - d - 2, false); fan(x, FH - STAND + d - 4, false); }
+      for (let y = STAND - d + 8; y < FH - (STAND - d) - 10; y += 5) { fan(STAND - d - 2, y, awayEnd === 'left'); fan(FW - STAND + d - 2, y, awayEnd === 'right'); }
+    }
+    return frames;
+  }
   function draw(m, o) {
     const { A, C } = S, g = S.ctx();
     if (!field) field = makeField();
-    const cx = Math.round(m.cam.x), cy = Math.round(m.cam.y), ox = M - cx, oy = M - cy;
+    if (!m.crowd) m.crowd = makeCrowd(m);
+    const still = OG.reducedMotion.matches;
+    const shake = still ? 0 : m.shake * 8;
+    const cx = Math.round(clamp(m.cam.x + (rnd() - .5) * shake, 0, FW - 640)), cy = Math.round(clamp(m.cam.y + (rnd() - .5) * shake, 0, FH - 360)), ox = M - cx, oy = M - cy;
     g.imageSmoothingEnabled = false;
     g.drawImage(field, cx, cy, 640, 360, 0, 0, 640, 360);
-    const b = m.ball, still = OG.reducedMotion.matches;
+    // The crowd sways, and jumps up when a goal goes in.
+    const cheering = m.phase === 'goal';
+    const pose = still ? 0 : cheering ? 1 + Math.floor(m.t * 8) % 2 : Math.floor(m.t * 2.5) % 2;
+    g.drawImage(m.crowd[pose], cx, cy, 640, 360, 0, 0, 640, 360);
+    // The net bulges where the ball went in.
+    if (m.ripple && !still) {
+      const gxs = m.ripple.side ? PL : -22, k = m.ripple.t;
+      g.strokeStyle = '#ffffffaa'; g.lineWidth = 1;
+      for (let i = 0; i < 4; i++) { const yy = M + m.ripple.y - 16 + i * 10 - cy; g.beginPath(); g.moveTo(M + gxs - cx, yy); g.quadraticCurveTo(M + gxs + 11 - cx + Math.sin(m.t * 30 + i) * 6 * k, yy + 4, M + gxs + 22 - cx, yy); g.stroke(); }
+    }
+    const b = m.ball;
     // Who your pass will go to: a ring under them, and for a through ball the spot it is played into.
     const pp = m.passPlan;
     if (pp && b.owner === m.me && m.phase === 'live') {
@@ -693,12 +808,17 @@ const StrikerMatch = (() => {
     items.sort((a, c) => a.y - c.y);
     for (const it of items) {
       if (it.ball) {
-        g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(b.x + ox + 1, b.y + oy + 2, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(b.x + ox + 1 + b.z * .3, b.y + oy + 2, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
+        // A hard-hit ball leaves a short streak.
+        if (!still) m.trail.forEach((q, i) => { if (i && q.fast) { g.fillStyle = `rgba(255, 255, 255, ${.28 - i * .05})`; g.beginPath(); g.arc(q.x + ox, q.y + oy - 1, 3 - i * .4, 0, Math.PI * 2); g.fill(); } });
         A.ball(g, b.x + ox, b.y + oy - b.z - 1, 3);
         continue;
       }
       const p = it.p, sx = p.x + ox, sy = p.y + oy;
       if (sx < -20 || sx > 660 || sy < -10 || sy > 390) continue;
+      // Shadows: the sun's, or four faint ones under the floodlights.
+      if (m.night) { g.fillStyle = '#0000001a'; for (const [dx, dy] of [[-5, -2], [5, -2], [-5, 2], [5, 2]]) { g.beginPath(); g.ellipse(sx + dx, sy + dy, 6, 2, 0, 0, Math.PI * 2); g.fill(); } }
+      else { g.fillStyle = '#00000024'; g.beginPath(); g.ellipse(sx + 6, sy + 1, 8, 2.4, .25, 0, Math.PI * 2); g.fill(); }
       if (b.owner === p) { g.strokeStyle = p.team ? '#f3dcd6aa' : '#f2c94caa'; g.lineWidth = 1; g.beginPath(); g.ellipse(sx, sy, 9, 4, 0, 0, Math.PI * 2); g.stroke(); }
       const moving = Math.hypot(p.vx, p.vy) > 6 && !still;
       const shimmy = p.human && m.skillT > 0 ? Math.round(Math.sin(m.skillT * 40) * 3) : 0;
@@ -713,7 +833,47 @@ const StrikerMatch = (() => {
       } else if (p.team === 0 && b.owner === p && m.callT > 0) S.text('!', sx, sy - 27, { size: 9, color: '#cfe0ea', align: 'center' });
       else if (pp && pp.t === p && b.owner === m.me && m.phase === 'live' && pp.kind !== 'ground') S.text(pp.kind === 'lob' ? 'LOB' : 'THROUGH', sx, sy - 27, { size: 8, color: '#cfe0ea', align: 'center', shadow: '#23352d' });
     }
+    // Confetti and kicked-up turf
+    for (const q of m.parts) {
+      g.globalAlpha = Math.min(1, q.t * 2); g.fillStyle = q.color;
+      const px = Math.round(q.x + ox), py = Math.round(q.y + oy - q.z);
+      if (q.kind === 'confetti') g.fillRect(px, py, 2, 1 + (Math.floor(m.t * 12 + q.vx) & 1)); else g.fillRect(px, py, 2, 2);
+    }
+    g.globalAlpha = 1;
+    // Under the floodlights the stands fall into shadow and the pitch stays bright.
+    if (m.night) {
+      if (!nightMask) nightMask = makeNightMask();
+      g.drawImage(nightMask, cx, cy, 640, 360, 0, 0, 640, 360);
+      g.globalCompositeOperation = 'lighter';
+      for (const [fx, fy] of [[22, 22], [FW - 22, 22], [22, FH - 22], [FW - 22, FH - 22]]) {
+        const sx = fx - cx, sy = fy - cy;
+        if (sx < -120 || sx > 760 || sy < -120 || sy > 480) continue;
+        const grad = g.createRadialGradient(sx, sy, 2, sx, sy, 110);
+        grad.addColorStop(0, 'rgba(255, 250, 230, .55)'); grad.addColorStop(1, 'rgba(255, 250, 230, 0)');
+        g.fillStyle = grad; g.fillRect(sx - 110, sy - 110, 220, 220);
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    if (!vignette) vignette = makeVignette();
+    g.drawImage(vignette, 0, 0);
     hud(m, o);
+  }
+  let nightMask = null, vignette = null;
+  function makeNightMask() {
+    const c = document.createElement('canvas'); c.width = FW; c.height = FH;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(10, 16, 40, .5)'; g.fillRect(0, 0, FW, FH);
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = 'rgba(0, 0, 0, .7)'; g.fillRect(STAND, STAND, FW - 2 * STAND, FH - 2 * STAND);
+    g.fillStyle = 'rgba(0, 0, 0, .55)'; g.fillRect(M - 10, M - 10, PL + 20, PWD + 20);
+    return c;
+  }
+  function makeVignette() {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+    const g = c.getContext('2d'), grad = g.createRadialGradient(320, 180, 170, 320, 180, 400);
+    grad.addColorStop(0, 'rgba(10, 18, 14, 0)'); grad.addColorStop(1, 'rgba(10, 18, 14, .26)');
+    g.fillStyle = grad; g.fillRect(0, 0, 640, 360);
+    return c;
   }
   function hud(m, o) {
     const { A, C, L } = S, g = S.ctx(), plan = m.plan;

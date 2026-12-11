@@ -593,6 +593,37 @@ training better"):
   targets, speed bonus, 3 per long-range goal, plus 1 for a chip over a
   rushing keeper); power lessons now need 6/9/12 points.
 
+## D23 — Football Striker: a graphics pass (added 2026-12-11)
+
+**Decision:** At the user's request ("make the graphics better"), keeping the
+true 640×360 pixel art:
+
+- **People** everywhere (city, matches, drills) get a one-pixel dark outline
+  so they read against any ground. Each look, direction and step is drawn once
+  into a small canvas and reused, which is also cheaper than redrawing the
+  rectangles every frame.
+- **City:** grass with tufts, light blades and the odd daisy; paving slabs
+  with joints and a kerb along every road edge; asphalt grain, patches and
+  cracks; deeper water. Buildings, trees and street furniture cast a soft
+  shadow down and to the right, baked into the ground when the city is made.
+  Cloud shadows drift over the city on dry days, mornings and late
+  afternoons are warmer, and a soft vignette frames the view (the night
+  lighting from D15 stays).
+- **Matches:** a stadium round the pitch: tiered stands with aisles, a crowd
+  mostly in the home side's colours with the away end behind one goal,
+  swaying between two poses and jumping up when a goal goes in; floodlight
+  towers, advertising boards on all sides, dugouts and corner flags. The pitch
+  is mown both ways, with grain and worn goalmouths and centre spot. Players
+  cast a shadow (four faint ones under floodlights); a hard-hit ball leaves a
+  short streak; a goal brings confetti in the scorers' colours, a bulging net
+  and a little camera shake, and a shot kicks up turf. Matches played from
+  18:30 are under floodlights, with the stands in shadow. Effects are visual
+  only (the match never reads them) and are skipped with reduced motion.
+- **Drills and menus:** turf gets a fine grass grain.
+
+The pitch's surround grew (margin 56 → 132 units) to hold the stands; the
+pitch, its coordinates and the match rules are unchanged.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

@@ -179,11 +179,33 @@ const StrikerArt = (() => {
   }
 
   // Top-down walker, 14×22 pixels with feet at (x, y). dir is down, up, left or right; frame 0–3 walks.
+  // Each look is drawn once with a dark outline (so people read against any ground) and then reused.
+  const walkerCache = new Map();
+  const WALK_W = 20, WALK_H = 28, WALK_X = 10, WALK_Y = 25;
   function walker(ctx, x, y, look, kit, acc = {}, dir = 'down', frame = 0, nation = ['#f4f2e8', '#b8483a'], pants, outfit = null) {
+    x = Math.round(x); y = Math.round(y);
+    ctx.fillStyle = '#0000002e'; ctx.beginPath(); ctx.ellipse(x, y, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    if (typeof document === 'undefined') return;
+    const key = JSON.stringify([look, kit, acc, dir, frame % 4, nation, pants, outfit]);
+    let img = walkerCache.get(key);
+    if (!img) {
+      if (walkerCache.size > 3000) walkerCache.clear();
+      const body = document.createElement('canvas'); body.width = WALK_W; body.height = WALK_H;
+      const b = body.getContext('2d');
+      b.translate(WALK_X, WALK_Y);
+      walkerBody(b, look, kit, acc, dir, frame, nation, pants, outfit);
+      img = document.createElement('canvas'); img.width = WALK_W; img.height = WALK_H;
+      const o = img.getContext('2d');
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) o.drawImage(body, dx, dy);
+      o.globalCompositeOperation = 'source-in'; o.fillStyle = '#1b2219d0'; o.fillRect(0, 0, WALK_W, WALK_H);
+      o.globalCompositeOperation = 'source-over'; o.drawImage(body, 0, 0);
+      walkerCache.set(key, img);
+    }
+    ctx.drawImage(img, x - WALK_X, y - WALK_Y);
+  }
+  function walkerBody(ctx, look, kit, acc = {}, dir = 'down', frame = 0, nation = ['#f4f2e8', '#b8483a'], pants, outfit = null) {
     if (outfit) { acc = {}; kit = [outfit.top ? outfit.top.color : kit[0], outfit.top ? darker(outfit.top.color, .8) : kit[1]]; }
     ctx.save();
-    ctx.translate(Math.round(x), Math.round(y));
-    ctx.fillStyle = '#0000002e'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
     if (dir === 'left') ctx.scale(-1, 1);
     const r = grid(ctx, -7, -22, 1);
     const skin = SKIN[look.skin] || SKIN[1], shade = SKIN_DARK[look.skin] || SKIN_DARK[1], hc = HAIR[look.hairColor] || HAIR[0];
@@ -374,10 +396,32 @@ const StrikerArt = (() => {
     }
     ctx.restore();
   }
+  // A small tile of grass blades, laid over turf so it is not a flat colour.
+  let grassTile = null;
+  const grassPatterns = new WeakMap();
+  function grassPattern(ctx) {
+    if (typeof document === 'undefined' || !ctx.createPattern) return null;
+    if (!grassTile) {
+      grassTile = document.createElement('canvas'); grassTile.width = grassTile.height = 64;
+      const g = grassTile.getContext('2d');
+      let seed = 9; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      for (let i = 0; i < 150; i++) { g.fillStyle = r() < .55 ? '#00000016' : '#ffffff12'; g.fillRect(Math.floor(r() * 64), Math.floor(r() * 64), r() < .7 ? 2 : 1, 1); }
+      for (let i = 0; i < 10; i++) { g.fillStyle = '#ffffff1a'; g.fillRect(Math.floor(r() * 64), Math.floor(r() * 63), 1, 2); }
+    }
+    if (!grassPatterns.has(ctx)) grassPatterns.set(ctx, ctx.createPattern(grassTile, 'repeat'));
+    return grassPatterns.get(ctx);
+  }
+  function grain(ctx, x, y, w, h, shift = 0) {
+    const p = grassPattern(ctx);
+    if (!p) return;
+    const off = ((shift % 64) + 64) % 64;
+    ctx.save(); ctx.translate(0, off); ctx.fillStyle = p; ctx.fillRect(x, y - off, w, h); ctx.restore();
+  }
   function turf(ctx, x, y, w, h, stripe = 32, a = '#5a8a4e', b = '#527f47') {
     ctx.fillStyle = a; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = b;
     for (let i = 0; i * stripe < w; i += 2) ctx.fillRect(x + i * stripe, y, stripe, h);
+    grain(ctx, x, y, w, h);
   }
   function hturf(ctx, x, y, w, h, stripe = 28, offset = 0, a = '#5a8a4e', b = '#527f47') {
     ctx.fillStyle = a; ctx.fillRect(x, y, w, h);
@@ -387,6 +431,7 @@ const StrikerArt = (() => {
       const height = Math.min(stripe, h - Math.max(0, yy), yy + stripe);
       if (height > 0) ctx.fillRect(x, y + Math.max(0, yy), w, height);
     }
+    grain(ctx, x, y, w, h, offset);
   }
   // Shop item icons, drawn into a box of size s×s at (x, y).
   function icon(ctx, item, x, y, s = 32) {

@@ -540,3 +540,24 @@ variants) in `drills.js`, two new Node tests, docs. Asset token
 
 Not verified: how the drills feel by hand on a phone (two-thumb aiming and
 holding a shot button, the arrow pads), Safari, Firefox and physical devices.
+
+## Football Striker graphics pass (2026-12-11)
+
+Changes: outlined, cached people in `art.js` and grass grain on turf; ground
+textures, baked shadows, cloud shadows, warm light and a vignette in
+`world.js`; the stadium, crowd, mown pitch, shadows, ball streak, goal
+effects, camera shake and floodlights in `matchplay.js`; docs. Asset token
+`2026-12-11.1`. The claude.ai page was updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed.
+- `SKIP_FIREFOX=1` `tests/browser.cjs`, `tests/focus-browser.cjs` and
+  `tests/input-browser.cjs` (Chromium): all passed, no console errors.
+- Scripted checks (not committed), Chromium: screenshots of the city at
+  11:00, 17:48 (in rain) and 21:00, a match at 15:00 and at 20:30, a forced
+  goal (confetti, bulging net, crowd up), the stands enlarged, and the
+  finishing drill. Frame time in headless Chromium at 1280×800: city and a
+  night match both a steady 16.7 ms (60 fps). No page errors.
+
+Not verified: frame rate on phones (the crowd is three full-size layers and
+the city bakes its shadows when it is built), Safari, Firefox and physical
+devices.
