@@ -778,11 +778,12 @@ const StrikerDrills = (() => {
       gate: () => { items.push({ type: 'gate', d: at, c: shift(100), g: gap }); at += 112 - 22 * dd; },
       weave: () => { const c = shift(40), first = Math.random() < .5 ? -1 : 1; for (let i = 0; i < 4; i++) { items.push({ type: 'pole', d: at, x: c, side: i % 2 ? -first : first }); at += 56 - 10 * dd; } at += 40; },
       lane: () => { const c = shift(40), len = 160; items.push({ type: 'lane', d: at, d2: at + len, c, w: laneW, bend: laneBend * (Math.random() < .5 ? -1 : 1) }); at += len + 70; },
+      open: () => { at += 90; }, // a clear stretch of grass between sections
       def: () => { at += 40; items.push({ type: 'def', d: at, x: shift(30), home: centre, state: 'wait', stun: 0, lunge: 0, cd: 0, vx: 0, look: defLooks[items.filter(i => i.type === 'def').length % 4] }); at += 150; }
     };
     const plan = fast
       ? ['gate', 'weave', 'def', 'gate', 'gate', 'weave', 'def', 'lane', 'gate', 'def', 'gate']
-      : ['gate', 'gate', 'lane', 'gate', 'weave', 'gate', 'def', 'gate', 'lane', 'gate', 'def', 'gate'];
+      : ['gate', 'gate', 'lane', 'gate', 'open', 'gate', 'def', 'gate', 'lane', 'gate', 'def', 'gate']; // Zidane's course has no poles.
     for (const kind of plan) sections[kind]();
     const LENGTH = at + 60;
     const worth = { gate: 1, pole: 1, lane: 3, def: 2 };
@@ -793,7 +794,7 @@ const StrikerDrills = (() => {
     const d = {
       title: fast ? 'Quick-feet course' : 'Silk dribbling course',
       how: [
-        'Dribble up the course: through the cone gates, round each pole on its arrow side, along the tight lanes and past the defenders.',
+        `Dribble up the course: through the cone gates, ${fast ? 'round each pole on its arrow side, ' : ''}along the tight lanes and past the defenders.`,
         'Sprint (↑) is quicker but your touches get longer: knocked cones and easy tackles. Slow down (↓) for tight spots.',
         'Cut sharply the other way in front of a defender to wrong-foot him. Better Ball Control keeps the ball closer.'
       ],
@@ -852,9 +853,10 @@ const StrikerDrills = (() => {
         if (this.dist >= LENGTH) {
           this.timeBonus = clamp(Math.round((par - this.t) * 1.5), 0, 6);
           this.points += this.timeBonus;
-          const f = this.points / (maxPoints + 3);
+          // The time bonus adds up to 6; allow for about a seventh of the course's points from it.
+          const f = this.points / (maxPoints * 8 / 7);
           const c = this.counts;
-          end(this, { medal: medalFor(f, [.5, .7, .86]), score: clamp(f, 0, 1), summary: `${this.points} points · ${this.t.toFixed(1)} s`, detail: `Gates ${c.gate[0]}/${c.gate[1]} · poles ${c.pole[0]}/${c.pole[1]} · lanes ${c.lane[0]}/${c.lane[1]} · defenders ${c.def[0]}/${c.def[1]} · time +${this.timeBonus}` }, .9);
+          end(this, { medal: medalFor(f, [.5, .7, .86]), score: clamp(f, 0, 1), summary: `${this.points} points · ${this.t.toFixed(1)} s`, detail: `Gates ${c.gate[0]}/${c.gate[1]}${c.pole[1] ? ` · poles ${c.pole[0]}/${c.pole[1]}` : ''} · lanes ${c.lane[0]}/${c.lane[1]} · defenders ${c.def[0]}/${c.def[1]} · time +${this.timeBonus}` }, .9);
         }
       },
       // A defender steps across to block the ball and tackles when it is within reach, much more
