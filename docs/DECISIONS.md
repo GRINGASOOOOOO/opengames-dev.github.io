@@ -564,13 +564,13 @@ weave. Points: gate 1, pole 1, lane 3, defender 2, up to 6 for beating par
 time; medals at 50/70/86% of the maximum. The quick-feet course has more
 poles and defenders, the silk course more gates and lanes.
 
-**Amended 2026-12-14: no poles in Zidane's course.** At the user's request
-("remove the pole part of the vision training"; Zidane's lesson trains Ball
-Control and Vision), the silk course has no pole section. A short stretch of
-open grass takes its place, so two gate pairs do not come back to back. The
-medal maximum now allows a seventh of the course's points for the time bonus,
-instead of a fixed 3, so a clean silk run still earns gold. For the quick-feet
-course, which keeps its poles, every medal needs the same points as before.
+**Amended 2026-12-14: no poles.** At the user's request ("remove the pole
+part of the vision training", then "do Mitoma's and Messi's training too"),
+neither course has a pole section any more, and the pole code is gone. Short
+stretches of open grass take their place, so gate pairs do not come back to
+back. The medal maximum now allows a seventh of the course's points for the
+time bonus, instead of a fixed 3, so a clean run still earns gold on the
+shorter point totals.
 
 ## D22 — Football Striker: skill school and a new shooting drill (added 2026-12-02)
 

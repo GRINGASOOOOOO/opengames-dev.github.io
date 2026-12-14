@@ -689,7 +689,7 @@ test('Match dribbling: the ball turns with you, and sprinting knocks it further 
   assert.ok(m.me.off > jog + 2, `sprinting knocks the ball further ahead (${jog.toFixed(1)} → ${m.me.off.toFixed(1)})`);
 });
 
-test('Dribbling course: steering round the poles and lanes and cutting past defenders beats sprinting straight up the middle', () => {
+test('Dribbling course: steering through the gates and lanes and cutting past defenders beats sprinting straight up the middle', () => {
   const { Drills } = strikerSandbox();
   const real = Math.random;
   for (const seed of [3, 11, 29]) {
@@ -704,7 +704,6 @@ test('Dribbling course: steering round the poles and lanes and cutting past defe
         if (!careful) held.up = true;
         else if (next) {
           if (next.type === 'gate') d.target = next.c;
-          else if (next.type === 'pole') { d.target = next.x + next.side * 16; held.down = true; }
           else if (next.type === 'lane') { const k = Math.max(next.d, Math.min(next.d2, b.d + 20)); d.target = next.c + next.bend * Math.sin(Math.max(0, Math.min(1, (k - next.d) / (next.d2 - next.d))) * Math.PI * 1.5); held.down = true; }
           else if (next.type === 'def') { const ahead = next.d - b.d; if (ahead < 55 && !cut) cut = 1; d.target = cut ? (cut++ < 11 ? d.x - 80 : next.x + 40) : next.x - 30; }
           if (next.type !== 'def') cut = 0;

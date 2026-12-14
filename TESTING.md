@@ -642,24 +642,26 @@ defenders switch their tell; its intro text no longer warns of fakes; docs
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.
 
-## Football Striker dribbling course without poles for Zidane (2026-12-14, latest)
+## Football Striker dribbling courses without poles (2026-12-14, latest)
 
-Changes: the dribbling course (`slalom` in `drills.js`): the silk course
-(Zidane's lesson) has no pole section, an open stretch in its place, an intro
-and result without poles, and medals scaled to the course's points; docs (D21
-amended). Asset token `2026-12-14.5`. The claude.ai page was updated.
+Changes: the dribbling course (`slalom` in `drills.js`): neither the silk
+course (Zidane) nor the quick-feet course (Messi, Mitoma) has a pole section;
+open stretches take their place; the pole code, intro line and result count
+are gone; medals scale to the course's points. The dribbling-course test's
+bot no longer steers round poles, and its title no longer mentions them.
+Docs (D21 amended). Asset token `2026-12-14.6`. The claude.ai page was
+updated.
 
-- `node --test tests/logic.test.cjs`: 35 passed (the dribbling-course test
-  still passes: a careful run earns silver or better and beats a reckless one).
+- `node --test tests/logic.test.cjs`: 35 passed (a careful run still earns
+  silver or better and beats a reckless one).
 - `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
   errors.
 - Headless simulation (not committed), 100 courses each, with the careful
-  bot from the logic test: the silk course has no poles (the previous code
-  had 4 per course), and the bot earns gold 81% of the time, silver otherwise
-  (78% gold before). The quick-feet course keeps 8 poles; its medals need the
-  same points as before (13, 18 and 22).
-- Scripted screenshots (not committed): the silk course in play shows gates,
-  a defender and the finish, with no poles.
+  bot from the logic test: no poles in either course (the previous code had
+  4 per silk course and 8 per quick-feet course). Gold rate: silk 82% (78%
+  before), quick-feet 65% (62% to 64% before), the rest mostly silver.
+- Scripted screenshots (not committed): both courses in play show gates,
+  lanes and defenders, with no poles.
 
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.

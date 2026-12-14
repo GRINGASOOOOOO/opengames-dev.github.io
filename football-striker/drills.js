@@ -756,7 +756,7 @@ const StrikerDrills = (() => {
     return d;
   }
 
-  // ---------- Dribbling course: gates, poles, tight lanes and defenders ----------
+  // ---------- Dribbling course: gates, tight lanes and defenders ----------
   function slalom(cfg) {
     const s = cfg.s, fx = cfg.fx, dd = cfg.d, fast = cfg.variant === 'fast';
     const LEFT = 150, RIGHT = 490, PY = 262;
@@ -776,17 +776,17 @@ const StrikerDrills = (() => {
     const shift = range => { centre = clamp(centre + rand(-range, range), LEFT + 60, RIGHT - 60); return centre; };
     const sections = {
       gate: () => { items.push({ type: 'gate', d: at, c: shift(100), g: gap }); at += 112 - 22 * dd; },
-      weave: () => { const c = shift(40), first = Math.random() < .5 ? -1 : 1; for (let i = 0; i < 4; i++) { items.push({ type: 'pole', d: at, x: c, side: i % 2 ? -first : first }); at += 56 - 10 * dd; } at += 40; },
       lane: () => { const c = shift(40), len = 160; items.push({ type: 'lane', d: at, d2: at + len, c, w: laneW, bend: laneBend * (Math.random() < .5 ? -1 : 1) }); at += len + 70; },
       open: () => { at += 90; }, // a clear stretch of grass between sections
       def: () => { at += 40; items.push({ type: 'def', d: at, x: shift(30), home: centre, state: 'wait', stun: 0, lunge: 0, cd: 0, vx: 0, look: defLooks[items.filter(i => i.type === 'def').length % 4] }); at += 150; }
     };
+    // Neither course has poles any more (removed at the player's request); open grass keeps gate pairs apart.
     const plan = fast
-      ? ['gate', 'weave', 'def', 'gate', 'gate', 'weave', 'def', 'lane', 'gate', 'def', 'gate']
-      : ['gate', 'gate', 'lane', 'gate', 'open', 'gate', 'def', 'gate', 'lane', 'gate', 'def', 'gate']; // Zidane's course has no poles.
+      ? ['gate', 'open', 'def', 'gate', 'gate', 'open', 'def', 'lane', 'gate', 'def', 'gate']
+      : ['gate', 'gate', 'lane', 'gate', 'open', 'gate', 'def', 'gate', 'lane', 'gate', 'def', 'gate'];
     for (const kind of plan) sections[kind]();
     const LENGTH = at + 60;
-    const worth = { gate: 1, pole: 1, lane: 3, def: 2 };
+    const worth = { gate: 1, lane: 3, def: 2 };
     // Lanes bend in an S, so you have to steer through them with the ball close.
     const laneAt = (it, k) => it.c + it.bend * Math.sin(clamp((k - it.d) / (it.d2 - it.d), 0, 1) * Math.PI * 1.5);
     const maxPoints = items.reduce((n, it) => n + worth[it.type], 0);
@@ -794,13 +794,13 @@ const StrikerDrills = (() => {
     const d = {
       title: fast ? 'Quick-feet course' : 'Silk dribbling course',
       how: [
-        `Dribble up the course: through the cone gates, ${fast ? 'round each pole on its arrow side, ' : ''}along the tight lanes and past the defenders.`,
+        'Dribble up the course: through the cone gates, along the tight lanes and past the defenders.',
         'Sprint (↑) is quicker but your touches get longer: knocked cones and easy tackles. Slow down (↓) for tight spots.',
         'Cut sharply the other way in front of a defender to wrong-foot him. Better Ball Control keeps the ball closer.'
       ],
       controls: '← / → steer · ↑ or Shift sprint · ↓ slow · drag or the pads',
       phase: 'intro', t: 0, dist: 0, x: centre, vx: 0, bx: centre, off: jog, steer: 0, lastSign: 0, signT: 0, stun: 0, target: null,
-      points: 0, timeBonus: 0, items, counts: { gate: [0, 0], pole: [0, 0], lane: [0, 0], def: [0, 0] }, log: [],
+      points: 0, timeBonus: 0, items, counts: { gate: [0, 0], lane: [0, 0], def: [0, 0] }, log: [],
       begin() { this.phase = 'play'; this.x = this.bx = items[0].type === 'gate' ? items[0].c : 320; },
       dir() {}, act() {},
       pointer(kind, x, y) { if ((kind === 'down' || kind === 'move') && y < 280) this.target = x; if (kind === 'up') this.target = null; },
@@ -838,11 +838,6 @@ const StrikerDrills = (() => {
           if (it.type === 'gate') {
             if (Math.abs(b.d - it.d) < 8 && !it.hit) for (const cone of [it.c - it.g / 2, it.c + it.g / 2]) if (Math.abs(b.x - cone) < 7 || (Math.abs(this.dist - it.d) < 8 && Math.abs(this.x - cone) < 7)) { it.hit = true; this.stun = Math.max(this.stun, .25); say(this, 'Clipped a cone', C.chalk, .6); OGAudio.play('failure'); }
             if (b.d >= it.d) { it.done = true; const ok = !it.hit && b.x > it.c - it.g / 2 + 4 && b.x < it.c + it.g / 2 - 4; this.score(it, ok, it.hit ? '' : ok ? '' : 'Missed the gate'); }
-          } else if (it.type === 'pole') {
-            if (Math.abs(b.d - it.d) < 6 && (Math.abs(b.x - it.x) < 6 || Math.abs(this.x - it.x) < 6) && !it.hit) { it.hit = true; say(this, 'Hit the pole', C.chalk, .6); }
-            // Round the pole: ball and body both on the arrow side.
-            if (b.d >= it.d && !it.checked) { it.checked = true; it.ballOk = (b.x - it.x) * it.side > 6; }
-            if (this.dist >= it.d) { it.done = true; const ok = !it.hit && it.ballOk && (this.x - it.x) * it.side > 2; this.score(it, ok, ok || it.hit ? '' : 'Wrong side of the pole'); }
           } else if (it.type === 'lane') {
             const bc = laneAt(it, b.d), pc = laneAt(it, this.dist), inBall = b.d >= it.d && b.d <= it.d2, inMe = this.dist >= it.d && this.dist <= it.d2;
             // The ball must stay between the cones; your body only fails it by running through the line.
@@ -856,7 +851,7 @@ const StrikerDrills = (() => {
           // The time bonus adds up to 6; allow for about a seventh of the course's points from it.
           const f = this.points / (maxPoints * 8 / 7);
           const c = this.counts;
-          end(this, { medal: medalFor(f, [.5, .7, .86]), score: clamp(f, 0, 1), summary: `${this.points} points · ${this.t.toFixed(1)} s`, detail: `Gates ${c.gate[0]}/${c.gate[1]}${c.pole[1] ? ` · poles ${c.pole[0]}/${c.pole[1]}` : ''} · lanes ${c.lane[0]}/${c.lane[1]} · defenders ${c.def[0]}/${c.def[1]} · time +${this.timeBonus}` }, .9);
+          end(this, { medal: medalFor(f, [.5, .7, .86]), score: clamp(f, 0, 1), summary: `${this.points} points · ${this.t.toFixed(1)} s`, detail: `Gates ${c.gate[0]}/${c.gate[1]} · lanes ${c.lane[0]}/${c.lane[1]} · defenders ${c.def[0]}/${c.def[1]} · time +${this.timeBonus}` }, .9);
         }
       },
       // A defender steps across to block the ball and tackles when it is within reach, much more
@@ -910,11 +905,7 @@ const StrikerDrills = (() => {
           }
           if (y < -30 || y > H + 30) continue;
           if (it.type === 'gate') for (const side of [-1, 1]) cone(it.c + side * it.g / 2, y, it.done ? '#e07b3966' : '#e07b39');
-          else if (it.type === 'pole') {
-            ctx.fillStyle = it.done ? '#f2c94c66' : '#f2c94c'; ctx.fillRect(it.x - 2, y - 22, 4, 24);
-            ctx.fillStyle = '#252921'; ctx.fillRect(it.x - 2, y - 22, 4, 3);
-            if (!it.done) { const ax = it.x + it.side * 14; ctx.fillStyle = '#f4f2e8'; ctx.beginPath(); ctx.moveTo(ax + it.side * 6, y - 8); ctx.lineTo(ax - it.side * 2, y - 14); ctx.lineTo(ax - it.side * 2, y - 2); ctx.fill(); }
-          } else if (it.type === 'def') later.push({ y, f: () => { A.walker(ctx, it.x, y, it.look, opp, {}, 'down', it.state === 'active' && Math.abs(it.vx) > 5 ? Math.floor(this.t * 9) % 4 : 0); if (it.stun > 0) { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(it.x) - 6, Math.round(y) - 30, 2, 2); ctx.fillRect(Math.round(it.x) + 4, Math.round(y) - 32, 2, 2); } } });
+          else if (it.type === 'def') later.push({ y, f: () => { A.walker(ctx, it.x, y, it.look, opp, {}, 'down', it.state === 'active' && Math.abs(it.vx) > 5 ? Math.floor(this.t * 9) % 4 : 0); if (it.stun > 0) { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(it.x) - 6, Math.round(y) - 30, 2, 2); ctx.fillRect(Math.round(it.x) + 4, Math.round(y) - 32, 2, 2); } } });
         }
         later.push({ y: PY, f: () => A.walker(ctx, this.x, PY, cfg.look, cfg.kit, cfg.acc, 'up', this.phase === 'play' ? Math.floor(this.dist / 9) % 4 : 0, cfg.nation) });
         later.sort((a, c) => a.y - c.y).forEach(p => p.f());
