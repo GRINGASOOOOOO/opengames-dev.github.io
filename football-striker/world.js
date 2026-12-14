@@ -638,7 +638,7 @@ const StrikerWorld = (() => {
     });
     // Kids playing in the park
     const p = world.parkPitch;
-    world.kids = [0, 1, 2, 3].map(i => ({ x: p.x + 20 + (i % 2) * (p.w - 40), y: p.y + 22 + Math.floor(i / 2) * (p.h - 40), look: randomLook(rng), kit: [SHIRTS[(i * 3) % SHIRTS.length], '#252921'], pants: PANTS[i % PANTS.length], dir: 'down' }));
+    world.kids = [0, 1, 2, 3].map(i => ({ x: p.x + 20 + (i % 2) * (p.w - 40), y: p.y + 22 + Math.floor(i / 2) * (p.h - 40), look: { ...randomLook(rng), beard: 0, kid: true }, kit: [SHIRTS[(i * 3) % SHIRTS.length], '#252921'], pants: PANTS[i % PANTS.length], dir: 'down' }));
     world.kidBall = { from: 0, to: 1, t: 0 };
     // Fans outside each stadium
     world.fans = [];
@@ -742,9 +742,9 @@ const StrikerWorld = (() => {
       if (p.sign && text) text(p.sign.text, p.sign.x - cam.x, p.sign.y - cam.y, { size: 8.5, color: '#f8f7f2', align: 'center', max: 150 });
     } });
     for (const c of world.parked) if (visible(c.x - 20, c.y - 20, 40, 40)) items.push({ y: c.y + 6, draw: () => A.car(ctx, c.x - cam.x, c.y - cam.y, c.color, c.dir, c.body) });
-    for (const w of world.walkers) if (visible(w.x - 8, w.y - 24, 16, 26)) items.push({ y: w.y, draw: () => {
+    for (const w of world.walkers) if (visible(w.x - 8, w.y - 30, 16, 32)) items.push({ y: w.y, draw: () => {
       A.walker(ctx, w.x - cam.x, w.y - cam.y, w.look, w.kit, {}, w.dir, w.pause > 0 ? 0 : Math.floor(w.anim) % 4, undefined, undefined, w.outfit);
-      if (o.weather === 'rain' && w.umbrella) { const ux = Math.round(w.x - cam.x), uy = Math.round(w.y - cam.y) - 26; ctx.fillStyle = w.umbrella; ctx.fillRect(ux - 8, uy, 16, 3); ctx.fillRect(ux - 6, uy - 2, 12, 2); ctx.fillStyle = '#3d4246'; ctx.fillRect(ux, uy + 3, 1, 6); }
+      if (o.weather === 'rain' && w.umbrella) { const ux = Math.round(w.x - cam.x), uy = Math.round(w.y - cam.y) - 29; ctx.fillStyle = w.umbrella; ctx.fillRect(ux - 8, uy, 16, 3); ctx.fillRect(ux - 6, uy - 2, 12, 2); ctx.fillStyle = '#3d4246'; ctx.fillRect(ux, uy + 3, 1, 6); }
     } });
     for (const c of world.cars) {
       const lane = c.lane, cx = lane.axis === 'h' ? c.s : lane.pos, cy = lane.axis === 'h' ? lane.pos : c.s;
@@ -764,18 +764,18 @@ const StrikerWorld = (() => {
       ctx.fillStyle = go && !yellow ? '#5fd07a' : '#263a2a'; ctx.fillRect(sx - 1, sy - 23, 4, 2);
     } });
     const kb = world.kidBall, from = world.kids[kb.from], to = world.kids[kb.to];
-    world.kids.forEach(k => { if (visible(k.x - 8, k.y - 24, 16, 26)) items.push({ y: k.y, draw: () => A.walker(ctx, k.x - cam.x, k.y - cam.y, k.look, k.kit, {}, k.dir, 0, undefined, k.pants) }); });
+    world.kids.forEach(k => { if (visible(k.x - 8, k.y - 30, 16, 32)) items.push({ y: k.y, draw: () => A.walker(ctx, k.x - cam.x, k.y - cam.y, k.look, k.kit, {}, k.dir, 0, undefined, k.pants) }); });
     if (visible(from.x - 20, from.y - 40, 40, 40)) {
       const bx = from.x + (to.x - from.x) * kb.t, by = from.y - 4 + (to.y - from.y) * kb.t - Math.sin(kb.t * Math.PI) * 14;
       items.push({ y: by + 20, draw: () => A.ball(ctx, bx - cam.x, by - cam.y, 3) });
     }
-    world.fans.forEach(f => { if (visible(f.x - 8, f.y - 24, 16, 26)) items.push({ y: f.y, draw: () => A.walker(ctx, f.x - cam.x, f.y - cam.y - Math.abs(Math.sin(t * 3 + f.id)) * 1.5, f.look, f.kit, {}, f.dir, 0, undefined, f.pants) }); });
+    world.fans.forEach(f => { if (visible(f.x - 8, f.y - 30, 16, 32)) items.push({ y: f.y, draw: () => A.walker(ctx, f.x - cam.x, f.y - cam.y - Math.abs(Math.sin(t * 3 + f.id)) * 1.5, f.look, f.kit, {}, f.dir, 0, undefined, f.pants) }); });
     const tr = world.track;
     world.joggers.forEach(j => {
       const u = ((t / 34 + j.phase) % 1) * 2 * Math.PI;
       const x = tr.x + tr.w / 2 + Math.cos(u) * (tr.w / 2 - 14), y = tr.y + tr.h / 2 + Math.sin(u) * (tr.h / 2 - 14) + 10;
       const dir = Math.abs(Math.sin(u)) > .7 ? (Math.sin(u) > 0 ? 'left' : 'right') : (Math.cos(u) > 0 ? 'down' : 'up');
-      if (visible(x - 8, y - 24, 16, 26)) items.push({ y, draw: () => A.walker(ctx, x - cam.x, y - cam.y, j.look, j.kit, {}, dir, Math.floor(t * 9) % 4) });
+      if (visible(x - 8, y - 30, 16, 32)) items.push({ y, draw: () => A.walker(ctx, x - cam.x, y - cam.y, j.look, j.kit, {}, dir, Math.floor(t * 9) % 4) });
     });
     for (const b of world.boats) if (visible(b.x - 20, b.y - 20, 40, 30)) items.push({ y: b.y, draw: () => { ctx.save(); ctx.translate(Math.round(b.x - cam.x), Math.round(b.y - cam.y)); if (b.v < 0) ctx.scale(-1, 1); ctx.drawImage(boatImg(), -17, -16); ctx.restore(); } });
     const pl = world.plane;

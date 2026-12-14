@@ -602,3 +602,25 @@ updated.
 
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.
+
+## Football Striker realistic characters (2026-12-14, latest)
+
+Changes: all people sprites in `art.js` (walkers, portraits, runners, keeper,
+wall and defender); positions of labels and arrows above heads in
+`game.js`, `matchplay.js` and `world.js`; run frames in `drills.js`,
+`game.js` and `stores.js`; docs. Asset token `2026-12-14.3`. The claude.ai
+page was updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `focus-browser.cjs` and
+  `input-browser.cjs` (Chromium): all passed, no console errors.
+- Scripted checks (not committed), Chromium, at 3× zoom: a gallery of every
+  haircut, beard, skin tone, hat and outfit in four directions and four walk
+  frames; portraits at sizes 1 to 6; the run cycle; keeper ready and diving
+  both ways, the wall and the pressing defender. Then in the game: the city,
+  a playable match, the sprint, shooting, tackling, strength and Joga Bonito
+  drills, the title, the new-career dialog, the player screen, the mentor list
+  and a mentor's page. No page errors.
+
+Not verified: how it looks on a phone in the hand, Safari, Firefox and
+physical devices.

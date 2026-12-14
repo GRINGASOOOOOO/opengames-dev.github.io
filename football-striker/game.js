@@ -361,7 +361,7 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     const x = still ? 470 : ((now * 110) % 820) - 90;
-    A.runner(ctx, x, 344, 3, { skin: 3, hair: 2, hairColor: 0, boots: 2 }, ['#2f6b5e', '#f4f2e8'], { headband: true }, still ? 1 : Math.floor(now * 9) % 4, 1);
+    A.runner(ctx, x, 344, 3, { skin: 3, hair: 2, hairColor: 0, boots: 2 }, ['#2f6b5e', '#f4f2e8'], { headband: true }, still ? -1 : (now * 6) % 4, 1);
     A.ball(ctx, x + 26, 340, 6);
     text('FOOTBALL', 320, 92, { size: 22, color: C.chalk, align: 'center', shadow: '#0d1626' });
     text('STRIKER', 324, 158, { size: 72, color: '#23352d', align: 'center' });
@@ -450,7 +450,7 @@
       const look = dr.look;
       A.turf(ctx, 24, 50, 190, 254, 30);
       A.portrait(ctx, 55, 54, 8, look, ['#2f6b5e', '#f4f2e8'], {});
-      A.runner(ctx, 90, 296, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? 1 : Math.floor(now * 6) % 4, look.foot === 'Left' ? -1 : 1);
+      A.runner(ctx, 90, 296, 4, look, ['#2f6b5e', '#f4f2e8'], {}, OG.reducedMotion.matches ? -1 : (now * 6) % 4, look.foot === 'Left' ? -1 : 1);
       ctx.save(); ctx.translate(170, 292); ctx.scale(2, 2); A.walker(ctx, 0, 0, look, ['#2f6b5e', '#f4f2e8'], {}, ['down', 'right', 'up', 'left'][Math.floor(now * 1.2) % 4], Math.floor(now * 6) % 4); ctx.restore();
       const row = (label, y) => text(label, 232, y + 16, { size: 10, color: C.muted });
       const rowY = i => 46 + i * 29;
@@ -870,7 +870,7 @@
     });
     const pp = world.parkPitch, shop = world.spots.find(s => s.kind === 'sport');
     const rng = L.seeded(world.city.id.length * 97 + career.week);
-    npcs.push({ type: 'kidquest', x: pp.x - 30, y: pp.y + pp.h - 6, dir: 'right', look: WD.randomLook(rng), kit: ['#e07b39', '#252921'], pants: '#3f5a7a' });
+    npcs.push({ type: 'kidquest', x: pp.x - 30, y: pp.y + pp.h - 6, dir: 'right', look: { ...WD.randomLook(rng), beard: 0, kid: true }, kit: ['#e07b39', '#252921'], pants: '#3f5a7a' });
     if (shop) npcs.push({ type: 'shopquest', x: shop.x + 30, y: shop.y + 2, dir: 'left', look: WD.randomLook(rng), kit: ['#f4f2e8', '#3f5a7a'], pants: '#252921' });
     for (const n of npcs) for (let i = 0; i < 6 && !WD.canStand(world, n.x, n.y); i++) n.x -= 12;
   }
@@ -1155,9 +1155,9 @@
     const q = questState();
     for (const n of npcs) list.push({ x: n.x, y: n.y, draw: (sx, sy) => {
       A.walker(ctx, sx, sy, n.look, n.kit, n.acc || {}, n.dir, 0, undefined, n.pants);
-      if (n.type === 'mentor') { const locked = career.level < L.mentorUnlockLevel(career, L.MENTOR[n.id]); marker(sx, sy - 32, locked ? '#b9bcb0' : openLessonFor(n.id) ? C.gold : '#9fd0a8', locked ? '…' : '!'); }
-      if (n.type === 'kidquest' && (q.ball === 'new' || q.ball === 'found')) marker(sx, sy - 32, '#8fc1e3', '?');
-      if (n.type === 'shopquest' && q.delivery === 'new') marker(sx, sy - 32, '#8fc1e3', '?');
+      if (n.type === 'mentor') { const locked = career.level < L.mentorUnlockLevel(career, L.MENTOR[n.id]); marker(sx, sy - 35, locked ? '#b9bcb0' : openLessonFor(n.id) ? C.gold : '#9fd0a8', locked ? '…' : '!'); }
+      if (n.type === 'kidquest' && (q.ball === 'new' || q.ball === 'found')) marker(sx, sy - 35, '#8fc1e3', '?');
+      if (n.type === 'shopquest' && q.delivery === 'new') marker(sx, sy - 35, '#8fc1e3', '?');
     } });
     if (q.ball === 'search') list.push({ x: q.ballPos.x, y: q.ballPos.y, draw: (sx, sy) => A.ball(ctx, sx, sy - 3, 4) });
     return list;
@@ -1240,7 +1240,7 @@
         ctx.restore();
       } else if (!OG.reducedMotion.matches) {
         ctx.fillStyle = C.gold; const bob = Math.round(Math.sin(now * 5) * 2);
-        ctx.beginPath(); ctx.moveTo(tx, ty - 26 + bob); ctx.lineTo(tx - 5, ty - 34 + bob); ctx.lineTo(tx + 5, ty - 34 + bob); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(tx, ty - 29 + bob); ctx.lineTo(tx - 5, ty - 37 + bob); ctx.lineTo(tx + 5, ty - 37 + bob); ctx.fill();
       }
     }
     if (pl.car) { panel(8, 92, 150, 18, { fill: '#23352dd9', stroke: 'transparent', radius: 9 }); text(`${pl.car.name} · ${Math.round(pl.speed / 4)} km/h`, 16, 104, { size: 9, color: C.chalk, max: 138 }); }

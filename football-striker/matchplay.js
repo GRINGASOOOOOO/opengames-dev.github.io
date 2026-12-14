@@ -8,6 +8,8 @@ const StrikerMatch = (() => {
   const FW = PL + M * 2, FH = PWD + M * 2;
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
   const SLOT = { ST: 9, LW: 8, RW: 10, CAM: 6, CM: 7, CDM: 5, LB: 1, RB: 4, CB: 2 };
+  // Squad numbers by formation slot, printed on the backs of shirts.
+  const SHIRT_NUMBERS = [1, 3, 5, 4, 2, 6, 10, 8, 11, 9, 7];
   const JOY = { x: 70, y: 288, r: 42 };
   const PASS_BTN = { x: 536, y: 226, r: 24 }, SHOOT_BTN = { x: 482, y: 302, r: 27 };
   const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -40,7 +42,7 @@ const StrikerMatch = (() => {
       players.push({
         team, slot, gk: slot === 0, human, r, x: 0, y: 0, vx: 0, vy: 0, dir: team ? 'left' : 'right', anim: 0, stun: 0, cd: 0, think: 0,
         speed: human ? (104 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 46) * (1 + (fx.tapPower || 0)) : 116 + (r - 60) * 1.4,
-        look: human ? career.look : StrikerWorld.randomLook(rng), acc: human ? S.equippedAcc() : {},
+        look: human ? career.look : { ...StrikerWorld.randomLook(rng), number: SHIRT_NUMBERS[slot] }, acc: human ? S.equippedAcc() : {},
         kit: slot === 0 ? (team ? gkThem : gkUs) : team ? kitThem : kitUs,
         name: human ? career.name.split(' ').pop() : team ? '' : names[slot]
       });
@@ -823,15 +825,15 @@ const StrikerMatch = (() => {
       const moving = Math.hypot(p.vx, p.vy) > 6 && !still;
       const shimmy = p.human && m.skillT > 0 ? Math.round(Math.sin(m.skillT * 40) * 3) : 0;
       A.walker(g, sx + shimmy, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
-      if (p.stun > 0 && !p.human) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 28, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 30, 2, 2); }
+      if (p.stun > 0 && !p.human) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 33, 2, 2); }
       if (p.human) {
         const bob = still ? 0 : Math.round(Math.sin(m.t * 6) * 1.5);
-        g.fillStyle = '#f2c94c'; g.beginPath(); g.moveTo(sx, sy - 25 + bob); g.lineTo(sx - 5, sy - 32 + bob); g.lineTo(sx + 5, sy - 32 + bob); g.fill();
-        S.text(p.name, sx, sy - 35 + bob, { size: 8, color: '#f8f7f2', align: 'center', shadow: '#23352d' });
+        g.fillStyle = '#f2c94c'; g.beginPath(); g.moveTo(sx, sy - 29 + bob); g.lineTo(sx - 5, sy - 36 + bob); g.lineTo(sx + 5, sy - 36 + bob); g.fill();
+        S.text(p.name, sx, sy - 39 + bob, { size: 8, color: '#f8f7f2', align: 'center', shadow: '#23352d' });
         if (m.stamina < .98) { g.fillStyle = '#23352daa'; g.fillRect(Math.round(sx) - 10, Math.round(sy) + 4, 20, 3); g.fillStyle = m.stamina < .3 ? '#e0483a' : '#9fd0a8'; g.fillRect(Math.round(sx) - 10, Math.round(sy) + 4, Math.round(20 * m.stamina), 3); }
-        if (m.charging) { g.fillStyle = '#23352dcc'; g.fillRect(Math.round(sx) - 13, Math.round(sy) - 46, 26, 5); g.fillStyle = m.charge > .9 ? '#e0483a' : '#f2c94c'; g.fillRect(Math.round(sx) - 12, Math.round(sy) - 45, Math.round(24 * m.charge), 3); }
-      } else if (p.team === 0 && b.owner === p && m.callT > 0) S.text('!', sx, sy - 27, { size: 9, color: '#cfe0ea', align: 'center' });
-      else if (pp && pp.t === p && b.owner === m.me && m.phase === 'live' && pp.kind !== 'ground') S.text(pp.kind === 'lob' ? 'LOB' : 'THROUGH', sx, sy - 27, { size: 8, color: '#cfe0ea', align: 'center', shadow: '#23352d' });
+        if (m.charging) { g.fillStyle = '#23352dcc'; g.fillRect(Math.round(sx) - 13, Math.round(sy) - 50, 26, 5); g.fillStyle = m.charge > .9 ? '#e0483a' : '#f2c94c'; g.fillRect(Math.round(sx) - 12, Math.round(sy) - 49, Math.round(24 * m.charge), 3); }
+      } else if (p.team === 0 && b.owner === p && m.callT > 0) S.text('!', sx, sy - 31, { size: 9, color: '#cfe0ea', align: 'center' });
+      else if (pp && pp.t === p && b.owner === m.me && m.phase === 'live' && pp.kind !== 'ground') S.text(pp.kind === 'lob' ? 'LOB' : 'THROUGH', sx, sy - 31, { size: 8, color: '#cfe0ea', align: 'center', shadow: '#23352d' });
     }
     // Confetti and kicked-up turf
     for (const q of m.parts) {

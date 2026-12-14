@@ -661,6 +661,36 @@ D22's skill school.
   show a move's trick ("FLICK · beats a slide") instead of its arrow input.
   Move data keeps its old `combo` field, but nothing reads it.
 
+## D25 — Football Striker: realistic characters (added 2026-12-14)
+
+**Decision:** At the user's request ("make the characters more realistic"),
+every person in the game is redrawn in `art.js`. What each sprite is for, and
+the look data behind it (`skin`, `hair`, `hairColor`, `beard`, kit,
+accessories, outfit), stay as they were, so saves and callers keep working.
+
+- **People in town and on the pitch.** Walkers are taller and better
+  proportioned (about five heads tall, 25 pixels instead of 22), with sloping shoulders, arms that swing,
+  knees that lift as they walk, shaded skin and cloth, ears, brows, a nose and
+  a mouth. Every haircut is drawn from the front, the back and the side,
+  including Fade, Twists and Quiff, which had no art before. Beards hug the
+  jaw. Children are a head shorter, with shorter strides. Match players carry
+  squad numbers on their backs. Labels, arrows, umbrellas and the visibility
+  checks in `world.js` and `matchplay.js` moved up to suit the taller bodies.
+- **Portraits** (phone contacts, mentors, the player screen) are a shaded
+  32×36 painting, cached and scaled, in place of the flat block face: light
+  from the upper left over a four-tone skin ramp, eyes with iris and
+  highlight, a nose, lips, cheek shading, hair with depth, beards, collar and
+  badge, and every hat, outfit and accessory.
+- **Runners** (title, new career, shops, drills) are a jointed side-view
+  figure with an eight-step run cycle (thigh, knee and toe follow real
+  running curves; the body leans into the run); frame −1 stands still.
+- **Keeper, wall and defender** share a jointed front-view figure: the keeper
+  crouches ready and dives with both arms reaching, free-kick walls cross
+  their hands, and the pressing defender lifts a knee.
+- All figures are drawn once per look, pose and frame into small cached
+  canvases with a soft outline, so the frame rate is unchanged. Ginger hair is
+  a warmer brown-orange, because the old red read as blood in shading.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

@@ -156,10 +156,9 @@ const StrikerDrills = (() => {
           G.text(m + ' m', mx + 4, 146, { size: 10, color: '#f4f2e8' });
         }
         const gx = 40 + this.ghostX() * scale - cam;
-        const frame = Math.floor(this.t * 9) % 4;
-        A.runner(ctx, gx, 202, 3, cfg.mentor.look, cfg.mentor.kit, {}, this.state === 'run' ? frame : 1, 1, undefined, .55);
+        A.runner(ctx, gx, 202, 3, cfg.mentor.look, cfg.mentor.kit, {}, this.state === 'run' ? (this.t * 9) % 4 : -1, 1, undefined, .55);
         G.text(cfg.mentor.nick, gx + 24, 160, { size: 10, color: '#f4f2e8' });
-        A.runner(ctx, 40 + this.x * scale - cam, 274, 3, cfg.look, cfg.kit, cfg.acc, this.state === 'run' ? this.step % 4 : 1, 1, cfg.nation);
+        A.runner(ctx, 40 + this.x * scale - cam, 274, 3, cfg.look, cfg.kit, cfg.acc, this.state === 'run' ? this.step % 4 : -1, 1, cfg.nation);
         hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `${this.t.toFixed(2)} s · ${Math.max(0, dist - this.x).toFixed(0)} m to go`);
         // Cadence meter
         const rate = this.cad * 2.2 * (1 + (fx.tapPower || 0));
@@ -345,18 +344,18 @@ const StrikerDrills = (() => {
         const ks = (long ? 2 : 2.4) * (1 + sc.out * .45);
         A.keeper(ctx, this.keeperX, this.keeperY + 2 + sc.out * 42, ks, this.keeperDive);
         // The wall stands in front of the keeper.
-        if (this.wall) for (let i = 0; i < 4; i++) A.keeper(ctx, this.wall.x - this.wall.w / 2 + 13 + i * 26, goal.y + goal.h + 8, long ? 2.2 : 2.6, 0, opp);
+        if (this.wall) { const faces = this.wallLooks || (this.wallLooks = looks(5)); for (let i = 0; i < 4; i++) A.keeper(ctx, this.wall.x - this.wall.w / 2 + 13 + i * 26, goal.y + goal.h + 8, long ? 2.2 : 2.6, 0, opp, faces[i], 'wall'); }
         // Ball
         const start = { x: 330 + sc.ox * 120, y: long ? 282 : 276 };
         if (this.flight && (this.state === 'flight' || this.state === 'after')) {
           const f = this.flight, u = clamp(f.t / f.time, 0, 1), arc = f.type === 'chip' ? 70 : 18;
           A.ball(ctx, start.x + (f.tx - start.x) * u, start.y + (f.ty - start.y) * u - Math.sin(u * Math.PI) * arc, 8 - 4 * u);
         } else A.ball(ctx, start.x, start.y, 8);
-        A.runner(ctx, start.x - 22, start.y + 14, 2.4, cfg.look, cfg.kit, cfg.acc, this.charge > 0 ? 0 : 1, 1, cfg.nation);
+        A.runner(ctx, start.x - 22, start.y + 14, 2.4, cfg.look, cfg.kit, cfg.acc, this.charge > 0 ? 2 : -1, 1, cfg.nation);
         // A defender closing you down
         if (playing && this.state === 'aim' && sc.press > 0) {
           const u = clamp(1 - this.pressT / sc.press, 0, 1);
-          A.keeper(ctx, start.x + 150 - u * 110, start.y + 16, 2, 0, opp);
+          A.keeper(ctx, start.x + 150 - u * 110, start.y + 16, 2, 0, opp, (this.wallLooks || (this.wallLooks = looks(5)))[4], 'press');
         }
         if (playing && this.state === 'aim') {
           const r = this.reticle();
@@ -529,7 +528,7 @@ const StrikerDrills = (() => {
           if ((committing || this.state !== 'wait') && df.kind === 'charge') ctx.rotate(-.25);
           const lean = committing && df.kind === 'lunge' ? df.side * 5 : 0;
           A.walker(ctx, lean, 0, df.look, opp, {}, df.kind === 'lunge' && committing ? (df.side > 0 ? 'right' : 'left') : 'down', run);
-          if (df.kind === 'block' && (committing || this.state !== 'wait')) { ctx.fillStyle = opp[0]; ctx.fillRect(-11, -13, 4, 2); ctx.fillRect(7, -13, 4, 2); }
+          if (df.kind === 'block' && (committing || this.state !== 'wait')) { ctx.fillStyle = opp[0]; ctx.fillRect(-10, -17, 4, 2); ctx.fillRect(6, -17, 4, 2); ctx.fillStyle = A.SKIN[df.look.skin] || A.SKIN[1]; ctx.fillRect(-12, -17, 2, 2); ctx.fillRect(10, -17, 2, 2); }
           ctx.restore();
           // The tell: a badge over his head with the symbol and the word.
           if (playing && this.state === 'wait' && df.delay <= 0) {
@@ -1287,7 +1286,7 @@ const StrikerDrills = (() => {
         if (!moment) this.log.forEach((k, i) => { ctx.fillStyle = k === 'goal' ? C.gold : ['saved', 'over'].includes(k) ? '#cfe0ea' : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 44, 6, 0, Math.PI * 2); ctx.fill(); });
         if (playing && this.state === 'run') {
           const gap = Math.hypot(this.fb.x - this.crosser.x, this.fb.y - this.crosser.y);
-          if (gap < 46) G.text('Closing in!', this.crosser.x - side * 4, this.crosser.y - 32, { size: 10, align: 'center', color: C.gold, weight: 700 });
+          if (gap < 46) G.text('Closing in!', this.crosser.x - side * 4, this.crosser.y - 35, { size: 10, align: 'center', color: C.gold, weight: 700 });
         }
         drawMsg(ctx, G, this, 250);
         if (playing) ['low', 'whip', 'float'].forEach((kind, i) => {
@@ -1365,9 +1364,8 @@ const StrikerDrills = (() => {
         ctx.fillStyle = C.chalk; ctx.fillRect(0, 260, W, 2);
         ctx.fillStyle = '#ffffff22'; ctx.fillRect(me + 30, 200, 82, 70);
         G.text('tackle zone', me + 71, 196, { size: 10, align: 'center', color: '#f4f2e8aa' });
-        const frame = Math.floor(this.t * 9) % 4;
-        A.runner(ctx, me, 268, 3, cfg.look, cfg.kit, cfg.acc, this.state === 'run' ? 1 : 0, 1, cfg.nation);
-        A.runner(ctx, this.ax, 268, 3, cfg.oppLook || { skin: 3, hair: 2, hairColor: 0, boots: 2 }, cfg.oppKit || ['#3f6377', '#f4f2e8'], {}, frame, -1);
+        A.runner(ctx, me, 268, 3, cfg.look, cfg.kit, cfg.acc, this.state === 'run' ? -1 : 0, 1, cfg.nation);
+        A.runner(ctx, this.ax, 268, 3, cfg.oppLook || { skin: 3, hair: 2, hairColor: 0, boots: 2 }, cfg.oppKit || ['#3f6377', '#f4f2e8'], {}, (this.t * 9) % 4, -1);
         // Every touch is telegraphed by a short wind-up.
         if (this.state === 'run' && !this.touch && this.nextTouch < .18) G.text('•', this.ax - 4, 196, { size: 22, weight: 800, color: C.chalk, align: 'center' });
         let bx = this.ax - 24, glow = false;
@@ -1440,7 +1438,7 @@ const StrikerDrills = (() => {
         sideScene(ctx);
         ctx.fillStyle = C.chalk; ctx.fillRect(0, 270, W, 2);
         const shift = clamp(this.n, -1, 1) * 30;
-        const frame = Math.floor(this.t * 8) % 4;
+        const frame = (this.t * 8) % 4;
         A.runner(ctx, 345 + shift, 276, 3, cfg.oppLook || { skin: 4, hair: 0, hairColor: 0, boots: 0 }, cfg.oppKit || ['#3f6377', '#f4f2e8'], {}, frame, 1, undefined, .92);
         A.runner(ctx, 300 + shift, 280, 3, cfg.look, cfg.kit, cfg.acc, (frame + 2) % 4, 1, cfg.nation);
         A.ball(ctx, 380 + shift, 272, 6);

@@ -324,14 +324,14 @@ const StrikerStores = S => {
     } else if (scr.tab === 'kit') {
       const acc = S.equippedAcc();
       A.portrait(g, 54, 92, 6, c.look, S.kitNow(), acc, S.nation());
-      A.runner(g, 102, 340, 4, c.look, S.kitNow(), acc, OG.reducedMotion.matches ? 1 : Math.floor(S.now() * 6) % 4, c.look.foot === 'Left' ? -1 : 1, S.nation());
+      A.runner(g, 102, 340, 4, c.look, S.kitNow(), acc, OG.reducedMotion.matches ? -1 : (S.now() * 6) % 4, c.look.foot === 'Left' ? -1 : 1, S.nation());
       const owned = L.ownedAccessories(c);
       Object.entries(L.ACCESSORIES).forEach(([key, name], i) => {
         const has = owned.has(key), on = has && c.acc[key];
         S.button('acc-' + key, 200 + (i % 2) * 214, 82 + Math.floor(i / 2) * 44, 208, 40, name, { size: 10, selected: on, disabled: !has, sub: has ? (on ? 'Wearing · tap to remove' : 'Tap to wear') : 'Unlock in the skill trees', onPress: () => { c.acc[key] = !c.acc[key]; S.save(); } });
       });
     } else {
-      A.runner(g, 102, 300, 5, c.look, S.kitNow(), {}, 1, 1, S.nation());
+      A.runner(g, 102, 300, 5, c.look, S.kitNow(), {}, -1, 1, S.nation());
       c.boots.slice().sort((a, b) => a - b).forEach((b, i) => {
         const item = SH.ITEM['boots-' + b], on = c.look.boots === b;
         S.button('boot-' + b, 200 + (i % 3) * 142, 82 + Math.floor(i / 3) * 66, 136, 60, '', { selected: on, onPress: () => { c.look.boots = b; S.save(); } });
