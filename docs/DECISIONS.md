@@ -633,6 +633,34 @@ strength duels stand on a side-on training ground (sky, town, trees, boards,
 a goal and cones, mown bands); the sprint stands hold a seated crowd, with a
 panel behind the countdown so it stays readable.
 
+## D24 — Football Striker: Joga Bonito replaces the arrow combos (added 2026-12-14)
+
+**Decision:** At the user's request ("reinvent Ronaldinho's training, the one
+with the arrows, and replace the arrow system"), the skill-move lesson
+(Ronaldinho's and Okocha's) no longer asks for arrow sequences. It replaces
+D22's skill school.
+
+- **Joga Bonito.** On a beach court, eight defenders run at you one after
+  another. Each shows how he will try to win the ball, as a badge with a
+  symbol and a word, and then does it: SLIDE (low chevrons; he goes to
+  ground), LUNGE (a side arrow; a leg out to one side), BLOCK (a wall; he
+  stands square, arms wide) or CHARGE (a burst; shoulder dropped). You answer
+  with one of four big buttons (or keys 1–4): FLICK beats a slide, CUT beats
+  a lunge, NUTMEG beats a block, SPIN beats a charge. Answer as he reaches the
+  gold ring: before the outer ring he reads it, past the red ring he wins the
+  ball, and the wrong trick fails. Later defenders may show one tell and
+  switch to their real one. Points: 100, plus 20 per star of your move, plus
+  up to 50 for timing (perfect in the gold band), plus 10 per move of streak;
+  medals at 45/65/82% of a perfect run. Flair and the skill-move window perk
+  widen the rings; harder lessons bring faster defenders and more fakes.
+- **Your moves matter.** Every skill move now counts as one of the four
+  tricks (37 moves: 8 flicks, 15 cuts, 5 nutmegs, 9 spins). Each button uses
+  your best known move of that kind (by stars), or a basic one, so unlocking
+  better moves scores more.
+- **No more arrows anywhere.** The equip list and the skill-tree move cards
+  show a move's trick ("FLICK · beats a slide") instead of its arrow input.
+  Move data keeps its old `combo` field, but nothing reads it.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

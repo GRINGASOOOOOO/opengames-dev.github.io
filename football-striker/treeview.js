@@ -180,9 +180,8 @@ const StrikerTreeView = S => {
     S.text({ move: `${n.stars}★ skill move`, perk: 'Perk', acc: 'Accessory', learn: 'Position', callup: 'International' }[n.kind], x + 12, y + 34, { size: 9, color: C.accent });
     let ty = S.wrapText(n.desc || '', x + 12, y + 50, w - 24, 11, { size: 9, color: C.muted, maxLines: 5 });
     if (n.kind === 'move') {
-      const m = L.MOVES[n.move];
-      m.combo.forEach((d, i) => { S.panel(x + 12 + i * 24, ty + 2, 20, 20, { fill: C.ink, stroke: 'transparent', radius: 5 }); S.text(L.ARROW[d], x + 22 + i * 24, ty + 16, { size: 10, color: C.chalk, align: 'center' }); });
-      ty += 30;
+      const t = typeof StrikerDrills !== 'undefined' ? StrikerDrills.trickOf(n.move) : null;
+      if (t) { S.panel(x + 12, ty + 2, w - 24, 20, { fill: C.ink, stroke: 'transparent', radius: 5 }); S.text(`${t.label} · beats a ${t.beats}`, x + 20, ty + 16, { size: 10, color: t.color, max: w - 40 }); ty += 30; }
     }
     ty += 4;
     S.text('Requires', x + 12, ty + 6, { size: 9, color: C.ink });

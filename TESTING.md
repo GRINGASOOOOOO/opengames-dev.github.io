@@ -576,3 +576,29 @@ strip and real players in the passing drill in `drills.js`; docs. Asset token
   (before and after moving the right floodlight clear of the Save code
   button) and of the passing, tackling, strength and sprint drills drawn
   through a throwaway harness page (removed afterwards). No page errors.
+
+## Football Striker Joga Bonito (2026-12-14, later)
+
+Changes: the skill-move lesson (`combo` in `drills.js`) and `trickOf`; move
+descriptions in `trees.js`, `treeview.js` and the equip list in `game.js`;
+the Node test; docs. Asset token `2026-12-14.2`. The claude.ai page was
+updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed. Replaced test: the right
+  trick in the gold band beats the defender with a perfect; answering before
+  he commits, the wrong trick and waiting too long each fail; `trickOf` maps
+  moves to tricks. Every one of the 37 moves maps to a trick (checked).
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors.
+- Scripted check (not committed), Chromium: Ronaldinho's first lesson in Rio
+  from the intro card to a gold result (screenshots of a SLIDE tell with the
+  defender going to ground, a perfect spin with a streak, and the four trick
+  buttons with the player's own moves). No page errors.
+- Headless simulation (not committed), 300 lessons per case, a bot that
+  answers at the gold band with random timing error and sometimes presses
+  the wrong trick: ±0.1 s and no misreads gives gold; ±0.2 s with 5%
+  misreads mostly silver or gold on lesson 1 and bronze or silver on lesson 3;
+  lesson 5 with ±0.2 s and 10% misreads mostly bronze.
+
+Not verified: how it feels by hand on a phone, Safari, Firefox and physical
+devices.

@@ -682,7 +682,7 @@
       for (let i = 0; i < slots; i++) { rr(220 + i * 22, 86, 16, 16, 4); ctx.fillStyle = i < career.equipped.length ? C.accent : '#e6e7dc'; ctx.fill(); }
       known.slice(0, 20).forEach((id, i) => {
         const move = L.MOVES[id], on = career.equipped.includes(id);
-        button('equip-' + id, 12 + (i % 4) * 156, 110 + Math.floor(i / 4) * 36, 150, 32, move.name, { size: 10, selected: on, sub: `${'★'.repeat(move.stars)} · ${move.combo.map(d => L.ARROW[d]).join('')}${on ? ' · on' : ''}`, onPress: () => {
+        button('equip-' + id, 12 + (i % 4) * 156, 110 + Math.floor(i / 4) * 36, 150, 32, move.name, { size: 10, selected: on, sub: `${'★'.repeat(move.stars)}${D.trickOf(id) ? ' · ' + D.trickOf(id).label : ''}${on ? ' · on' : ''}`, onPress: () => {
           if (!L.toggleEquip(career, id)) toast(`All ${slots} slots are full. Unequip a move first.`); else save();
         } });
       });

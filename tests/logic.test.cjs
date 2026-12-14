@@ -721,27 +721,30 @@ test('Dribbling course: steering round the poles and lanes and cutting past defe
   }
 });
 
-test('Skill school: a move landed in the gold ring scores, too early is read, too late is tackled', () => {
+test('Joga Bonito: the right trick at the gold ring beats the defender; too early, too late or the wrong trick fails', () => {
   const { Drills } = strikerSandbox();
   withRandom(.5, () => {
-    const moves = [{ name: 'Step Over', stars: 2, combo: ['left', 'right'] }];
-    const make = () => { const d = Drills.create('combo', { d: .3, tier: 2, s: stats(.5), fx: {}, moves, mentor: { nick: '' } }); d.begin(); return d; };
-    const until = (d, test) => { for (let i = 0; i < 600 && !test(); i++) d.update(1 / 60); };
-    const good = make();
-    until(good, () => good.gap() <= 52);
-    good.dir('left'); good.dir('right');
-    assert.equal(good.state, 'success'); assert.equal(good.perfect, 1, 'landed in the gold ring');
-    assert.ok(good.points >= 150, `a perfect two-star move scores its full worth (${good.points})`);
+    const make = moves => { const d = Drills.create('combo', { d: 0, tier: 1, s: stats(.5), fx: {}, moves: moves || [], mentor: { nick: '' } }); d.begin(); return d; };
+    const until = (d, test) => { for (let i = 0; i < 900 && !test(); i++) d.update(1 / 60); };
+    const answer = { slide: 'flick', lunge: 'cut', block: 'nutmeg', charge: 'spin' };
+    const good = make([{ id: 'rainbow', name: 'Rainbow Flick', stars: 5 }]);
+    until(good, () => good.def.delay <= 0 && good.gap() <= 37);
+    const kind = good.def.kind;
+    good.trick(answer[kind]);
+    assert.equal(good.state, 'success'); assert.equal(good.perfect, 1, 'answered in the gold band');
+    assert.ok(good.points >= 170, `the right trick, perfectly timed, scores in full (${good.points})`);
     const early = make();
     until(early, () => early.def.delay <= 0);
-    early.dir('left'); early.dir('right');
-    assert.equal(early.state, 'fail'); assert.deepEqual(early.log, ['early']);
+    early.trick(answer[early.def.kind]);
+    assert.deepEqual(early.log, ['early'], 'answering before he commits is read');
+    const wrong = make();
+    until(wrong, () => wrong.def.delay <= 0 && wrong.gap() <= 37);
+    wrong.trick(Object.values(answer).find(t => t !== answer[wrong.def.kind]));
+    assert.deepEqual(wrong.log, ['wrong']);
     const late = make();
     until(late, () => late.state !== 'wait');
     assert.deepEqual(late.log, ['late'], 'waiting too long gets you tackled');
-    const wrong = make();
-    wrong.dir('up');
-    assert.deepEqual(wrong.log, ['fumble']);
+    assert.equal(Drills.trickOf('rainbow').label, 'FLICK'); assert.equal(Drills.trickOf('elastico').beats, 'lunge');
   });
 });
 

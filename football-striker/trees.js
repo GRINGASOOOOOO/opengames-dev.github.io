@@ -3,6 +3,8 @@
    points, requirements, and either an effect (fx), a skill move, an accessory or a position. */
 const StrikerTrees = (() => {
   const M = (name, stars, family, combo) => ({ name, stars, family, combo: combo.split(' ').map(c => ({ L: 'left', R: 'right', U: 'up', D: 'down' })[c]) });
+  // In Ronaldinho's and Okocha's lessons each move is a trick that beats one kind of challenge.
+  const trickText = id => { const t = typeof StrikerDrills !== 'undefined' && StrikerDrills.trickOf ? StrikerDrills.trickOf(id) : null; return t ? ` · a ${t.label} trick: beats a ${t.beats}` : ''; };
   const MOVES = {
     fakeshot: M('Fake Shot', 1, 'Feints', 'R L'), bodyfeint: M('Body Feint', 1, 'Feints', 'L R'), stopgo: M('Stop and Go', 1, 'Feints', 'D R'),
     feintexit: M('Feint and Exit', 2, 'Feints', 'L U R'), fakepass: M('Fake Pass', 2, 'Feints', 'R U D'), chop: M('Ronaldo Chop', 4, 'Feints', 'R D R L'), hocus: M('Hocus Pocus', 4, 'Feints', 'U L D R U'),
@@ -134,7 +136,7 @@ const StrikerTrees = (() => {
         nodes.push({ id: 'move:' + id, tree: 'moves', kind: 'move', move: id, name: m.name, stars: m.stars, cost: MOVE_COST[m.stars], x: m.stars - 1, y: row + k,
           req: { level: MOVE_LEVEL[m.stars], anyMove: m.stars > 1 ? m.stars - 1 : 0 },
           restricted: allowed ? '' : owner ? `Learn ${owner.id} (All-Round) to use` : 'Not available to your positions',
-          desc: `${'★'.repeat(m.stars)} ${family.toLowerCase()} move · input ${m.combo.map(d => ({ up: '↑', down: '↓', left: '←', right: '→' })[d]).join(' ')}` });
+          desc: `${'★'.repeat(m.stars)} ${family.toLowerCase()} move${trickText(id)}` });
       }
       row += Math.max(1, ...Object.values(perStar));
     }

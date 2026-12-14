@@ -7,7 +7,6 @@ const StrikerDrills = (() => {
   const rand = (a, b) => a + Math.random() * (b - a);
   const tri = t => 1 - Math.abs(((t % 2) + 2) % 2 - 1);
   const medalFor = (value, [b, s, g]) => value >= g ? 3 : value >= s ? 2 : value >= b ? 1 : 0;
-  const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
   // Random faces for the other players in a drill.
   const looks = n => Array.from({ length: n }, () => ({ skin: Math.floor(rand(0, 6)), hair: Math.floor(rand(0, 10)), hairColor: Math.floor(rand(0, 6)), boots: Math.floor(rand(0, 5)), beard: Math.random() < .25 ? 1 + Math.floor(rand(0, 4)) : 0 }));
 
@@ -395,134 +394,202 @@ const StrikerDrills = (() => {
     return d;
   }
 
-  // ---------- Skill moves (lesson) ----------
-  function arrows(G, id, onDir) {
-    const xs = { left: 176, up: 250, down: 324, right: 398 };
-    for (const name of ['left', 'up', 'down', 'right']) G.button(id + name, xs[name], 294, 66, 56, ARROW[name], { onPress: () => onDir(name), control: true, size: 24 });
+  // ---------- Skill moves (lesson): Joga Bonito ----------
+  // Defenders run at you one after another. Each shows how he will try to win the ball (a tell);
+  // answer with the trick that beats it, as he reaches the gold ring.
+  const TELLS = {
+    slide: { word: 'SLIDE', counter: 'flick', color: '#e07b39' },
+    lunge: { word: 'LUNGE', counter: 'cut', color: '#5aa9d6' },
+    block: { word: 'BLOCK', counter: 'nutmeg', color: '#f2c94c' },
+    charge: { word: 'CHARGE', counter: 'spin', color: '#e0483a' }
+  };
+  const TRICKS = {
+    flick: { label: 'FLICK', beats: 'slide', ids: ['juggle', 'heelflick', 'ballhop', 'rainbow', 'sombrero', 'aroundworld', 'seal', 'flickvolley'], basic: 'Flick Over' },
+    cut: { label: 'CUT', beats: 'lunge', ids: ['bodyfeint', 'stepover', 'revstep', 'doublestep', 'elastico', 'revelastico', 'tripleelastico', 'lanechange', 'croqueta', 'feintexit', 'chop', 'hocus', 'fakeshot', 'fakepass', 'rabona'], basic: 'Quick Cut' },
+    nutmeg: { label: 'NUTMEG', beats: 'block', ids: ['nutmeg', 'stopgo', 'ballroll', 'heelroll', 'dragheel'], basic: 'Nutmeg' },
+    spin: { label: 'SPIN', beats: 'charge', ids: ['roulette', 'spin', 'berba', 'tornado', 'cruyff', 'shield', 'heelchop', 'scoop', 'dragback'], basic: 'Quick Spin' }
+  };
+  const TRICK_ORDER = ['flick', 'cut', 'nutmeg', 'spin'];
+  // A tell's symbol: low chevrons for a slide, a side arrow for a lunge, a wall for a block, a burst for a charge.
+  function tellIcon(ctx, kind, x, y, color, side = 1) {
+    ctx.fillStyle = color; x = Math.round(x); y = Math.round(y);
+    if (kind === 'slide') for (const dy of [-4, 1]) { ctx.beginPath(); ctx.moveTo(x - 6, y + dy); ctx.lineTo(x, y + dy + 5); ctx.lineTo(x + 6, y + dy); ctx.lineTo(x + 6, y + dy + 2); ctx.lineTo(x, y + dy + 7); ctx.lineTo(x - 6, y + dy + 2); ctx.fill(); }
+    else if (kind === 'lunge') { ctx.beginPath(); ctx.moveTo(x + side * 8, y); ctx.lineTo(x + side * 1, y - 6); ctx.lineTo(x + side * 1, y - 2); ctx.lineTo(x - side * 7, y - 2); ctx.lineTo(x - side * 7, y + 2); ctx.lineTo(x + side * 1, y + 2); ctx.lineTo(x + side * 1, y + 6); ctx.fill(); }
+    else if (kind === 'block') { ctx.fillRect(x - 8, y - 2, 16, 4); ctx.fillRect(x - 8, y - 6, 3, 12); ctx.fillRect(x + 5, y - 6, 3, 12); }
+    else { ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? 3 : 8; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.fill(); }
   }
-  // Skill school: the mentor calls a move; enter its arrows and land the last one as the defender
-  // steps into range. Too early and he reads it; too late and he takes the ball.
   function combo(cfg) {
     const s = cfg.s, fx = cfg.fx, dd = cfg.d;
-    const pool = cfg.moves.length ? cfg.moves : [];
-    const prompts = [];
-    for (let i = 0; i < 8; i++) prompts.push(pool[i % pool.length]);
-    prompts.sort(() => Math.random() - .5);
-    // Timing zones by distance to the defender (flair widens them).
-    const FAR = 70 + 16 * s.flair + 40 * (fx.comboWindow || 0), NEAR = 24;
-    const PERFECT = [43 - 3 * s.flair - 10 * (fx.comboWindow || 0), 51 + 4 * s.flair + 10 * (fx.comboWindow || 0)], MID = (PERFECT[0] + PERFECT[1]) / 2;
-    const rhythm = .85 * (1 + .5 * s.flair + (fx.comboWindow || 0)) * (1 - .25 * dd);
-    const base = mv => 100 + 25 * mv.stars;
-    // Points: the move's worth times the timing (perfect 1, otherwise .45–.75), plus 5% per move of streak.
-    const max = prompts.reduce((n, mv, i) => n + base(mv) * (1 + .05 * i), 0);
-    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'], defLooks = looks(prompts.length);
-    const ME = { x: 320, y: 280 };
+    const ROUNDS = 8, ME = { x: 320, y: 284 };
+    // The move you use for each answer: your best known move of that kind, or a basic one.
+    const pick = family => {
+      const T = TRICKS[family], mine = (cfg.moves || []).filter(m => T.ids.includes(m.id)).sort((a, b) => b.stars - a.stars)[0];
+      return mine ? { name: mine.name, stars: mine.stars } : { name: T.basic, stars: 1 };
+    };
+    const tricks = Object.fromEntries(TRICK_ORDER.map(f => [f, pick(f)]));
+    const kinds = Object.keys(TELLS);
+    const plan = [];
+    for (let i = 0; i < ROUNDS; i++) plan.push(i < 4 ? kinds[i] : kinds[Math.floor(Math.random() * 4)]);
+    for (let i = 0; i < 4; i++) { const j = Math.floor(Math.random() * 4); [plan[i], plan[j]] = [plan[j], plan[i]]; }
+    // Timing: answer while he is between the outer ring and the red one; the gold band is perfect.
+    const FAR = 72 + 16 * s.flair + 30 * (fx.comboWindow || 0), NEAR = 22;
+    const PERFECT = [30 - 2 * s.flair, 44 + 5 * s.flair + 8 * (fx.comboWindow || 0)];
+    const worth = (family, i) => 100 + 20 * tricks[family].stars + 50 + 10 * i;
+    const max = plan.reduce((n, kind, i) => n + worth(TELLS[kind].counter, i), 0);
+    const opp = cfg.oppKit || ['#3f6377', '#f4f2e8'], faces = looks(ROUNDS);
     const d = {
-      title: 'Samba school',
+      title: 'Joga Bonito',
       how: [
-        `${cfg.mentor.nick} calls a skill move. Enter its arrows; the move happens on the last one.`,
-        'Land it as the defender reaches the gold ring: too early and he reads it, too late and he takes the ball.',
-        cfg.trial ? 'Moves you have not unlocked yet appear as practice. Harder moves and a perfect ring score more.' : 'Harder moves, perfect timing and a streak of moves score more.'
+        `Defenders run at you. Each one shows how he will come: SLIDE, LUNGE, BLOCK or CHARGE.`,
+        'Answer with the trick that beats it: FLICK a slide, CUT past a lunge, NUTMEG a block, SPIN off a charge.',
+        'Do it as he reaches the gold ring. Better skill moves you know score more. Later defenders may fake.'
       ],
-      controls: 'Arrow keys / WASD · tap the arrows',
-      phase: 'intro', index: 0, entered: 0, points: 0, landed: 0, perfect: 0, streak: 0, best: 0, t: 0, move: null, state: 'wait', anim: 0, sinceKey: 0, lean: null, log: [],
+      controls: 'Tap FLICK, CUT, NUTMEG or SPIN · or keys 1–4',
+      phase: 'intro', index: 0, points: 0, beaten: 0, perfect: 0, streak: 0, best: 0, t: 0, state: 'wait', anim: 0, log: [], used: new Set(),
       begin() { this.phase = 'play'; this.next(); },
       next() {
-        this.move = prompts[this.index]; this.entered = 0; this.state = 'wait'; this.anim = 0; this.sinceKey = 0; this.lean = null;
-        this.def = { x: 320 + rand(-30, 30), y: 96, v: (58 + 44 * dd) * rand(.9, 1.15), look: defLooks[this.index], delay: rand(.5, 1.1), stun: 0 };
-        this.ball = { x: ME.x, y: ME.y - 8 };
+        const kind = plan[this.index], fake = this.index >= 3 && Math.random() < .5 * dd;
+        this.def = {
+          x: 320 + rand(-40, 40), y: 70, look: faces[this.index], side: Math.random() < .5 ? -1 : 1,
+          v: (64 + 46 * dd) * (1 + .05 * this.index) * rand(.92, 1.08), delay: rand(.5, .9),
+          kind: fake ? kinds.filter(k => k !== kind)[Math.floor(Math.random() * 3)] : kind, real: kind, fake, switched: false
+        };
+        this.state = 'wait'; this.anim = 0; this.answer = null; this.ball = { x: ME.x, y: ME.y - 6, z: 0 };
       },
-      gap() { return Math.hypot(this.def.x - ME.x, this.def.y - (ME.y - 14)); },
-      dir(name) {
-        if (this.phase !== 'play' || this.state !== 'wait' || this.ending != null || !this.move) return;
-        if (this.move.combo[this.entered] !== name) { this.fail('Wrong arrow. He takes the ball', 'fumble'); return; }
-        this.entered++; this.sinceKey = 0; this.lean = name; OGAudio.play('move');
-        const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[name];
-        this.ball = { x: ME.x + dx * 9, y: ME.y - 8 + dy * 6 };
-        if (this.entered < this.move.combo.length) return;
-        const gap = this.gap();
-        if (gap > FAR) { this.fail('Too early. He read it', 'early'); return; }
+      gap() { return Math.hypot(this.def.x - ME.x, this.def.y - (ME.y - 10)); },
+      key(n) { const f = TRICK_ORDER[n - 1]; if (f) this.trick(f); },
+      act() {}, dir() {},
+      trick(family) {
+        if (this.phase !== 'play' || this.state !== 'wait' || this.ending != null) return;
+        const df = this.def, gap = this.gap();
+        if (df.delay > 0 || gap > FAR) return this.fail('Too early. He read it', 'early');
+        if (TELLS[df.kind].counter !== family) return this.fail(`Wrong trick. ${TRICKS[TELLS[df.kind].counter].label} beats a ${TELLS[df.kind].word.toLowerCase()}`, 'wrong');
         const sweet = gap >= PERFECT[0] && gap <= PERFECT[1];
-        this.streak++; this.best = Math.max(this.best, this.streak); this.landed++; if (sweet) this.perfect++;
-        const quality = sweet ? 1 : .45 + .3 * (1 - Math.min(1, Math.abs(gap - MID) / (FAR - MID)));
-        const pts = Math.round(base(this.move) * quality * (1 + .05 * (this.streak - 1)));
+        const T = tricks[family];
+        this.streak++; this.best = Math.max(this.best, this.streak); this.beaten++; if (sweet) this.perfect++;
+        this.used.add(family);
+        const pts = 100 + 20 * T.stars + (sweet ? 50 : Math.round(25 * (1 - Math.min(1, Math.abs(gap - (PERFECT[0] + PERFECT[1]) / 2) / FAR)))) + 10 * (this.streak - 1);
         this.points += pts; this.log.push(sweet ? 'perfect' : 'good');
-        this.state = 'success'; this.anim = 0; this.def.stun = 1;
-        say(this, `${this.move.name}!${sweet ? ' Perfect' : ''}${this.streak > 1 ? ` · streak ${this.streak}` : ''}`, C.gold, .9); OGAudio.play(sweet ? 'success' : 'hit');
+        this.state = 'success'; this.anim = 0; this.answer = family;
+        say(this, `${T.name}!${sweet ? ' Perfect' : ''}${this.streak > 1 ? ` · streak ${this.streak}` : ''}`, C.gold, .9);
+        OGAudio.play(sweet ? 'success' : 'hit');
       },
       fail(text, why) {
         this.state = 'fail'; this.anim = 0; this.streak = 0; this.log.push(why);
-        say(this, text, C.chalk, .9); OGAudio.play('failure');
+        say(this, text, C.chalk, 1.1); OGAudio.play('failure');
       },
-      act() {},
       update(dt) {
         this.t += dt;
         if (tick(this, dt)) return;
         const df = this.def;
         if (this.state === 'wait') {
           df.delay -= dt;
-          if (df.delay <= 0) { const dx = ME.x - df.x, dy = ME.y - 14 - df.y, len = Math.hypot(dx, dy) || 1; df.x += dx / len * df.v * dt; df.y += dy / len * df.v * dt; }
-          // Started a move but paused too long: the rhythm is lost and you start again.
-          if (this.entered > 0) { this.sinceKey += dt; if (this.sinceKey > rhythm) { this.entered = 0; this.lean = null; this.ball = { x: ME.x, y: ME.y - 8 }; say(this, 'Lost the rhythm', C.chalk, .6); } }
-          if (this.gap() < NEAR) this.fail('Too late. Tackled!', 'late');
+          if (df.delay <= 0) {
+            const dx = ME.x - df.x, dy = ME.y - 10 - df.y, len = Math.hypot(dx, dy) || 1;
+            // He speeds up as he commits.
+            const v = df.v * (this.gap() < 60 ? 1.5 : 1);
+            df.x += dx / len * v * dt; df.y += dy / len * v * dt;
+          }
+          // A faker shows one tell, then switches to his real one.
+          if (df.fake && !df.switched && this.gap() < FAR + 26) { df.switched = true; df.kind = df.real; say(this, 'He switched!', C.chalk, .5); }
+          if (this.gap() < NEAR) this.fail(`Too late. ${TELLS[df.kind].word === 'BLOCK' ? 'He stood you up' : 'Tackled!'}`, 'late');
         } else {
           this.anim += dt;
-          if (this.state === 'success') { df.x += (df.x < 320 ? -1 : 1) * 40 * dt; df.y -= 10 * dt; this.ball.y -= 150 * dt; this.ball.x += (this.ball.x < 320 ? -30 : 30) * dt; }
-          else if (this.state === 'fail') { this.ball.x += (df.x - this.ball.x) * Math.min(1, 6 * dt); this.ball.y += (df.y + 4 - this.ball.y) * Math.min(1, 6 * dt); }
-          if (this.anim > 1.1) {
+          const u = Math.min(1, this.anim / .9), b = this.ball;
+          if (this.state === 'success') {
+            const f = this.answer;
+            if (f === 'flick') { b.z = Math.sin(u * Math.PI) * 34; b.y = ME.y - 6 - u * 120; df.y += 20 * dt; }
+            else if (f === 'nutmeg') { b.y = ME.y - 6 - u * 130; b.x = df.x; }
+            else if (f === 'cut') { b.x = ME.x - df.side * 26 * Math.sin(u * Math.PI / 2); b.y = ME.y - 6 - u * 110; df.x += df.side * 30 * dt; }
+            else { b.x = ME.x + Math.sin(u * Math.PI * 2) * 12; b.y = ME.y - 6 - u * 110; df.x += (df.x < 320 ? -1 : 1) * 30 * dt; }
+          } else if (this.state === 'fail') { b.x += (df.x - b.x) * Math.min(1, 6 * dt); b.y += (df.y + 4 - b.y) * Math.min(1, 6 * dt); }
+          if (this.anim > 1.15) {
             this.index++;
-            if (this.index >= prompts.length) {
+            if (this.index >= ROUNDS) {
               const f = this.points / max;
-              end(this, { medal: medalFor(f, [.45, .65, .82]), score: clamp(f, 0, 1), summary: `${this.landed} of ${prompts.length} moves landed · ${this.perfect} perfect · ${this.points} points`, detail: `Best streak ${this.best} · Bronze 45% · Silver 65% · Gold 82%` }, .3);
+              end(this, { medal: medalFor(f, [.45, .65, .82]), score: clamp(f, 0, 1), summary: `${this.beaten} of ${ROUNDS} beaten · ${this.perfect} perfect · ${this.points} points`, detail: `Best streak ${this.best} · Bronze 45% · Silver 65% · Gold 82%` }, .3);
             } else this.next();
           }
         }
       },
       draw(ctx, G) {
-        A.hturf(ctx, 0, 0, W, H, 30);
-        ctx.strokeStyle = C.chalk; ctx.lineWidth = 2;
-        ctx.strokeRect(150, -2, 340, 96); ctx.strokeRect(246, -2, 148, 40); ctx.beginPath(); ctx.arc(320, 94, 44, 0, Math.PI); ctx.stroke();
+        beachCourt(ctx);
         const df = this.def, playing = this.phase === 'play';
         if (playing && this.state === 'wait') {
-          // Timing rings: the move lands when he is between the outer ring and the red one; gold is perfect.
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#f4f2e855'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, FAR, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = C.gold; ctx.lineWidth = PERFECT[1] - PERFECT[0]; ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, (PERFECT[0] + PERFECT[1]) / 2, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-          ctx.lineWidth = 2; ctx.strokeStyle = '#e0483a99'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 14, NEAR, 0, Math.PI * 2); ctx.stroke();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff70'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 10, FAR, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = C.gold; ctx.globalAlpha = .4; ctx.lineWidth = PERFECT[1] - PERFECT[0]; ctx.beginPath(); ctx.arc(ME.x, ME.y - 10, (PERFECT[0] + PERFECT[1]) / 2, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.lineWidth = 2; ctx.strokeStyle = '#e0483aaa'; ctx.beginPath(); ctx.arc(ME.x, ME.y - 10, NEAR, 0, Math.PI * 2); ctx.stroke();
         }
         if (df) {
-          const moving = this.state === 'wait' && df.delay <= 0;
-          A.walker(ctx, df.x, df.y, df.look, opp, {}, df.stun > 0 ? (df.x < 320 ? 'left' : 'right') : 'down', moving ? Math.floor(this.t * 9) % 4 : 0);
-          if (df.stun > 0 && this.state === 'success') { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(df.x) - 6, Math.round(df.y) - 30, 2, 2); ctx.fillRect(Math.round(df.x) + 4, Math.round(df.y) - 32, 2, 2); }
+          const committing = this.state === 'wait' && this.gap() < 60, T = TELLS[df.kind];
+          const run = this.state === 'wait' && df.delay <= 0 ? Math.floor(this.t * 10) % 4 : 0;
+          ctx.save(); ctx.translate(Math.round(df.x), Math.round(df.y));
+          // The challenge itself: down on the floor, leg out, arms wide or shoulder dropped.
+          if ((committing || this.state !== 'wait') && df.kind === 'slide') ctx.rotate(this.state === 'success' ? 1.4 : 1.2);
+          if ((committing || this.state !== 'wait') && df.kind === 'charge') ctx.rotate(-.25);
+          const lean = committing && df.kind === 'lunge' ? df.side * 5 : 0;
+          A.walker(ctx, lean, 0, df.look, opp, {}, df.kind === 'lunge' && committing ? (df.side > 0 ? 'right' : 'left') : 'down', run);
+          if (df.kind === 'block' && (committing || this.state !== 'wait')) { ctx.fillStyle = opp[0]; ctx.fillRect(-11, -13, 4, 2); ctx.fillRect(7, -13, 4, 2); }
+          ctx.restore();
+          // The tell: a badge over his head with the symbol and the word.
+          if (playing && this.state === 'wait' && df.delay <= 0) {
+            const bx = df.x, by = df.y - 40;
+            ctx.fillStyle = '#23352de6'; ctx.beginPath(); ctx.roundRect(bx - 34, by - 11, 68, 20, 6); ctx.fill();
+            ctx.strokeStyle = T.color; ctx.lineWidth = 2; ctx.stroke();
+            tellIcon(ctx, df.kind, bx - 22, by - 1, T.color, df.side);
+            G.text(T.word, bx + 6, by + 4, { size: 9, color: C.chalk, align: 'center', weight: 700 });
+          }
         }
-        const lean = { left: 'left', right: 'right' }[this.lean] || 'up';
-        const run = this.state === 'success' ? Math.min(1, this.anim * 1.4) : 0;
-        A.walker(ctx, ME.x + (this.ball.x - ME.x) * run * .8, ME.y - run * 120, cfg.look, cfg.kit, cfg.acc, this.state === 'success' ? 'up' : lean, this.state === 'success' ? Math.floor(this.t * 10) % 4 : this.entered % 2, cfg.nation);
-        A.ball(ctx, this.ball.x, this.ball.y, 4);
-        hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `Move ${Math.min(this.index + 1, prompts.length)} / ${prompts.length} · ${this.points} pts`);
-        if (this.move && playing) moveCard(ctx, G, this.move, this.entered, this.state === 'wait' && this.entered ? 1 - this.sinceKey / rhythm : 1, this.state === 'fail' ? 'fail' : 'input');
-        if (this.streak > 1 && playing) G.text(`Streak ×${this.streak}`, 470, 140, { size: 12, color: C.gold, weight: 700 });
+        const run = this.state === 'success' ? Math.min(1, this.anim * 1.3) : 0;
+        const spinDirs = ['up', 'right', 'down', 'left'];
+        const meDir = this.state === 'success' && this.answer === 'spin' && this.anim < .5 ? spinDirs[Math.floor(this.anim * 16) % 4] : 'up';
+        const meX = ME.x + (this.state === 'success' && this.answer === 'cut' ? -df.side * 26 * Math.sin(run * Math.PI / 2) : 0);
+        A.walker(ctx, meX, ME.y - run * 110, cfg.look, cfg.kit, cfg.acc, meDir, this.state === 'success' ? Math.floor(this.t * 10) % 4 : 0, cfg.nation);
+        const b = this.ball;
+        if (b.z > 1) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+        A.ball(ctx, b.x, b.y - b.z, 4);
+        hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `Defender ${Math.min(this.index + 1, ROUNDS)} / ${ROUNDS} · ${this.points} pts`);
         this.log.forEach((k, i) => { ctx.fillStyle = k === 'perfect' ? C.gold : k === 'good' ? '#cfe0ea' : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 44, 6, 0, Math.PI * 2); ctx.fill(); });
-        drawMsg(ctx, G, this, 166);
-        if (playing) arrows(G, 'combo-', name => this.dir(name));
+        if (this.streak > 1 && playing) G.text(`Streak ×${this.streak}`, 616, 48, { size: 11, color: C.gold, align: 'right', weight: 700 });
+        drawMsg(ctx, G, this, 150);
+        if (playing) TRICK_ORDER.forEach((f, i) => {
+          const x = 76 + i * 124, T = TRICKS[f], beats = TELLS[T.beats];
+          G.button('trick-' + f, x, 296, 116, 56, '', { control: true, disabled: this.state !== 'wait', onPress: () => this.trick(f) });
+          tellIcon(ctx, T.beats, x + 16, 312, beats.color, 1);
+          G.text(`${i + 1} ${T.label}`, x + 64, 316, { size: 12, color: C.chalk, align: 'center', weight: 800 });
+          G.text(tricks[f].name, x + 58, 330, { size: 8, color: '#f4f2e8bb', align: 'center', max: 104 });
+          G.text(`beats ${beats.word.toLowerCase()}`, x + 58, 343, { size: 8, color: beats.color, align: 'center' });
+        });
       }
     };
-    d.next(); // so the intro card has a scene behind it
+    d.next();
     return d;
   }
-  function moveCard(ctx, G, move, entered, frac, status) {
-    G.panel(170, 40, 300, 86, { fill: '#f8f7f2f0' });
-    G.text(move.name, 186, 64, { size: 17, weight: 800 });
-    G.text('★'.repeat(move.stars), 454, 64, { size: 14, color: C.gold, align: 'right', weight: 700 });
-    move.combo.forEach((name, i) => {
-      const x = 186 + i * 46;
-      ctx.fillStyle = i < entered ? C.accent : status === 'fail' && i === entered ? C.bad : '#e6e7dc';
-      ctx.beginPath(); ctx.roundRect(x, 74, 40, 30, 6); ctx.fill();
-      G.text(ARROW[name], x + 20, 96, { size: 18, weight: 800, align: 'center', color: i < entered ? C.chalk : C.ink });
-    });
-    ctx.fillStyle = '#e6e7dc'; ctx.fillRect(186, 112, 268, 6);
-    ctx.fillStyle = frac < .3 ? C.bad : C.accent; ctx.fillRect(186, 112, 268 * clamp(frac, 0, 1), 6);
+  // A beach court: sea and surf at the top, sand with footprints, painted lines, palm shade.
+  let beachImg = null;
+  function beachCourt(ctx) {
+    if (!beachImg) {
+      beachImg = document.createElement('canvas'); beachImg.width = W; beachImg.height = H;
+      const g = beachImg.getContext('2d');
+      let seed = 17; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const sea = g.createLinearGradient(0, 0, 0, 62); sea.addColorStop(0, '#2f7fae'); sea.addColorStop(1, '#5fb0c9');
+      g.fillStyle = sea; g.fillRect(0, 0, W, 62);
+      g.fillStyle = '#ffffff55'; for (let i = 0; i < 40; i++) g.fillRect(Math.floor(r() * W), 34 + Math.floor(r() * 24), 6 + Math.floor(r() * 10), 1);
+      g.fillStyle = '#f4f2e8'; for (let x = 0; x < W; x += 3) g.fillRect(x, 60 + Math.round(Math.sin(x * .07) * 2), 3, 3);
+      g.fillStyle = '#e8d6a6'; g.fillRect(0, 64, W, H - 64);
+      for (let i = 0; i < 3800; i++) { g.fillStyle = r() < .5 ? '#cdb784' : '#f4e6bf'; g.fillRect(Math.floor(r() * W), 64 + Math.floor(r() * (H - 64)), 1, 1); }
+      for (let i = 0; i < 40; i++) { g.fillStyle = '#c9b27e'; const x = Math.floor(r() * W), y = 70 + Math.floor(r() * 220); g.fillRect(x, y, 2, 3); g.fillRect(x + 4, y + 5, 2, 3); }
+      // Court lines (rope lines on the sand) and the goal at the far end
+      g.strokeStyle = '#3f7fa8'; g.lineWidth = 2; g.strokeRect(120, 76, 400, 300); g.beginPath(); g.arc(320, 76, 60, 0, Math.PI); g.stroke();
+      g.fillStyle = '#f4f2e8'; g.fillRect(290, 66, 60, 3); g.fillRect(290, 66, 3, 12); g.fillRect(347, 66, 3, 12);
+      g.fillStyle = '#f4f2e830'; g.fillRect(293, 69, 54, 9);
+      // Palm shadows
+      g.fillStyle = 'rgba(80, 60, 30, .18)';
+      for (const [px, py] of [[40, 150], [590, 230]]) for (let i = 0; i < 6; i++) { g.save(); g.translate(px, py); g.rotate(i * Math.PI / 3 + .3); g.beginPath(); g.ellipse(18, 0, 22, 5, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+    }
+    ctx.drawImage(beachImg, 0, 0);
   }
+  // ---------- Take-on: a one-on-one against your marker ----------
   function takeon(cfg) {
     const s = cfg.s, fx = cfg.fx, dd = cfg.d, moves = (cfg.moves || []).slice(0, 5);
     const limit = 6.4 - 1.4 * dd;
@@ -1458,6 +1525,11 @@ const StrikerDrills = (() => {
 
   const FACTORIES = { sprint, endurance: cfg => sprint({ ...cfg, variant: 'endurance' }), finishing: cfg => shoot({ ...cfg, variant: 'finishing' }), power: cfg => shoot({ ...cfg, variant: 'power' }), long: cfg => shoot({ ...cfg, variant: 'long' }), shot: cfg => shoot({ ...cfg, variant: 'shot' }), longshot: cfg => shoot({ ...cfg, variant: 'longshot' }), combo, takeon, slalom, pass, cross, tackle, strength, quiz };
   function create(type, cfg) { return FACTORIES[type](cfg); }
-  return { create, medalFor };
+  // Which Joga Bonito trick a skill move counts as, for menus and the skill trees.
+  function trickOf(id) {
+    const key = TRICK_ORDER.find(f => TRICKS[f].ids.includes(id));
+    return key ? { key, label: TRICKS[key].label, beats: TELLS[TRICKS[key].beats].word.toLowerCase(), color: TELLS[TRICKS[key].beats].color } : null;
+  }
+  return { create, medalFor, trickOf };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerDrills;
