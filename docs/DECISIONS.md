@@ -704,6 +704,80 @@ accessories, outfit), stay as they were, so saves and callers keep working.
   canvases with a soft outline, so the frame rate is unchanged. Ginger hair is
   a warmer brown-orange, because the old red read as blood in shading.
 
+## D26 — Football Striker: every country's cities look different (added 2026-12-14)
+
+**Decision:** At the user's request ("make the map of each country look very
+different and unique"), a new `football-striker/cityart.js` (global
+`StrikerCityArt`, loaded before `world.js`) holds one theme per country (18 in
+all). `world.js` reads it while it lays out and paints a city.
+Everything the career uses stays where it was: the block plan's anchors and
+order, every door, place and spot, the walking and driving rules, lanes,
+traffic lights and stop lines.
+
+- **Ground and streets.** Each country has its own lawn colour, pavement and
+  square paving, repeating across tiles. Examples: York stone in England,
+  panot tiles in Spain, cobbles in Germany and Belgium, sampietrini in Italy,
+  calçada in Portugal, wave mosaic pavements in Rio, klinker brick in the
+  Netherlands, zellige squares in Morocco, Japanese tactile paving. Lagos,
+  Dakar and Casablanca have bare earth with patches of lawn, and in Lagos and
+  Dakar sand drifts onto the roads. Road markings differ: white dashes,
+  American and Korean double yellow lines, Mexican yellow dashes, Japanese
+  solid lines with edge lines, faded paint in West Africa, and red bike lanes
+  in the Netherlands and Germany. The map's edge is a hedge, a wall or a
+  railing. The minimap uses the same colours.
+- **Architecture.** Roofs, walls, windows, doors and colours come from the
+  theme. Examples: English brick with chimneys, Spanish and Italian stucco
+  with shutters and tiled roofs, Parisian mansards, German timber framing,
+  Dutch canal gables, Belgian stepped gables, bright flat roofs with water
+  tanks in Brazil and Mexico, zinc roofs in West Africa, Moroccan riads,
+  Japanese kawara roofs, Korean hanok eaves and apartment slabs.
+- **How homes are laid out** (the residential blocks):
+  - England and Belgium: terraces with back gardens.
+  - The Netherlands: canal rows with a footbridge and houseboats.
+  - France, Germany, Italy, Portugal, Croatia and Argentina: perimeter blocks
+    around a courtyard, with ground-floor shops in some countries.
+  - Spain: eixample blocks with cut corners.
+  - Brazil, Mexico and Japan: dense lanes.
+  - The USA: lawns, driveways and pools; New York gets brownstones and towers.
+  - Nigeria and Senegal: walled compounds.
+  - Morocco: a medina around a fountain square.
+  - South Korea: numbered apartment slabs.
+- **One special district per country** takes a block (the one residential
+  block in towns), and the taxi can take you there:
+  - England: a garden square.
+  - Spain: a plaza mayor.
+  - France: a formal garden.
+  - Germany: a beer garden.
+  - Italy and Croatia: a cathedral piazza.
+  - Portugal: a miradouro.
+  - The Netherlands: a canal flower market.
+  - Belgium: the Grand-Place.
+  - Brazil: a favela with a dirt pitch.
+  - Argentina: Caminito.
+  - The USA: downtown.
+  - Mexico: the zócalo.
+  - Nigeria and Senegal: a market.
+  - Morocco: a souk.
+  - Japan: a shrine.
+  - South Korea: a hanok village.
+- **Landmarks.** The park's landmark is the city's own where it has one (Big
+  Ben in London, the Eiffel Tower in Paris, the Colosseum in Rome, Christ the
+  Redeemer in Rio, the Statue of Liberty in New York, and so on). Otherwise it
+  is what the country's towns typically have: a clock tower, a cathedral, a
+  city gate, an old tower, a windmill, a church or a pagoda. Failing both, it
+  is the old statue or fountain. National icons are never placed in the wrong
+  city. The taxi list shows the landmark's name instead of "Park".
+- **Street life.** Street trees and the country's street furniture line every
+  avenue: red phone boxes, Morris columns, Litfaßsäulen, vespas, bike racks,
+  frites stands, coconut stalls, taco carts, okadas, rugs and spice cones,
+  vending machines, pojangmacha. Cars keep left in England and Japan. Taxis
+  and buses wear local colours, such as black cabs and red buses in London,
+  yellow cabs in New York and green and white taxis in Seoul.
+- Cost: generating a city takes about 50 to 100 ms longer in headless
+  Chromium (100 to 250 ms, against 100 to 150 ms before). Drawing a frame
+  takes the same time as before (about 1 ms), because the extra props are
+  cached images culled to the screen.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

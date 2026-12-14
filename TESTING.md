@@ -642,7 +642,7 @@ defenders switch their tell; its intro text no longer warns of fakes; docs
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.
 
-## Football Striker dribbling courses without poles (2026-12-14, latest)
+## Football Striker dribbling courses without poles (2026-12-14)
 
 Changes: the dribbling course (`slalom` in `drills.js`): neither the silk
 course (Zidane) nor the quick-feet course (Messi, Mitoma) has a pole section;
@@ -665,3 +665,39 @@ updated.
 
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.
+
+## Football Striker country maps (2026-12-14, latest)
+
+**Changes:**
+- New `football-striker/cityart.js`, with country themes, paving patterns,
+  the building painter, trees, lamps, street furniture and landmarks.
+- `world.js` builds residential blocks, one special district per country,
+  park landmarks and verge furniture from the theme.
+- `world.js` paints the ground and road markings from the theme.
+- Left-hand traffic in England and Japan.
+- Local taxi and bus colours.
+
+Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 35 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors. This includes the Dakar walk and the taxi rides to the
+  mentor, the café, home and the stadium.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- Scripted screenshots (not committed) of the capital or best-known city of
+  all 18 countries, plus Girona (a town), Miami (a suburb city), Guadalajara,
+  Rosario, Porto and Osaka. Every city generated and drew with no page
+  errors. They were checked by eye whole-map and close up: the districts,
+  terraces, compounds, the medina, canal rows, eixample corners, suburbs,
+  the shrine, the zócalo and the Grand-Place.
+- Headless timing (not committed):
+  - Generating a city takes 50 to 250 ms; it was 100 to 150 ms before the
+    change.
+  - Drawing a frame at night takes about 1.0 ms in Tokyo, Rio, London, New
+    York and Casablanca, as before (1.0 to 1.3 ms).
+
+**Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
+and physical devices.

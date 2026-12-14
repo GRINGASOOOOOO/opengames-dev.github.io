@@ -2,7 +2,7 @@
    with people, traffic, boats, planes and the places your career happens.
    Tiles are 16 game units. Towns are 4×3 blocks, cities 5×4 and big metros 6×4. */
 const StrikerWorld = (() => {
-  const A = StrikerArt, C = A.C, L = StrikerLogic;
+  const A = StrikerArt, C = A.C, L = StrikerLogic, CA = StrikerCityArt;
   const T = 16;
   const GR = 0, ROAD = 1, WALK = 2, WATER = 3, SAND = 4, PLAZA = 5, PITCH = 6, TRACK = 7, RUNWAY = 8, PIER = 9, HEDGE = 10, DIRT = 11, BRIDGE = 12, PARKING = 13;
   const SIZES = { metro: [6, 4], city: [5, 4], town: [4, 3] };
@@ -20,26 +20,6 @@ const StrikerWorld = (() => {
     return cache[key];
   }
   function circle(g, x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
-  function treeImg(kind) {
-    return sprite('tree-' + kind, 32, 40, (g) => {
-      g.fillStyle = '#00000030'; g.beginPath(); g.ellipse(17, 37, 11, 3.5, 0, 0, Math.PI * 2); g.fill();
-      if (kind === 'palm') {
-        g.fillStyle = '#8a6a44'; for (let i = 0; i < 9; i++) g.fillRect(14 + Math.round(Math.sin(i / 3) * 2), 12 + i * 3, 4, 3);
-        g.fillStyle = '#4f8a3a';
-        for (const [dx, dy] of [[-12, 2], [12, 2], [-9, -6], [9, -6], [0, -9], [-13, 8], [13, 8]]) { g.beginPath(); g.moveTo(16, 12); g.quadraticCurveTo(16 + dx * .6, 6 + dy * .3, 16 + dx, 12 + dy); g.lineTo(16 + dx * .9, 14 + dy); g.closePath(); g.fill(); }
-        circle(g, 16, 12, 3, '#3f7030');
-      } else if (kind === 'pine') {
-        g.fillStyle = '#6b4a32'; g.fillRect(14, 30, 4, 7);
-        for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#2f5f3a' : '#386b42'; g.beginPath(); g.moveTo(16, 2 + i * 6); g.lineTo(5 + i, 16 + i * 5); g.lineTo(27 - i, 16 + i * 5); g.closePath(); g.fill(); }
-      } else {
-        const leaf = kind === 'blossom' ? ['#e7a6b8', '#f2c4cf', '#d48ca0'] : ['#3f7a3c', '#4f8f47', '#356a34'];
-        g.fillStyle = '#6b4a32'; g.fillRect(14, 26, 4, 11);
-        circle(g, 16, 16, 13, leaf[2]); circle(g, 13, 13, 9, leaf[0]); circle(g, 20, 15, 9, leaf[0]); circle(g, 15, 19, 9, leaf[0]);
-        circle(g, 12, 10, 4, leaf[1]); circle(g, 19, 11, 3, leaf[1]);
-      }
-    });
-  }
-  const lampImg = () => sprite('lamp', 10, 32, g => { g.fillStyle = '#00000028'; g.fillRect(3, 29, 6, 2); g.fillStyle = '#3d4246'; g.fillRect(4, 4, 2, 26); g.fillRect(2, 2, 6, 3); g.fillStyle = '#fff3c4'; g.fillRect(3, 5, 4, 1); });
   const benchImg = () => sprite('bench', 22, 12, g => { g.fillStyle = '#00000028'; g.fillRect(2, 9, 20, 3); g.fillStyle = '#7a5434'; g.fillRect(1, 1, 20, 3); g.fillRect(1, 5, 20, 3); g.fillStyle = '#3d4246'; g.fillRect(2, 8, 2, 3); g.fillRect(18, 8, 2, 3); });
   const bushImg = () => sprite('bush', 18, 14, g => { g.fillStyle = '#00000028'; g.fillRect(2, 11, 15, 3); circle(g, 6, 7, 5, '#3f7a3c'); circle(g, 12, 7, 5, '#3f7a3c'); circle(g, 9, 5, 5, '#4f8f47'); });
   const coneImg = () => sprite('cone', 8, 10, g => { g.fillStyle = '#e07b39'; g.beginPath(); g.moveTo(4, 0); g.lineTo(8, 9); g.lineTo(0, 9); g.fill(); g.fillStyle = '#f4f2e8'; g.fillRect(2, 4, 4, 1); });
@@ -47,16 +27,7 @@ const StrikerWorld = (() => {
   function landmarkImg(kind, city) {
     return sprite('lm-' + kind, 64, 96, g => {
       g.fillStyle = '#00000030'; g.beginPath(); g.ellipse(32, 90, 26, 6, 0, 0, Math.PI * 2); g.fill();
-      if (kind === 'clock') {
-        g.fillStyle = '#c9b48f'; g.fillRect(20, 24, 24, 68); g.fillStyle = '#b39d78'; g.fillRect(38, 24, 6, 68);
-        g.fillStyle = '#5c4a44'; g.beginPath(); g.moveTo(18, 26); g.lineTo(32, 2); g.lineTo(46, 26); g.fill();
-        circle(g, 32, 40, 8, '#f4f2e8'); g.fillStyle = INK(); g.fillRect(31, 34, 2, 7); g.fillRect(31, 39, 6, 2);
-        g.fillStyle = '#6f8fa8'; for (let y = 56; y < 86; y += 10) g.fillRect(28, y, 8, 6);
-      } else if (kind === 'wheel') {
-        g.strokeStyle = '#d8d9cf'; g.lineWidth = 2; g.beginPath(); g.arc(32, 40, 26, 0, Math.PI * 2); g.stroke();
-        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(32, 40); g.lineTo(32 + Math.cos(a) * 26, 40 + Math.sin(a) * 26); g.stroke(); circle(g, 32 + Math.cos(a) * 26, 40 + Math.sin(a) * 26, 4, ['#b8483a', '#2f5f8a', '#d9a441', '#3c7a4a'][i % 4]); }
-        g.strokeStyle = '#8a8d84'; g.lineWidth = 3; g.beginPath(); g.moveTo(16, 90); g.lineTo(32, 40); g.lineTo(48, 90); g.stroke();
-      } else if (kind === 'fountain') {
+      if (kind === 'fountain') {
         circle(g, 32, 70, 26, '#bdb5a3'); circle(g, 32, 70, 22, '#5a9cc2'); circle(g, 32, 70, 8, '#bdb5a3'); circle(g, 32, 66, 5, '#cfe6f0');
         g.fillStyle = '#9fd0e8'; for (let i = 0; i < 6; i++) g.fillRect(24 + i * 3, 52 + (i % 3) * 3, 1, 10);
       } else if (kind === 'statue') {
@@ -65,65 +36,8 @@ const StrikerWorld = (() => {
         g.fillRect(28, 22, 9, 9); g.fillRect(26, 31, 13, 16); g.fillRect(22, 32, 4, 12); g.fillRect(39, 26, 4, 10); g.fillRect(27, 47, 4, 15); g.fillRect(34, 47, 4, 10); g.fillRect(36, 55, 8, 4);
         circle(g, 47, 58, 4, '#c9a86a');
         g.fillStyle = '#5c4a44'; g.fillRect(22, 72, 20, 6);
-      } else if (kind === 'arch') {
-        g.fillStyle = '#e2d3b6'; g.fillRect(2, 22, 60, 70); g.fillStyle = '#cdb89a'; g.fillRect(2, 22, 60, 8); g.fillRect(2, 84, 60, 8);
-        g.fillStyle = '#5a5e62'; g.beginPath(); g.moveTo(20, 92); g.lineTo(20, 52); g.arc(32, 52, 12, Math.PI, 0); g.lineTo(44, 92); g.fill();
-        g.fillStyle = '#b39d78'; for (let x = 6; x < 60; x += 12) g.fillRect(x, 34, 3, 12);
-      } else if (kind === 'pagoda') {
-        g.fillStyle = '#c9b48f'; g.fillRect(20, 40, 24, 52);
-        for (let i = 0; i < 3; i++) { g.fillStyle = '#b8483a'; g.beginPath(); g.moveTo(10 + i * 4, 44 + i * 18 - 18); g.lineTo(32, 26 + i * 18 - 18); g.lineTo(54 - i * 4, 44 + i * 18 - 18); g.fill(); g.fillStyle = '#8f2f24'; g.fillRect(14 + i * 4, 43 + i * 18 - 18, 36 - i * 8, 3); }
-        g.fillStyle = '#5c4a44'; g.fillRect(28, 76, 8, 16);
       }
     });
-  }
-  const INK = () => C.ink;
-  function buildingImg(tw, th, wall, roof, o = {}) {
-    const w = tw * T, h = th * T, fh = (o.facade || 2) * T;
-    const c = canvas(w + 4, h + 4), g = c.getContext('2d');
-    g.fillStyle = '#00000030'; g.fillRect(4, 4, w, h);
-    // Roof, seen from above.
-    g.fillStyle = roof; g.fillRect(0, 0, w, h - fh);
-    g.fillStyle = darker(roof, .88); for (let y = 3; y < h - fh; y += 5) g.fillRect(2, y, w - 4, 1);
-    g.fillStyle = darker(roof, .7); g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h - fh); g.fillRect(w - 2, 0, 2, h - fh);
-    if (o.modern) { g.fillStyle = '#9aa7b0'; for (let i = 0; i < Math.floor(tw / 3); i++) g.fillRect(6 + i * 3 * T, 6, 10, 8); }
-    // Facade with windows and a door.
-    const fy = h - fh;
-    g.fillStyle = wall; g.fillRect(0, fy, w, fh);
-    g.fillStyle = darker(wall, .82); g.fillRect(0, fy, w, 3); g.fillRect(0, h - 2, w, 2);
-    const glass = o.modern ? '#7fa6bf' : '#6f8fa8';
-    const rows = Math.max(1, Math.floor((fh - 10) / 14));
-    for (let col = 0; col < tw; col++) {
-      if (o.door !== undefined && col === o.door) continue;
-      for (let row = 0; row < rows; row++) {
-        const wx = col * T + 4, wy = fy + 7 + row * 14;
-        const lit = o.lit && ((col * 7 + row * 3 + (o.seed || 0)) % 5 < 3);
-        g.fillStyle = darker(wall, .7); g.fillRect(wx - 1, wy - 1, 10, 10);
-        if (o.shopWindow && row === rows - 1) { g.fillStyle = o.lit ? '#f5d98a' : '#a9c4d4'; g.fillRect(wx - 1, wy, 10, 9); g.fillStyle = o.shopWindow; g.fillRect(wx + 2, wy + 3, 2, 5); g.fillRect(wx + 5, wy + 5, 2, 3); continue; }
-        g.fillStyle = lit ? '#f5d98a' : glass; g.fillRect(wx, wy, 8, 8);
-        g.fillStyle = lit ? '#fff2c4' : '#cfe0ea'; g.fillRect(wx + 1, wy + 1, 2, 3);
-      }
-    }
-    if (o.roofItem === 'dish') { g.fillStyle = '#d8d9cf'; g.beginPath(); g.arc(w - 18, 14, 9, 0, Math.PI * 2); g.fill(); g.fillStyle = '#9aa092'; g.fillRect(w - 19, 13, 2, 8); }
-    if (o.roofItem === 'helipad') { g.fillStyle = '#3f454f'; g.beginPath(); g.arc(w / 2, (h - fh) / 2, 18, 0, Math.PI * 2); g.fill(); g.fillStyle = '#f4f2e8'; g.fillRect(w / 2 - 7, (h - fh) / 2 - 9, 3, 18); g.fillRect(w / 2 + 4, (h - fh) / 2 - 9, 3, 18); g.fillRect(w / 2 - 7, (h - fh) / 2 - 1, 14, 3); }
-    if (o.roofItem === 'garden') { g.fillStyle = '#5f8f4e'; g.fillRect(8, 8, w - 16, h - fh - 16); g.fillStyle = '#3f7a3c'; for (let x = 12; x < w - 12; x += 14) { g.beginPath(); g.arc(x, 14, 4, 0, Math.PI * 2); g.fill(); } }
-    if (o.roofItem === 'solar') { g.fillStyle = '#2f4f6f'; for (let x = 8; x < w - 16; x += 14) g.fillRect(x, 8, 10, 14); }
-    if (o.cross) { g.fillStyle = '#2f9a5a'; g.fillRect(w - 20, fy + 4, 12, 4); g.fillRect(w - 16, fy, 4, 12); }
-    if (o.columns) { g.fillStyle = '#f4efe2'; for (let x = 6; x < w - 4; x += 20) g.fillRect(x, fy + 4, 5, fh - 6); }
-    if (o.door !== undefined) {
-      const dx = o.door * T + 2;
-      g.fillStyle = o.doorColor || '#5c3d2a'; g.fillRect(dx, h - 16, 12, 14);
-      g.fillStyle = '#e0c68a'; g.fillRect(dx + 9, h - 9, 2, 2);
-      g.fillStyle = darker(wall, .6); g.fillRect(dx - 1, h - 17, 14, 1);
-    }
-    if (o.awning) {
-      const ay = fy + 3;
-      for (let x = 0; x < w; x += 6) { g.fillStyle = (x / 6) % 2 ? o.awning : '#f4f2e8'; g.fillRect(x, ay, 6, 5); }
-    }
-    if (o.sign) { g.fillStyle = o.signColor || INK(); g.fillRect(w / 2 - o.signW / 2, fy + (o.awning ? 9 : 4), o.signW, 10); }
-    return c;
-  }
-  function building2(tw, th, wall, roof, o) {
-    return { day: buildingImg(tw, th, wall, roof, o), night: buildingImg(tw, th, wall, roof, { ...o, lit: true }) };
   }
   function stadiumImg(tw, th, colors) {
     const w = tw * T, h = th * T, c = canvas(w + 6, h + 6), g = c.getContext('2d');
@@ -202,7 +116,16 @@ const StrikerWorld = (() => {
   }
   const binImg = () => sprite('bin', 10, 14, g => { g.fillStyle = '#00000028'; g.fillRect(2, 11, 8, 3); g.fillStyle = '#3c5a4a'; g.fillRect(1, 2, 8, 10); g.fillStyle = '#2f4a3c'; g.fillRect(0, 1, 10, 2); });
   const busStopImg = () => sprite('busstop', 34, 30, g => { g.fillStyle = '#00000028'; g.fillRect(3, 26, 30, 4); g.fillStyle = '#9fc3d855'; g.fillRect(2, 6, 28, 18); g.fillStyle = '#3d4246'; g.fillRect(1, 4, 30, 3); g.fillRect(1, 4, 2, 22); g.fillRect(29, 4, 2, 22); g.fillStyle = '#7a5434'; g.fillRect(6, 18, 20, 3); g.fillStyle = '#2f5f8a'; g.fillRect(24, 0, 8, 6); g.fillStyle = '#f4f2e8'; g.fillRect(26, 2, 4, 2); });
-  const bikeImg = () => sprite('bikes', 34, 14, g => { g.fillStyle = '#3d4246'; g.fillRect(1, 9, 32, 2); for (let i = 0; i < 4; i++) { g.strokeStyle = ['#b8483a', '#2f5f8a', '#3c7a4a', '#d9a441'][i]; g.lineWidth = 1.5; g.beginPath(); g.arc(4 + i * 8, 6, 3, 0, Math.PI * 2); g.stroke(); } });
+  // Flags or papel picado strung across a street or square on a sagging line.
+  const buntingImg = (w, colors, papel) => sprite(`bunting-${w}-${papel ? 1 : 0}-${colors.join()}`, w, 28, g => {
+    const sag = x => 3 + Math.sin(x / w * Math.PI) * 8;
+    g.fillStyle = '#4a4e52'; for (let x = 0; x < w; x++) g.fillRect(x, Math.round(sag(x)), 1, 1);
+    for (let x = 4, i = 0; x < w - 8; x += papel ? 10 : 8, i++) {
+      const y = Math.round(sag(x + 3)) + 1; g.fillStyle = colors[i % colors.length];
+      if (papel) { g.fillRect(x, y, 8, 9); g.fillStyle = '#ffffff66'; g.fillRect(x + 2, y + 2, 1, 1); g.fillRect(x + 5, y + 2, 1, 1); g.fillRect(x + 3, y + 5, 2, 1); g.fillRect(x + 1, y + 8, 1, 1); g.fillRect(x + 6, y + 8, 1, 1); }
+      else { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 6, y); g.lineTo(x + 3, y + 7); g.fill(); }
+    }
+  });
   const planterImg = () => sprite('planter', 18, 14, g => { g.fillStyle = '#00000028'; g.fillRect(2, 11, 15, 3); g.fillStyle = '#9c968a'; g.fillRect(1, 6, 16, 6); circle(g, 5, 5, 3, '#c96b8a'); circle(g, 9, 4, 3, '#f2c94c'); circle(g, 13, 5, 3, '#e7a6b8'); });
   const truckImg = color => sprite('truck-' + color, 44, 30, g => { g.fillStyle = '#00000030'; g.fillRect(3, 24, 40, 5); g.fillStyle = color; g.fillRect(2, 4, 38, 20); g.fillStyle = '#f4f2e8'; g.fillRect(6, 10, 18, 9); g.fillStyle = '#3d4246'; g.fillRect(8, 12, 14, 2); g.fillStyle = '#9fc3d8'; g.fillRect(31, 7, 7, 8); g.fillStyle = '#252921'; g.fillRect(6, 23, 7, 4); g.fillRect(29, 23, 7, 4); });
   const billboardImg = () => sprite('billboard', 66, 50, g => { g.fillStyle = '#00000028'; g.fillRect(8, 46, 52, 4); g.fillStyle = '#3d4246'; g.fillRect(14, 30, 3, 18); g.fillRect(48, 30, 3, 18); g.fillStyle = '#252921'; g.fillRect(0, 0, 66, 34); });
@@ -230,7 +153,12 @@ const StrikerWorld = (() => {
     const fill = (x0, y0, x1, y1, g) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, g); };
     const block = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inside(x, y)) solid[idx(x, y)] = 1; };
     const props = [], spots = [], lamps = [], decals = [], places = [], lights = [], billboards = [];
-    const wall = () => pick(city.style.walls), roof = () => pick(city.style.roofs), modern = city.styleName === 'modern';
+    // The country's look: materials, layout, trees, street furniture, landmark and district.
+    const TH = CA.theme(city.country);
+    const wall = () => pick(TH.walls), roof = () => pick(TH.roofs);
+    const treeKinds = [...TH.trees];
+    if (city.trees === 'palm' && !treeKinds.some(k => k.includes('palm'))) treeKinds[1] = 'palm';
+    if (city.trees === 'pine' && !treeKinds.some(k => k.includes('pine') || k === 'cypress')) treeKinds[1] = 'pine';
     // Corridors: sidewalk, three road tiles, sidewalk.
     for (const x0 of VX) for (let y = 0; y <= gridBottom; y++) { set(x0, y, WALK); set(x0 + 1, y, ROAD); set(x0 + 2, y, ROAD); set(x0 + 3, y, ROAD); set(x0 + 4, y, WALK); }
     for (const y0 of HY) {
@@ -251,13 +179,18 @@ const StrikerWorld = (() => {
     for (let y = 0; y < MH; y++) { if (ground[idx(0, y)] !== WATER) set(0, y, HEDGE); if (ground[idx(MW - 1, y)] !== WATER) set(MW - 1, y, HEDGE); }
     const prop = (img, x, y, baseY, extra = {}) => { const p = { img, x, y, baseY, ...extra }; props.push(p); return p; };
     const free = (tx, ty) => inside(tx, ty) && !solid[idx(tx, ty)] && [GR, SAND, PLAZA, DIRT].includes(ground[idx(tx, ty)]);
-    const tree = (tx, ty) => { if (!free(tx, ty)) return; prop(treeImg(city.trees), tx * T - 8, ty * T - 24, ty * T + 14); solid[idx(tx, ty)] = 1; };
-    const lamp = (px, py) => { prop(lampImg(), px - 5, py - 30, py); lamps.push([px, py - 27]); };
+    const tree = (tx, ty, kind) => { if (!free(tx, ty)) return; prop(CA.tree(kind || treeKinds[(tx * 7 + ty * 13) % 5 < 3 ? 0 : 1]), tx * T - 8, ty * T - 24, ty * T + 14); solid[idx(tx, ty)] = 1; };
+    const lamp = (px, py) => { prop(CA.lamp(TH.lamp), px - 7, py - 32, py); lamps.push([px, py - 28]); };
+    // Street furniture from the country's set, standing on the bottom of its tile.
+    const furniture = (kind, tx, ty, solidTile = true, ox = 0) => { const img = CA.prop(kind); if (!img || !free(tx, ty)) return null; const p = prop(img, tx * T + 8 - img.width / 2 + ox, ty * T + 15 - img.height, ty * T + 14); if (solidTile) solid[idx(tx, ty)] = 1; return p; };
     const bench = (tx, ty) => { if (!free(tx, ty)) return; prop(benchImg(), tx * T - 3, ty * T + 2, ty * T + 12); solid[idx(tx, ty)] = 1; };
     const small = (img, tx, ty, ox = 0, oy = 0, solidTile = true) => { if (!free(tx, ty)) return; prop(img, tx * T + ox, ty * T + oy, ty * T + 14); if (solidTile) solid[idx(tx, ty)] = 1; };
     let seed = 0;
     const building = (tx, ty, tw, th, o = {}) => {
-      const imgs = building2(tw, th, o.wall || wall(), o.roof || roof(), { modern, seed: seed++, ...o, signW: o.sign ? Math.min(tw * T - 8, o.sign.length * 6 + 12) : 0 });
+      const opts = { seed: seed++, ...(o.modern ? { arch: 'modern', face: 'plain', win: 'plain' } : {}), ...o, signW: o.sign ? Math.min(tw * T - 8, o.sign.length * 6 + 12) : 0 };
+      const wl = o.wall || wall(), rf = o.roof || roof();
+      const imgs = { day: CA.building(tw, th, wl, rf, opts, TH), night: CA.building(tw, th, wl, rf, { ...opts, lit: true }, TH) };
+      if (o.chamfer) for (const img of [imgs.day, imgs.night]) { const g = img.getContext('2d'), w = tw * T, h = th * T, k = 2 * T; g.globalCompositeOperation = 'destination-out'; g.beginPath(); if (o.chamfer === 'tl') { g.moveTo(0, 0); g.lineTo(k, 0); g.lineTo(0, k); } else if (o.chamfer === 'tr') { g.moveTo(w + 4, 0); g.lineTo(w - k, 0); g.lineTo(w + 4, k + 4); } else if (o.chamfer === 'bl') { g.moveTo(0, h + 4); g.lineTo(0, h - k); g.lineTo(k + 4, h + 4); } else { g.moveTo(w + 4, h + 4); g.lineTo(w - k, h + 4); g.lineTo(w + 4, h - k); } g.fill(); g.globalCompositeOperation = 'source-over'; }
       const p = prop(imgs.day, tx * T, ty * T, (ty + th) * T, { night: imgs.night, sign: o.sign ? { text: o.sign, x: tx * T + tw * T / 2, y: (ty + th - (o.facade || 2)) * T + (o.awning ? 9 : 4) + 8 } : null });
       block(tx, ty, tx + tw - 1, ty + th - 1);
       if (o.door !== undefined) {
@@ -362,10 +295,10 @@ const StrikerWorld = (() => {
     B.park = b => {
       fill(b.x0, b.y0 + 8, b.x1, b.y0 + 9, DIRT); fill(b.x0 + 9, b.y0, b.x0 + 10, b.y1, DIRT);
       for (let y = b.y0 + 1; y <= b.y0 + 5; y++) for (let x = b.x0 + 1; x <= b.x0 + 7; x++) if (((x - b.x0 - 4) / 3.6) ** 2 + ((y - b.y0 - 3) / 2.4) ** 2 < 1) set(x, y, WATER);
-      const lx = b.x0 + 9, ly = b.y0 + 9;
-      prop(landmarkImg(city.landmark, city), lx * T - 16, ly * T - 80 + 16, ly * T + 16);
-      block(lx, ly - 1, lx + 1, ly);
-      places.push({ kind: 'landmark', label: 'Park', x: lx * T + 16, y: (ly + 2) * T });
+      const lx = b.x0 + 9, ly = b.y0 + 9, sight = CA.landmarkFor(city), lm = sight && CA.landmark(sight.kind);
+      if (lm) { const fx = Math.round(lx + 1 - lm.foot / 2); fill(fx - 1, ly - 1, fx + lm.foot, ly + 1, PLAZA); monument(sight.kind, lx, ly); }
+      else { prop(landmarkImg(city.landmark === 'fountain' ? 'fountain' : 'statue', city), lx * T - 16, ly * T - 80 + 16, ly * T + 16); block(lx, ly - 1, lx + 1, ly); }
+      places.push({ kind: 'landmark', label: sight ? sight.label : 'Park', x: lx * T + 16, y: (ly + 2) * T });
       const pp = { x: (b.x0 + 12) * T, y: (b.y0 + 11) * T, w: 8 * T, h: 6 * T };
       world.parkPitch ||= pp;
       decals.push({ type: 'pitch', small: true, ...pp });
@@ -374,7 +307,7 @@ const StrikerWorld = (() => {
       bench(b.x0 + 4, b.y0 + 10); bench(b.x0 + 14, b.y0 + 7);
       decals.push({ type: 'flowers', x: (b.x0 + 12) * T, y: (b.y0 + 5) * T, w: 5 * T, h: 2 * T });
       decals.push({ type: 'flowers', x: (b.x0 + 2) * T, y: (b.y0 + 10) * T + 18, w: 3 * T, h: T });
-      small(truckImg('#d94f8a'), b.x0 + 6, b.y0 + 7, -8, -14);
+      small(truckImg('#d94f8a'), b.x0 + 3, b.y0 + 7, -8, -14);
       spots.push({ kind: 'park', label: 'Street football', x: pp.x + pp.w / 2, y: pp.y - 8, r: 0 });
       lamp((b.x0 + 8) * T, (b.y0 + 7) * T); lamp((b.x0 + 12) * T, (b.y0 + 11) * T);
     };
@@ -386,7 +319,7 @@ const StrikerWorld = (() => {
       building(b.x0 + 2, b.y0 + 12, 7, 4, { door: 3, kind: 'gym', sign: 'Gym', place: true, awning: '#3c7a4a' });
       fill(b.x0 + 11, b.y0 + 12, b.x0 + 18, b.y0 + 16, PITCH);
       decals.push({ type: 'court', x: (b.x0 + 11) * T, y: (b.y0 + 12) * T, w: 8 * T, h: 5 * T });
-      tree(b.x0 + 10, b.y0 + 16); bench(b.x0 + 10, b.y0 + 12); small(bikeImg(), b.x0 + 3, b.y1, -6, 0);
+      tree(b.x0 + 10, b.y0 + 16); bench(b.x0 + 10, b.y0 + 12); furniture('bikes', b.x0 + 3, b.y1);
       spots.push({ kind: 'track', label: 'Running track', x: track.x + track.w / 2, y: track.y + track.h + 4, r: 0 });
       places.push({ kind: 'track', label: 'Track', x: track.x + track.w / 2, y: track.y + track.h + 4 });
     };
@@ -401,7 +334,8 @@ const StrikerWorld = (() => {
     B.plaza = b => {
       fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
       decals.push({ type: 'mosaic', x: (b.x0 + 5) * T, y: (b.y0 + 4) * T, w: 10 * T, h: 10 * T });
-      prop(landmarkImg('fountain', city), (b.x0 + 9) * T - 16, (b.y0 + 8) * T - 52, (b.y0 + 10) * T + 8); block(b.x0 + 8, b.y0 + 8, b.x0 + 11, b.y0 + 10);
+      if (city.country === 'MAR') { prop(CA.prop('zfountain'), (b.x0 + 10) * T - 20, (b.y0 + 9) * T - 14, (b.y0 + 10) * T); block(b.x0 + 9, b.y0 + 9, b.x0 + 10, b.y0 + 9); }
+      else prop(landmarkImg('fountain', city), (b.x0 + 9) * T - 16, (b.y0 + 8) * T - 52, (b.y0 + 10) * T + 8), block(b.x0 + 8, b.y0 + 8, b.x0 + 11, b.y0 + 10);
       for (let i = 0; i < 4; i++) small(stallImg(['#b8483a', '#2f5f8a', '#d9a441', '#3c7a4a'][i]), b.x0 + 2 + i * 5, b.y0 + 1, -6, -10);
       for (const [x, y] of [[b.x0 + 1, b.y0 + 15], [b.x0 + 18, b.y0 + 15], [b.x0 + 1, b.y0 + 6], [b.x0 + 18, b.y0 + 6]]) tree(x, y);
       for (let i = 0; i < 3; i++) small(parasolImg(['#b8483a', '#2f6b5e', '#d9a441'][i]), b.x0 + 4 + i * 6, b.y0 + 15, -4, -14);
@@ -411,33 +345,430 @@ const StrikerWorld = (() => {
       billboards.push({ x: (b.x0 + 14) * T, y: (b.y0 + 3) * T - 30 });
       prop(billboardImg(), (b.x0 + 14) * T, (b.y0 + 3) * T - 34, (b.y0 + 4) * T, { billboard: billboards.length - 1 }); block(b.x0 + 14, b.y0 + 3, b.x0 + 17, b.y0 + 3);
     };
-    B.residential = b => {
+    // ---------- Shared helpers for homes and districts ----------
+    const R = (a, z) => a + Math.floor(rng() * (z - a + 1));
+    const line = (type, x, y, w, h, extra = {}) => decals.push({ type, x: x * T, y: y * T, w: w * T, h: h * T, ...extra });
+    const fenceAt = (x, y, len, axis, kind, color) => decals.push({ type: 'fence', x, y, len, axis, kind, color });
+    const AWN = ['#2f5f8a', '#8a2f3c', '#3c7a4a', '#252921', '#b8483a', '#d9a441'], GOODS = ['#e8a0b8', '#f2c94c', '#7a5236', '#4fb3a0', '#f4f2e8'];
+    // Attached buildings along a row from xa to xb. ws: widths (numbers or functions), opt(i, w, x): options or null to leave a gap.
+    const rowOf = (xa, xb, y, h, ws, opt = () => ({})) => {
+      const out = []; let x = xa, i = 0;
+      while (x <= xb) {
+        let w = ws[i % ws.length]; if (typeof w === 'function') w = w();
+        if (xb - (x + w - 1) === 1) w += 1;
+        w = Math.min(w, xb - x + 1); if (w < 2) break;
+        const o = opt(i, w, x);
+        if (o) building(x, y, w, h, { door: Math.floor((w - 1) / 2), ...o });
+        out.push([x, w]); x += w + (o && o.gap ? o.gap : 0); i++;
+      }
+      return out;
+    };
+    // A wall around a plot, with gaps for gates; drawn on the ground and solid.
+    const wallRect = (xa, ya, xb, yb, gaps = [], color = TH.borderColor || '#c8b8a0', style = 'plain') => {
+      const open = (x, y) => gaps.some(([gx, gy]) => gx === x && gy === y);
+      const run = (pts, axis) => {
+        let start = -1;
+        pts.forEach(([x, y], i) => {
+          const gap = open(x, y);
+          if (!gap) { solid[idx(x, y)] = 1; if (start < 0) start = i; }
+          if (start >= 0 && (gap || i === pts.length - 1)) { const [ax, ay] = pts[start], [bx, by] = pts[gap ? i - 1 : i]; decals.push({ type: 'wall', x: ax * T, y: ay * T, w: (bx - ax + 1) * T, h: (by - ay + 1) * T, axis, color, style }); start = -1; }
+        });
+      };
+      const across = y => [...Array(xb - xa + 1).keys()].map(i => [xa + i, y]);
+      run(across(ya), 'h'); if (yb > ya) run(across(yb), 'h');
+      if (yb - ya > 1) for (const x of [xa, xb]) run([...Array(yb - ya - 1).keys()].map(i => [x, ya + 1 + i]), 'v');
+    };
+    // A landmark standing with its base on row baseRow, centred on tile column cx.
+    const monument = (kind, cx, baseRow) => {
+      const lm = CA.landmark(kind); if (!lm) return;
+      const x0 = Math.round(cx + .5 - lm.foot / 2), base = (baseRow + 1) * T;
+      prop(lm.img, (cx + .5) * T - lm.img.width / 2, base - lm.img.height + 2, base);
+      block(x0, baseRow - 1, x0 + lm.foot - 1, baseRow);
+    };
+    const statue = (cx, baseRow) => { prop(landmarkImg('statue'), (cx + .5) * T - 32, (baseRow + 1) * T - 92, (baseRow + 1) * T); block(cx, baseRow, cx + 1, baseRow); };
+    const fountain = (x0, y0) => { prop(landmarkImg('fountain'), (x0 + 1) * T - 16, y0 * T - 52, (y0 + 2) * T + 8); block(x0, y0, x0 + 3, y0 + 2); };
+    const bunting = (xa, xb, y, papel) => { const w = (xb - xa + 1) * T; prop(buntingImg(w, papel ? ['#e8a0b8', '#4fb3a0', '#f2c94c', '#e07b39', '#8fc1e3', '#c96b8a'] : ['#6cace4', '#f4f2e8', '#f2c94c'], papel), xa * T, y * T - 20, (y + 3) * T); };
+    const district = (b, label, dx = 10, dy = 9) => places.push({ kind: 'district', label, x: (b.x0 + dx) * T, y: (b.y0 + dy) * T + 8 });
+
+    // ---------- Homes, laid out the way each country builds them ----------
+    const RES = {};
+    // England and Belgium: terraced houses, railings and front steps, long back gardens with sheds.
+    RES.terrace = b => {
+      const narrow = city.country === 'BEL', wl = wall(), rf = roof(), ws = narrow ? [2, 3, 2, 2, 3] : [3];
+      const st = () => ({ facade: 3, wall: rng() < .3 ? wall() : wl, roof: rf });
       fill(b.x0, b.y0 + 7, b.x1, b.y0 + 8, PLAZA);
-      const tall = city.size === 'metro' && rng() < .5;
-      let x = b.x0 + 1;
-      while (x < b.x1 - 3) {
-        const w = Math.min(b.x1 - x, 4 + Math.floor(rng() * 4));
-        if (w < 4) break;
-        building(x, b.y0 + 1, w, 6, { facade: tall ? 4 : rng() < .5 ? 3 : 2, door: Math.floor(w / 2), roofItem: rng() < .2 ? 'solar' : rng() < .15 ? 'garden' : null });
-        x += w + 1;
-        if (x < b.x1) tree(x - 1, b.y0 + 6);
+      for (const [x, w] of rowOf(b.x0 + 1, b.x1 - 1, b.y0 + 1, 5, ws, st)) set(x + Math.floor((w - 1) / 2), b.y0 + 6, PLAZA);
+      fenceAt((b.x0 + 1) * T, (b.y0 + 7) * T - 1, (b.x1 - b.x0 - 1) * T, 'h', 'rail');
+      const back = rowOf(b.x0 + 1, b.x1 - 1, b.y1 - 4, 5, ws, st);
+      fenceAt((b.x0 + 1) * T, (b.y0 + 9) * T + 2, (b.x1 - b.x0 - 1) * T, 'h', 'brick');
+      for (const [x, w] of back) {
+        fenceAt(x * T, (b.y0 + 9) * T + 2, 4 * T - 2, 'v', 'picket');
+        const k = rng();
+        if (k < .35 && w > 2) furniture('shed', x + w - 1, b.y0 + 10); else if (k < .6) tree(x + 1, b.y0 + 10);
+        if (rng() < .5) decals.push({ type: 'washing', x: x * T + 3, y: (b.y0 + 11) * T + 6, w: w * T - 6 });
       }
-      x = b.x0 + 1;
-      while (x < b.x1 - 3) {
-        const w = Math.min(b.x1 - x, 4 + Math.floor(rng() * 4)), h = 5 + Math.floor(rng() * 2);
-        if (w < 4) break;
-        building(x, b.y1 - h, w, h, { facade: 2, door: Math.floor(w / 2) });
-        fill(x + Math.floor(w / 2), b.y1, x + Math.floor(w / 2), b.y1, PLAZA);
-        x += w + 1;
-        if (x - 1 <= b.x1) tree(x - 1, b.y1 - 1);
-      }
-      tree(b.x0, b.y0 + 9); tree(b.x1, b.y0 + 9);
-      if (rng() < .5) world.parked.push({ x: (b.x0 + 6) * T, y: (b.y0 + 8) * T, color: pick(CARS), body: pick(['hatch', 'saloon', 'suv']), dir: 'right' });
-      small(binImg(), b.x0 + 12, b.y0 + 7, 3, 2);
+      tree(b.x0, b.y0 + 10); tree(b.x1, b.y0 + 12);
+      furniture(TH.props[1], b.x0, b.y0 + 6); furniture(TH.props[0], b.x1, b.y0 + 6);
+      if (rng() < .6) world.parked.push({ x: (b.x0 + 5) * T, y: (b.y0 + 8) * T, color: pick(CARS), body: pick(['hatch', 'saloon']), dir: 'right' });
       lamp(((b.x0 + b.x1) / 2) * T, (b.y0 + 8) * T + 12);
     };
+    // The Netherlands: tall narrow canal houses, brick quays, a canal with a footbridge and houseboats.
+    RES.canalrow = b => {
+      const tall = () => ({ facade: 4 });
+      rowOf(b.x0 + 1, b.x1 - 1, b.y0, 6, [2, 2, 3, 2], tall);
+      fill(b.x0, b.y0 + 6, b.x1, b.y0 + 7, PLAZA); fill(b.x0, b.y0 + 8, b.x1, b.y0 + 10, WATER); fill(b.x0, b.y0 + 11, b.x1, b.y0 + 12, PLAZA);
+      fill(b.x0 + 9, b.y0 + 8, b.x0 + 10, b.y0 + 10, BRIDGE); line('footbridge', b.x0 + 9, b.y0 + 8, 2, 3);
+      for (const x of [b.x0 + 2, b.x0 + 13]) prop(CA.prop('houseboat'), x * T, (b.y0 + 8) * T + 10, (b.y0 + 9) * T + 12);
+      for (const x of [b.x0 + 1, b.x0 + 7, b.x0 + 16]) tree(x, b.y0 + 7);
+      for (const x of [b.x0 + 4, b.x0 + 18]) tree(x, b.y0 + 11);
+      furniture('bikes', b.x0 + 12, b.y0 + 7, false); furniture('bikes', b.x0 + 7, b.y0 + 11, false);
+      rowOf(b.x0 + 1, b.x1 - 1, b.y0 + 13, 5, [2, 3, 2, 2], tall);
+      lamp((b.x0 + 9) * T, (b.y0 + 7) * T + 12); lamp((b.x0 + 12) * T, (b.y0 + 12) * T + 12);
+    };
+    // France, Germany, Italy, Portugal, Croatia, Argentina: apartment blocks around a courtyard,
+    // with shops on the ground floor where the street life is.
+    RES.perimeter = b => {
+      const c = city.country, fac = city.size === 'metro' ? 4 : 3, shops = ['FRA', 'ITA', 'ARG', 'POR', 'CRO'].includes(c);
+      const st = () => ({ facade: fac });
+      for (const [xa, xb] of [[b.x0, b.x0 + 8], [b.x0 + 11, b.x1]]) rowOf(xa, xb, b.y0, 5, [() => R(4, 5)], st);
+      fill(b.x0 + 9, b.y0, b.x0 + 10, b.y0 + 4, PLAZA);
+      building(b.x0, b.y0 + 5, 4, 8, st()); building(b.x1 - 3, b.y0 + 5, 4, 8, st());
+      rowOf(b.x0, b.x1, b.y1 - 4, 5, [() => R(4, 6)], i => ({ ...st(), ...(shops && i % 2 === 0 ? { awning: pick(AWN), shopWindow: pick(GOODS) } : {}) }));
+      const court = c === 'FRA' || c === 'GER' ? GR : PLAZA;
+      fill(b.x0 + 4, b.y0 + 5, b.x1 - 4, b.y0 + 12, court);
+      tree(b.x0 + 5, b.y0 + 6); tree(b.x0 + 14, b.y0 + 6); tree(b.x0 + 9, b.y0 + 11);
+      bench(b.x0 + 12, b.y0 + 10);
+      if (c === 'GER') furniture('bikes', b.x0 + 6, b.y0 + 11, false);
+      if (court === PLAZA) { small(planterImg(), b.x0 + 6, b.y0 + 11); decals.push({ type: 'washing', x: (b.x0 + 5) * T, y: (b.y0 + 8) * T, w: 8 * T }); }
+      lamp((b.x0 + 9) * T + 8, (b.y0 + 7) * T + 12);
+    };
+    // Spain: the eixample grid, a ring of flats with cut corners around a big inner garden.
+    RES.eixample = b => {
+      const st = () => ({ facade: 3 });
+      rowOf(b.x0, b.x0 + 8, b.y0, 5, [5, 4], i => ({ ...st(), chamfer: i === 0 ? 'tl' : undefined }));
+      rowOf(b.x0 + 11, b.x1, b.y0, 5, [4, 5], i => ({ ...st(), chamfer: i === 1 ? 'tr' : undefined }));
+      fill(b.x0 + 9, b.y0, b.x0 + 10, b.y0 + 4, PLAZA);
+      rowOf(b.x0, b.x1, b.y1 - 4, 5, [5], i => ({ ...st(), chamfer: i === 0 ? 'bl' : i === 3 ? 'br' : undefined, ...(i % 2 ? { awning: pick(AWN), shopWindow: pick(GOODS) } : {}) }));
+      building(b.x0, b.y0 + 5, 4, 8, st()); building(b.x1 - 3, b.y0 + 5, 4, 8, st());
+      for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { solid[idx(x, y)] = 0; set(x, y, WALK); }
+      line('playground', b.x0 + 9, b.y0 + 9, 3, 2);
+      for (const [x, y] of [[b.x0 + 5, b.y0 + 6], [b.x0 + 14, b.y0 + 6], [b.x0 + 5, b.y0 + 11], [b.x0 + 14, b.y0 + 11], [b.x0 + 8, b.y0 + 6]]) tree(x, y);
+      bench(b.x0 + 12, b.y0 + 7);
+      lamp((b.x0 + 9) * T + 8, (b.y0 + 7) * T + 12);
+    };
+    // Brazil, Mexico, Japan: small houses packed close along narrow lanes.
+    RES.dense = b => {
+      const jp = city.country === 'JPN';
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      for (const [y, h] of [[b.y0, 4], [b.y0 + 5, 4], [b.y0 + 10, 3], [b.y0 + 14, 4]]) {
+        let x = b.x0 + R(0, 1);
+        while (x <= b.x1 - 1) {
+          let w = jp ? R(2, 4) : R(3, 4); if (b.x1 - (x + w - 1) === 1) w++; w = Math.min(w, b.x1 - x + 1); if (w < 2) break;
+          const apt = jp && h === 4 && w >= 3 && rng() < .25;
+          building(x, y, w, h, apt ? { arch: 'apt', face: 'concrete', win: 'plain', facade: 3, door: 0, wall: pick(['#e8e4dc', '#d8d4cc', '#cfd6dc']), roof: '#8a8f96' } : { facade: 2, door: R(0, w - 1), roofItem: !jp && rng() < .12 ? 'solar' : null });
+          x += w + (rng() < .4 ? 1 : 0);
+        }
+      }
+      for (const y of [b.y0 + 4, b.y0 + 9, b.y0 + 13]) { furniture(jp ? (rng() < .6 ? 'vending' : 'bikes') : TH.props[R(0, 1)], b.x0 + R(1, 18), y, false); }
+      lamp((b.x0 + 10) * T, (b.y0 + 9) * T + 12);
+    };
+    // USA: detached houses on lawns, driveways, mailboxes, back-yard pools. Big metros get brownstones and towers.
+    RES.suburb = b => {
+      if (city.size === 'metro') return RES.brownstone(b);
+      fill(b.x0, b.y0 + 7, b.x1, b.y0 + 8, PLAZA);
+      const lots = [b.x0 + 1, b.x0 + 8, b.x0 + 15];
+      lots.forEach((x, i) => {
+        building(x, b.y0 + 1, 5, 4, { facade: 2, door: 2 });
+        set(x + 2, b.y0 + 5, PLAZA); set(x + 2, b.y0 + 6, PLAZA);
+        furniture('mailbox', x + 4, b.y0 + 6);
+        if (i < 2) {
+          fill(x + 5, b.y0 + 3, x + 6, b.y0 + 6, PARKING);
+          if (rng() < .7) { world.parked.push({ x: (x + 6) * T, y: (b.y0 + 4) * T + 10, color: pick(CARS), body: pick(['suv', 'saloon', 'suv']), dir: 'down' }); block(x + 5, b.y0 + 4, x + 6, b.y0 + 5); }
+          else if (rng() < .7) furniture('hoop', x + 6, b.y0 + 3);
+        }
+        building(x, b.y1 - 4, 5, 4, { facade: 2, door: 2 });
+        set(x + 2, b.y1, PLAZA);
+        if (rng() < .5) { fill(x + 1, b.y0 + 10, x + 3, b.y0 + 11, WATER); line('pool', x + 1, b.y0 + 10, 3, 2); } else tree(x + 2, b.y0 + 10);
+        tree(x + 4, b.y0 + 12);
+      });
+      for (const x of [b.x0 + 7, b.x0 + 14]) fenceAt(x * T + 8, (b.y0 + 9) * T, 4 * T, 'v', 'picket');
+      fenceAt(b.x0 * T, (b.y0 + 9) * T + 2, (b.x1 - b.x0 + 1) * T, 'h', 'picket');
+      lamp(((b.x0 + b.x1) / 2) * T, (b.y0 + 8) * T + 12);
+    };
+    RES.brownstone = b => {
+      fill(b.x0, b.y0 + 7, b.x1, b.y0 + 8, PLAZA);
+      const BROWN = ['#6a4434', '#7a4a3a', '#5a3a2e', '#8a5a44', '#9a6a4a'];
+      for (const [x] of rowOf(b.x0 + 1, b.x1 - 1, b.y0, 6, [3], () => ({ facade: 4, arch: 'flat', face: 'brick', wall: pick(BROWN), roof: '#4a4440', door: 1 }))) line('stoop', x + 1, b.y0 + 6, 1, 1);
+      fenceAt((b.x0 + 1) * T, (b.y0 + 7) * T - 1, (b.x1 - b.x0 - 1) * T, 'h', 'rail');
+      building(b.x0 + 1, b.y0 + 9, 9, 9, { arch: 'tower', face: 'glass', win: 'glass', facade: 7, door: 4, wall: '#7f9fb8', roof: '#4a5560' });
+      building(b.x0 + 11, b.y0 + 10, 8, 8, { arch: 'tower', face: 'concrete', win: 'plain', facade: 6, door: 4, wall: '#c9c2b4', roof: '#5a5550', watertower: true });
+      furniture('hydrant', b.x0 + 10, b.y1); tree(b.x0, b.y0 + 9); tree(b.x1, b.y0 + 9);
+      lamp(((b.x0 + b.x1) / 2) * T, (b.y0 + 8) * T + 12);
+    };
+    // Nigeria and Senegal: walled family compounds with a gate, a yard, a mango or baobab tree and washing lines.
+    const compounds = (b, house, color, style, yard) => {
+      fill(b.x0, b.y0 + 8, b.x1, b.y0 + 9, PLAZA);
+      for (const [cx, cy] of [[b.x0, b.y0], [b.x0 + 10, b.y0], [b.x0, b.y0 + 10], [b.x0 + 10, b.y0 + 10]]) {
+        const gx = cx + 4;
+        wallRect(cx, cy, cx + 9, cy + 7, [[gx, cy + 7], [gx + 1, cy + 7]], color, style);
+        const hw = R(5, 6), hx = cx + 1 + R(0, 8 - hw);
+        building(hx, cy + 1, hw, 4, { facade: 2, door: Math.max(0, Math.min(hw - 1, gx - hx)), ...house() });
+        yard(cx, cy);
+      }
+      lamp(((b.x0 + b.x1) / 2) * T, (b.y0 + 9) * T + 12);
+    };
+    RES.compound = b => compounds(b, () => ({}), TH.borderColor, 'plain', (cx, cy) => {
+      tree(rng() < .5 ? cx + 1 : cx + 8, cy + 6);
+      if (rng() < .6) decals.push({ type: 'washing', x: (cx + 2) * T, y: (cy + 5) * T + 8, w: 4 * T });
+      if (rng() < .5) furniture(city.country === 'NGA' ? 'okada' : 'fabric', cx + 7, cy + 5);
+    });
+    // Morocco: the medina, flat-roofed riads along twisting lanes around a small fountain square.
+    RES.medina = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, WALK);
+      const sx = b.x0 + 7, sy = b.y0 + 6;
+      fill(sx, sy, sx + 5, sy + 4, PLAZA);
+      const riad = () => ({ facade: 2, door: 0, roofItem: rng() < .2 ? 'dish' : null, gap: rng() < .5 ? 1 : 0 });
+      for (const [xa, xb, y, h] of [[b.x0 + R(0, 1), b.x1, b.y0, 5], [b.x0, sx - 2, b.y0 + 6, 5], [sx + 7, b.x1, b.y0 + 6, 5], [b.x0 + R(0, 1), b.x1, b.y0 + 12, 6]]) rowOf(xa, xb, y, h, [() => R(3, 5)], riad);
+      prop(CA.prop('zfountain'), (sx + 3) * T - 20, (sy + 2) * T - 12, (sy + 3) * T); block(sx + 2, sy + 2, sx + 3, sy + 2);
+      tree(sx, sy + 4); tree(sx + 5, sy); furniture('spices', sx + 5, sy + 4); furniture('rugs', sx, sy);
+      lamp((sx + 1) * T, (sy + 2) * T); lamp((sx + 5) * T, (sy + 3) * T);
+    };
+    // South Korea: numbered apartment slabs around parking and a playground.
+    let aptNo = 101;
+    RES.apartments = b => {
+      const slab = (x, y) => building(x, y, 9, 6, { arch: 'apt', face: 'concrete', win: 'plain', facade: 4, door: 4, number: aptNo++, wall: pick(['#efe8da', '#e8e4dc', '#f2eee4']), roof: '#8a8f96' });
+      slab(b.x0, b.y0); slab(b.x0 + 11, b.y0);
+      fill(b.x0 + 9, b.y0, b.x0 + 10, b.y0 + 5, PLAZA);
+      fill(b.x0, b.y0 + 6, b.x1, b.y0 + 8, PARKING);
+      for (let i = 0; i < 6; i++) {
+        const cx = (b.x0 + 2 + i * 3) * T + 8, cy = (b.y0 + 7) * T + 8;
+        decals.push({ type: 'bay', x: cx - 12, y: cy - 22, w: 24, h: 42 });
+        if (rng() < .7) { world.parked.push({ x: cx, y: cy, color: pick(['#f4f2e8', '#252921', '#7a7f86', '#cfd6dc', '#3f4a54']), body: pick(['saloon', 'suv', 'hatch']), dir: 'down' }); block(b.x0 + 2 + i * 3, b.y0 + 6, b.x0 + 2 + i * 3, b.y0 + 8); }
+      }
+      line('playground', b.x0 + 8, b.y0 + 9, 4, 2);
+      for (const x of [b.x0 + 1, b.x0 + 4, b.x0 + 15, b.x0 + 18]) tree(x, b.y0 + 10);
+      bench(b.x0 + 6, b.y0 + 10);
+      slab(b.x0, b.y0 + 12); slab(b.x0 + 11, b.y0 + 12);
+      fill(b.x0 + 9, b.y0 + 12, b.x0 + 10, b.y1, PLAZA);
+      lamp((b.x0 + 9) * T + 8, (b.y0 + 9) * T + 12);
+    };
+    B.residential = b => (RES[TH.res] || RES.terrace)(b);
 
-    const world = { city, T, MW, MH, PW, PH, VX, HY, cols, rows, ground, solid, props, spots, lamps, decals, places, lights, billboards, sea, river, riverRow, gridBottom, parked: [], stadiums: [], t: 0 };
+    // ---------- One special district per country ----------
+    const D = {};
+    // England: a Georgian garden square behind railings, white stucco terraces, a red phone box.
+    D.gardensquare = b => {
+      const st = () => ({ facade: 3, wall: pick(['#f2ede2', '#efe8da', '#e8e0d0']), roof: '#4a5058', door: 1 });
+      rowOf(b.x0 + 1, b.x1 - 1, b.y0, 5, [3], st);
+      fill(b.x0, b.y0 + 5, b.x1, b.y0 + 5, PLAZA); fill(b.x0, b.y0 + 12, b.x1, b.y0 + 12, PLAZA);
+      fill(b.x0, b.y0 + 6, b.x0 + 1, b.y0 + 11, PLAZA); fill(b.x1 - 1, b.y0 + 6, b.x1, b.y0 + 11, PLAZA);
+      fill(b.x0 + 2, b.y0 + 8, b.x1 - 2, b.y0 + 9, DIRT); fill(b.x0 + 9, b.y0 + 6, b.x0 + 10, b.y0 + 11, DIRT);
+      for (const y of [b.y0 + 6, b.y0 + 12]) fenceAt((b.x0 + 2) * T, y * T - (y === b.y0 + 6 ? 0 : 1), (b.x1 - b.x0 - 3) * T, 'h', 'rail');
+      for (const x of [b.x0 + 2, b.x1 - 1]) fenceAt(x * T, (b.y0 + 6) * T, 6 * T, 'v', 'rail');
+      statue(b.x0 + 9, b.y0 + 8);
+      for (const [x, y] of [[b.x0 + 3, b.y0 + 6], [b.x0 + 16, b.y0 + 6], [b.x0 + 3, b.y0 + 11], [b.x0 + 16, b.y0 + 11], [b.x0 + 6, b.y0 + 7], [b.x0 + 13, b.y0 + 10]]) tree(x, y);
+      line('flowers', b.x0 + 4, b.y0 + 10, 4, 1); line('flowers', b.x0 + 12, b.y0 + 7, 4, 1);
+      bench(b.x0 + 6, b.y0 + 10); bench(b.x0 + 13, b.y0 + 7);
+      furniture('phonebox', b.x0, b.y0 + 12); furniture('postbox', b.x1, b.y0 + 5);
+      rowOf(b.x0 + 1, b.x1 - 1, b.y1 - 4, 5, [3], st);
+      for (const [x, y] of [[b.x0 + 1, b.y0 + 5], [b.x1, b.y0 + 12]]) lamp(x * T, y * T + 12);
+      district(b, 'Garden square', 10, 12);
+    };
+    // Spain: an arcaded plaza mayor, a statue and café tables in the middle.
+    D.plazamayor = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      const arc = () => ({ facade: 3, columns: true, wall: pick(['#c9845a', '#b8744a', '#d8946a']) });
+      rowOf(b.x0, b.x0 + 8, b.y0, 4, [5, 4], arc); rowOf(b.x0 + 11, b.x1, b.y0, 4, [4, 5], arc);
+      rowOf(b.x0, b.x0 + 8, b.y1 - 3, 4, [4, 5], arc); rowOf(b.x0 + 11, b.x1, b.y1 - 3, 4, [5, 4], arc);
+      for (const x of [b.x0, b.x1 - 2]) { building(x, b.y0 + 4, 3, 4, arc()); building(x, b.y0 + 10, 3, 4, arc()); }
+      statue(b.x0 + 9, b.y0 + 9);
+      for (const [x, y] of [[b.x0 + 4, b.y0 + 5], [b.x0 + 15, b.y0 + 5], [b.x0 + 4, b.y0 + 12], [b.x0 + 15, b.y0 + 12], [b.x0 + 7, b.y0 + 5], [b.x0 + 12, b.y0 + 12]]) furniture('cafe', x, y);
+      for (const [x, y] of [[b.x0 + 5, b.y0 + 9], [b.x0 + 14, b.y0 + 9]]) lamp(x * T, y * T);
+      district(b, 'Plaza Mayor', 10, 12);
+    };
+    // France: a formal garden in front of a château, box parterres, a basin and rows of clipped trees.
+    D.jardin = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      building(b.x0 + 2, b.y0, 16, 5, { facade: 3, door: 8, columns: true, wall: '#efe5cf', roof: '#6f7d8a' });
+      fill(b.x0 + 8, b.y0 + 8, b.x0 + 11, b.y0 + 11, WATER); line('basin', b.x0 + 8, b.y0 + 8, 4, 4);
+      line('parterre', b.x0 + 2, b.y0 + 7, 5, 6); line('parterre', b.x0 + 13, b.y0 + 7, 5, 6);
+      for (let x = b.x0 + 1; x <= b.x1 - 1; x += 3) tree(x, b.y0 + 15, 'round');
+      for (let y = b.y0 + 7; y <= b.y0 + 13; y += 2) { tree(b.x0, y, 'round'); tree(b.x1, y, 'round'); }
+      bench(b.x0 + 8, b.y0 + 13); bench(b.x0 + 11, b.y0 + 6);
+      furniture('morris', b.x0 + 1, b.y0 + 5); furniture('cafe', b.x1 - 2, b.y0 + 5);
+      lamp((b.x0 + 7) * T, (b.y0 + 7) * T); lamp((b.x0 + 13) * T, (b.y0 + 7) * T);
+      district(b, 'Jardin', 10, 13);
+    };
+    // Germany: a beer garden under chestnut trees, long tables, a maypole and a timber-framed inn.
+    D.beergarden = b => {
+      fill(b.x0, b.y0, b.x1, b.y0 + 5, PLAZA); fill(b.x0, b.y0 + 6, b.x1, b.y1, DIRT);
+      building(b.x0 + 1, b.y0, 12, 5, { facade: 3, door: 6, sign: 'Bräuhaus', face: 'timber', awning: '#2f6fb0' });
+      prop(CA.prop('maypole'), (b.x0 + 16) * T, (b.y0 + 5) * T - 96, (b.y0 + 5) * T); block(b.x0 + 16, b.y0 + 4, b.x0 + 16, b.y0 + 4);
+      furniture('kiosk', b.x0 + 18, b.y0 + 3);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const tx = b.x0 + 2 + c * 6, ty = b.y0 + 7 + r * 3; furniture('beertable', tx + 1, ty); tree(tx + 4, ty + 1); }
+      bunting(b.x0, b.x1, b.y0 + 6);
+      lamp((b.x0 + 1) * T, (b.y0 + 6) * T);
+      district(b, 'Biergarten', 10, 6);
+    };
+    // Italy and Croatia: a paved piazza in front of the cathedral, a fountain, café tables and scooters.
+    D.piazza = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      const park = CA.landmarkFor(city);
+      monument(city.country === 'CRO' ? 'zagreb' : park && park.kind === 'duomo' ? 'townhall' : 'duomo', b.x0 + 9, b.y0 + 6);
+      building(b.x0, b.y0, 4, 6, { facade: 3 }); building(b.x1 - 3, b.y0, 4, 6, { facade: 3 });
+      rowOf(b.x0, b.x1, b.y1 - 4, 5, [() => R(4, 5)], i => ({ facade: 3, ...(i % 2 ? {} : { awning: pick(AWN), shopWindow: pick(GOODS) }) }));
+      fountain(b.x0 + 8, b.y0 + 9);
+      for (const [x, y] of [[b.x0 + 3, b.y0 + 8], [b.x0 + 16, b.y0 + 8], [b.x0 + 3, b.y0 + 11], [b.x0 + 16, b.y0 + 11]]) furniture('cafe', x, y);
+      furniture('vespa', b.x0 + 13, b.y0 + 12, false); furniture('vespa', b.x0 + 6, b.y0 + 12, false);
+      for (const x of [b.x0 + 1, b.x1 - 1]) tree(x, b.y0 + 7);
+      lamp((b.x0 + 6) * T, (b.y0 + 8) * T); lamp((b.x0 + 14) * T, (b.y0 + 8) * T);
+      district(b, city.country === 'CRO' ? 'Trg' : 'Piazza', 10, 12);
+    };
+    // Portugal: a miradouro terrace with a tiled church, railings over the drop, stairs and jacarandas.
+    D.miradouro = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      monument('tilechurch', b.x0 + 9, b.y0 + 6);
+      building(b.x0, b.y0, 5, 6, { facade: 3, face: 'azulejo' }); building(b.x1 - 4, b.y0, 5, 6, { facade: 3, face: 'azulejo' });
+      wallRect(b.x0, b.y0 + 10, b.x1, b.y0 + 10, [[b.x0 + 9, b.y0 + 10], [b.x0 + 10, b.y0 + 10]], '#d8d0bc');
+      line('stairs', b.x0 + 9, b.y0 + 10, 2, 2);
+      fenceAt(b.x0 * T, (b.y0 + 10) * T + 1, 9 * T, 'h', 'rail'); fenceAt((b.x0 + 11) * T, (b.y0 + 10) * T + 1, 9 * T, 'h', 'rail');
+      for (const [x, y] of [[b.x0 + 2, b.y0 + 8], [b.x0 + 17, b.y0 + 8], [b.x0 + 6, b.y0 + 9], [b.x0 + 13, b.y0 + 9]]) tree(x, y);
+      bench(b.x0 + 4, b.y0 + 9); bench(b.x0 + 15, b.y0 + 9);
+      furniture('kiosk', b.x0 + 15, b.y0 + 7); furniture('cafe', b.x0 + 3, b.y0 + 7);
+      rowOf(b.x0, b.x1, b.y1 - 4, 5, [3, 4], () => ({ facade: 3, face: 'azulejo' }));
+      furniture('tramstop', b.x0 + 3, b.y0 + 12);
+      lamp((b.x0 + 8) * T, (b.y0 + 9) * T); lamp((b.x0 + 12) * T, (b.y0 + 9) * T);
+      district(b, 'Miradouro', 10, 8);
+    };
+    // The Netherlands: a flower market on the canal, two footbridges and a sea of parked bikes.
+    D.canal = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      rowOf(b.x0 + 1, b.x1 - 1, b.y0, 6, [2, 2, 3], () => ({ facade: 4 }));
+      fill(b.x0, b.y0 + 9, b.x1, b.y0 + 12, WATER);
+      for (const x of [b.x0 + 4, b.x0 + 14]) { fill(x, b.y0 + 9, x + 1, b.y0 + 12, BRIDGE); line('footbridge', x, b.y0 + 9, 2, 4); }
+      for (let i = 0; i < 4; i++) small(stallImg(['#d94f8a', '#f2c94c', '#b8483a', '#e07b39'][i]), b.x0 + [1, 7, 10, 17][i], b.y0 + 7, -6, -10);
+      for (const x of [b.x0 + 7, b.x0 + 16]) prop(CA.prop('houseboat'), (x - 1) * T, (b.y0 + 10) * T + 2, (b.y0 + 11) * T + 4);
+      for (let x = b.x0; x < b.x1 - 1; x += 3) if (x < b.x0 + 4 || x > b.x0 + 5) furniture('bikes', x + 1, b.y0 + 13, false);
+      rowOf(b.x0 + 1, b.x1 - 1, b.y0 + 14, 4, [2, 3], () => ({ facade: 3 }));
+      tree(b.x0 + 13, b.y0 + 7); tree(b.x0 + 4, b.y0 + 7);
+      lamp((b.x0 + 9) * T, (b.y0 + 8) * T + 8);
+      district(b, 'Flower market', 10, 7);
+    };
+    // Belgium: the Grand-Place, guild houses with gilded stepped gables, the town hall tower and a flower carpet.
+    D.grandplace = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      const guild = () => ({ facade: 4, arch: 'stepped', wall: pick(['#c8a070', '#8a5a40', '#d8c0a0', '#6a4a3a', '#b88a60']), trim: '#d9a441' });
+      monument('townhall', b.x0 + 9, b.y0 + 6);
+      rowOf(b.x0, b.x0 + 6, b.y0, 7, [2, 3, 2], guild); rowOf(b.x0 + 13, b.x1, b.y0, 7, [2, 3, 2], guild);
+      rowOf(b.x0, b.x1, b.y1 - 5, 6, [2, 3, 2, 2, 3], guild);
+      line('flowercarpet', b.x0 + 5, b.y0 + 8, 10, 3);
+      furniture('frites', b.x0 + 2, b.y0 + 9); furniture('cafe', b.x0 + 17, b.y0 + 9);
+      lamp((b.x0 + 4) * T, (b.y0 + 8) * T); lamp((b.x0 + 16) * T, (b.y0 + 8) * T);
+      district(b, 'Grand-Place', 10, 11);
+    };
+    // Brazil: a favela climbing the hill, painted and bare-brick houses with water tanks, and a dirt pitch.
+    D.favela = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, DIRT);
+      const FAV = ['#f2c94c', '#4fb3a0', '#e07b39', '#e8a0b8', '#8fc1e3', '#b9d24a', '#f4f2e8', '#c96b8a', '#b8705a', '#b8705a'];
+      for (const y of [b.y0, b.y0 + 3, b.y0 + 6]) for (const [xa, xb] of [[b.x0, b.x0 + 9], [b.x0 + 11, b.x1]]) rowOf(xa + R(0, 1), xb, y, 3, [() => R(2, 3)], () => ({ facade: 2, wall: pick(FAV), door: 0, gap: rng() < .25 ? 1 : 0 }));
+      line('stairs', b.x0 + 10, b.y0, 1, 9);
+      line('dirtpitch', b.x0 + 3, b.y0 + 10, 14, 7);
+      for (const [x, y] of [[b.x0 + 1, b.y0 + 10], [b.x1 - 1, b.y0 + 16], [b.x0 + 1, b.y0 + 16]]) tree(x, y, 'palm');
+      furniture('coconut', b.x1 - 1, b.y0 + 10);
+      bunting(b.x0 + 3, b.x0 + 16, b.y0 + 9);
+      district(b, 'Favela', 10, 10);
+    };
+    // Argentina: Caminito, corrugated-iron houses in bright paint along a cobbled walk.
+    D.caminito = b => {
+      fill(b.x0, b.y0 + 6, b.x1, b.y0 + 11, PLAZA);
+      const CAM = ['#e8c44a', '#2f6fb0', '#c8463a', '#3c8a5a', '#e07b39', '#8fc1e3'];
+      const zinc = () => ({ facade: 3, arch: 'zinc', face: 'siding', wall: pick(CAM), roof: pick(['#c8463a', '#2f6fb0', '#3c8a5a', '#e8c44a', '#8a8d90']) });
+      rowOf(b.x0, b.x1, b.y0, 6, [3, 4, 3], zinc); rowOf(b.x0, b.x1, b.y0 + 12, 6, [4, 3, 3], zinc);
+      furniture('kiosk', b.x0 + 3, b.y0 + 7); furniture('cafe', b.x0 + 9, b.y0 + 7); furniture('cafe', b.x0 + 15, b.y0 + 10);
+      small(stallImg('#2f6fb0'), b.x0 + 12, b.y0 + 7, -6, -10); small(stallImg('#c8463a'), b.x0 + 5, b.y0 + 10, -6, -10);
+      bunting(b.x0, b.x1, b.y0 + 7);
+      for (const x of [b.x0 + 1, b.x0 + 18]) tree(x, b.y0 + 10);
+      lamp((b.x0 + 7) * T, (b.y0 + 9) * T); lamp((b.x0 + 13) * T, (b.y0 + 9) * T);
+      district(b, 'Caminito', 10, 9);
+    };
+    // USA: downtown, glass towers over a concrete plaza, yellow cabs and a subway entrance.
+    D.downtown = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      building(b.x0, b.y0, 7, 10, { arch: 'tower', face: 'glass', win: 'glass', facade: 8, door: 3, wall: '#6f8fa8', roof: '#3f4a54' });
+      building(b.x0 + 8, b.y0, 5, 8, { arch: 'tower', face: 'concrete', win: 'plain', facade: 6, door: 2, wall: '#c9c2b4', roof: '#5a5550', watertower: true });
+      building(b.x0 + 14, b.y0, 6, 11, { arch: 'tower', face: 'glass', win: 'glass', facade: 9, door: 3, wall: '#8fb0c4', roof: '#4a5560', roofItem: 'helipad' });
+      building(b.x0, b.y1 - 4, 9, 5, { facade: 3, arch: 'flat', face: 'brick', wall: '#8a5a44', awning: '#b8483a', shopWindow: '#f2c94c', sign: 'Deli' });
+      line('subway', b.x0 + 10, b.y0 + 9, 2, 2);
+      for (const x of [b.x0 + 12, b.x0 + 16]) world.parked.push({ x: x * T, y: (b.y0 + 14) * T, color: TH.taxi, body: 'taxi', dir: 'right' });
+      block(b.x0 + 11, b.y0 + 13, b.x0 + 12, b.y0 + 14); block(b.x0 + 15, b.y0 + 13, b.x0 + 16, b.y0 + 14);
+      furniture('kiosk', b.x0 + 10, b.y0 + 12); furniture('hydrant', b.x0 + 18, b.y0 + 12);
+      for (const x of [b.x0 + 10, b.x0 + 19]) tree(x, b.y1);
+      lamp((b.x0 + 13) * T, (b.y0 + 12) * T);
+      district(b, 'Downtown', 12, 11);
+    };
+    // Mexico: the zócalo, a vast square with a giant flag, the cathedral, papel picado and taco stands.
+    D.zocalo = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      monument('church', b.x0 + 9, b.y0 + 5);
+      building(b.x0, b.y0, 6, 5, { facade: 3, columns: true }); building(b.x1 - 5, b.y0, 6, 5, { facade: 3, columns: true });
+      prop(CA.prop('bigflag'), (b.x0 + 10) * T - 19, (b.y0 + 11) * T - 96, (b.y0 + 11) * T); block(b.x0 + 9, b.y0 + 10, b.x0 + 10, b.y0 + 10);
+      bunting(b.x0, b.x1, b.y0 + 6, true); bunting(b.x0, b.x1, b.y0 + 12, true);
+      furniture('tacos', b.x0 + 2, b.y0 + 8); furniture('tacos', b.x1 - 2, b.y0 + 11); furniture('cactus', b.x0 + 4, b.y0 + 12);
+      for (const x of [b.x0 + 1, b.x1 - 1]) tree(x, b.y0 + 13);
+      rowOf(b.x0, b.x1, b.y1 - 3, 4, [4, 3, 4, 3], () => ({ facade: 2 }));
+      lamp((b.x0 + 6) * T, (b.y0 + 10) * T); lamp((b.x0 + 14) * T, (b.y0 + 10) * T);
+      district(b, 'Zócalo', 10, 13);
+    };
+    // Nigeria and Senegal: the market, a hall with a zinc roof and rows of stalls under umbrellas.
+    D.market = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, PLAZA);
+      building(b.x0 + 2, b.y0, 16, 5, { arch: 'zinc', facade: 2, door: 8, wall: '#d8c8a8', roof: '#8a8d90', sign: city.country === 'SEN' ? 'Marché' : 'Market', awning: '#3c7a4a' });
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+        const tx = b.x0 + 1 + c * 4, ty = b.y0 + 7 + r * 3;
+        if (c % 2) furniture(TH.props[0], tx, ty); else small(stallImg(['#e07b39', '#3c7a4a', '#2f5f8a', '#d94f8a'][(r + c) % 4]), tx, ty, -6, -10);
+      }
+      for (const x of [b.x0 + 3, b.x0 + 11]) furniture(city.country === 'NGA' ? 'okada' : 'fabric', x, b.y1);
+      tree(b.x0, b.y0 + 6); tree(b.x1, b.y0 + 6);
+      lamp((b.x0 + 10) * T, (b.y0 + 6) * T + 4);
+      district(b, city.country === 'SEN' ? 'Marché' : 'Market', 10, 6);
+    };
+    // Morocco: the souk, tiny shops under reed shade, rugs and spice cones, a tiled fountain.
+    D.souk = b => {
+      fill(b.x0, b.y0, b.x1, b.y1, WALK);
+      const shop = () => ({ facade: 2, door: 0, awning: pick(['#c8463a', '#2f7a6a', '#d9a441', '#2f5f8a']), shopWindow: pick(['#c8463a', '#d9a441', '#2f7a6a']) });
+      rowOf(b.x0, b.x1, b.y0, 4, [3, 2, 3, 3], shop);
+      rowOf(b.x0, b.x0 + 7, b.y0 + 6, 4, [3, 2, 3], shop); rowOf(b.x0 + 12, b.x1, b.y0 + 6, 4, [3, 2, 3], shop);
+      rowOf(b.x0, b.x1, b.y0 + 12, 6, [4, 3, 3, 4, 3, 3], shop);
+      fill(b.x0 + 8, b.y0 + 6, b.x0 + 11, b.y0 + 9, PLAZA);
+      prop(CA.prop('zfountain'), (b.x0 + 10) * T - 20, (b.y0 + 8) * T - 14, (b.y0 + 9) * T); block(b.x0 + 9, b.y0 + 8, b.x0 + 10, b.y0 + 8);
+      line('canopy', b.x0, b.y0 + 4, 20, 2); line('canopy', b.x0, b.y0 + 10, 20, 2);
+      for (const [k, x, y] of [['rugs', b.x0 + 3, b.y0 + 5], ['spices', b.x0 + 8, b.y0 + 4], ['rugs', b.x0 + 15, b.y0 + 5], ['spices', b.x0 + 5, b.y0 + 11], ['rugs', b.x0 + 13, b.y0 + 10]]) { if (inside(x, y) && !solid[idx(x, y)]) { const img = CA.prop(k); prop(img, x * T + 8 - img.width / 2, y * T + 15 - img.height, y * T + 14); } }
+      lamp((b.x0 + 8) * T, (b.y0 + 6) * T); lamp((b.x0 + 12) * T, (b.y0 + 10) * T);
+      district(b, 'Souk', 10, 10);
+    };
+    // Japan: a Shinto shrine, a torii at the gate, stone lanterns along the approach, raked gravel and a koi pond.
+    D.shrine = b => {
+      building(b.x0 + 5, b.y0, 10, 5, { facade: 2, door: 5, face: 'wood', wall: '#c8563a', roof: '#3f4a5a' });
+      fill(b.x0 + 8, b.y0 + 5, b.x0 + 11, b.y1, PLAZA);
+      line('rake', b.x0 + 3, b.y0 + 5, 5, 5); line('rake', b.x0 + 12, b.y0 + 5, 5, 5);
+      prop(CA.prop('torii'), (b.x0 + 10) * T - 26, b.y1 * T - 30, b.y1 * T + 15);
+      for (const y of [b.y0 + 7, b.y0 + 10, b.y0 + 13]) { furniture('toro', b.x0 + 7, y); furniture('toro', b.x0 + 12, y); }
+      fill(b.x0 + 1, b.y0 + 11, b.x0 + 5, b.y0 + 14, WATER); line('koi', b.x0 + 1, b.y0 + 11, 5, 4);
+      for (const [x, y, k] of [[b.x0 + 1, b.y0 + 6, 'jpine'], [b.x0 + 17, b.y0 + 6, 'jpine'], [b.x0 + 15, b.y0 + 11, 'blossom'], [b.x0 + 18, b.y0 + 14, 'blossom'], [b.x0 + 2, b.y0 + 16, 'blossom'], [b.x0 + 6, b.y0 + 16, 'jpine'], [b.x0 + 14, b.y0 + 16, 'blossom']]) tree(x, y, k);
+      furniture('vending', b.x1, b.y1);
+      district(b, 'Shrine', 10, 15);
+    };
+    // South Korea: a hanok village, tiled roofs with upturned eaves behind tile-capped walls.
+    D.hanok = b => {
+      compounds(b, () => ({ arch: 'hanok', face: 'white', win: 'shoji', wall: '#efe8da', roof: pick(['#3f454f', '#4a505a']) }), '#d8d0c0', 'tile', (cx, cy) => {
+        tree(rng() < .5 ? cx + 1 : cx + 8, cy + 6, rng() < .5 ? 'ginkgo' : 'blossom');
+        line('jars', cx + 6, cy + 5, 2, 1);
+      });
+      furniture('pojang', b.x0 + 3, b.y0 + 8); furniture('pojang', b.x0 + 15, b.y0 + 9);
+      district(b, 'Hanok village', 10, 9);
+    };
+
+    const world = { city, theme: TH, T, MW, MH, PW, PH, VX, HY, cols, rows, ground, solid, props, spots, lamps, decals, places, lights, billboards, sea, river, riverRow, gridBottom, parked: [], stadiums: [], t: 0 };
     // Block plan: fixed anchors first, then everything else in reading order.
     const used = new Map();
     const take = (cx, cy, kind, data) => { if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || used.has(cx + ',' + cy)) return false; used.set(cx + ',' + cy, [kind, data]); return true; };
@@ -450,8 +781,15 @@ const StrikerWorld = (() => {
     next('sports', null, [[0, 2]]); next('cars', null, [[3, 1]]);
     clubs.slice(1).forEach((club, i) => next('stadium', club, [[cols - 1, rows - 1 - i], [cols - 2, rows - 1]]));
     if (city.size !== 'town') next('plaza', null, [[3, 2], [4, 1]]);
+    next('district', null, [[2, 3], [3, 3], [3, 2], [4, 2]]);
     for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) take(cx, cy, 'residential');
+    B.district = b => (D[TH.district] || D.gardensquare)(b);
     for (const [key, [kind, data]] of used) { const [cx, cy] = key.split(',').map(Number); B[kind](blockArea(cx, cy), data); }
+    // Street trees and the country's street furniture on the verge beside each avenue.
+    for (let i = 1; i <= cols; i++) for (const [ya, yb] of BY) for (let y = ya + 1, k = 0; y <= yb - 1; y += 4, k++) {
+      const x = VX[i] - 1;
+      if (k % 2 === 0) tree(x, y); else furniture(TH.props[(i + k) % 2], x, y);
+    }
     // Beach
     if (sea) {
       const top = gridBottom + 1;
@@ -481,55 +819,132 @@ const StrikerWorld = (() => {
 
   // ---------- Ground painting ----------
   const GROUND_COLOR = { [GR]: '#5f8f4e', [ROAD]: '#4b4f52', [WALK]: '#cfc8b8', [WATER]: '#3f7fa8', [SAND]: '#e5d4a2', [PLAZA]: '#d9cfbb', [PITCH]: '#5a8a4e', [TRACK]: '#c0644a', [RUNWAY]: '#5f6366', [PIER]: '#a07a52', [HEDGE]: '#3d6a3a', [DIRT]: '#c4a77a', [BRIDGE]: '#8a8478', [PARKING]: '#5a5e62' };
+  // The average colour of a pattern tile, for the minimap.
+  const avgCache = new Map();
+  const average = src => {
+    if (!avgCache.has(src)) {
+      const d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data; let r = 0, gg = 0, bb = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; n++; }
+      avgCache.set(src, `rgb(${Math.round(r / n)}, ${Math.round(gg / n)}, ${Math.round(bb / n)})`);
+    }
+    return avgCache.get(src);
+  };
+  // Smooth value noise so lawn and bare earth form patches rather than speckle.
+  const noise = (x, y, k = 5) => {
+    const h = (a, b) => (Math.imul(Math.imul(a, 374761393) ^ Math.imul(b, 668265263), 1274126177) >>> 0) / 4294967296;
+    const gx = Math.floor(x / k), gy = Math.floor(y / k), fx = x / k - gx, fy = y / k - gy, l = (a, b, t) => a + (b - a) * t;
+    return l(l(h(gx, gy), h(gx + 1, gy), fx), l(h(gx, gy + 1), h(gx + 1, gy + 1), fx), fy);
+  };
   function paint(world) {
-    const { ground, city, MW, MH, PW, PH, VX, HY, riverRow } = world;
+    const { ground, city, MW, MH, PW, PH, VX, HY, riverRow } = world, TH = world.theme;
     const img = canvas(PW, PH), g = img.getContext('2d');
     const rng = L.seeded(hash(city.id + 'paint'));
-    const grass = city.warm ? '#7d9a50' : '#5f8f4e';
+    const grass = TH.grass, road = TH.road;
+    const walkImg = CA.pattern(TH.walk), plazaImg = CA.pattern(TH.plaza), earthImg = TH.earth ? CA.earthPattern(TH.earth) : null;
+    const walkP = g.createPattern(walkImg, 'repeat'), plazaP = g.createPattern(plazaImg, 'repeat'), earthP = earthImg && g.createPattern(earthImg, 'repeat');
+    const bare = (x, y) => earthP && noise(x, y) < .6;
+    const at = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH ? ground[y * MW + x] : -1;
+    const asphalt = [CA.mix(road.base, '#ffffff', .07), darker(road.base, .88), darker(road.base, .92), darker(road.base, .8)];
+    const tactile = TH.walk === 'tenji' || TH.walk === 'interlock';
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const t = ground[y * MW + x], px = x * T, py = y * T;
-      const base = t === GR || t === PITCH || t === TRACK ? grass : GROUND_COLOR[t];
-      g.fillStyle = base; g.fillRect(px, py, T, T);
       if (t === GR || t === PITCH || t === TRACK) {
+        if (bare(x, y)) {
+          g.fillStyle = earthP; g.fillRect(px, py, T, T);
+          if (rng() < .3) { g.fillStyle = darker(grass, .9); g.fillRect(px + Math.floor(rng() * 13), py + Math.floor(rng() * 13), 3, 1); g.fillRect(px + Math.floor(rng() * 13), py + Math.floor(rng() * 13), 1, 2); }
+          // Ragged lawn edges spilling over from grassy neighbours.
+          g.fillStyle = grass;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const n = at(x + dx, y + dy); if (n !== GR || bare(x + dx, y + dy)) continue;
+            for (let k = 0; k < T; k += 2) { const d = Math.floor(rng() * 5); if (!d) continue; if (dx === 1) g.fillRect(px + T - d, py + k, d, 2); else if (dx === -1) g.fillRect(px, py + k, d, 2); else if (dy === 1) g.fillRect(px + k, py + T - d, 2, d); else g.fillRect(px + k, py, 2, d); }
+          }
+          continue;
+        }
+        g.fillStyle = grass; g.fillRect(px, py, T, T);
         // Tufts, light blades and the odd daisy.
         for (let i = 0; i < 5; i++) { g.fillStyle = rng() < .5 ? darker(grass, .88) : darker(grass, .95); g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 2, 1); }
         for (let i = 0; i < 2; i++) { g.fillStyle = '#ffffff16'; g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 14), 1, 2); }
         if (t === GR && rng() < .03) { const fx = px + 2 + Math.floor(rng() * 11), fy = py + 2 + Math.floor(rng() * 11); g.fillStyle = rng() < .5 ? '#f4f2e8' : '#f2c94c'; g.fillRect(fx, fy, 1, 1); g.fillRect(fx + 2, fy + 1, 1, 1); g.fillRect(fx + 1, fy + 3, 1, 1); }
       } else if (t === WALK) {
-        // Paving slabs, each a touch different, with joints.
-        for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) { g.fillStyle = darker('#d6cfbf', .93 + rng() * .07); g.fillRect(px + sx * 8, py + sy * 8, 8, 8); }
-        g.fillStyle = '#b9b19f'; g.fillRect(px, py + 15, T, 1); g.fillRect(px + 15, py, 1, T); g.fillRect(px, py + 7, T, 1); g.fillRect(px + (y % 2 ? 3 : 11), py, 1, 7); g.fillRect(px + (y % 2 ? 11 : 3), py + 8, 1, 7);
-        // Kerb where the pavement meets the road.
-        const roadAt = (dx, dy) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < MW && ny < MH && ground[ny * MW + nx] === ROAD; };
-        if (roadAt(0, 1)) { g.fillStyle = '#ece6d8'; g.fillRect(px, py + 13, T, 1); g.fillStyle = '#8f897c'; g.fillRect(px, py + 14, T, 2); }
-        if (roadAt(0, -1)) { g.fillStyle = '#8f897c'; g.fillRect(px, py, T, 1); g.fillStyle = '#ece6d8'; g.fillRect(px, py + 1, T, 1); }
-        if (roadAt(1, 0)) { g.fillStyle = '#ece6d8'; g.fillRect(px + 13, py, 1, T); g.fillStyle = '#8f897c'; g.fillRect(px + 14, py, 2, T); }
-        if (roadAt(-1, 0)) { g.fillStyle = '#8f897c'; g.fillRect(px, py, 1, T); g.fillStyle = '#ece6d8'; g.fillRect(px + 1, py, 1, T); }
+        g.fillStyle = walkP; g.fillRect(px, py, T, T);
+        g.fillStyle = rng() < .5 ? '#0000000a' : '#ffffff0c'; g.fillRect(px, py, T, T);
+        // Kerb where the pavement meets the road; dusty edges where there is none.
+        const roadAt = (dx, dy) => at(x + dx, y + dy) === ROAD;
+        const lip = road.sand ? [road.sand, darker(road.sand, .85)] : ['#ece6d8', '#8f897c'];
+        if (roadAt(0, 1)) { g.fillStyle = lip[0]; g.fillRect(px, py + 13, T, 1); g.fillStyle = lip[1]; g.fillRect(px, py + 14, T, 2); }
+        if (roadAt(0, -1)) { g.fillStyle = lip[1]; g.fillRect(px, py, T, 1); g.fillStyle = lip[0]; g.fillRect(px, py + 1, T, 1); }
+        if (roadAt(1, 0)) { g.fillStyle = lip[0]; g.fillRect(px + 13, py, 1, T); g.fillStyle = lip[1]; g.fillRect(px + 14, py, 2, T); }
+        if (roadAt(-1, 0)) { g.fillStyle = lip[1]; g.fillRect(px, py, 1, T); g.fillStyle = lip[0]; g.fillRect(px + 1, py, 1, T); }
+        // Yellow tactile paving runs along the pavements in Japan and Korea.
+        if (tactile && (roadAt(1, 0) || roadAt(-1, 0))) { g.fillStyle = '#e2b832'; g.fillRect(px + 6, py, 4, T); g.fillStyle = '#c99e22'; for (let k = 1; k < T; k += 3) g.fillRect(px + 7, py + k, 2, 1); }
+        else if (tactile && (roadAt(0, 1) || roadAt(0, -1))) { g.fillStyle = '#e2b832'; g.fillRect(px, py + 6, T, 4); g.fillStyle = '#c99e22'; for (let k = 1; k < T; k += 3) g.fillRect(px + k, py + 7, 1, 2); }
       }
-      else if (t === PLAZA) { g.fillStyle = '#cbc0a9'; g.fillRect(px, py + 7, T, 1); g.fillRect(px + ((y % 2) ? 4 : 12), py, 1, 7); g.fillRect(px + ((y % 2) ? 12 : 4), py + 8, 1, 8); }
-      else if (t === SAND) { for (let i = 0; i < 4; i++) { g.fillStyle = '#d6c08a'; g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 1, 1); } }
+      else if (t === PLAZA) { g.fillStyle = plazaP; g.fillRect(px, py, T, T); }
+      else if (t === SAND) { g.fillStyle = GROUND_COLOR[SAND]; g.fillRect(px, py, T, T); for (let i = 0; i < 4; i++) { g.fillStyle = '#d6c08a'; g.fillRect(px + Math.floor(rng() * 15), py + Math.floor(rng() * 15), 1, 1); } }
       else if (t === ROAD || t === PARKING) {
+        g.fillStyle = t === ROAD ? road.base : CA.mix(road.base, '#ffffff', .08); g.fillRect(px, py, T, T);
         // Asphalt grain, patches and the odd crack.
-        for (let i = 0; i < 7; i++) { g.fillStyle = rng() < .5 ? '#56595c' : '#404447'; g.fillRect(px + Math.floor(rng() * 16), py + Math.floor(rng() * 16), 1, 1); }
-        if (rng() < .25) { g.fillStyle = '#45494b'; g.fillRect(px + Math.floor(rng() * 12), py + Math.floor(rng() * 12), 3 + Math.floor(rng() * 3), 2); }
-        if (rng() < .05) { g.fillStyle = '#3a3d40'; let cx = px + 3 + Math.floor(rng() * 9), cy = py + 2; for (let k = 0; k < 6; k++) { g.fillRect(cx, cy + k * 2, 1, 2); cx += rng() < .5 ? 1 : -1; } }
-        if (t === PARKING) { g.fillStyle = '#62666a'; if (x % 3 === 0) g.fillRect(px, py, 1, T); }
+        for (let i = 0; i < 7; i++) { g.fillStyle = rng() < .5 ? asphalt[0] : asphalt[1]; g.fillRect(px + Math.floor(rng() * 16), py + Math.floor(rng() * 16), 1, 1); }
+        if (rng() < (road.line === 'faded' ? .5 : .25)) { g.fillStyle = asphalt[2]; g.fillRect(px + Math.floor(rng() * 12), py + Math.floor(rng() * 12), 3 + Math.floor(rng() * 3), 2); }
+        if (rng() < (road.line === 'faded' ? .15 : .05)) { g.fillStyle = asphalt[3]; let cx = px + 3 + Math.floor(rng() * 9), cy = py + 2; for (let k = 0; k < 6; k++) { g.fillRect(cx, cy + k * 2, 1, 2); cx += rng() < .5 ? 1 : -1; } }
+        if (t === PARKING) { g.fillStyle = CA.mix(road.base, '#ffffff', .15); if (x % 3 === 0) g.fillRect(px, py, 1, T); }
+        // Sand drifts onto the edges of the road in Dakar and Lagos.
+        if (t === ROAD && road.sand) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (at(x + dx, y + dy) !== WALK) continue;
+          g.fillStyle = road.sand;
+          for (let k = 0; k < T; k += 2) { const d = 2 + Math.floor(rng() * 4); if (dx === 1) g.fillRect(px + T - d, py + k, d, 2); else if (dx === -1) g.fillRect(px, py + k, d, 2); else if (dy === 1) g.fillRect(px + k, py + T - d, 2, d); else g.fillRect(px + k, py, 2, d); }
+        }
       }
-      else if (t === PIER) { g.fillStyle = '#86633f'; for (let i = 0; i < 4; i++) g.fillRect(px, py + i * 4 + 3, T, 1); }
-      else if (t === HEDGE) { circle(g, px + 8, py + 8, 7, '#355f33'); circle(g, px + 6, py + 6, 4, '#447a40'); }
-      else if (t === DIRT) { if (rng() < .5) { g.fillStyle = '#b39668'; g.fillRect(px + Math.floor(rng() * 14), py + Math.floor(rng() * 14), 2, 2); } }
+      else if (t === PIER) { g.fillStyle = GROUND_COLOR[PIER]; g.fillRect(px, py, T, T); g.fillStyle = '#86633f'; for (let i = 0; i < 4; i++) g.fillRect(px, py + i * 4 + 3, T, 1); }
+      else if (t === HEDGE) {
+        // The edge of the map: a hedge, a wall or a railing on a strip of lawn.
+        if (TH.border === 'wall') { const c = TH.borderColor || '#c8b8a0'; g.fillStyle = darker(c, .8); g.fillRect(px, py, T, T); g.fillStyle = CA.mix(c, '#ffffff', .12); g.fillRect(px, py, T, 10); g.fillStyle = darker(c, .7); g.fillRect(px + ((x + y) % 2 ? 3 : 11), py + 10, 1, 6); g.fillRect(px, py + 10, T, 1); }
+        else if (TH.border === 'fence') { g.fillStyle = bare(x, y) ? earthP : grass; g.fillRect(px, py, T, T); g.fillStyle = '#2a2e30'; g.fillRect(px, py + 5, T, 1); g.fillRect(px, py + 11, T, 1); for (let k = 1; k < T; k += 4) g.fillRect(px + k, py + 2, 1, 12); }
+        else { g.fillStyle = GROUND_COLOR[HEDGE]; g.fillRect(px, py, T, T); circle(g, px + 8, py + 8, 7, '#355f33'); circle(g, px + 6, py + 6, 4, '#447a40'); }
+      }
+      else if (t === DIRT) { g.fillStyle = earthP && TH.earth ? darker(TH.earth, 1.06) : GROUND_COLOR[DIRT]; g.fillRect(px, py, T, T); if (rng() < .5) { g.fillStyle = '#b39668'; g.fillRect(px + Math.floor(rng() * 14), py + Math.floor(rng() * 14), 2, 2); } }
       else if (t === BRIDGE) { g.fillStyle = '#9c968a'; g.fillRect(px, py, T, T); g.fillStyle = '#6b665c'; g.fillRect(px, py + 7, T, 2); }
       else if (t === WATER) {
-        const edge = [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < MW && ny < MH && ground[ny * MW + nx] !== WATER && ground[ny * MW + nx] !== BRIDGE; });
+        g.fillStyle = GROUND_COLOR[WATER]; g.fillRect(px, py, T, T);
+        const edge = [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => { const n = at(x + dx, y + dy); return n >= 0 && n !== WATER && n !== BRIDGE; });
         if (edge) { g.fillStyle = '#8fc1d8'; g.fillRect(px, py, T, 2); g.fillStyle = '#4f8fb855'; g.fillRect(px, py + 2, T, 3); }
         else { g.fillStyle = '#36729a'; if (rng() < .6) g.fillRect(px + Math.floor(rng() * 10), py + Math.floor(rng() * 14), 6, 1); }
       }
+      else { g.fillStyle = GROUND_COLOR[t]; g.fillRect(px, py, T, T); }
     }
-    // Road markings: dashed centre lines and zebra crossings.
-    const bottom = world.gridBottom;
-    g.fillStyle = '#e8dfa8';
-    for (const x0 of VX) for (let y = 0; y <= bottom; y++) { const crossing = HY.some(y0 => y0 !== riverRow && y >= y0 && y <= y0 + 4); if (!crossing && y % 2 === 0) g.fillRect((x0 + 2) * T + 7, y * T + 3, 2, 9); }
-    for (const y0 of HY) { if (y0 === riverRow) continue; for (let x = 0; x < MW; x++) { const crossing = VX.some(x0 => x >= x0 && x <= x0 + 4); if (!crossing && x % 2 === 0) g.fillRect(x * T + 3, (y0 + 2) * T + 7, 9, 2); } }
+    // Road markings in the country's style.
+    const bottom = world.gridBottom, inX = x => VX.some(x0 => x >= x0 && x <= x0 + 4), inY = y => HY.some(y0 => y0 !== riverRow && y >= y0 && y <= y0 + 4);
+    const yellow = road.line === 'yellow' || road.line === 'yellowdash', faded = road.line === 'faded';
+    // Red bike lanes along the kerbs in the Netherlands and Germany.
+    if (road.bike) {
+      for (const x0 of VX) for (let y = 0; y <= bottom; y++) { if (inY(y) || at(x0 + 1, y) !== ROAD) continue; g.fillStyle = road.bike; g.fillRect((x0 + 1) * T, y * T, 5, T); g.fillRect((x0 + 4) * T - 5, y * T, 5, T); g.fillStyle = '#f2efe4'; if (y % 2) { g.fillRect((x0 + 1) * T + 5, y * T + 2, 1, 8); g.fillRect((x0 + 4) * T - 6, y * T + 2, 1, 8); } }
+      for (const y0 of HY) { if (y0 === riverRow) continue; for (let x = 0; x < MW; x++) { if (inX(x)) continue; g.fillStyle = road.bike; g.fillRect(x * T, (y0 + 1) * T, T, 5); g.fillRect(x * T, (y0 + 4) * T - 5, T, 5); } }
+    }
+    g.globalAlpha = faded ? .45 : 1;
+    g.fillStyle = yellow ? '#e8c440' : '#ece8dc';
+    for (const x0 of VX) for (let y = 0; y <= bottom; y++) {
+      if (inY(y)) continue;
+      const cx = (x0 + 2) * T + 7, cy = y * T;
+      if (road.line === 'yellow') { g.fillRect(cx - 1, cy, 1, T); g.fillRect(cx + 2, cy, 1, T); }
+      else if (road.line === 'solid') g.fillRect(cx, cy, 2, T);
+      else if (y % 2 === 0 && !(faded && rng() < .4)) g.fillRect(cx, cy + 3, 2, 9);
+    }
+    for (const y0 of HY) {
+      if (y0 === riverRow) continue;
+      for (let x = 0; x < MW; x++) {
+        if (inX(x)) continue;
+        const cx = x * T, cy = (y0 + 2) * T + 7;
+        if (road.line === 'yellow') { g.fillRect(cx, cy - 1, T, 1); g.fillRect(cx, cy + 2, T, 1); }
+        else if (road.line === 'solid') g.fillRect(cx, cy, T, 2);
+        else if (x % 2 === 0 && !(faded && rng() < .4)) g.fillRect(cx + 3, cy, 9, 2);
+      }
+    }
+    // Edge lines on Japanese, Korean and American roads.
+    if (road.line === 'solid' || road.line === 'yellow') {
+      g.fillStyle = '#ece8dcaa';
+      for (const x0 of VX) for (let y = 0; y <= bottom; y++) if (!inY(y) && at(x0 + 1, y) === ROAD) { g.fillRect((x0 + 1) * T + 2, y * T, 1, T); g.fillRect((x0 + 4) * T - 3, y * T, 1, T); }
+      for (const y0 of HY) if (y0 !== riverRow) for (let x = 0; x < MW; x++) if (!inX(x)) { g.fillRect(x * T, (y0 + 1) * T + 2, T, 1); g.fillRect(x * T, (y0 + 4) * T - 3, T, 1); }
+    }
     g.fillStyle = '#f2efe4';
     for (const x0 of VX) for (const y0 of HY) {
       if (y0 === riverRow) continue;
@@ -539,6 +954,7 @@ const StrikerWorld = (() => {
       g.fillStyle = '#f2efe4cc'; g.fillRect((x0 + 1) * T, (y0 - 1) * T + 13, 3 * T, 2); g.fillRect((x0 + 1) * T, (y0 + 5) * T + 1, 3 * T, 2);
       g.fillStyle = '#f2efe4';
     }
+    g.globalAlpha = 1;
     for (const d of world.decals) drawDecal(g, d, grass);
     // Everything standing casts a soft shadow down and to the right (the sun is up and to the left).
     const shapes = new Map();
@@ -555,8 +971,9 @@ const StrikerWorld = (() => {
     world.img = img;
     // Minimap: one pixel per tile.
     const mini = canvas(MW, MH), m = mini.getContext('2d');
-    const MINI = { ...GROUND_COLOR, [GR]: grass, [ROAD]: '#5a5e62', [WATER]: '#4f8fb8', [PITCH]: '#7fb36a', [RUNWAY]: '#7a7f86', [BRIDGE]: '#5a5e62', [PARKING]: '#6b6f72' };
-    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x; m.fillStyle = world.solid[i] && ground[i] !== WATER ? '#8a7f72' : MINI[ground[i]]; m.fillRect(x, y, 1, 1); }
+    const MINI = { ...GROUND_COLOR, [GR]: grass, [ROAD]: CA.mix(road.base, '#ffffff', .1), [WATER]: '#4f8fb8', [PITCH]: '#7fb36a', [RUNWAY]: '#7a7f86', [BRIDGE]: '#5a5e62', [PARKING]: '#6b6f72', [WALK]: average(walkImg), [PLAZA]: average(plazaImg), [HEDGE]: TH.border === 'wall' ? TH.borderColor : GROUND_COLOR[HEDGE] };
+    const earthMini = earthImg && average(earthImg), roofMini = CA.mix(TH.roofs[0], '#ffffff', .1);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x; m.fillStyle = world.solid[i] && ground[i] !== WATER ? roofMini : ground[i] === GR && bare(x, y) ? earthMini : MINI[ground[i]]; m.fillRect(x, y, 1, 1); }
     world.mini = mini;
   }
   function drawDecal(g, d, grass) {
@@ -601,6 +1018,86 @@ const StrikerWorld = (() => {
     } else if (d.type === 'mosaic') {
       g.fillStyle = '#c9bfa8'; g.fillRect(d.x, d.y, d.w, d.h);
       for (let i = 0; i < 6; i++) { g.strokeStyle = i % 2 ? '#b39d78' : '#d9cfbb'; g.lineWidth = 3; g.beginPath(); g.arc(d.x + d.w / 2, d.y + d.h / 2, 12 + i * 12, 0, Math.PI * 2); g.stroke(); }
+    } else if (d.type === 'fence') {
+      const c = d.color || (d.kind === 'rail' ? '#2a2e30' : d.kind === 'brick' ? '#9c5444' : '#efece2'), h = d.axis === 'h';
+      g.fillStyle = '#00000022'; if (h) g.fillRect(d.x, d.y + 2, d.len, 2); else g.fillRect(d.x + 2, d.y, 2, d.len);
+      g.fillStyle = c;
+      if (d.kind === 'brick') { if (h) { g.fillRect(d.x, d.y - 3, d.len, 4); g.fillStyle = darker(c, .78); for (let x = d.x; x < d.x + d.len; x += 6) g.fillRect(x, d.y - 1, 1, 2); } else g.fillRect(d.x - 1, d.y, 3, d.len); }
+      else if (h) { g.fillRect(d.x, d.y - 3, d.len, 1); g.fillRect(d.x, d.y, d.len, 1); for (let x = d.x; x < d.x + d.len; x += d.kind === 'rail' ? 3 : 4) g.fillRect(x, d.y - 4, 1, 5); }
+      else { g.fillRect(d.x, d.y, 1, d.len); for (let y = d.y; y < d.y + d.len; y += 6) g.fillRect(d.x - 1, y, 3, 2); }
+    } else if (d.type === 'wall') {
+      const top = CA.mix(d.color, '#ffffff', .15), face = darker(d.color, .78), tile = d.style === 'tile';
+      if (d.axis === 'h') {
+        g.fillStyle = '#00000024'; g.fillRect(d.x, d.y + 15, d.w, 3);
+        g.fillStyle = face; g.fillRect(d.x, d.y + 6, d.w, 10); g.fillStyle = top; g.fillRect(d.x, d.y + 1, d.w, 6);
+        g.fillStyle = darker(d.color, .66); for (let x = d.x + 4; x < d.x + d.w; x += 8) g.fillRect(x, d.y + 9, 1, 6);
+        if (tile) { g.fillStyle = '#4a505a'; g.fillRect(d.x - 1, d.y, d.w + 2, 5); g.fillStyle = '#626a74'; for (let x = d.x; x < d.x + d.w; x += 3) g.fillRect(x, d.y + 1, 1, 3); }
+      } else {
+        g.fillStyle = '#00000024'; g.fillRect(d.x + 12, d.y, 3, d.h);
+        g.fillStyle = top; g.fillRect(d.x + 4, d.y, 8, d.h); g.fillStyle = face; g.fillRect(d.x + 4, d.y + d.h - 9, 8, 9);
+        if (tile) { g.fillStyle = '#4a505a'; g.fillRect(d.x + 3, d.y, 10, d.h - 9); g.fillStyle = '#626a74'; for (let y = d.y; y < d.y + d.h - 9; y += 3) g.fillRect(d.x + 4, y, 8, 1); }
+      }
+    } else if (d.type === 'washing') {
+      g.fillStyle = '#5a5e62'; g.fillRect(d.x, d.y, d.w, 1); g.fillStyle = '#00000020'; g.fillRect(d.x + 2, d.y + 6, d.w - 2, 2);
+      const rng = L.seeded(d.x * 13 + d.y);
+      for (let x = d.x + 2; x < d.x + d.w - 6; x += 7) { g.fillStyle = SHIRTS[Math.floor(rng() * SHIRTS.length)]; const tall = rng() < .5; g.fillRect(x, d.y + 1, 5, tall ? 6 : 4); }
+    } else if (d.type === 'footbridge') {
+      g.fillStyle = '#00000030'; g.fillRect(d.x + 3, d.y - 2, d.w, d.h + 4);
+      g.fillStyle = '#9a5848'; g.fillRect(d.x, d.y - 4, d.w, d.h + 8); g.fillStyle = '#b06a58'; for (let y = d.y - 3; y < d.y + d.h + 4; y += 4) g.fillRect(d.x + 3, y, d.w - 6, 2);
+      g.fillStyle = '#2a2e30'; g.fillRect(d.x, d.y - 4, 2, d.h + 8); g.fillRect(d.x + d.w - 2, d.y - 4, 2, d.h + 8);
+      for (let y = d.y - 4; y < d.y + d.h + 4; y += 5) { g.fillRect(d.x - 1, y, 4, 1); g.fillRect(d.x + d.w - 3, y, 4, 1); }
+    } else if (d.type === 'pool') {
+      g.fillStyle = '#e8e4da'; g.fillRect(d.x - 3, d.y - 3, d.w + 6, d.h + 6);
+      g.fillStyle = '#4fb8d0'; g.fillRect(d.x, d.y, d.w, d.h); g.fillStyle = '#7fd4e4'; for (let y = d.y + 3; y < d.y + d.h; y += 6) g.fillRect(d.x + 3, y, d.w - 10, 1);
+      g.fillStyle = '#9a9a92'; g.fillRect(d.x + d.w - 6, d.y - 3, 1, 6); g.fillRect(d.x + d.w - 3, d.y - 3, 1, 6);
+    } else if (d.type === 'parterre') {
+      const { x, y, w, h } = d;
+      g.fillStyle = '#3f6a38'; g.fillRect(x, y, w, h); g.fillStyle = '#d6c9a8'; g.fillRect(x + 3, y + 3, w - 6, h - 6);
+      g.strokeStyle = '#3f6a38'; g.lineWidth = 3; g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2 - 10, h / 2 - 12, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(x + 3, y + 3); g.lineTo(x + w - 3, y + h - 3); g.moveTo(x + w - 3, y + 3); g.lineTo(x + 3, y + h - 3); g.stroke();
+      g.fillStyle = '#c96b8a'; g.beginPath(); g.arc(x + w / 2, y + h / 2, 6, 0, Math.PI * 2); g.fill();
+    } else if (d.type === 'basin') {
+      g.strokeStyle = '#e4dccb'; g.lineWidth = 4; g.strokeRect(d.x - 2, d.y - 2, d.w + 4, d.h + 4); g.strokeStyle = '#b8b0a0'; g.lineWidth = 1; g.strokeRect(d.x - 4.5, d.y - 4.5, d.w + 9, d.h + 9);
+      g.fillStyle = '#cfe6f0'; g.fillRect(d.x + d.w / 2 - 1, d.y + d.h / 2 - 8, 2, 10); g.beginPath(); g.arc(d.x + d.w / 2, d.y + d.h / 2 + 2, 5, 0, Math.PI * 2); g.fill();
+    } else if (d.type === 'flowercarpet') {
+      const { x, y, w, h } = d, C = ['#c8463a', '#f2c94c', '#e07b39', '#f4f2e8', '#c96b8a'];
+      for (let yy = 0; yy < h; yy += 4) for (let xx = 0; xx < w; xx += 4) { const r = Math.hypot((xx - w / 2) / w, (yy - h / 2) / h); g.fillStyle = C[Math.floor(r * 14 + (xx / 8 + yy / 8) % 2) % C.length]; g.fillRect(x + xx, y + yy, 4, 4); }
+      g.strokeStyle = '#3c7a4a'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    } else if (d.type === 'stairs') {
+      g.fillStyle = '#d8d0c0'; g.fillRect(d.x, d.y, d.w, d.h);
+      for (let y = d.y; y < d.y + d.h; y += 4) { g.fillStyle = '#f0ebe0'; g.fillRect(d.x, y, d.w, 1); g.fillStyle = '#a8a092'; g.fillRect(d.x, y + 3, d.w, 1); }
+      g.fillStyle = '#7a7468'; g.fillRect(d.x, d.y, 1, d.h); g.fillRect(d.x + d.w - 1, d.y, 1, d.h);
+    } else if (d.type === 'dirtpitch') {
+      const { x, y, w, h } = d;
+      g.strokeStyle = '#efe6d088'; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      g.beginPath(); g.moveTo(x + w / 2, y + 2); g.lineTo(x + w / 2, y + h - 2); g.stroke(); g.beginPath(); g.arc(x + w / 2, y + h / 2, 12, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#f4f2e8'; for (const gx of [x - 2, x + w - 2]) { g.fillRect(gx, y + h / 2 - 14, 4, 2); g.fillRect(gx, y + h / 2 + 12, 4, 2); g.fillRect(gx + (gx < x ? 0 : 2), y + h / 2 - 14, 2, 28); }
+    } else if (d.type === 'canopy') {
+      for (let x = d.x; x < d.x + d.w; x += 5) { g.fillStyle = '#00000020'; g.fillRect(x, d.y, 3, d.h); }
+      g.fillStyle = '#00000014'; g.fillRect(d.x, d.y, d.w, d.h);
+    } else if (d.type === 'rake') {
+      g.fillStyle = '#ddd6c6'; g.fillRect(d.x, d.y, d.w, d.h); g.fillStyle = '#c4bca8';
+      for (let y = d.y + 2; y < d.y + d.h; y += 3) g.fillRect(d.x + 1, y, d.w - 2, 1);
+      g.fillStyle = '#8a8478'; g.beginPath(); g.ellipse(d.x + d.w / 2, d.y + d.h / 2, 7, 5, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#a8a296'; g.beginPath(); g.ellipse(d.x + d.w / 2 - 1, d.y + d.h / 2 - 1, 5, 3, 0, 0, Math.PI * 2); g.fill();
+    } else if (d.type === 'playground') {
+      g.fillStyle = '#c8603a'; g.fillRect(d.x, d.y, d.w, d.h); g.fillStyle = '#d8784e'; g.fillRect(d.x + 2, d.y + 2, d.w - 4, 2);
+      g.fillStyle = '#f2c94c'; g.fillRect(d.x + 6, d.y + 6, 4, 14); g.fillStyle = '#2f6fb0'; g.fillRect(d.x + 10, d.y + 8, 10, 3);
+      g.fillStyle = '#3d4246'; g.fillRect(d.x + d.w - 20, d.y + 5, 14, 2); g.fillRect(d.x + d.w - 20, d.y + 5, 2, 18); g.fillRect(d.x + d.w - 8, d.y + 5, 2, 18);
+      g.fillStyle = '#b8483a'; g.fillRect(d.x + d.w - 16, d.y + 16, 4, 2);
+    } else if (d.type === 'stoop') {
+      for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#7a5a48' : '#8a6a58'; g.fillRect(d.x + 1, d.y + i * 4, d.w - 2, 4); }
+      g.fillStyle = '#2a2e30'; g.fillRect(d.x, d.y, 1, d.h); g.fillRect(d.x + d.w - 1, d.y, 1, d.h);
+    } else if (d.type === 'subway') {
+      g.fillStyle = '#3d4246'; g.fillRect(d.x, d.y, d.w, d.h); g.fillStyle = '#5a5e62'; for (let y = d.y + 3; y < d.y + d.h - 2; y += 4) g.fillRect(d.x + 3, y, d.w - 6, 2);
+      g.fillStyle = '#2a2e30'; g.fillRect(d.x, d.y, d.w, 2); g.fillRect(d.x, d.y, 2, d.h); g.fillRect(d.x + d.w - 2, d.y, 2, d.h);
+      g.fillStyle = '#3c9a5a'; g.beginPath(); g.arc(d.x + 3, d.y + d.h - 2, 3, 0, Math.PI * 2); g.arc(d.x + d.w - 3, d.y + d.h - 2, 3, 0, Math.PI * 2); g.fill();
+    } else if (d.type === 'koi') {
+      const rng = L.seeded(d.x + d.y);
+      for (let i = 0; i < 6; i++) { const x = d.x + 6 + rng() * (d.w - 14), y = d.y + 6 + rng() * (d.h - 12); g.fillStyle = rng() < .5 ? '#e8783a' : '#f4f2e8'; g.fillRect(Math.round(x), Math.round(y), 4, 2); g.fillStyle = '#e8783a'; g.fillRect(Math.round(x) + 1, Math.round(y), 1, 1); }
+      for (let i = 0; i < 3; i++) { g.fillStyle = '#4f8a4a'; g.beginPath(); g.arc(d.x + 8 + rng() * (d.w - 16), d.y + 8 + rng() * (d.h - 16), 3, 0, Math.PI * 2); g.fill(); }
+    } else if (d.type === 'jars') {
+      g.fillStyle = '#b8b0a0'; g.fillRect(d.x, d.y + 4, d.w, d.h - 4);
+      for (let x = d.x + 3; x < d.x + d.w - 3; x += 7) for (const y of [d.y + 6, d.y + 11]) { g.fillStyle = '#5a3a2a'; g.beginPath(); g.arc(x + 2, y, 3, 0, Math.PI * 2); g.fill(); g.fillStyle = '#7a5040'; g.fillRect(x + 1, y - 2, 2, 1); }
     } else if (d.type === 'volley') {
       g.strokeStyle = '#f4f2e8'; g.lineWidth = 1; g.strokeRect(d.x, d.y, d.w, d.h); g.fillStyle = '#3d4246'; g.fillRect(d.x + d.w / 2 - 1, d.y - 4, 2, d.h + 8);
     }
@@ -624,16 +1121,17 @@ const StrikerWorld = (() => {
     world.walkable = walkable;
     // Cars, taxis and buses drive along lanes and stop at red lights.
     world.cars = [];
-    const lanes = [], bottom = (world.gridBottom + 1) * T;
-    for (const x0 of VX) { lanes.push({ axis: 'v', pos: (x0 + 1) * T + 8, dir: 1, from: 0, to: bottom }); lanes.push({ axis: 'v', pos: (x0 + 3) * T + 8, dir: -1, from: 0, to: bottom }); }
-    for (const y0 of HY) { if (y0 === riverRow) continue; lanes.push({ axis: 'h', pos: (y0 + 1) * T + 8, dir: -1, from: 0, to: PW }); lanes.push({ axis: 'h', pos: (y0 + 3) * T + 8, dir: 1, from: 0, to: PW }); }
+    // Traffic keeps right, or left in England and Japan.
+    const lanes = [], bottom = (world.gridBottom + 1) * T, TH = world.theme, side = TH.lht ? -1 : 1;
+    for (const x0 of VX) { lanes.push({ axis: 'v', pos: (x0 + 1) * T + 8, dir: side, from: 0, to: bottom }); lanes.push({ axis: 'v', pos: (x0 + 3) * T + 8, dir: -side, from: 0, to: bottom }); }
+    for (const y0 of HY) { if (y0 === riverRow) continue; lanes.push({ axis: 'h', pos: (y0 + 1) * T + 8, dir: -side, from: 0, to: PW }); lanes.push({ axis: 'h', pos: (y0 + 3) * T + 8, dir: side, from: 0, to: PW }); }
     lanes.forEach((lane, i) => {
       lane.speed = 52 + (i % 4) * 9;
       lane.stops = (lane.axis === 'v' ? HY.filter(y0 => y0 !== riverRow).map(y0 => lane.dir > 0 ? y0 * T - 2 : (y0 + 5) * T + 2) : VX.map(x0 => lane.dir > 0 ? x0 * T - 2 : (x0 + 5) * T + 2));
       const count = lane.axis === 'h' ? 3 : 2;
       for (let k = 0; k < count; k++) {
         const roll = rng(), body = roll < .08 ? 'bus' : roll < .2 ? 'taxi' : roll < .35 ? 'hatch' : roll < .45 ? 'suv' : 'saloon';
-        world.cars.push({ lane, s: lane.from + (lane.to - lane.from) * ((k + rng() * .6) / count), color: body === 'taxi' ? '#f2c94c' : body === 'bus' ? '#b8483a' : CARS[Math.floor(rng() * CARS.length)], body, len: body === 'bus' ? 30 : 16, stopped: 0 });
+        world.cars.push({ lane, s: lane.from + (lane.to - lane.from) * ((k + rng() * .6) / count), color: body === 'taxi' ? TH.taxi : body === 'bus' ? TH.bus : CARS[Math.floor(rng() * CARS.length)], body, len: body === 'bus' ? 30 : 16, stopped: 0 });
       }
     });
     // Kids playing in the park
