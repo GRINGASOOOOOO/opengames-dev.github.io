@@ -31,6 +31,57 @@ const StrikerDrills = (() => {
   function end(d, result, delay = 1.1) { d.result = result; d.ending = delay; }
   // A big tappable control in the bottom strip.
   function pad(G, id, x, y, w, h, label, onPress, hold) { G.button(id, x, y, w, h, label, { onPress, hold, control: true }); }
+  // A training ground seen from the side: sky, the town and trees beyond, boards, then the pitch
+  // stretching towards you in widening mown bands. Drawn once and reused.
+  let sideImg = null;
+  function sideScene(ctx) {
+    if (!sideImg) {
+      sideImg = document.createElement('canvas'); sideImg.width = W; sideImg.height = H;
+      const g = sideImg.getContext('2d');
+      let seed = 21; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const sky = g.createLinearGradient(0, 0, 0, 130); sky.addColorStop(0, '#9cc7dc'); sky.addColorStop(1, '#dbe9e4');
+      g.fillStyle = sky; g.fillRect(0, 0, W, 132);
+      // Clouds
+      g.fillStyle = '#ffffffb0';
+      for (const [cx, cy, cw] of [[90, 52, 70], [300, 40, 90], [520, 60, 60]]) { g.fillRect(cx, cy, cw, 8); g.fillRect(cx + 10, cy - 6, cw - 26, 6); g.fillRect(cx + 24, cy - 10, cw - 52, 4); }
+      // Town skyline
+      for (let x = 0; x < W;) { const bw = 18 + Math.floor(r() * 30), bh = 18 + Math.floor(r() * 46); g.fillStyle = r() < .5 ? '#a9bcc0' : '#b7c7c8'; g.fillRect(x, 124 - bh, bw, bh); g.fillStyle = '#cfdcdc'; for (let wy = 128 - bh; wy < 118; wy += 7) for (let wx = x + 3; wx < x + bw - 4; wx += 6) if (r() < .5) g.fillRect(wx, wy, 2, 3); x += bw + 2; }
+      // Tree line
+      for (let x = -10; x < W + 10; x += 14) { const th = 10 + Math.floor(r() * 12); g.fillStyle = r() < .5 ? '#4f7d45' : '#5b8a4f'; g.beginPath(); g.arc(x, 130 - th / 2, th / 1.4, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#466f3f'; g.fillRect(0, 124, W, 10);
+      // Advertising boards
+      const adCol = ['#2f5f8a', '#b8483a', '#3c7a4a', '#252921', '#d9a441'];
+      for (let x = 0, i = 0; x < W; x += 96, i++) { g.fillStyle = adCol[i % adCol.length]; g.fillRect(x, 134, 94, 12); g.fillStyle = '#ffffff30'; g.fillRect(x, 134, 94, 2); g.fillStyle = '#f4f2e8aa'; g.fillRect(x + 18, 139, 58, 3); }
+      // Pitch: mown bands that widen towards you
+      let y = 146, band = 6, k = 0;
+      while (y < H) { g.fillStyle = k % 2 ? '#527f47' : '#5a8a4e'; g.fillRect(0, y, W, band); y += band; band = Math.round(band * 1.22) + 1; k++; }
+      for (let i = 0; i < 2600; i++) { const yy = 146 + Math.floor(r() * (H - 146)); g.fillStyle = r() < .5 ? '#00000014' : '#ffffff12'; g.fillRect(Math.floor(r() * W), yy, yy > 260 ? 2 : 1, 1); }
+      // A goal far off on the left and cones by the boards
+      g.fillStyle = '#f4f2e8'; g.fillRect(40, 118, 2, 30); g.fillRect(96, 118, 2, 30); g.fillRect(40, 118, 58, 2);
+      g.fillStyle = '#f4f2e830'; g.fillRect(42, 120, 54, 28);
+      for (const cx of [430, 470, 510]) { g.fillStyle = '#e07b39'; g.beginPath(); g.moveTo(cx, 148); g.lineTo(cx + 4, 156); g.lineTo(cx - 4, 156); g.fill(); }
+    }
+    ctx.drawImage(sideImg, 0, 0);
+  }
+
+  // A strip of seated fans for side-on stadium scenes.
+  let crowdImg = null;
+  function crowdStrip() {
+    if (crowdImg) return crowdImg;
+    crowdImg = document.createElement('canvas'); crowdImg.width = 640; crowdImg.height = 56;
+    const g = crowdImg.getContext('2d');
+    let seed = 13; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    for (let k = 0; k < 8; k++) { const v = 150 + k * 6; g.fillStyle = `rgb(${v}, ${v + 12}, ${v + 10})`; g.fillRect(0, k * 7, 640, 7); }
+    const shirts = ['#b8483a', '#2f5f8a', '#d9a441', '#f4f2e8', '#3c7a4a', '#252921', '#c96b8a'], skins = ['#f2d3b8', '#e2b48c', '#c99368', '#a86f47', '#7d4f31'];
+    for (let k = 0; k < 7; k++) for (let x = 2; x < 638; x += 5) {
+      if (r() < .15) continue;
+      const y = 2 + k * 7;
+      g.fillStyle = shirts[Math.floor(r() * shirts.length)]; g.fillRect(x, y + 2, 4, 4);
+      g.fillStyle = skins[Math.floor(r() * skins.length)]; g.fillRect(x + 1, y, 2, 2);
+    }
+    g.fillStyle = '#6b7a78'; g.fillRect(0, 52, 640, 4);
+    return crowdImg;
+  }
 
   // ---------- Sprint and endurance run ----------
   function sprint(cfg) {
@@ -91,9 +142,9 @@ const StrikerDrills = (() => {
         const scale = endurance ? 9 : 10;
         const cam = clamp(this.x * scale - 180, 0, dist * scale - 380);
         ctx.fillStyle = C.sky; ctx.fillRect(0, 0, W, 132);
-        // Stands
-        for (let i = 0; i < 26; i++) { ctx.fillStyle = i % 2 ? '#b7c6c4' : '#a8b9b6'; ctx.fillRect(((i * 40 - cam * .4) % 1040 + 1040) % 1040 - 40, 76, 40, 56); }
-        for (let i = 0; i < 60; i++) { ctx.fillStyle = ['#b8483a', '#2f5f8a', '#d9a441', '#f4f2e8'][i % 4]; ctx.fillRect(((i * 23 - cam * .4) % 1380 + 1380) % 1380 - 20, 86 + (i * 7) % 40, 5, 5); }
+        // Stands with a crowd, scrolling a little slower than the track
+        const crowd = crowdStrip(), off = ((cam * .4) % crowd.width + crowd.width) % crowd.width;
+        ctx.drawImage(crowd, -off, 76); ctx.drawImage(crowd, crowd.width - off, 76);
         ctx.fillStyle = '#c0644a'; ctx.fillRect(0, 132, W, 150);
         ctx.fillStyle = '#4f7d45'; ctx.fillRect(0, 282, W, 78);
         ctx.fillStyle = '#f4f2e8';
@@ -124,8 +175,9 @@ const StrikerDrills = (() => {
           ctx.fillStyle = '#ffffff25'; ctx.fillRect(546, 46, 74, 14);
           ctx.fillStyle = this.tired > 0 ? C.bad : this.stamina < .3 ? C.gold : '#7fc28e'; ctx.fillRect(546, 46, 74 * this.stamina, 14);
         }
+        if ((this.phase === 'play' && this.state === 'set' && !(this.msg && this.msg.t > 0)) || this.go > 0) G.panel(W / 2 - 80, 86, 160, 42, { fill: '#f8f7f2ee', stroke: 'transparent' });
         if (this.phase === 'play' && this.state === 'set' && !(this.msg && this.msg.t > 0)) G.text(this.cd > .7 ? 'Ready…' : 'Set…', W / 2, 116, { size: 30, weight: 800, align: 'center', color: C.ink });
-        if (this.go > 0) G.text('GO!', W / 2, 116, { size: 38, weight: 800, align: 'center', color: C.orange });
+        if (this.go > 0) G.text('GO!', W / 2, 118, { size: 38, weight: 800, align: 'center', color: C.orange });
         drawMsg(ctx, G, this, 108);
         if (this.phase === 'play') {
           pad(G, 'left-foot', 16, 286, 150, 64, 'Left foot', () => this.tap('left'));
@@ -910,16 +962,18 @@ const StrikerDrills = (() => {
             ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([]);
           });
         }
-        this.defs.forEach(df => { const p = this.defPos(df, this.t); A.dot(ctx, p.x, p.y, opp, null, 1.5); });
+        if (!this.faces) this.faces = looks(8);
+        this.defs.forEach((df, i) => { const p = this.defPos(df, this.t); A.walker(ctx, p.x, p.y + 8, this.faces[i % 8], opp, {}, Math.cos(this.t * df.w + df.ph) > 0 ? 'right' : 'left', Math.floor(this.t * 8 + i) % 4); });
         this.mates.forEach((m, i) => {
           const p = this.matePos(m, this.t);
-          A.dot(ctx, p.x, p.y, cfg.kit, { skin: 2, hair: 1, hairColor: i % 3 }, 1.5, i === this.sel ? '#f4f2e866' : '');
+          if (i === this.sel) { ctx.strokeStyle = '#f4f2e8cc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 10, 4, 0, 0, Math.PI * 2); ctx.stroke(); }
+          A.walker(ctx, p.x, p.y + 8, this.faces[(i + 4) % 8], cfg.kit, {}, 'down', Math.floor(this.t * 6 + i) % 4);
           if (m.key) G.text('★', p.x, p.y - 12, { size: 14, align: 'center', color: C.gold, weight: 800 });
         });
         // Presser closing in
         const press = 1 - this.left / clock;
-        A.dot(ctx, from.x + 40 - press * 26, from.y - 80 + press * 64, opp, null, 1.5);
-        A.dot(ctx, from.x, from.y + 6, cfg.kit, cfg.look, 1.6);
+        A.walker(ctx, from.x + 40 - press * 26, from.y - 72 + press * 64, this.faces[7], opp, {}, 'down', Math.floor(this.t * 9) % 4);
+        A.walker(ctx, from.x, from.y + 14, cfg.look, cfg.kit, cfg.acc, 'up', 0, cfg.nation);
         if (this.ball) A.ball(ctx, this.ball.x, this.ball.y, 5); else A.ball(ctx, from.x + 8, from.y - 6, 5);
         hud(ctx, G, moment ? this.title : `${this.title} · ${cfg.mentor.nick}`, moment ? '' : `Pass ${Math.min(this.round + 1, rounds)} / ${rounds} · ${this.points} pts`);
         if (this.phase === 'play') {
@@ -1240,7 +1294,7 @@ const StrikerDrills = (() => {
         if (dx < 24) this.judge(false, 'Beaten for pace!');
       },
       draw(ctx, G) {
-        A.turf(ctx, 0, 0, W, H, 36);
+        sideScene(ctx);
         ctx.fillStyle = C.chalk; ctx.fillRect(0, 260, W, 2);
         ctx.fillStyle = '#ffffff22'; ctx.fillRect(me + 30, 200, 82, 70);
         G.text('tackle zone', me + 71, 196, { size: 10, align: 'center', color: '#f4f2e8aa' });
@@ -1316,7 +1370,7 @@ const StrikerDrills = (() => {
         else if (this.left <= 0) this.judge(this.n > 0);
       },
       draw(ctx, G) {
-        A.turf(ctx, 0, 0, W, H, 36);
+        sideScene(ctx);
         ctx.fillStyle = C.chalk; ctx.fillRect(0, 270, W, 2);
         const shift = clamp(this.n, -1, 1) * 30;
         const frame = Math.floor(this.t * 8) % 4;

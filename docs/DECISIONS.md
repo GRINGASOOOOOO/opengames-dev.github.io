@@ -624,6 +624,15 @@ true 640×360 pixel art:
 The pitch's surround grew (margin 56 → 132 units) to hold the stands; the
 pitch, its coordinates and the match rules are unchanged.
 
+Continued on 2026-12-14 (the user said "continue"): the title screen is a
+floodlit stadium at night (stars, floodlight towers with beams, a packed
+crowd with camera flashes, boards, the pitch in perspective, a soft shade
+behind the name); the passing drill uses the same outlined players as the
+rest of the game instead of the old square markers; the tackling and
+strength duels stand on a side-on training ground (sky, town, trees, boards,
+a goal and cones, mown bands); the sprint stands hold a seated crowd, with a
+panel behind the countdown so it stays readable.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

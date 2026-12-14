@@ -305,18 +305,68 @@
     syncStats();
   }
 
+  // The title screen: a floodlit stadium at night, seen from the halfway line.
+  let titleImg = null;
+  function titleBackdrop() {
+    if (titleImg) return titleImg;
+    titleImg = document.createElement('canvas'); titleImg.width = W; titleImg.height = H;
+    const g = titleImg.getContext('2d');
+    let seed = 3; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const sky = g.createLinearGradient(0, 0, 0, 130); sky.addColorStop(0, '#0d1626'); sky.addColorStop(1, '#253a52');
+    g.fillStyle = sky; g.fillRect(0, 0, W, 130);
+    for (let i = 0; i < 60; i++) { g.fillStyle = r() < .3 ? '#f4f2e8cc' : '#f4f2e855'; g.fillRect(Math.floor(r() * W), Math.floor(r() * 90), 1, 1); }
+    // Stands, packed, in the dark under the roof
+    g.fillStyle = '#161d24'; g.fillRect(0, 112, W, 8);
+    for (let k = 0; k < 13; k++) { const y = 120 + k * 6, v = 34 + k * 3; g.fillStyle = `rgb(${v}, ${v + 6}, ${v + 12})`; g.fillRect(0, y, W, 6); }
+    const shirts = ['#b8483a', '#f4f2e8', '#2f5f8a', '#d9a441', '#3c7a4a', '#252921', '#8fc1e3'], skins = ['#c99368', '#e2b48c', '#7d4f31', '#f2d3b8', '#a86f47'];
+    for (let k = 0; k < 12; k++) for (let x = 2; x < W - 2; x += 4) {
+      if (r() < .1) continue;
+      const y = 121 + k * 6, dim = k < 4 ? '99' : k < 8 ? 'bb' : 'dd';
+      g.fillStyle = shirts[Math.floor(r() * shirts.length)] + dim; g.fillRect(x, y + 2, 3, 3);
+      g.fillStyle = skins[Math.floor(r() * skins.length)] + dim; g.fillRect(x + 1, y, 2, 2);
+    }
+    // Floodlight towers and their beams
+    for (const tx of [34, W - 50]) {
+      g.fillStyle = '#121820'; g.fillRect(tx + 6, 56, 4, 64);
+      g.fillStyle = '#1d252e'; g.fillRect(tx - 4, 44, 24, 14);
+      g.fillStyle = '#fff8dc'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) g.fillRect(tx - 2 + i * 6, 46 + j * 6, 4, 4);
+      const beam = g.createLinearGradient(tx, 54, W / 2, 300); beam.addColorStop(0, 'rgba(255, 248, 220, .14)'); beam.addColorStop(1, 'rgba(255, 248, 220, 0)');
+      g.fillStyle = beam; g.beginPath(); g.moveTo(tx + 8, 54); g.lineTo(tx < W / 2 ? W * .75 : W * .25, H); g.lineTo(tx < W / 2 ? W * .15 : W * .85, H); g.closePath(); g.fill();
+    }
+    // A soft shade behind the name so it stands out from the crowd
+    const shade = g.createRadialGradient(320, 132, 20, 320, 132, 230);
+    shade.addColorStop(0, 'rgba(10, 16, 28, .62)'); shade.addColorStop(1, 'rgba(10, 16, 28, 0)');
+    g.save(); g.translate(320, 132); g.scale(1, .42); g.translate(-320, -132); g.fillStyle = shade; g.fillRect(60, -100, 520, 470); g.restore();
+    // Boards, then the pitch in widening mown bands, the halfway line and centre circle
+    const adCol = ['#2f5f8a', '#b8483a', '#3c7a4a', '#252921', '#d9a441', '#5b3a6e'];
+    for (let x = 0, i = 0; x < W; x += 80, i++) { g.fillStyle = adCol[i % adCol.length]; g.fillRect(x, 198, 78, 10); g.fillStyle = '#ffffff30'; g.fillRect(x, 198, 78, 2); }
+    let y = 208, band = 8, k = 0;
+    while (y < H) { g.fillStyle = k % 2 ? '#4f7d45' : '#578a4c'; g.fillRect(0, y, W, band); y += band; band = Math.round(band * 1.25) + 1; k++; }
+    for (let i = 0; i < 2600; i++) { const yy = 208 + Math.floor(r() * (H - 208)); g.fillStyle = r() < .5 ? '#00000016' : '#ffffff12'; g.fillRect(Math.floor(r() * W), yy, yy > 280 ? 2 : 1, 1); }
+    g.strokeStyle = '#f4f2e8cc'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 212); g.lineTo(W, 212); g.stroke();
+    g.beginPath(); g.moveTo(320, 212); g.lineTo(320, H); g.stroke();
+    g.beginPath(); g.ellipse(320, 300, 170, 52, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#f4f2e8'; g.fillRect(317, 298, 6, 4);
+    return titleImg;
+  }
   function drawTitle() {
-    A.turf(ctx, 0, 0, W, H, 40);
-    ctx.strokeStyle = '#f4f2e855'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(320, 430, 150, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(150, -10, 340, 70);
+    ctx.drawImage(titleBackdrop(), 0, 0);
     const still = OG.reducedMotion.matches;
+    if (!still) {
+      // Camera flashes in the crowd, and the floodlights shimmer.
+      for (let i = 0; i < 3; i++) { const fx = (Math.sin(now * 3.1 + i * 7.3) * .5 + .5) * W, fy = 124 + ((i * 37 + Math.floor(now * 4) * 13) % 70); if (Math.sin(now * 17 + i * 3) > .8) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(fx), fy, 2, 2); } }
+      ctx.globalCompositeOperation = 'lighter';
+      for (const tx of [42, W - 42]) { const grad = ctx.createRadialGradient(tx, 51, 2, tx, 51, 46); grad.addColorStop(0, `rgba(255, 248, 220, ${.45 + Math.sin(now * 2 + tx) * .05})`); grad.addColorStop(1, 'rgba(255, 248, 220, 0)'); ctx.fillStyle = grad; ctx.fillRect(tx - 46, 5, 92, 92); }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     const x = still ? 470 : ((now * 110) % 820) - 90;
     A.runner(ctx, x, 344, 3, { skin: 3, hair: 2, hairColor: 0, boots: 2 }, ['#2f6b5e', '#f4f2e8'], { headband: true }, still ? 1 : Math.floor(now * 9) % 4, 1);
     A.ball(ctx, x + 26, 340, 6);
-    text('FOOTBALL', 320, 92, { size: 22, color: C.chalk, align: 'center' });
+    text('FOOTBALL', 320, 92, { size: 22, color: C.chalk, align: 'center', shadow: '#0d1626' });
     text('STRIKER', 324, 158, { size: 72, color: '#23352d', align: 'center' });
     text('STRIKER', 320, 154, { size: 72, color: C.gold, align: 'center' });
+    panel(150, 166, 340, 20, { fill: '#0d1626b0', stroke: 'transparent', radius: 10 });
     text('Build a player. Explore the world. Learn from legends.', 320, 180, { size: 13, color: C.chalk, align: 'center' });
     text('Unofficial fan game · real names used for fun · not endorsed by any player, club or league', 320, 352, { size: 9, color: '#f4f2e8aa', align: 'center' });
     const checking = cloud === 'checking' && performance.now() < cloudWait;

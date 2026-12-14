@@ -561,3 +561,18 @@ effects, camera shake and floodlights in `matchplay.js`; docs. Asset token
 Not verified: frame rate on phones (the crowd is three full-size layers and
 the city bakes its shadows when it is built), Safari, Firefox and physical
 devices.
+
+### Graphics pass, continued (2026-12-14)
+
+Changes: the title backdrop in `game.js`; the side-on training ground, crowd
+strip and real players in the passing drill in `drills.js`; docs. Asset token
+`2026-12-14.1`. The claude.ai page was updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors. The focus and input suites were not rerun: page layout and controls
+  did not change.
+- Scripted checks (not committed), Chromium: screenshots of the title screen
+  (before and after moving the right floodlight clear of the Save code
+  button) and of the passing, tackling, strength and sprint drills drawn
+  through a throwaway harness page (removed afterwards). No page errors.
