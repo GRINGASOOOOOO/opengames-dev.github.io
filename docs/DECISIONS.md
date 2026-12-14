@@ -660,6 +660,11 @@ D22's skill school.
 - **No more arrows anywhere.** The equip list and the skill-tree move cards
   show a move's trick ("FLICK · beats a slide") instead of its arrow input.
   Move data keeps its old `combo` field, but nothing reads it.
+- **Amended 2026-12-14: no more fakes.** At the user's request ("sometimes
+  the defender switches the defending technique, stop that"), defenders no
+  longer show one tell and switch to another. Each does exactly what his
+  badge shows. Harder lessons now differ only by faster defenders. The rest
+  of this entry still holds.
 
 ## D25 — Football Striker: realistic characters (added 2026-12-14)
 

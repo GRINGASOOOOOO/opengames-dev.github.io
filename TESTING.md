@@ -624,3 +624,20 @@ page was updated.
 
 Not verified: how it looks on a phone in the hand, Safari, Firefox and
 physical devices.
+
+## Football Striker Joga Bonito without fakes (2026-12-14, latest)
+
+Changes: the skill-move lesson (`combo` in `drills.js`) no longer has
+defenders switch their tell; its intro text no longer warns of fakes; docs
+(D24 amended). Asset token `2026-12-14.4`. The claude.ai page was updated.
+
+- `node --test tests/logic.test.cjs`: 35 passed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed, no console
+  errors.
+- Headless simulation (not committed): 200 lessons at the hardest setting
+  with no input, 1,600 defenders. The tell each defender shows never changes
+  (0 changes, no "He switched!"). The same script on the previous code found
+  517 changes.
+
+Not verified: how it feels by hand on a phone, Safari, Firefox and physical
+devices.

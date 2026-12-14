@@ -394,8 +394,8 @@ const StrikerDrills = (() => {
   }
 
   // ---------- Skill moves (lesson): Joga Bonito ----------
-  // Defenders run at you one after another. Each shows how he will try to win the ball (a tell);
-  // answer with the trick that beats it, as he reaches the gold ring.
+  // Defenders run at you one after another. Each shows how he will try to win the ball (a tell),
+  // and always does exactly that; answer with the trick that beats it, as he reaches the gold ring.
   const TELLS = {
     slide: { word: 'SLIDE', counter: 'flick', color: '#e07b39' },
     lunge: { word: 'LUNGE', counter: 'cut', color: '#5aa9d6' },
@@ -441,17 +441,17 @@ const StrikerDrills = (() => {
       how: [
         `Defenders run at you. Each one shows how he will come: SLIDE, LUNGE, BLOCK or CHARGE.`,
         'Answer with the trick that beats it: FLICK a slide, CUT past a lunge, NUTMEG a block, SPIN off a charge.',
-        'Do it as he reaches the gold ring. Better skill moves you know score more. Later defenders may fake.'
+        'Do it as he reaches the gold ring. Better skill moves you know score more.'
       ],
       controls: 'Tap FLICK, CUT, NUTMEG or SPIN · or keys 1–4',
       phase: 'intro', index: 0, points: 0, beaten: 0, perfect: 0, streak: 0, best: 0, t: 0, state: 'wait', anim: 0, log: [], used: new Set(),
       begin() { this.phase = 'play'; this.next(); },
       next() {
-        const kind = plan[this.index], fake = this.index >= 3 && Math.random() < .5 * dd;
+        const kind = plan[this.index];
         this.def = {
           x: 320 + rand(-40, 40), y: 70, look: faces[this.index], side: Math.random() < .5 ? -1 : 1,
           v: (64 + 46 * dd) * (1 + .05 * this.index) * rand(.92, 1.08), delay: rand(.5, .9),
-          kind: fake ? kinds.filter(k => k !== kind)[Math.floor(Math.random() * 3)] : kind, real: kind, fake, switched: false
+          kind
         };
         this.state = 'wait'; this.anim = 0; this.answer = null; this.ball = { x: ME.x, y: ME.y - 6, z: 0 };
       },
@@ -489,8 +489,6 @@ const StrikerDrills = (() => {
             const v = df.v * (this.gap() < 60 ? 1.5 : 1);
             df.x += dx / len * v * dt; df.y += dy / len * v * dt;
           }
-          // A faker shows one tell, then switches to his real one.
-          if (df.fake && !df.switched && this.gap() < FAR + 26) { df.switched = true; df.kind = df.real; say(this, 'He switched!', C.chalk, .5); }
           if (this.gap() < NEAR) this.fail(`Too late. ${TELLS[df.kind].word === 'BLOCK' ? 'He stood you up' : 'Tackled!'}`, 'late');
         } else {
           this.anim += dt;
