@@ -1,9 +1,10 @@
 /* Football Striker match day: a playable top-down match. You control your own
    player with a joystick, PASS, SHOOT and your equipped skill moves; teammates,
-   opponents and keepers are run by a small AI. The pitch scrolls with play. */
+   opponents and keepers are run by a small AI. The pitch is about two screens
+   long and scrolls with play; the radar shows the whole of it. */
 const StrikerMatch = (() => {
   let S = null;
-  const PL = 880, PWD = 560, M = 132, GOAL = 33, BAR = 24, HALF = 150;
+  const PL = 1320, PWD = 840, M = 132, GOAL = 38, BAR = 24, HALF = 225;
   const STAND = M - 44; // depth of the stands around the pitch (the rest is boards and run-off)
   const FW = PL + M * 2, FH = PWD + M * 2;
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
@@ -41,7 +42,7 @@ const StrikerMatch = (() => {
       const r = (team ? themR : usR) + (rng() * 6 - 3);
       players.push({
         team, slot, gk: slot === 0, human, r, x: 0, y: 0, vx: 0, vy: 0, dir: team ? 'left' : 'right', anim: 0, stun: 0, cd: 0, think: 0,
-        speed: human ? (104 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 46) * (1 + (fx.tapPower || 0)) : 116 + (r - 60) * 1.4,
+        speed: human ? (114 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 50) * (1 + (fx.tapPower || 0)) : 128 + (r - 60) * 1.5,
         look: human ? career.look : { ...StrikerWorld.randomLook(rng), number: SHIRT_NUMBERS[slot] }, acc: human ? S.equippedAcc() : {},
         kit: slot === 0 ? (team ? gkThem : gkUs) : team ? kitThem : kitUs,
         name: human ? career.name.split(' ').pop() : team ? '' : names[slot]
@@ -146,17 +147,17 @@ const StrikerMatch = (() => {
     if (p.gk) return keeperSpot(m, p);
     const attacking = b.owner ? b.owner.team === p.team : b.lastTeam === p.team;
     const bx = p.team ? PL - b.x : b.x;
-    let x = along * PL * .64 + (bx - PL / 2) * .5 + (attacking ? 70 * along : -26);
-    if (p.team === 0 && m.talk === 'attack') x += 34;
-    if (p.team === 0 && m.talk === 'tight') x -= 34;
-    if (attacking && along > .7) x += 36;
-    x = clamp(x, 34, PL - 70);
+    let x = along * PL * .64 + (bx - PL / 2) * .5 + (attacking ? 105 * along : -40);
+    if (p.team === 0 && m.talk === 'attack') x += 50;
+    if (p.team === 0 && m.talk === 'tight') x -= 50;
+    if (attacking && along > .7) x += 54;
+    x = clamp(x, 40, PL - 100);
     const y = clamp(across * PWD + (b.y - PWD / 2) * .24, 18, PWD - 18);
     return { x: p.team ? PL - x : x, y };
   }
   function keeperSpot(m, p) {
     const gx = p.team ? PL - 12 : 12, b = m.ball;
-    const out = clamp(1 - Math.abs(b.x - gx) / 400, 0, 1) * 26;
+    const out = clamp(1 - Math.abs(b.x - gx) / 600, 0, 1) * 34;
     return { x: gx + (p.team ? -out : out), y: clamp(PWD / 2 + (b.y - PWD / 2) * .3, PWD / 2 - GOAL + 4, PWD / 2 + GOAL - 4) };
   }
   // The player you control.
@@ -240,14 +241,14 @@ const StrikerMatch = (() => {
     for (const t of m.players) {
       if (t.team !== 0 || t === p) continue;
       const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy);
-      if (d < 22 || d > 470) continue;
+      if (d < 22 || d > 700) continue;
       // Anyone roughly the way you aim is a candidate; nearer the line counts for much more.
       // With nobody that way, the best lay-off in any direction.
       const cos = anyWay ? 0 : (dx * aim.x + dy * aim.y) / d;
       if (cos < -.2) continue;
-      const lane = laneBlock(m, b, t, 15), lob = lane && lane < .7 && d > 90;
+      const lane = laneBlock(m, b, t, 15), lob = lane && lane < .7 && d > 130;
       const marked = openness(m, t) < 18;
-      const score = (cos > .25 ? 120 + cos * cos * 260 : cos * 120) + Math.min(90, openness(m, t)) * .8 - Math.max(0, d - 80) * .28 + dx * .06
+      const score = (cos > .25 ? 120 + cos * cos * 260 : cos * 120) + Math.min(110, openness(m, t)) * .7 - Math.max(0, d - 120) * .19 + dx * .04
         - (lane ? (lob ? 45 : 160) : 0) - (marked ? 60 : 0) - (t.gk ? 140 : 0);
       if (score > bs) { bs = score; best = t; }
     }
@@ -273,7 +274,7 @@ const StrikerMatch = (() => {
     // A through ball: a teammate ahead of you with grass in front of them gets the ball played into their run.
     const ahead = (t.x - b.x) * dir;
     if (!t.gk && ahead > 30 && (t.human || FORMATION[t.slot][0] >= .5) && (p.human || rnd() < (p.team ? .2 : .45))) {
-      for (const run of [70, 46, 26]) {
+      for (const run of [100, 66, 36]) {
         const q = { x: t.x + dir * run, y: clamp(t.y + (PWD / 2 - t.y) * .08, 10, PWD - 10) };
         if (q.x < 16 || q.x > PL - 16) continue;
         const mine = dist(t, q);
@@ -285,15 +286,15 @@ const StrikerMatch = (() => {
       }
     }
     const d = Math.hypot(x - b.x, y - b.y);
-    if (kind === 'ground' && lane && lane < .7 && d > 90) {
-      const vz = clamp(150 + d * .22, 170, 280), air = 2 * vz / GRAV;
+    if (kind === 'ground' && lane && lane < .7 && d > 130) {
+      const vz = clamp(150 + d * .2, 170, 320), air = 2 * vz / GRAV;
       const lx = clamp(t.x + t.vx * air * lead, 4, PL - 4), ly = clamp(t.y + t.vy * air * lead, 4, PWD - 4), ld = Math.hypot(lx - b.x, ly - b.y);
-      return { kind: 'lob', x: lx, y: ly, vz, T: air, speed: clamp(ld * AIR / (1 - Math.exp(-AIR * air)), 120, 640) };
+      return { kind: 'lob', x: lx, y: ly, vz, T: air, speed: clamp(ld * AIR / (1 - Math.exp(-AIR * air)), 120, 820) };
     }
     return { kind, x, y, vz: 0, T, speed };
   }
   // Ground passes arrive with a little pace left; the ball loses GROUND × distance on the way.
-  const groundSpeed = d => clamp(150 + d * .15 + GROUND * d, 200, 640);
+  const groundSpeed = d => clamp(150 + d * .15 + GROUND * d, 200, 860);
   const groundTime = (d, v0) => { const ve = v0 - GROUND * d; return ve > 20 ? Math.log(v0 / ve) / GROUND : 2; };
   function humanPass(m) {
     const p = m.me, aim = m.aim, t = passPick(m);
@@ -301,7 +302,7 @@ const StrikerMatch = (() => {
     const acc = .6 + m.my.pass * .38 + (m.fx.passWindow || 0);
     if (t) { launch(m, p, t, planPass(m, p, t), acc); m.oneTwo = { mate: t, t: m.t }; return; }
     // Nobody that way: knock it into space for whoever gets there first.
-    const b = m.ball, d = 150, tx = clamp(b.x + aim.x * d, 8, PL - 8), ty = clamp(b.y + aim.y * d, 8, PWD - 8);
+    const b = m.ball, d = 200, tx = clamp(b.x + aim.x * d, 8, PL - 8), ty = clamp(b.y + aim.y * d, 8, PWD - 8);
     kick(m, p, tx, ty, groundSpeed(d) * .85, 'pass', null, acc);
   }
   function openness(m, t) { let d = 999; for (const o of m.players) if (o.team !== t.team) d = Math.min(d, dist(o, t)); return d; }
@@ -337,7 +338,7 @@ const StrikerMatch = (() => {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
     const off = (rnd() * 2 - 1) * (1 - clamp(acc, 0, 1)) * d * .16;
     const ex = tx + -dy / d * off, ey = ty + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
-    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 240 ? 120 : 0;
+    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0;
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type;
     b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human;
     if (type === 'pass') { m.passes[p.team]++; if (p.human) m.out.passes++; }
@@ -369,7 +370,7 @@ const StrikerMatch = (() => {
     const d = Math.hypot((p.team ? 0 : PL) - p.x, aimY - p.y);
     let acc, speed;
     if (p.human) {
-      acc = m.my.shoot * .55 + (d > 240 ? m.my.long : m.my.shoot) * .3 + m.my.power * .15;
+      acc = m.my.shoot * .55 + (d > 280 ? m.my.long : m.my.shoot) * .3 + m.my.power * .15;
       speed = 340 + power * 340 * (.6 + .4 * m.my.power);
       b.vz = 40 + power * 150;
     } else {
@@ -420,7 +421,7 @@ const StrikerMatch = (() => {
     // The defender nearest a pass's receiver tries to nip in front of them.
     let marker = null;
     if (!owner && b.intended && b.type === 'pass') {
-      let md = 70;
+      let md = 95;
       for (const p of m.players) { if (p.team === b.intended.team || p.gk || p.human || p.stun > 0 || p === chase[p.team]) continue; const d = dist(p, b.intended); if (d < md) { md = d; marker = p; } }
     }
     for (const p of m.players) {
@@ -437,7 +438,7 @@ const StrikerMatch = (() => {
         // Close down the man on the ball, or read the pass and step into its path.
         steer(p, opp ? { x: opp.x, y: opp.y } : b.type === 'pass' ? meetPoint(m, p) : { x: b.x + b.vx * .25, y: b.y + b.vy * .25 }, 1.15);
         if (opp && dist(p, opp) < 16 && p.cd <= 0) tryTackle(m, p, opp);
-      } else if (opp && dist(p, opp) < (opp.human ? 90 : 60) && FORMATION[p.slot][0] < .5) {
+      } else if (opp && dist(p, opp) < (opp.human ? 100 : 66) && FORMATION[p.slot][0] < .5) {
         steer(p, { x: (opp.x + (p.team ? PL - 12 : 12)) / 2 * .2 + opp.x * .8, y: opp.y }, .9);
         if (dist(p, opp) < 16 && p.cd <= 0) tryTackle(m, p, opp);
       } else steer(p, target(m, p), .82);
@@ -464,24 +465,24 @@ const StrikerMatch = (() => {
     const b = m.ball, goalX = p.team ? 0 : PL;
     if (p.gk) {
       p.vx = p.vy = 0; p.think -= dt;
-      if (p.think <= 0) { const t = bestTarget(m, p, true); if (t) passTo(m, p, t, .85); else kick(m, p, PL / 2, PWD / 2 + (rnd() - .5) * 200, 420, 'pass', null, .7); }
+      if (p.think <= 0) { const t = bestTarget(m, p, true); if (t) passTo(m, p, t, .85); else kick(m, p, PL * .4, PWD / 2 + (rnd() - .5) * 300, 560, 'pass', null, .7); }
       return;
     }
     // Dribble towards goal, sliding away from the nearest opponent.
     let rx = 0, ry = 0;
     for (const o of m.players) { if (o.team === p.team) continue; const d = dist(o, p); if (d < 50) { rx += (p.x - o.x) / d * (50 - d); ry += (p.y - o.y) / d * (50 - d); } }
-    steer(p, { x: goalX + (p.team ? 60 : -60), y: PWD / 2 + (p.y - PWD / 2) * .6 + ry * .8 }, .86);
+    steer(p, { x: goalX + (p.team ? 90 : -90), y: PWD / 2 + (p.y - PWD / 2) * .6 + ry * .8 }, .86);
     p.think -= dt;
     if (p.think > 0) return;
     p.think = .35 + rnd() * .45;
     const dGoal = Math.hypot(goalX - p.x, PWD / 2 - p.y), pressure = openness(m, p);
     // Opponents pick their moment a little more carefully, so better passing does not flood your goal.
-    if (dGoal < 190 && Math.abs(p.y - PWD / 2) < 150 && rnd() < (p.team ? .2 : .3) + (m.talk === 'attack' && p.team === 0 ? .08 : 0)) { shoot(m, p, .8, { x: 0, y: 0 }); return; }
-    if (p.team === 0 && m.me.stun <= 0 && dist(p, m.me) < 440) {
+    if (dGoal < 230 && Math.abs(p.y - PWD / 2) < 190 && rnd() < (p.team ? .2 : .3) + (m.talk === 'attack' && p.team === 0 ? .08 : 0)) { shoot(m, p, .8, { x: 0, y: 0 }); return; }
+    if (p.team === 0 && m.me.stun <= 0 && dist(p, m.me) < 660) {
       // You called for it, or you passed and ran on for the return (a one-two).
       const me = m.me, ot = m.oneTwo && m.oneTwo.mate === p && m.t - m.oneTwo.t < 3;
       const runningOn = ot && me.x - p.x > 10 && Math.hypot(me.vx, me.vy) > 50;
-      const block = laneBlock(m, p, me), lane = (!block || (block < .7 && dist(p, me) > 90)) && openness(m, me) > 18;
+      const block = laneBlock(m, p, me), lane = (!block || (block < .7 && dist(p, me) > 130)) && openness(m, me) > 18;
       if ((m.callT > 0 || runningOn) && lane) { passTo(m, p, me, .92); m.callT = 0; m.oneTwo = null; if (runningOn) popup(m, 'One-two!', '#cfe0ea'); return; }
     }
     if (pressure < 38 || rnd() < .26) { const t = bestTarget(m, p); if (t) { passTo(m, p, t, clamp(.4 + (p.r - 50) / 80, .35, .85)); return; } }
@@ -491,28 +492,28 @@ const StrikerMatch = (() => {
     for (const t of m.players) {
       if (t.team !== p.team || t === p || t.gk) continue;
       const d = dist(p, t);
-      if (d < 40 || d > 400) continue;
+      if (d < 40 || d > 600) continue;
       const fwd = p.team ? p.x - t.x : t.x - p.x;
-      if (!backOk && fwd < -120) continue;
+      if (!backOk && fwd < -180) continue;
       const block = laneBlock(m, p, t), open = openness(m, t);
-      const score = fwd * .6 + Math.min(120, open) * .7 - d * .22 + (t.human && open > 24 ? 30 : 0) - (open < 18 ? 60 : 0) - (block ? (d > 90 && block < .7 && !p.team ? 45 : 150) : 0);
+      const score = fwd * .45 + Math.min(150, open) * .6 - d * .15 + (t.human && open > 24 ? 30 : 0) - (open < 18 ? 60 : 0) - (block ? (d > 130 && block < .7 && !p.team ? 45 : 150) : 0);
       if (score > bs) { bs = score; best = t; }
     }
     return best;
   }
   function keeper(m, p, dt) {
     const b = m.ball, gx = p.team ? PL - 12 : 12;
-    const coming = !b.owner && (p.team ? b.vx > 120 && b.x > PL - 420 : b.vx < -120 && b.x < 420);
+    const coming = !b.owner && (p.team ? b.vx > 120 && b.x > PL - 520 : b.vx < -120 && b.x < 520);
     if (coming) {
       const yAt = b.y + b.vy * (gx - b.x) / b.vx;
       p.speed = 150 + (p.r - 60) * 2;
       steer(p, { x: gx, y: clamp(yAt, PWD / 2 - GOAL - 10, PWD / 2 + GOAL + 10) }, 1.1);
-    } else if (b.owner && b.owner.team !== p.team && Math.abs(b.owner.x - gx) < 110 && Math.abs(b.owner.y - PWD / 2) < 120) {
+    } else if (b.owner && b.owner.team !== p.team && Math.abs(b.owner.x - gx) < 140 && Math.abs(b.owner.y - PWD / 2) < 150) {
       // Rush out to close down an attacker in the box.
       p.speed = 150 + (p.r - 60) * 2;
       steer(p, b.owner, 1);
       if (dist(p, b.owner) < 15 && p.cd <= 0) { p.cd = .5; if (rnd() < (b.owner.human ? (m.inv > 0 ? 0 : .42 - m.my.drib * .15) : .4)) { const o = b.owner; give(m, p); o.stun = .4; if (o.human) { m.out.misses++; popup(m, 'Keeper takes it', '#f3dcd6'); } } }
-    } else if (!b.owner && Math.abs(b.x - gx) < 70 && Math.abs(b.y - PWD / 2) < 90 && Math.hypot(b.vx, b.vy) < 160) steer(p, b, 1);
+    } else if (!b.owner && Math.abs(b.x - gx) < 90 && Math.abs(b.y - PWD / 2) < 110 && Math.hypot(b.vx, b.vy) < 160) steer(p, b, 1);
     else steer(p, keeperSpot(m, p), .8);
   }
   function ballStep(m, dt) {
@@ -525,6 +526,8 @@ const StrikerMatch = (() => {
       o.off += (want - o.off) * Math.min(1, 8 * dt);
       const swirl = o.human && m.skillT > 0 ? Math.sin(m.skillT * 30) * 5 : 0;
       b.x = o.x + o.fx * o.off + swirl; b.y = o.y + o.fy * o.off * .7 + 2; b.z = 0;
+      // A keeper who claims the ball behind his line brings it back into play: his kick is never an own goal.
+      if (o.gk) b.x = clamp(b.x, 3, PL - 3);
       return;
     }
     const px = b.x;
@@ -562,7 +565,7 @@ const StrikerMatch = (() => {
       if (b.type === 'shot' && b.last && b.last.human) { m.out.misses++; popup(m, b.z >= BAR ? 'Over the bar!' : 'Wide!', '#f3dcd6'); }
       const defending = 1 - team, side = b.x > PL ? PL : 0;
       if (b.lastTeam === defending) restart(m, team, side + (team ? 6 : -6), b.y < PWD / 2 ? 6 : PWD - 6, 'Corner');
-      else restart(m, defending, side + (defending ? -40 : 40), PWD / 2, 'Goal kick', true);
+      else restart(m, defending, side + (defending ? -60 : 60), PWD / 2, 'Goal kick', true);
       return;
     }
     if (b.y < 0 || b.y > PWD) { restart(m, 1 - b.lastTeam, clamp(b.x, 12, PL - 12), b.y < 0 ? 3 : PWD - 3, 'Throw-in'); return; }
@@ -689,13 +692,15 @@ const StrikerMatch = (() => {
     g.fillStyle = '#5c6266'; g.fillRect(STAND, STAND, FW - 2 * STAND, FH - 2 * STAND);
     const grassX = STAND + 8, grassY = STAND + 8, gw = FW - 2 * grassX, gh = FH - 2 * grassY;
     g.fillStyle = '#4f7c45'; g.fillRect(grassX, grassY, gw, gh);
-    for (let x = M; x < M + PL; x += 64) { g.fillStyle = ((x - M) / 64) % 2 ? '#5a8a4e' : '#527f47'; g.fillRect(x, M, Math.min(64, M + PL - x), PWD); }
+    for (let x = M; x < M + PL; x += 88) { g.fillStyle = ((x - M) / 88) % 2 ? '#5a8a4e' : '#527f47'; g.fillRect(x, M, Math.min(88, M + PL - x), PWD); }
     // Cross-mowing: every other band across is a shade lighter.
-    g.fillStyle = '#ffffff0d'; for (let y = M; y < M + PWD; y += 112) g.fillRect(M, y, PL, 56);
+    g.fillStyle = '#ffffff0d'; for (let y = M; y < M + PWD; y += 168) g.fillRect(M, y, PL, 84);
     // Grass grain and wear in the goalmouths and centre circle.
-    for (let i = 0; i < 9000; i++) { g.fillStyle = r() < .5 ? '#00000012' : '#ffffff10'; g.fillRect(grassX + Math.floor(r() * gw), grassY + Math.floor(r() * gh), r() < .7 ? 2 : 1, 1); }
+    for (let i = 0; i < 20000; i++) { g.fillStyle = r() < .5 ? '#00000012' : '#ffffff10'; g.fillRect(grassX + Math.floor(r() * gw), grassY + Math.floor(r() * gh), r() < .7 ? 2 : 1, 1); }
     const wear = (x, y, rx, ry) => { const grad = g.createRadialGradient(x, y, 2, x, y, Math.max(rx, ry)); grad.addColorStop(0, 'rgba(176, 160, 104, .35)'); grad.addColorStop(1, 'rgba(176, 160, 104, 0)'); g.save(); g.translate(x, y); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-x, -y); g.fillStyle = grad; g.beginPath(); g.arc(x, y, Math.max(rx, ry), 0, Math.PI * 2); g.fill(); g.restore(); };
-    wear(M + 18, M + PWD / 2, 30, 46); wear(M + PL - 18, M + PWD / 2, 30, 46); wear(M + PL / 2, M + PWD / 2, 26, 18);
+    wear(M + 26, M + PWD / 2, 40, 62); wear(M + PL - 26, M + PWD / 2, 40, 62); wear(M + PL / 2, M + PWD / 2, 32, 22);
+    // Touchline wear where the wingers run, and the linesmen's tracks.
+    wear(M + PL * .3, M + 10, 120, 8); wear(M + PL * .7, M + PWD - 10, 120, 8);
     // Advertising boards round the pitch
     const ads = ['PRO SPORT', 'TECHZONE', 'AUTOCITY', 'FRESHMART', 'LUMIÈRE', 'PRIME ESTATES', 'ATELIER'];
     const adCol = ['#2f5f8a', '#252921', '#b8483a', '#3c7a4a', '#7a6a4a', '#2f6b5e', '#5b3a6e'];
@@ -710,22 +715,24 @@ const StrikerMatch = (() => {
       g.fillStyle = adCol[(i + 3) % adCol.length]; g.fillRect(x, y, 12, 104); g.fillStyle = '#ffffff22'; g.fillRect(x, y, 2, 104);
     }
     // Dugouts on the far side
-    for (const dx of [-150, 70]) { g.fillStyle = '#2b3136'; g.fillRect(M + PL / 2 + dx, M + PWD + 32, 80, 14); g.fillStyle = '#8fc1e355'; g.fillRect(M + PL / 2 + dx + 2, M + PWD + 34, 76, 4); }
+    for (const dx of [-200, 120]) { g.fillStyle = '#2b3136'; g.fillRect(M + PL / 2 + dx, M + PWD + 32, 80, 14); g.fillStyle = '#8fc1e355'; g.fillRect(M + PL / 2 + dx + 2, M + PWD + 34, 76, 4); }
     // Lines
     const L = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(M + x1, M + y1); g.lineTo(M + x2, M + y2); g.stroke(); };
     g.strokeStyle = '#f4f2e8'; g.lineWidth = 2;
     g.strokeRect(M, M, PL, PWD);
     L(PL / 2, 0, PL / 2, PWD);
-    g.beginPath(); g.arc(M + PL / 2, M + PWD / 2, 77, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(M + PL / 2, M + PWD / 2, 114, 0, Math.PI * 2); g.stroke();
     g.fillStyle = '#f4f2e8'; g.fillRect(M + PL / 2 - 2, M + PWD / 2 - 2, 4, 4);
     for (const side of [0, 1]) {
       const x0 = side ? PL : 0, s = side ? -1 : 1;
-      g.strokeRect(M + (side ? PL - 138 : 0), M + PWD / 2 - 169, 138, 338);
-      g.strokeRect(M + (side ? PL - 46 : 0), M + PWD / 2 - 77, 46, 154);
-      g.fillRect(M + x0 + s * 92 - 2, M + PWD / 2 - 2, 4, 4);
-      g.beginPath(); g.arc(M + x0 + s * 92, M + PWD / 2, 77, side ? Math.PI * .7 : -Math.PI * .3, side ? Math.PI * 1.3 : Math.PI * .3); g.stroke();
+      // Marked to scale: penalty area, six-yard box, spot and arc, corner arcs.
+      g.strokeRect(M + (side ? PL - 206 : 0), M + PWD / 2 - 252, 206, 504);
+      g.strokeRect(M + (side ? PL - 69 : 0), M + PWD / 2 - 115, 69, 230);
+      g.fillRect(M + x0 + s * 138 - 2, M + PWD / 2 - 2, 4, 4);
+      g.beginPath(); g.arc(M + x0 + s * 138, M + PWD / 2, 114, side ? Math.PI * .7 : -Math.PI * .3, side ? Math.PI * 1.3 : Math.PI * .3); g.stroke();
       for (const cy of [0, PWD]) {
-        g.beginPath(); g.arc(M + x0, M + cy, 9, 0, Math.PI * 2); g.stroke();
+        const a0 = side ? (cy ? Math.PI : Math.PI / 2) : (cy ? -Math.PI / 2 : 0);
+        g.beginPath(); g.arc(M + x0, M + cy, 12, a0, a0 + Math.PI / 2); g.stroke();
         // Corner flags
         g.fillStyle = '#f4f2e8'; g.fillRect(M + x0 - 1, M + cy - 12, 2, 12); g.fillStyle = '#e0483a'; g.fillRect(M + x0 + 1, M + cy - 12, 6, 4);
       }
@@ -891,7 +898,7 @@ const StrikerMatch = (() => {
     const line = m.log.find(l => l.t > 0);
     if (line && m.phase !== 'pre') { const w = Math.min(420, S.measure(line.text, 9) + 16); S.panel(320 - w / 2, 48, w, 15, { fill: '#23352dcc', stroke: 'transparent', radius: 7 }); S.text(line.text, 320, 59, { size: 9, color: C.chalk, align: 'center', max: 404 }); }
     // Radar
-    const rw = 96, rh = Math.round(96 * PWD / PL), rx = 6, ry = 6;
+    const rw = 112, rh = Math.round(112 * PWD / PL), rx = 6, ry = 6;
     S.panel(rx - 2, ry - 2, rw + 4, rh + 4, { fill: '#23352dcc', stroke: 'transparent', radius: 4 });
     g.strokeStyle = '#f4f2e866'; g.lineWidth = 1; g.strokeRect(rx + .5, ry + .5, rw - 1, rh - 1); g.beginPath(); g.moveTo(rx + rw / 2, ry); g.lineTo(rx + rw / 2, ry + rh); g.stroke();
     for (const p of m.players) { g.fillStyle = p.human ? '#f2c94c' : p.team ? '#e0483a' : '#cfe0ea'; const s = p.human ? 3 : 2; g.fillRect(Math.round(rx + p.x / PL * rw) - 1, Math.round(ry + p.y / PWD * rh) - 1, s, s); }

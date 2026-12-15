@@ -666,7 +666,7 @@ updated.
 Not verified: how it feels by hand on a phone, Safari, Firefox and physical
 devices.
 
-## Football Striker country maps (2026-12-14, latest)
+## Football Striker country maps (2026-12-14)
 
 **Changes:**
 - New `football-striker/cityart.js`, with country themes, paving patterns,
@@ -701,3 +701,37 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
+
+## Football Striker bigger matches (2026-12-15, latest)
+
+**Changes:** `football-striker/matchplay.js` only.
+- A 1320 × 840 pitch, marked to scale, with a bigger stadium and radar.
+- 225-second halves.
+- AI ranges and pass speeds scaled to the pitch; everyone about 10% faster.
+- A keeper's kick from behind his own line is no longer an own goal.
+
+Docs: D27. Asset token `2026-12-15.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 35 passed. This includes match
+  dribbling, which runs on the bigger pitch.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors. This includes kick-off, moving, shooting with K and passing
+  to the ringed teammate.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- Headless match simulations, not committed: 50 whole matches per row with a
+  passive and an active scripted player, as a striker, midfielder and
+  centre-back, before and after. The results are in D27.
+- A headless own-goal check, not committed: the striker carries the ball into
+  the net and the keeper claims it. There were 123 own goals in 197 claims
+  before the fix and none after.
+- Scripted screenshots, not committed: the whole stadium, play by day, and
+  play under floodlights, before and after. Checked by eye: the markings, the
+  goals, the boards, the crowd and the radar. No page errors.
+- Headless timing, not committed: about 1.3 ms a frame, and 90 to 100 ms to
+  build the stadium at kick-off.
+
+**Not verified:** how matches feel by hand on a phone, Safari, Firefox and
+physical devices. Balance was checked against scripted players only.

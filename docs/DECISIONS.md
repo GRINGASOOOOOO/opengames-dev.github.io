@@ -438,7 +438,7 @@ drawn layout) the following changes supersede the matching parts of D15:
   passing lanes, shooting range, keepers that dive and rush out). Stats, skill
   perks, gear and team ratings feed speed, passing, finishing, tackling and
   keeper reach. Throw-ins, corners and goal kicks restart play; there are no
-  fouls or offside. Halves last 2.5 minutes; the half-time team talk changes the
+  fouls or offside. Halves last 2.5 minutes (3¾ since D27); the half-time team talk changes the
   team's shape. Players on the bench come on at 60' or 75' with the earlier
   score simulated. "Sim to FT" and "Simulate" skip the rest. Your goals,
   assists, tackles and mistakes feed the existing match rating and career.
@@ -777,6 +777,55 @@ traffic lights and stop lines.
   Chromium (100 to 250 ms, against 100 to 150 ms before). Drawing a frame
   takes the same time as before (about 1 ms), because the extra props are
   cached images culled to the screen.
+
+## D27 — Football Striker: bigger matches (added 2026-12-15)
+
+**Decision:** At the user's request ("make the games bigger", then "I mean the
+matches"), the match pitch is half as big again in each direction: 1320 × 840
+(it was 880 × 560), so about two screens long and over two screens deep.
+Players, the ball and the on-screen controls stay the same size. Before this,
+the pitch was about half the size of a real one compared with the players,
+and the 22 players crowded each other.
+
+- **Marked to scale** (about 12.5 pixels a metre): penalty areas 206 × 504,
+  six-yard boxes 69 × 230, penalty spots 138 out, a 114-pixel centre circle
+  and arcs, and quarter-circle corner arcs. The goals are wider (76 pixels,
+  was 66). The mowing stripes and cross-mowing are wider, and the grass has
+  more grain and some wear along the touchlines. The stands, crowd, boards and
+  floodlights grow with the pitch.
+- **Halves last 225 seconds** (3¾ minutes, was 2½), so each half still has
+  about as many attacks as before. The match clock still runs to 90'.
+- **The AI uses the space.** Everyone runs about 10% faster. Ground passes go
+  up to 860 pixels a second and lofted ones up to 820, so a pass can reach a
+  teammate up to 700 pixels away. Through balls lead the runner further, and
+  the AI's passing, shooting (from 230 out), pressing and keeper rush-out
+  ranges, and its formation shifts, are scaled to the pitch. Distances that
+  depend on the players' size, such as tackles, close control and pick-up
+  reach, are unchanged.
+- **The radar** in the top left is a little bigger (112 × 71) because it
+  shows more.
+- **Fix:** a keeper who claimed the ball behind his own goal line used to
+  score an own goal when he kicked it. He now keeps the ball inside the
+  field. In a headless test where the striker carries the ball into the net,
+  this happened on 123 of 197 claims before the fix and on none after.
+- **Balance**, from a headless simulation of 50 matches per row. The ratings
+  are normal difficulty and stats of at least 62. "Passive" plays the ball
+  away under pressure; "active" sprints at goal and swerves round defenders.
+
+  | Your play | Before: you – them, your goals, wins | After |
+  | --- | --- | --- |
+  | Passive striker | 1.9 – 0.8, 1.9, 62% | 1.1 – 0.9, 1.0, 34% |
+  | Active striker | 2.6 – 0.5, 2.6, 82% | 3.4 – 0.9, 3.3, 80% |
+  | Passive midfielder | 2.8 – 0.4, 2.8, 86% | 2.6 – 1.2, 2.6, 66% |
+  | Passive centre-back | 2.9 – 0.8, 2.7, 78% | 2.8 – 1.1, 2.8, 72% |
+
+  A player who drives at goal scores as often as before. One who only passes
+  scores less, because the box is further away. Opponents score a little more
+  per match, over a longer match.
+- **Cost:** building the stadium at kick-off takes about 90 to 100 ms in
+  headless Chromium (was about 65 ms). A frame takes about 1.3 to 1.4 ms (was
+  1.7 to 1.8 ms). The stadium images use about 35 MB of canvas memory (was
+  about 19 MB).
 
 ## Maintaining this record
 
