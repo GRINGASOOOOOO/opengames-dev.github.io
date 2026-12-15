@@ -435,7 +435,8 @@ drawn layout) the following changes supersede the matching parts of D15:
   and equipped skill moves beat nearby defenders for a moment (success from
   dribbling stats, fewer for higher stars). Teammates, opponents and keepers run
   on a small AI (formation shape that follows the ball, chasing, pressing,
-  passing lanes, shooting range, keepers that dive and rush out). Stats, skill
+  passing lanes, shooting range, keepers that dive and rush out; real keeper
+  physics since D28). Stats, skill
   perks, gear and team ratings feed speed, passing, finishing, tackling and
   keeper reach. Throw-ins, corners and goal kicks restart play; there are no
   fouls or offside. Halves last 2.5 minutes (3¾ since D27); the half-time team talk changes the
@@ -826,6 +827,70 @@ and the 22 players crowded each other.
   headless Chromium (was about 65 ms). A frame takes about 1.3 to 1.4 ms (was
   1.7 to 1.8 ms). The stadium images use about 35 MB of canvas memory (was
   about 19 MB).
+
+## D28 — Football Striker: realistic goalkeepers (added 2026-12-15)
+
+**Decision:** At the user's request ("make the goal keeper physics and
+animations more realistic"), match keepers are a jointed body that moves under
+physics, and saves happen where the ball meets that body. Before, a keeper was
+the ordinary walking figure and saved any shot that crossed his line within a
+fixed reach of him.
+
+- **A posed body.** Hips, knees, ankles, shoulders, elbows, hands, neck and
+  head are placed in 3D from a few values: crouch, sideways tilt, forward
+  lean, hip height, a leg pose and an arm pose. The body is painted from those
+  joints (gloves, long sleeves, hair and face on the side he looks), cached
+  per rounded pose, and lies over its own shadow, cast limb by limb. While he
+  runs around his area he is drawn as the usual walking figure.
+- **Set and shuffle.** He takes up a spot on the line from the ball to the
+  middle of his goal, further out as play comes closer, and sinks into a set
+  crouch when there is danger. Once he has read a shot he shuffles across
+  into its path if there is time.
+- **Reaction and judgement.** He reacts after about 0.04 to 0.11 seconds
+  (better keepers sooner). This is shorter than a real keeper's because shots
+  here fly about half again as fast as real ones. He predicts the ball's path,
+  including bounces, and the point nearest him if it is going in, but misjudges
+  it by up to a few pixels (less for better keepers). Shots that are going wide
+  or over are left alone.
+- **Dives are ballistic.** A dive sets a sideways speed (capped by his
+  spring), a jump that puts his hips at the ball's height as it arrives (a
+  collapse for a low ball near him), how fast he tips over, and the angle of
+  his arms, aimed from his shoulders at the ball. He stays at full stretch
+  until the ball has passed, lands on his side, lies a moment and gets up.
+  High balls near him are jumped for, and crosses dropping into his area are
+  claimed.
+- **Contact.** The ball's path each frame is tested against his gloves, arms,
+  body and legs. In his own area he can catch with his hands; the chance falls
+  for fast shots, for a full stretch and for a ball off the arm. Otherwise the
+  ball is parried wide towards the side he dived to, tipped over the bar if it
+  is high, or blocked back off his body. Slow balls are gathered.
+- **With the ball.** He holds it in his gloves, walks out, then throws it to a
+  free teammate (or to you if you call for it) or drops it onto his foot and
+  punts it upfield. Goal kicks and back-passes are kicked, with a kick
+  animation. Nobody chases or tackles a keeper who is holding the ball.
+- **One-on-ones.** He rushes out and goes down at the attacker's feet. If
+  that fails he is on the ground for a moment.
+- **Shooting drill.** The front-on keeper now pushes off, flies along an arc
+  with his lean coming on through the dive, lands, lies and gets up. The ball
+  ends in his gloves, is parried round the post or over the bar, comes back
+  off his body, or ripples into the net and drops. Whether a shot is saved is
+  decided exactly as before, so the drill's balance and medals are unchanged.
+- **Balance**, from a headless simulation of 180 matches per row, normal
+  difficulty, stats of at least 62. "Passive" plays the ball away under
+  pressure; "active" sprints at goal and swerves round defenders. Conversion
+  is goals per shot, for your team and for theirs.
+
+  | Your play | Before: score, conversion (us / them), wins | After |
+  | --- | --- | --- |
+  | Passive midfielder | 2.4 – 0.9, 15% / 12%, 72% | 2.6 – 1.0, 18% / 14%, 74% |
+  | Passive striker | 1.1 – 0.8, 14% / 14%, 41% | 1.4 – 1.0, 18% / 18%, 51% |
+  | Active striker | 3.5 – 0.9, 14% / 18%, 87% | 2.8 – 1.0, 11% / 20%, 79% |
+
+  Across all rows about 16.6% of shots go in, against 14.5% before. Shots that
+  beat a keeper are now mostly well-placed ones and rebounds; an active
+  striker who shoots from tight angles is saved more often than before.
+- **Cost:** a new pose takes about 0.4 ms to paint and is then cached; a frame
+  during a dive takes about 1.2 to 1.8 ms in headless Chromium.
 
 ## Maintaining this record
 

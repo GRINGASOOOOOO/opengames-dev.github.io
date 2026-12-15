@@ -702,7 +702,46 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker bigger matches (2026-12-15, latest)
+## Football Striker goalkeepers (2026-12-15, latest)
+
+**Changes:** `football-striker/matchplay.js`, `art.js` and `drills.js`.
+- Match keepers: a jointed body with set, shuffle, ballistic dives, jumps,
+  claims, smothers, landing and getting up. Saves happen where the ball meets
+  the body, with catches, parries and tips over the bar.
+- The ball's predicted path now includes bounces (used by keepers and
+  receivers).
+- Keepers hold, throw and punt the ball, and kick goal kicks.
+- The shooting drill's keeper dives along an arc, lands and gets up, and the
+  ball is caught, parried, tipped over or drops into the net.
+
+Docs: D28. Asset token `2026-12-15.2`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 35 passed. This includes the shooting
+  drill's corner, save, skied and chip cases.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- Headless match simulations, not committed: 180 whole matches per row, as a
+  passive midfielder, a passive striker and an active striker, before and
+  after. The results are in D28.
+- A headless shot lab, not committed: 30 set shots from three angles at the
+  keeper, and a per-shot log of where goals passed the keeper's body. These
+  were used to tune reaction, reach and the dive.
+- The own-goal check from D27, rerun: none in 189 claims.
+- Scripted contact sheets, not committed: match dives (low and high, towards
+  and away from the camera), a catch and hold, a punt, and four drill shots.
+  Checked by eye. No page errors.
+- Headless timing, not committed: 1.2 to 1.8 ms a frame during dives, and
+  about 0.4 ms to paint a new pose. Two frames of about 30 ms were the pixel
+  font drawing "Saved!" for the first time, which predates this change.
+
+**Not verified:** how saves feel by hand on a phone, Safari, Firefox and
+physical devices. Balance was checked against scripted players only.
+
+## Football Striker bigger matches (2026-12-15)
 
 **Changes:** `football-striker/matchplay.js` only.
 - A 1320 × 840 pitch, marked to scale, with a bigger stadium and radar.

@@ -233,7 +233,8 @@ const StrikerDrills = (() => {
         const sc = this.scene = scenes[this.shot];
         this.state = 'aim'; this.charge = 0; this.flight = null; this.spaceCharge = false; this.pressT = sc.press;
         this.aim = { x: goal.x + goal.w / 2 - sc.ox * goal.w * .25, y: goal.y + goal.h / 2 };
-        this.keeperX = goal.x + goal.w / 2 + sc.ox * goal.w * .18; this.keeperY = goal.y + goal.h - 4; this.keeperDive = 0;
+        this.keeperX = goal.x + goal.w / 2 + sc.ox * goal.w * .18; this.keeperY = goal.y + goal.h - 4;
+        this.dive = null; this.kd = null; this.post = null;
         this.wall = sc.wall ? { x: goal.x + goal.w / 2 + sc.ox * 46, top: goal.y + goal.h * .44, w: 104 } : null;
       },
       reticle() {
@@ -293,19 +294,73 @@ const StrikerDrills = (() => {
             const aimX = clamp(f.tx, goal.x + 8, goal.x + goal.w - 8), aimY = lifted ? Math.max(homeY - 8, f.ty + 18) : clamp(f.ty + 18, goal.y + 40, homeY);
             const dx = aimX - this.keeperX, dy = aimY - this.keeperY, len = Math.hypot(dx, dy) || 1, step = Math.min(len, speed * dt);
             this.keeperX += dx / len * step; this.keeperY += dy / len * step;
-            this.keeperDive = clamp((this.keeperX - (goal.x + goal.w / 2)) / (goal.w / 2), -1, 1);
+            if (!this.dive) this.dive = this.plan(f, speed, aimX, aimY);
           }
+          this.pose(dt);
           if (f.t >= f.time) this.resolve();
-        } else if (this.state === 'after') { this.after -= dt; if (this.after <= 0) { if (this.shot >= shots) this.finish(); else this.reset(); } }
+        } else if (this.state === 'after') {
+          this.after -= dt; this.pose(dt); this.ballAfter(dt);
+          if (this.after <= 0) { if (this.shot >= shots) this.finish(); else this.reset(); }
+        }
+      },
+      // The keeper's body (feet point, lean) through the dive, then the landing, lying and getting up.
+      pose(dt) {
+        const P = this.dive;
+        if (!P) return;
+        const f = this.flight, ease = k => Math.sin(Math.min(1, k) * Math.PI / 2);
+        if (this.state === 'flight') {
+          // Push off: fast across at first, a small extra lift mid-flight, the lean coming on through the dive.
+          const k = clamp((f.t - P.t0) / P.T, 0, 1), e = ease(k), bump = Math.abs(P.ang) > .3 ? 4 * P.u * 4 * k * (1 - k) : 0;
+          this.kd = { x: P.x0 + (P.fx - P.x0) * e, y: P.g0 + (P.fy - P.g0) * e - bump, ang: P.ang * Math.min(1, k * 1.35) };
+          return;
+        }
+        const kd = this.kd || (this.kd = { x: P.fx, y: P.fy, ang: P.ang }), t = 1 - this.after;
+        if (P.close && Math.abs(P.ang) < .3) { kd.y += (P.g0 - kd.y) * Math.min(1, dt * 12); kd.ang *= Math.exp(-dt * 10); return; }
+        // Down onto his side under gravity, roll flat, lie there, then get back up.
+        const s = Math.sign(P.ang) || 1;
+        kd.vy = (kd.vy || 0) + 1500 * dt; kd.y = Math.min(P.g0, kd.y + kd.vy * dt);
+        if (t < .62) { const want = s * 1.42; kd.ang += (want - kd.ang) * Math.min(1, dt * 14); kd.x -= s * dt * 40 * (kd.y < P.g0 ? 1 : 0); }
+        else kd.ang += (0 - kd.ang) * Math.min(1, dt * 9);
+      },
+      // What the ball does once it reaches the goal: into the net, held, parried wide, tipped over, or away.
+      ballAfter(dt) {
+        const b = this.post;
+        if (!b || b.held) return;
+        b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r = Math.max(2.4, b.r + b.dr * dt);
+        if (b.floor != null && b.y > b.floor) { b.y = b.floor; b.vy = -b.vy * .3; b.vx *= .5; }
+        b.a = Math.max(0, b.a - b.fade * dt);
+      },
+      // How far from his body the keeper gets to a shot (a keeper off his line covers more of the goal).
+      reach(f) {
+        const sc = this.scene, chipOver = f.type === 'chip' && sc.out > .3 && f.ty < goal.y + goal.h * .62;
+        const reach = (16 + (long ? 9 : 12) * dd) * (long ? .85 : 1) * (f.weak ? 1.6 : 1) * SHOTS[f.type].keeper * (1 + sc.out * 3) * (chipOver ? .4 : 1);
+        return { reach, chipOver };
+      },
+      // The dive he makes once he has read the shot: where his body springs to so that his gloves end on the
+      // ball (a save) or as near as he gets (a goal). The save itself is decided in resolve(); this only animates it.
+      plan(f, speed, aimX, aimY) {
+        const sc = this.scene, left = Math.max(0, f.time - f.t), dx = aimX - this.keeperX, dy = aimY - this.keeperY;
+        const len = Math.hypot(dx, dy) || 1, step = Math.min(len, speed * left), kx = this.keeperX + dx / len * step, ky = this.keeperY + dy / len * step;
+        const { reach } = this.reach(f);
+        let near = [kx, ky - 18], bd = Math.hypot(f.tx - kx, f.ty - ky + 18);
+        if (Math.hypot(f.tx - kx, f.ty - ky) < bd) { near = [kx, ky]; bd = Math.hypot(f.tx - kx, f.ty - ky); }
+        const k = bd < reach ? 1 : reach / bd, hx = near[0] + (f.tx - near[0]) * k, hy = near[1] + (f.ty - near[1]) * k;
+        const u = (long ? 2 : 2.4) * (1 + sc.out * .45) * 30 / 22, L = 22 * u, x0 = this.keeperX, g0 = this.keeperY + 2 + sc.out * 42;
+        const d = hx - x0, h = g0 - hy, close = Math.abs(d) < 7 * u;
+        // Lean towards the ball; never so upright that his feet would leave the ground by more than a spring allows.
+        let ang = close ? 0 : clamp(Math.atan2(d, Math.max(4, h - 6 * u)), -1.45, 1.45);
+        const spring = 9 * u;
+        if (!close && h - L * Math.cos(ang) > spring) ang = Math.sign(d) * Math.max(Math.abs(ang), Math.acos(clamp((h - spring) / L, -1, 1)));
+        let fx = close ? x0 + d * .8 : hx - L * Math.sin(ang), fy = close ? hy + (h > L ? L : 13 * u) : hy + L * Math.cos(ang);
+        fy = clamp(fy, g0 - spring, g0);
+        return { x0, g0, fx, fy, ang, u, L, close, catchY: hy, t0: f.t, T: Math.max(.08, left) };
       },
       resolve() {
         const f = this.flight, sc = this.scene, T = SHOTS[f.type];
         const inside = f.tx > goal.x + 4 && f.tx < goal.x + goal.w - 4 && f.ty > goal.y + 4 && f.ty < goal.y + goal.h;
         const wood = !inside && f.tx > goal.x - 4 && f.tx < goal.x + goal.w + 4 && f.ty > goal.y - 4 && f.ty < goal.y + goal.h;
         const w = this.wall;
-        let reach = (16 + (long ? 9 : 12) * dd) * (long ? .85 : 1) * (f.weak ? 1.6 : 1) * T.keeper * (1 + sc.out * 3);
-        const chipOver = f.type === 'chip' && sc.out > .3 && f.ty < goal.y + goal.h * .62;
-        if (chipOver) reach *= .4;
+        const { reach, chipOver } = this.reach(f);
         let text, color = C.chalk, scored = false;
         if (w && Math.abs(f.tx - w.x) < w.w / 2 && f.ty > w.top - 2) text = 'Into the wall';
         else if (wood) text = 'Off the woodwork!';
@@ -319,6 +374,23 @@ const StrikerDrills = (() => {
         if (scored && chipOver) { pts++; text = 'What a chip!'; }
         if (variant === 'power' && (scored || text === 'Saved!') && f.kmh >= speedMark) { pts++; text += ` ${f.kmh} km/h`; }
         this.points += pts; this.shot++; this.log.push(scored);
+        // The ball's last moments: it ripples the net and drops, sticks in his gloves, is parried round the post or
+        // tipped over, or flies on past the frame.
+        const post = this.post = { x: f.tx, y: f.ty, vx: 0, vy: 0, g: 0, r: 4, dr: 0, a: 1, fade: 0, floor: null, held: false };
+        const dv = this.dive, dir = dv ? Math.sign(dv.ang) || (f.tx < this.keeperX ? -1 : 1) : 1;
+        if (scored) Object.assign(post, { vx: rand(-10, 10), vy: 10, g: 300, dr: -1.5, floor: goal.y + goal.h - 3 });
+        else if (text === 'Saved!' || text.startsWith('Saved!')) {
+          const hard = f.type === 'power' && !f.weak, high = f.ty < goal.y + 26;
+          if (dv && dv.close) {
+            // Straight at him: usually gathered into his body; a hard one comes back off him towards you.
+            if (Math.random() < (hard ? .45 : .88)) post.held = true;
+            else Object.assign(post, { vx: rand(-50, 50), vy: rand(60, 110), g: 120, dr: 7, fade: .9 });
+          } else if (!hard && Math.random() < .6) post.held = true;
+          else if (high) Object.assign(post, { vx: dir * rand(10, 40), vy: -220, g: 330, dr: -2.5, fade: 1.4 });
+          else Object.assign(post, { vx: dir * rand(170, 260), vy: -rand(40, 140), g: 420, dr: 2, fade: .9 });
+        } else if (text === 'Off the woodwork!') Object.assign(post, { vx: (f.tx < goal.x + goal.w / 2 ? 1 : -1) * rand(60, 140), vy: rand(40, 90), g: 300, dr: 5, fade: .8 });
+        else if (text === 'Into the wall') Object.assign(post, { vx: rand(-60, 60), vy: 60, g: 500, dr: 3, fade: .9 });
+        else Object.assign(post, { vx: (f.tx - 330) * .6, vy: f.ty < goal.y ? -140 : -20, g: 120, dr: -2, fade: 1.6 });
         OGAudio.play(scored ? 'success' : 'failure');
         say(this, text, color, 1);
         this.state = 'after'; this.after = 1; this.lastSpeed = f.kmh;
@@ -342,12 +414,26 @@ const StrikerDrills = (() => {
         ctx.fillStyle = '#ffffff'; ctx.fillRect(goal.x - 5, goal.y - 5, goal.w + 10, 5); ctx.fillRect(goal.x - 5, goal.y - 5, 5, goal.h + 5); ctx.fillRect(goal.x + goal.w, goal.y - 5, 5, goal.h + 5);
         for (const [cx, cy] of corners) { ctx.strokeStyle = C.orange; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, targetR, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#bd411c25'; ctx.fill(); }
         const ks = (long ? 2 : 2.4) * (1 + sc.out * .45);
-        A.keeper(ctx, this.keeperX, this.keeperY + 2 + sc.out * 42, ks, this.keeperDive);
+        const kd = this.kd, g0 = this.dive ? this.dive.g0 : this.keeperY + 2 + sc.out * 42;
+        if (kd) {
+          // Off the ground his shadow stays on the grass under him, stretched along his body.
+          const sa = Math.sin(kd.ang), lift = g0 - kd.y, U = ks * 30 / 22;
+          ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(.08, .16 - lift * .002)})`; ctx.beginPath();
+          ctx.ellipse(kd.x + sa * 10 * U, g0 + 1, (5 + Math.abs(sa) * 9) * U, 1.4 * ks, 0, 0, Math.PI * 2); ctx.fill();
+          A.keeper(ctx, kd.x, kd.y, ks, kd.ang / 1.15);
+        } else A.keeper(ctx, this.keeperX, g0 + (playing && this.state === 'aim' && Math.sin(this.t * 5) > .3 ? 1 : 0), ks, 0);
         // The wall stands in front of the keeper.
         if (this.wall) { const faces = this.wallLooks || (this.wallLooks = looks(5)); for (let i = 0; i < 4; i++) A.keeper(ctx, this.wall.x - this.wall.w / 2 + 13 + i * 26, goal.y + goal.h + 8, long ? 2.2 : 2.6, 0, opp, faces[i], 'wall'); }
         // Ball
         const start = { x: 330 + sc.ox * 120, y: long ? 282 : 276 };
-        if (this.flight && (this.state === 'flight' || this.state === 'after')) {
+        if (this.state === 'after' && this.post) {
+          const b = this.post;
+          if (b.held && this.kd) {
+            // In his gloves: above his head on a dive, at his chest when he took it standing.
+            const kd = this.kd, U = ks * 30 / 22, up = Math.abs(kd.ang) > .1 ? 21 * U : this.dive && this.dive.g0 - this.dive.catchY < 12 * U ? 11 * U : 13 * U;
+            A.ball(ctx, kd.x + Math.sin(kd.ang) * up, kd.y - Math.cos(kd.ang) * up, 4);
+          } else if (b.a > 0) { ctx.globalAlpha = b.a; A.ball(ctx, b.x, b.y, b.r); ctx.globalAlpha = 1; }
+        } else if (this.flight && (this.state === 'flight' || this.state === 'after')) {
           const f = this.flight, u = clamp(f.t / f.time, 0, 1), arc = f.type === 'chip' ? 70 : 18;
           A.ball(ctx, start.x + (f.tx - start.x) * u, start.y + (f.ty - start.y) * u - Math.sin(u * Math.PI) * arc, 8 - 4 * u);
         } else A.ball(ctx, start.x, start.y, 8);

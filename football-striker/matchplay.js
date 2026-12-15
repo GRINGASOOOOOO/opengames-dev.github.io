@@ -79,6 +79,7 @@ const StrikerMatch = (() => {
       const [along, across] = FORMATION[p.slot];
       const x = 16 + along * PL * .5;
       p.x = p.team ? PL - x : x; p.y = across * PWD; p.vx = p.vy = 0; p.stun = 0; p.dir = p.team ? 'left' : 'right';
+      if (p.gk) gkReset(p);
     }
     const b = m.ball;
     Object.assign(b, { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, intended: null, type: '', passTeam: null, passHuman: false });
@@ -105,7 +106,10 @@ const StrikerMatch = (() => {
     for (const l of m.log) l.t -= dt;
     if (m.phase === 'goal' || m.phase === 'restart') {
       m.wait -= dt;
-      for (const p of m.players) if (!p.human || m.phase === 'goal') { const tg = p === m.ball.owner ? p : target(m, p); steer(p, tg, .6); move(m, p, dt); }
+      for (const p of m.players) {
+        if (p.gk) { keeper(m, p, dt, true); continue; }
+        if (!p.human || m.phase === 'goal') { const tg = p === m.ball.owner ? p : target(m, p); steer(p, tg, .6); move(m, p, dt); }
+      }
       if (m.wait <= 0) { if (m.phase === 'goal') kickoff(m, m.nextKick); m.phase = 'live'; }
       camera(m, dt);
       return null;
@@ -155,10 +159,13 @@ const StrikerMatch = (() => {
     const y = clamp(across * PWD + (b.y - PWD / 2) * .24, 18, PWD - 18);
     return { x: p.team ? PL - x : x, y };
   }
+  // Where the keeper stands: on the line from the middle of his goal to the ball, further off his line as play
+  // comes near, so he narrows the angle and takes the near post when the ball is wide.
   function keeperSpot(m, p) {
-    const gx = p.team ? PL - 12 : 12, b = m.ball;
-    const out = clamp(1 - Math.abs(b.x - gx) / 600, 0, 1) * 34;
-    return { x: gx + (p.team ? -out : out), y: clamp(PWD / 2 + (b.y - PWD / 2) * .3, PWD / 2 - GOAL + 4, PWD / 2 + GOAL - 4) };
+    const gx = p.team ? PL : 0, c = PWD / 2, f = p.team ? -1 : 1, b = m.ball, o = b.owner || b;
+    const dx = Math.max(1, (o.x - gx) * f), dy = o.y - c, d = Math.hypot(dx, dy);
+    const out = d < 460 ? 12 + 22 * (1 - d / 460) : 12 + 14 * Math.min(1, (d - 460) / 500);
+    return { x: gx + f * (8 + out * Math.max(.3, dx / d)), y: clamp(c + dy / d * out * 1.25, c - GOAL + 5, c + GOAL - 5) };
   }
   // The player you control.
   function human(m, dt, inp) {
@@ -222,6 +229,7 @@ const StrikerMatch = (() => {
     if (m.tackleCd > 0 || p.stun > 0) return;
     m.tackleCd = .45;
     const opp = b.owner && b.owner.team === 1 ? b.owner : null;
+    if (opp && opp.holding) return;
     if (opp && dist(p, opp) < 26) {
       const chance = clamp(.3 + m.my.tackle * .45 + (m.fx.tackleWindow || 0) - (opp.r - 62) * .01, .15, .9);
       if (rnd() < chance) { give(m, p); opp.stun = .7; m.out.stops++; popup(m, 'Won it!', '#9fd0a8'); OGAudio.play('hit'); if (rnd() < .5) say(m, `${Math.floor(minute(m))}' Great tackle by ${p.name}.`); }
@@ -339,20 +347,28 @@ const StrikerMatch = (() => {
     const off = (rnd() * 2 - 1) * (1 - clamp(acc, 0, 1)) * d * .16;
     const ex = tx + -dy / d * off, ey = ty + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
     b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0;
-    b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type;
+    b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type; b.kickT = m.t;
     b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human;
     if (type === 'pass') { m.passes[p.team]++; if (p.human) m.out.passes++; }
     OGAudio.play('move');
   }
   // Where the ball will be after tau seconds: in the air, then a soft landing, then rolling.
   function ballAt(m, tau) {
-    const b = m.ball;
-    const land = b.z > 0 || b.vz > 0 ? (b.vz + Math.sqrt(b.vz * b.vz + 2 * GRAV * b.z)) / GRAV : 0;
-    if (tau <= land) { const f = (1 - Math.exp(-AIR * tau)) / AIR; return { x: b.x + b.vx * f, y: b.y + b.vy * f, z: b.z + b.vz * tau - GRAV * tau * tau / 2 }; }
-    const f0 = (1 - Math.exp(-AIR * land)) / AIR, k = land ? Math.exp(-AIR * land) * (b.type === 'pass' && b.vz * b.vz + 2 * GRAV * b.z > 3600 ? .35 : 1) : 1;
-    const f1 = (1 - Math.exp(-GROUND * (tau - land))) / GROUND;
-    return { x: b.x + b.vx * (f0 + k * f1), y: b.y + b.vy * (f0 + k * f1), z: 0 };
+    // Flight under gravity and air drag, then bounces (a lofted pass dies on landing), then a roll.
+    const b = m.ball, pass = b.type === 'pass';
+    let x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz, t = tau;
+    for (let n = 0; n < 4 && (z > 0 || vz > 0); n++) {
+      const land = (vz + Math.sqrt(vz * vz + 2 * GRAV * z)) / GRAV;
+      if (t <= land) { const f = (1 - Math.exp(-AIR * t)) / AIR; return { x: x + vx * f, y: y + vy * f, z: z + vz * t - GRAV * t * t / 2 }; }
+      const f = (1 - Math.exp(-AIR * land)) / AIR, e = Math.exp(-AIR * land), hit = vz - GRAV * land;
+      x += vx * f; y += vy * f; vx *= e; vy *= e; t -= land; z = 0;
+      if (pass && hit < -60) { vx *= .35; vy *= .35; }
+      vz = hit < -60 ? -hit * .45 : 0;
+    }
+    const f1 = (1 - Math.exp(-GROUND * t)) / GROUND;
+    return { x: x + vx * f1, y: y + vy * f1, z: 0 };
   }
+
   // Where along the ball's path a player can first get to it.
   function meetPoint(m, p) {
     let q = { x: m.ball.x, y: m.ball.y };
@@ -407,8 +423,10 @@ const StrikerMatch = (() => {
   function ai(m, dt) {
     const b = m.ball, owner = b.owner;
     const chase = [null, null];
+    const held = owner && owner.holding;
     for (const team of [0, 1]) {
       if (owner && owner.team === team) continue;
+      if (held) continue;
       let best = null, bd = 1e9;
       for (const p of m.players) { if (p.team !== team || p.gk || p.human || p.stun > 0) continue; const d = dist(p, b); if (d < bd) { bd = d; best = p; } }
       // Your teammates leave the ball to you when you are clearly closer.
@@ -426,10 +444,10 @@ const StrikerMatch = (() => {
     }
     for (const p of m.players) {
       if (p.human) continue;
+      if (p.gk) { keeper(m, p, dt); continue; }
       p.stun -= dt; p.cd -= dt;
       if (p.stun > 0) { p.vx *= Math.exp(-4 * dt); p.vy *= Math.exp(-4 * dt); move(m, p, dt); continue; }
       if (p === owner) { aiOwner(m, p, dt); move(m, p, dt); continue; }
-      if (p.gk) { keeper(m, p, dt); move(m, p, dt); continue; }
       const opp = owner && owner.team !== p.team ? owner : null;
       // Receivers react to a pass after a beat (quicker for better players); markers read it at once.
       if (!owner && p === marker) steer(p, meetPoint(m, p), 1.05);
@@ -438,7 +456,7 @@ const StrikerMatch = (() => {
         // Close down the man on the ball, or read the pass and step into its path.
         steer(p, opp ? { x: opp.x, y: opp.y } : b.type === 'pass' ? meetPoint(m, p) : { x: b.x + b.vx * .25, y: b.y + b.vy * .25 }, 1.15);
         if (opp && dist(p, opp) < 16 && p.cd <= 0) tryTackle(m, p, opp);
-      } else if (opp && dist(p, opp) < (opp.human ? 100 : 66) && FORMATION[p.slot][0] < .5) {
+      } else if (opp && !opp.holding && dist(p, opp) < (opp.human ? 100 : 66) && FORMATION[p.slot][0] < .5) {
         steer(p, { x: (opp.x + (p.team ? PL - 12 : 12)) / 2 * .2 + opp.x * .8, y: opp.y }, .9);
         if (dist(p, opp) < 16 && p.cd <= 0) tryTackle(m, p, opp);
       } else steer(p, target(m, p), .82);
@@ -463,11 +481,6 @@ const StrikerMatch = (() => {
   }
   function aiOwner(m, p, dt) {
     const b = m.ball, goalX = p.team ? 0 : PL;
-    if (p.gk) {
-      p.vx = p.vy = 0; p.think -= dt;
-      if (p.think <= 0) { const t = bestTarget(m, p, true); if (t) passTo(m, p, t, .85); else kick(m, p, PL * .4, PWD / 2 + (rnd() - .5) * 300, 560, 'pass', null, .7); }
-      return;
-    }
     // Dribble towards goal, sliding away from the nearest opponent.
     let rx = 0, ry = 0;
     for (const o of m.players) { if (o.team === p.team) continue; const d = dist(o, p); if (d < 50) { rx += (p.x - o.x) / d * (50 - d); ry += (p.y - o.y) / d * (50 - d); } }
@@ -501,25 +514,386 @@ const StrikerMatch = (() => {
     }
     return best;
   }
-  function keeper(m, p, dt) {
-    const b = m.ball, gx = p.team ? PL - 12 : 12;
-    const coming = !b.owner && (p.team ? b.vx > 120 && b.x > PL - 520 : b.vx < -120 && b.x < 520);
-    if (coming) {
-      const yAt = b.y + b.vy * (gx - b.x) / b.vx;
-      p.speed = 150 + (p.r - 60) * 2;
-      steer(p, { x: gx, y: clamp(yAt, PWD / 2 - GOAL - 10, PWD / 2 + GOAL + 10) }, 1.1);
-    } else if (b.owner && b.owner.team !== p.team && Math.abs(b.owner.x - gx) < 140 && Math.abs(b.owner.y - PWD / 2) < 150) {
-      // Rush out to close down an attacker in the box.
-      p.speed = 150 + (p.r - 60) * 2;
-      steer(p, b.owner, 1);
-      if (dist(p, b.owner) < 15 && p.cd <= 0) { p.cd = .5; if (rnd() < (b.owner.human ? (m.inv > 0 ? 0 : .42 - m.my.drib * .15) : .4)) { const o = b.owner; give(m, p); o.stun = .4; if (o.human) { m.out.misses++; popup(m, 'Keeper takes it', '#f3dcd6'); } } }
-    } else if (!b.owner && Math.abs(b.x - gx) < 90 && Math.abs(b.y - PWD / 2) < 110 && Math.hypot(b.vx, b.vy) < 160) steer(p, b, 1);
-    else steer(p, keeperSpot(m, p), .8);
+  // ---------- Goalkeepers ----------
+  // A keeper's body is a set of joints (forward, across, height from the ground under his hips), posed from a few
+  // numbers: how far he crouches, how far he tilts over to side s as he dives, how far he pitches forward, and the
+  // height of his hips. The same joints draw him and decide whether the ball meets his gloves, arms, body or legs.
+  const GK_G = 760, GK_TILT = 7.5, GK_STAND = 10.8, GK_LIE = 3.2;
+  const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const KEEP = { gs: 'guard', gt: 0, hz: GK_STAND, vz: 0, tilt: 0, tiltT: 0, pitch: 0, pitchT: 0, s: 1, crouch: 0, arms: 'down', legs: 'stand', k: 0, holding: false, plan: null, act: 0, sent: false };
+  function gkReset(p) { Object.assign(p, KEEP); }
+  function gkState(p, gs, o) { p.gs = gs; p.gt = 0; p.k = 0; p.sent = false; Object.assign(p, o); }
+  function gkBody(p) {
+    const c = p.crouch, s = p.s, legs = p.legs, arms = p.arms, k = p.k, fr = Math.floor(p.anim) % 4;
+    const lean = legs === 'split' || legs === 'tuck' ? .6 : 2.2 * c, drop = 2.5 * c;
+    const J = { hipA: [0, -1.2, 0], hipB: [0, 1.2, 0] };
+    const set = (l, spread) => {
+      const hh = 10.3 - drop, kf = Math.sqrt(Math.max(.2, 27 - (hh / 2) ** 2));
+      return [[.3 + kf * .9, l * spread * .9, -hh / 2], [0, l * spread, -hh]];
+    };
+    if (legs === 'split') {
+      // Diving: the leg on the side he dives to is straight, the other trails.
+      const straight = l => [[.8, l * 1.3, -5], [.4, l * 1.4, -10.2]], trail = l => [[2, l * 1.5, -4.3], [-1.6, l * 1.9, -8.1]];
+      [J.kneeA, J.ankA] = s > 0 ? trail(-1) : straight(-1); [J.kneeB, J.ankB] = s > 0 ? straight(1) : trail(1);
+    } else if (legs === 'tuck') {
+      J.kneeA = [2.8, -1.5, -4]; J.ankA = [-.4, -1.7, -7.4]; J.kneeB = [3.2, 1.5, -3.6]; J.ankB = [0, 1.7, -7];
+    } else if (legs === 'kick') {
+      J.kneeA = [.4, -1.4, -5.1]; J.ankA = [0, -1.6, -10.3];
+      const a = (-45 + 125 * k) * Math.PI / 180, bend = (75 - 70 * k) * Math.PI / 180, kn = [5.2 * Math.sin(a), 1.4, -5.2 * Math.cos(a)];
+      J.kneeB = kn; J.ankB = [kn[0] + 5.1 * Math.sin(a - bend), 1.6, kn[2] - 5.1 * Math.cos(a - bend)];
+    } else if (legs === 'run') {
+      const st = fr === 1 ? 1 : fr === 3 ? -1 : 0;
+      J.kneeA = [.6 + st * 1.6, -1.4, -5]; J.ankA = [st * 2.4, -1.5, -10.3 + (st < 0 ? .8 : 0)];
+      J.kneeB = [.6 - st * 1.6, 1.4, -5]; J.ankB = [-st * 2.4, 1.5, -10.3 + (st > 0 ? .8 : 0)];
+    } else if (legs === 'jump') {
+      J.kneeA = [1.6, -1.5, -4.8]; J.ankA = [-.4, -1.4, -9.4]; J.kneeB = [1.1, 1.5, -5]; J.ankB = [-.8, 1.5, -9.8];
+    } else {
+      // Standing or set; shuffling steps open and close the feet.
+      const spread = 1.6 + 1.8 * c + (fr === 1 ? .9 : fr === 3 ? -.5 : 0);
+      [J.kneeA, J.ankA] = set(-1, spread); [J.kneeB, J.ankB] = set(1, spread);
+    }
+    J.neck = [lean, 0, 7.3 - .4 * c]; J.head = [lean * 1.25, 0, 10.4 - .5 * c];
+    J.shA = [lean * .85, -2.5, 6.2 - .3 * c]; J.shB = [lean * .85, 2.5, 6.2 - .3 * c];
+    // Arms: an elbow and a hand offset from each shoulder (across mirrored for the far arm).
+    const AR = {
+      down: [[.3, .6, -3.3], [.4, .1, -3.3]], ready: [[2, 1.2, -2.4], [2.1, .6, -1.9]], up: [[.4, .2, 4.6], [.4, -.3, 4.2]],
+      reach: [[1.3, .1, 4.4], [1.4, -.4, 4]], chest: [[1.9, .6, -2.6], [1.4, -1.6, 1.4]], wide: [[.3, 2.2, -1.8], [.3, 2.8, -.6]]
+    };
+    const arm = (side, [d1, d2]) => {
+      const l = side === 'A' ? -1 : 1, sh = J['sh' + side], el = [sh[0] + d1[0], sh[1] + l * d1[1], sh[2] + d1[2]];
+      J['el' + side] = el; J['ha' + side] = [el[0] + d2[0], el[1] + l * d2[1], el[2] + d2[2]];
+    };
+    if (arms === 'aim') {
+      // Both arms stretched at angle phi from the line of his body towards side s (0 = above his head), hands together.
+      const ph = p.phi || 0, dir = [.25, s * Math.sin(ph), Math.cos(ph)], sm = [lean * .85, 0, 6.2 - .3 * c];
+      const hand = [sm[0] + 9 * dir[0], sm[1] + 9 * dir[1], sm[2] + 9 * dir[2]];
+      for (const [side, l] of [['A', -1], ['B', 1]]) {
+        const sh = J['sh' + side];
+        J['el' + side] = [(sh[0] + hand[0]) / 2 + .6, (sh[1] + hand[1]) / 2 + l * .5 * Math.cos(ph), (sh[2] + hand[2]) / 2];
+        J['ha' + side] = [hand[0] + l * .9, hand[1] + l * .7 * Math.cos(ph), hand[2] - l * .7 * s * Math.sin(ph)];
+      }
+    } else if (arms === 'throw') { arm('A', [[2, .6, -1.5], [2.2, .4, -.8]]); arm('B', [lerp3([-1.8, .4, 2.6], [1.8, .3, 3], k), lerp3([-1.6, .2, 3.2], [2.6, .1, 1.2], k)]); }
+    else if (arms === 'run') { const st = fr === 1 ? 1 : fr === 3 ? -1 : 0; arm('A', [[-st * 1.3, .5, -3], [.6, 0, -3]]); arm('B', [[st * 1.3, .5, -3], [.6, 0, -3]]); }
+    else { arm('A', AR[arms] || AR.down); arm('B', AR[arms] || AR.down); }
+    // Pitch forward, tilt over to side s, then lift to the height of the hips.
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch), ct = Math.cos(p.tilt), st = Math.sin(p.tilt);
+    for (const n in J) {
+      const [a0, l0, h0] = J[n], a1 = a0 * cp + h0 * sp, h1 = -a0 * sp + h0 * cp;
+      J[n] = [a1, l0 * ct + s * h1 * st, -s * l0 * st + h1 * ct + p.hz];
+    }
+    return J;
+  }
+  const gkHands = J => lerp3(J.haA, J.haB, .5);
+  // A keeper's shadow: every limb cast onto the grass (along the sun, or straight down under floodlights),
+  // drawn solid off screen and laid down at one strength so overlapping limbs do not darken it.
+  let gkShadowCv = null;
+  function gkShadow(g, sx, sy, q, f, night) {
+    if (typeof document === 'undefined') return;
+    if (!gkShadowCv) { gkShadowCv = document.createElement('canvas'); gkShadowCv.width = 84; gkShadowCv.height = 64; }
+    const c = gkShadowCv.getContext('2d'), J = q.J, ox = 28, oy = 32, kx = night ? 0 : .32, ky = night ? 0 : .06;
+    c.clearRect(0, 0, 84, 64); c.strokeStyle = '#000'; c.lineCap = 'round'; c.lineJoin = 'round';
+    const G = j => [ox + f * j[0] + (j[2] + q.lift) * kx, oy + j[1] + (j[2] + q.lift) * ky];
+    const line = (w, ...js) => { c.lineWidth = w; c.beginPath(); js.forEach((j, i) => { const [x, y] = G(j); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.stroke(); };
+    line(3.2, J.ankA, J.kneeA, J.hipA); line(3.2, J.ankB, J.kneeB, J.hipB);
+    line(5, lerp3(J.hipA, J.hipB, .5), J.neck); line(4.8, J.neck, J.head);
+    line(2.6, J.shA, J.elA, J.haA); line(2.6, J.shB, J.elB, J.haB);
+    g.globalAlpha = night ? .17 : .2; g.drawImage(gkShadowCv, Math.round(sx) - ox, Math.round(sy) - oy + 1); g.globalAlpha = 1;
+  }
+  // The pose to draw, rounded so the painted frames can be reused; lift raises a pose clear of the ground
+  // (a jump, the top of a dive) so it fits the painted frame.
+  function gkPose(p) {
+    const q = {
+      legs: p.legs, arms: p.arms, s: p.tilt > .05 ? p.s : 1, crouch: Math.round(p.crouch * 4) / 4,
+      k: p.arms === 'throw' || p.legs === 'kick' ? Math.round(p.k * 8) / 8 : 0, phi: p.arms === 'aim' ? Math.round((p.phi || 0) * 6) / 6 : 0,
+      anim: p.legs === 'run' || p.legs === 'stand' ? Math.floor(p.anim) % 4 : 0,
+      pitch: Math.round(p.pitch * 10) / 10, tilt: Math.round(p.tilt * 10) / 10, hz: Math.round(p.hz)
+    };
+    let J = gkBody(q), low = 99;
+    for (const n in J) low = Math.min(low, J[n][2]);
+    const lift = Math.max(0, Math.floor(low - .5));
+    if (lift) { q.hz -= lift; J = gkBody(q); }
+    return { J, lift, key: [q.legs, q.arms, q.s, q.crouch, q.k, q.phi, q.anim, q.pitch, q.tilt, q.hz].join() };
+  }
+  // The parts the ball can hit, as capsules whose radius includes the ball's.
+  function gkParts(J) {
+    const hip = lerp3(J.hipA, J.hipB, .5);
+    return [
+      { part: 'hand', a: J.haA, b: J.haA, r: 4.2 }, { part: 'hand', a: J.haB, b: J.haB, r: 4.2 },
+      { part: 'body', a: hip, b: J.head, r: 5.2 },
+      { part: 'arm', a: J.shA, b: J.haA, r: 3.3 }, { part: 'arm', a: J.shB, b: J.haB, r: 3.3 },
+      { part: 'leg', a: J.hipA, b: J.ankA, r: 3.6 }, { part: 'leg', a: J.hipB, b: J.ankB, r: 3.6 }
+    ];
+  }
+  // Closest distance between segments p1–q1 and p2–q2 (3D).
+  function segDist(p1, q1, p2, q2) {
+    const d1 = [q1[0] - p1[0], q1[1] - p1[1], q1[2] - p1[2]], d2 = [q2[0] - p2[0], q2[1] - p2[1], q2[2] - p2[2]], r = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
+    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
+    let s = 0, t = 0;
+    if (a < 1e-9 && e < 1e-9) return Math.sqrt(dot(r, r));
+    if (a < 1e-9) t = clamp(f / e, 0, 1);
+    else {
+      const c = dot(d1, r);
+      if (e < 1e-9) s = clamp(-c / a, 0, 1);
+      else {
+        const b = dot(d1, d2), den = a * e - b * b;
+        s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0;
+        t = (b * s + f) / e;
+        if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+      }
+    }
+    const cx = p1[0] + d1[0] * s - p2[0] - d2[0] * t, cy = p1[1] + d1[1] * s - p2[1] - d2[1] * t, cz = p1[2] + d1[2] * s - p2[2] - d2[2] * t;
+    return Math.hypot(cx, cy, cz);
+  }
+  const inBox = (team, x, y) => (team ? x > PL - 206 : x < 206) && Math.abs(y - PWD / 2) < 252;
+  // Reaction time. Shots here fly about half again as fast as real ones, so this is scaled down to match.
+  const gkReact = (m, k) => clamp(.07 - (k.r - 62) * .002, .035, .11) * (k.team ? 1.1 + (m.fx.keeperSlow || 0) : .85);
+  const gkSpeed = (m, k) => (190 + (k.r - 60) * 3) * (k.team ? .96 - (m.fx.keeperSlow || 0) * .5 : 1.08);
+  // Where a loose ball heading for his goal will cross the plane through the keeper, square to the pitch.
+  function crossing(m, k) {
+    const b = m.ball, f = k.team ? -1 : 1, gx = k.team ? PL : 0, c = PWD / 2;
+    if (b.owner || b.lastTeam === k.team || -b.vx * f < 80 || (b.x - k.x) * f < -4 || (b.x - k.x) * f > 620) return null;
+    // If it is going in, the point of its path nearest him (from a tight angle that can be beside or behind him).
+    let at = null, bd = 1e9;
+    for (let tau = 0; tau <= 1.6; tau += .02) {
+      const q = ballAt(m, tau), d = Math.hypot(q.x - k.x, q.y - k.y);
+      if ((q.x - k.x) * f < 12 && d < bd) { bd = d; at = { x: q.x, y: q.y, z: q.z, T: tau }; }
+      if ((q.x - gx) * f <= 0) return Math.abs(q.y - c) < GOAL + 5 && q.z < BAR + 5 ? at || { x: q.x, y: q.y, z: q.z, T: tau } : null;
+    }
+    return null;
+  }
+
+  // Launch a dive so his gloves meet the ball at (y, z) in T seconds, as far as his spring allows.
+  function gkDive(m, k, y, z, T, x = k.x) {
+    const f = k.team ? -1 : 1, dy = y - k.y, s = dy < 0 ? -1 : 1;
+    T = Math.max(.08, T);
+    // Hips at the right height when the ball arrives: a spring for a high ball, a collapse for a low one near him.
+    const hzT = z < 8 ? 4.5 : clamp(z * .55, 6, 18);
+    const Ta = T * .85, vz = clamp((hzT - k.hz + GK_G * Ta * Ta / 2) / Ta, -60, 240);
+    const tiltT = clamp(Math.acos(clamp((z - hzT) / 15, -1, 1)), .55, 1.5), rate = clamp(tiltT / (T * .85), GK_TILT, 13);
+    const tc = Math.min(tiltT, rate * T), reach = 15 * Math.sin(tc) + 1.5;
+    const v = Math.min(gkSpeed(m, k), Math.max(0, Math.abs(dy) + 3 - reach) / T * 1.1 + 12);
+    // Arms aimed from his shoulders at where the ball will be, in the frame of his tilted body.
+    const dl = Math.abs(dy) - v * T - 6.2 * Math.sin(tc), dh = z + 1.5 - hzT - 6.2 * Math.cos(tc);
+    const phi = clamp(Math.atan2(dl, dh) - tc, -.3, 2.3);
+    gkState(k, 'dive', { s, tiltT, rate, vz, T, hzT, phi, legs: 'split', arms: 'aim', pitchT: .38, crouch: 0 });
+    k.vy = s * v; k.vx = clamp((x - k.x) / T, -110, 110) + f * 12;
+  }
+  // The ball meets the keeper: he holds it, or it comes off him.
+  function gkSave(m, k, part) {
+    const b = m.ball, f = k.team ? -1 : 1, speed = Math.hypot(b.vx, b.vy);
+    const stretched = k.gs === 'dive' && k.tilt > .95 && part === 'hand';
+    const hands = part !== 'leg' && k.gs !== 'down' && k.gs !== 'rise' && inBox(k.team, b.x, b.y);
+    const sure = clamp(.97 - Math.max(0, speed - 230) / 600 - (stretched ? .3 : 0) - (part === 'arm' ? .2 : 0) + (k.r - 66) * .012, 0, .95);
+    const shot = b.type === 'shot', mine = b.last && b.last.human;
+    b.x = clamp(b.x, 1, PL - 1);
+    if ((k.gs === 'guard' || k.gs === 'jump') && speed < 260) {
+      // A slow ball is simply gathered (with his feet outside his box).
+      give(m, k);
+      if (inBox(k.team, b.x, b.y)) { k.holding = true; k.holdT = .8 + rnd() * 1.2; if (k.gs === 'guard') gkState(k, 'hold', { arms: 'chest' }); }
+      if (shot) popup(m, 'Saved!', '#cfe0ea');
+      return;
+    }
+    if (hands && rnd() < sure) {
+      give(m, k); k.holding = true; k.holdT = .7 + rnd() * 1.1;
+      if (k.gs === 'guard') gkState(k, 'hold', { arms: 'chest' });
+      if (shot) popup(m, stretched ? 'What a save!' : 'Saved!', '#cfe0ea');
+    } else {
+      // Parried: off the gloves towards the side he dived to, or off his body back into play; a high one tipped over.
+      const tip = part === 'hand' && b.z > 20 && rnd() < .6, side = k.gs === 'dive' ? k.s : Math.sign(b.y - k.y) || (rnd() < .5 ? -1 : 1);
+      // A hand parry goes wide, towards the side he dived to; off his body it drops in front of him.
+      b.vx = tip ? -f * (40 + rnd() * 50) : f * Math.abs(b.vx) * (part === 'hand' ? .04 + rnd() * .16 : .28 + rnd() * .22);
+      b.vy = b.vy * .3 + side * (part === 'hand' ? 120 + rnd() * 160 : 20 + rnd() * 90);
+      b.vz = tip ? 150 + rnd() * 60 : 30 + rnd() * 70;
+      b.last = k; b.lastTeam = k.team; b.type = 'parry'; b.intended = null; b.noPick = k; b.noPickT = .35; b.kickT = m.t; b.passTeam = null;
+      if (shot) popup(m, tip ? 'Tipped over!' : stretched ? 'What a save!' : part === 'hand' ? 'Saved!' : 'Blocked!', '#cfe0ea');
+      burst(m, b.x, b.y, 5, ['#f4f2e8', '#9fc78a'], 'turf');
+    }
+    if (shot) { if (rnd() < .7) say(m, `${Math.floor(minute(m))}' ${mine ? 'Saved by the keeper!' : k.team ? 'Saved by the keeper!' : 'Your keeper saves it!'}`); OGAudio.play('hit'); }
+  }
+  // The ball's path this frame against the keeper's body.
+  function gkTouch(m, k, from) {
+    const b = m.ball, f = k.team ? -1 : 1;
+    if (b.owner || (b.noPick === k && b.noPickT > 0) || Math.abs(b.x - k.x) > 50 || Math.abs(b.y - k.y) > 50) return false;
+    if (b.lastTeam === k.team && b.type !== 'parry') return false; // his own side's passes are played with his feet
+    const J = gkBody(k), loc = (x, y, z) => [(x - k.x) * f, y - k.y, z + 1.5];
+    const a = loc(from.x, from.y, from.z), c = loc(b.x, b.y, b.z);
+    for (const pt of gkParts(J)) if (segDist(a, c, pt.a, pt.b) < pt.r) { gkSave(m, k, pt.part); return true; }
+    return false;
+  }
+  // Bring a keeper's pose (crouch, tilt, pitch, hips) towards what his state wants.
+  function gkEase(p, dt, crouch, hz) {
+    const e = Math.min(1, dt * 10);
+    p.crouch += (crouch - p.crouch) * e; p.tilt += (p.tiltT - p.tilt) * e; p.pitch += (p.pitchT - p.pitch) * e;
+    p.hz += ((hz ?? GK_STAND - 2.5 * p.crouch) - p.hz) * e;
+  }
+  function keeper(m, p, dt, idle) {
+    if (!p.gs) gkReset(p);
+    const b = m.ball, gx = p.team ? PL : 0, c = PWD / 2, f = p.team ? -1 : 1;
+    p.gt += dt; p.cd -= dt; p.stun -= dt;
+    p.s = p.s || 1;
+    switch (p.gs) {
+      case 'dive': {
+        p.tilt = Math.min(p.tiltT, p.tilt + (p.rate || GK_TILT) * dt); p.pitch += (p.pitchT - p.pitch) * Math.min(1, dt * 8);
+        p.vz -= GK_G * dt; p.hz += p.vz * dt;
+        // At full stretch before the ball arrives he holds his height for it (low dives skim the grass).
+        if (p.vz < 0 && p.gt < p.T + .04 && p.hz < p.hzT) { p.hz = p.hzT; p.vz = -1; }
+        if (p.hz < GK_LIE + .6) { p.hz = GK_LIE + .6; p.vz = Math.max(0, p.vz); }
+        if (p.vz <= 0 && p.gt > (p.T || 0) + .04 && p.hz <= GK_LIE + .7 + 7.6 * Math.cos(p.tilt)) {
+          gkState(p, 'down', { tiltT: 1.45, pitchT: .4, legs: 'tuck', arms: p.holding ? 'chest' : 'aim', phi: Math.min(p.phi || 0, .4), downT: .3 + clamp(70 - p.r, 0, 20) * .01 });
+          p.vy *= .45; p.vx *= .3;
+        }
+        move(m, p, dt);
+        return;
+      }
+      case 'smother': {
+        p.pitch = Math.min(p.pitchT, p.pitch + 9 * dt); p.hz += (GK_LIE + 1 - p.hz) * Math.min(1, dt * 9);
+        if (p.gt > .22) { gkState(p, 'down', { tiltT: 0, pitchT: 1.4, legs: 'tuck', downT: .38 }); p.vx *= .3; p.vy *= .3; }
+        move(m, p, dt);
+        return;
+      }
+      case 'down': {
+        gkEase(p, dt, 0, GK_LIE);
+        p.vx *= Math.exp(-7 * dt); p.vy *= Math.exp(-7 * dt);
+        if (p.arms === 'aim') p.phi += (.1 - p.phi) * Math.min(1, dt * 6);
+        if (p.gt > p.downT) gkState(p, 'rise', { tiltT: 0, pitchT: 0, legs: 'stand', arms: p.holding ? 'chest' : 'down' });
+        move(m, p, dt);
+        return;
+      }
+      case 'rise': {
+        p.vx = p.vy = 0;
+        const e = Math.min(1, dt * 9);
+        p.tilt += -p.tilt * e; p.pitch += -p.pitch * e; p.crouch += (.6 - p.crouch) * e; p.hz += (GK_STAND - 1.5 - p.hz) * e;
+        if (p.gt > .26) { gkState(p, p.holding ? 'hold' : 'guard', { tilt: 0, pitch: 0, tiltT: 0, pitchT: 0, arms: p.holding ? 'chest' : 'ready' }); }
+        return;
+      }
+      case 'jump': {
+        p.vz -= GK_G * dt; p.hz += p.vz * dt; p.vx *= Math.exp(-3 * dt); p.vy *= Math.exp(-3 * dt);
+        if (p.vz < 0 && p.hz <= GK_STAND) { p.hz = GK_STAND; gkState(p, p.holding ? 'hold' : 'guard', { legs: 'stand', arms: p.holding ? 'chest' : 'ready' }); }
+        move(m, p, dt);
+        return;
+      }
+      case 'hold': {
+        // Walk out with the ball, then throw it to a free teammate or punt it upfield.
+        p.arms = 'chest'; p.crouch += -p.crouch * Math.min(1, dt * 8); p.hz = GK_STAND - 2.5 * p.crouch;
+        const spot = { x: gx + f * 60, y: clamp(p.y, c - 70, c + 70) };
+        const moving = dist(p, spot) > 6 && p.gt < p.holdT;
+        p.legs = moving ? 'run' : 'stand';
+        if (moving) steer(p, spot, .42); else p.vx = p.vy = 0;
+        move(m, p, dt);
+        if (idle || p.gt < p.holdT) return;
+        let t = bestTarget(m, p, true);
+        if (p.team === 0 && m.callT > 0 && m.me.stun <= 0 && dist(p, m.me) < 330 && openness(m, m.me) > 24) t = m.me;
+        if (t && dist(p, t) < 330 && openness(m, t) > 26) gkState(p, 'throw', { target: t, arms: 'throw', legs: 'stand' });
+        else gkState(p, 'punt', { arms: 'wide', legs: 'kick' });
+        p.vx = p.vy = 0;
+        return;
+      }
+      case 'throw': {
+        p.k = Math.min(1, p.gt / .34);
+        if (!p.sent && p.k >= .6) {
+          p.sent = true; p.holding = false;
+          const t = p.target, d = dist(p, t);
+          if (d < 190) b.z = 2;
+          passTo(m, p, t, .93);
+          if (d >= 190) { b.vz = 70; b.z = Math.max(b.z, 9); }
+          if (t.human) popup(m, 'Keeper throws it to you', '#cfe0ea');
+        }
+        if (p.gt > .45) gkState(p, 'guard', { arms: 'down', legs: 'stand' });
+        return;
+      }
+      case 'punt': {
+        p.k = Math.min(1, p.gt / .5);
+        if (!p.sent && p.k >= .62) {
+          p.sent = true; p.holding = false; b.z = 3;
+          kick(m, p, gx + f * (PL * .42 + rnd() * 140), c + (rnd() - .5) * 380, 640, 'pass', null, .75);
+          b.vz = 240;
+        }
+        if (p.gt > .6) gkState(p, 'guard', { arms: 'down', legs: 'stand' });
+        return;
+      }
+      case 'kick': {
+        p.k = Math.min(1, p.gt / .32);
+        if (!p.sent && p.k >= .55) {
+          p.sent = true;
+          const t = bestTarget(m, p, true);
+          if (b.owner === p) { if (t) passTo(m, p, t, .85); else kick(m, p, gx + f * PL * .4, c + (rnd() - .5) * 300, 560, 'pass', null, .7); }
+        }
+        if (p.gt > .42) gkState(p, 'guard', { arms: 'down', legs: 'stand' });
+        return;
+      }
+    }
+    // Guarding the goal.
+    p.legs = 'stand'; p.tiltT = 0; p.pitchT = 0;
+    if (b.owner === p) {
+      // The ball at his feet (a goal kick or a back-pass): look up, then play it.
+      p.vx = p.vy = 0; p.think -= dt; gkEase(p, dt, 0); p.arms = 'down';
+      if (!idle && p.think <= 0) gkState(p, 'kick', { legs: 'kick', arms: 'wide' });
+      move(m, p, dt);
+      return;
+    }
+    if (idle) { gkEase(p, dt, 0); p.arms = 'down'; steer(p, keeperSpot(m, p), .6); move(m, p, dt); return; }
+    const o = b.owner, danger = (o && o.team !== p.team && Math.abs(o.x - gx) < 420) || (!o && b.lastTeam !== p.team && Math.abs(b.x - gx) < 420);
+    // A shot: after his reaction time he sets, steps, jumps or dives for it.
+    const X = p.stun > 0 ? null : crossing(m, p);
+    if (X && p.plan !== b.kickT && m.t - b.kickT >= gkReact(m, p)) {
+      p.plan = b.kickT;
+      const err = (rnd() - .5) * 2 * clamp(4 - (p.r - 60) * .12, 1, 5) * (Math.hypot(b.vx, b.vy) > 520 ? 1.2 : 1);
+      const ty = X.y + err, dy = ty - p.y;
+      if (Math.abs(dy) <= 6 && X.z <= 20) { p.act = ty; p.arms = X.z < 5 ? 'ready' : 'chest'; }
+      else if (Math.abs(dy) <= 9 && X.z > 20) { gkState(p, 'jump', { vz: clamp(Math.sqrt(2 * GK_G * Math.max(2, X.z - 21)), 90, 230), arms: 'up', legs: 'jump' }); p.vy = dy / Math.max(.1, X.T); move(m, p, dt); return; }
+      else if (Math.abs(dy) < 6 + 70 * X.T && X.T > .32) { p.act = ty; p.arms = 'ready'; }
+      else { gkDive(m, p, ty, X.z, X.T, X.x); move(m, p, dt); return; }
+    }
+    if (X && p.plan === b.kickT) {
+      // Braced for the shot he has read: shuffle across into its path.
+      gkEase(p, dt, X.z < 5 ? 1 : .7);
+      steer(p, { x: p.x, y: p.act || p.y }, .7);
+      move(m, p, dt);
+      return;
+    }
+    p.arms = danger ? 'ready' : 'down';
+    let spot = keeperSpot(m, p), k = .8, crouch = danger ? .75 : 0;
+    if (o && o.team !== p.team && Math.abs(o.x - gx) < 150 && Math.abs(o.y - c) < 160) {
+      // One on one: rush out and spread himself, then go down at the attacker's feet.
+      spot = o; k = 1; crouch = .4;
+      if (dist(p, o) < 21 && p.cd <= 0) {
+        p.cd = 1;
+        const win = rnd() < (o.human ? (m.inv > 0 ? 0 : .5 - m.my.drib * .15) : .45);
+        const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1;
+        gkState(p, 'smother', { pitchT: 1.4, tiltT: 0, legs: 'tuck', arms: 'reach', crouch: 0 });
+        p.vx = dx / d * 170; p.vy = dy / d * 170;
+        if (win) { give(m, p); p.holding = true; p.holdT = .4 + rnd() * .6; o.stun = .4; if (o.human) { m.out.misses++; popup(m, 'Keeper takes it', '#f3dcd6'); } }
+        move(m, p, dt);
+        return;
+      }
+    } else if (!o && b.lastTeam !== p.team && (b.z > 12 || b.vz > 40)) {
+      // A high ball dropping into his area: come and claim it, jumping for it at the end.
+      let claim = false;
+      for (let tau = .05; tau < 1.6; tau += .05) {
+        const q = ballAt(m, tau);
+        if (q.z < 30 && tau > .1) {
+          if (inBox(p.team, q.x, q.y) && Math.abs(q.x - gx) < 130 && Math.hypot(q.x - p.x, q.y - p.y) < p.speed * (tau + .2)) { spot = q; k = 1; claim = true; }
+          break;
+        }
+      }
+      if (claim && dist(p, b) < 22 && b.z > 16 && b.z < 40 && b.vz < 80) { gkState(p, 'jump', { vz: 170, arms: 'up', legs: 'jump' }); move(m, p, dt); return; }
+    } else if (!o && Math.abs(b.x - gx) < 90 && Math.abs(b.y - c) < 110 && Math.hypot(b.vx, b.vy) < 160) { spot = b; k = 1; }
+    gkEase(p, dt, Math.hypot(p.vx, p.vy) > 90 ? 0 : crouch);
+    steer(p, spot, k * (crouch > .5 && spot !== b ? .75 : 1));
+    move(m, p, dt);
   }
   function ballStep(m, dt) {
     const b = m.ball;
     if (b.owner) {
       const o = b.owner;
+      if (o.gk && o.holding) {
+        // In his gloves (dropping it onto his foot as he punts).
+        const h = gkHands(gkBody(o)), f = o.team ? -1 : 1;
+        const drop = o.gs === 'punt' ? clamp((o.k - .25) / .35, 0, 1) : 0;
+        b.x = clamp(o.x + f * (h[0] + 1.8), 3, PL - 3); b.y = o.y + h[1] + .5; b.z = Math.max(1.5, h[2] * (1 - drop) + 2 * drop);
+        return;
+      }
       if (o.fx === undefined) { o.fx = o.team ? -1 : 1; o.fy = 0; o.off = 8; }
       const moving = Math.hypot(o.vx, o.vy) > 20;
       const want = !o.human ? 8 : !moving ? 6 : m.sprinting ? 10 + (1 - m.my.ctrl) * 7 : 7 + (1 - m.my.ctrl) * 3;
@@ -530,7 +904,7 @@ const StrikerMatch = (() => {
       if (o.gk) b.x = clamp(b.x, 3, PL - 3);
       return;
     }
-    const px = b.x;
+    const from = { x: b.x, y: b.y, z: b.z };
     b.x += b.vx * dt; b.y += b.vy * dt;
     b.vz -= 620 * dt; b.z += b.vz * dt;
     if (b.z < 0) {
@@ -541,24 +915,8 @@ const StrikerMatch = (() => {
     }
     const f = Math.exp(-(b.z > 0 ? .4 : 1.15) * dt); b.vx *= f; b.vy *= f;
     b.noPickT -= dt;
-    // Keepers save shots that cross their line within reach.
-    for (const k of m.players) {
-      if (!k.gk || k.stun > 0) continue;
-      const kx = k.x;
-      if ((px - kx) * (b.x - kx) > 0 && Math.abs(b.x - kx) > 6) continue;
-      if (b.lastTeam === k.team || b.z > 34) continue;
-      const speed = Math.hypot(b.vx, b.vy);
-      let reach = 10 + (k.r - 60) * .3 + 9 + (k.team ? 0 : 3); // your keeper gets a little help
-      if (k.team === 1) reach -= (m.fx.keeperSlow || 0) * 40;
-      if (speed > 560) reach *= .8;
-      if (Math.abs(b.y - k.y) < reach) {
-        if (speed < 470 && rnd() < .6) give(m, k);
-        else { b.vx = -b.vx * .3; b.vy = (rnd() - .5) * 260; b.vz = 70; b.last = k; b.lastTeam = k.team; b.noPick = k; b.noPickT = .3; b.type = ''; }
-        if (rnd() < .7) say(m, `${Math.floor(minute(m))}' Saved by the keeper!`);
-        popup(m, 'Saved!', '#cfe0ea');
-        return;
-      }
-    }
+    // The ball against the keepers' gloves, arms, bodies and legs.
+    for (const k of m.players) if (k.gk && gkTouch(m, k, from)) { if (b.owner) return; break; }
     if (b.x > PL || b.x < 0) {
       const team = b.x > PL ? 0 : 1;
       if (Math.abs(b.y - PWD / 2) < GOAL && b.z < BAR) { goal(m, team); return; }
@@ -575,8 +933,10 @@ const StrikerMatch = (() => {
     let best = null, bd = 1e9;
     for (const p of m.players) {
       if (p.stun > 0 || (p === b.noPick && b.noPickT > 0)) continue;
+      if (p.gk && p.gs !== 'guard' && p.gs !== 'jump') continue;
       const mine = p === b.intended, d = dist(p, b) - (mine ? 6 : 0);
-      if (d > (p.gk ? 14 : mine ? (p.human ? 12 : 9) : b.type === 'pass' ? 12 : 11) || b.z > (mine && b.vz <= 0 ? 26 : 16) || d >= bd) continue;
+      const hands = p.gk && inBox(p.team, b.x, b.y) && !(b.lastTeam === p.team && b.type === 'pass');
+      if (d > (p.gk ? (hands ? 15 : 12) : mine ? (p.human ? 12 : 9) : b.type === 'pass' ? 12 : 11) || b.z > (p.gk ? (hands ? (p.gs === 'jump' ? 40 : 26) : 10) : mine && b.vz <= 0 ? 26 : 16) || d >= bd) continue;
       // A firm pass is hard to cut out: the odds are per second the ball spends within reach.
       const rate = p.human ? 26 : speed < 420 ? 16 : 8;
       let can;
@@ -589,13 +949,16 @@ const StrikerMatch = (() => {
     }
     if (best) {
       if (best.human && b.lastTeam === 1 && b.type === 'pass') { m.out.stops++; popup(m, 'Intercepted!', '#9fd0a8'); }
+      const hands = best.gk && inBox(best.team, b.x, b.y) && !(b.lastTeam === best.team && b.type === 'pass');
       give(m, best);
+      if (hands) { best.holding = true; best.holdT = .8 + rnd() * 1.2; if (best.gs === 'guard') gkState(best, 'hold', { arms: 'chest' }); }
     }
   }
   function restart(m, team, x, y, label, gk) {
     const b = m.ball;
     let taker = null, bd = 1e9;
     for (const p of m.players) { if (p.team !== team || (gk ? !p.gk : p.gk)) continue; const d = Math.hypot(p.x - x, p.y - y) - (p.human ? 60 : 0); if (d < bd) { bd = d; taker = p; } }
+    for (const p of m.players) if (p.gk) gkReset(p);
     taker.x = clamp(x, -6, PL + 6); taker.y = clamp(y, -4, PWD + 4);
     Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, passTeam: null, passHuman: false });
     give(m, taker);
@@ -831,8 +1194,13 @@ const StrikerMatch = (() => {
       if (b.owner === p) { g.strokeStyle = p.team ? '#f3dcd6aa' : '#f2c94caa'; g.lineWidth = 1; g.beginPath(); g.ellipse(sx, sy, 9, 4, 0, 0, Math.PI * 2); g.stroke(); }
       const moving = Math.hypot(p.vx, p.vy) > 6 && !still;
       const shimmy = p.human && m.skillT > 0 ? Math.round(Math.sin(m.skillT * 40) * 3) : 0;
-      A.walker(g, sx + shimmy, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
-      if (p.stun > 0 && !p.human) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 33, 2, 2); }
+      if (p.gk && p.gs && !(p.gs === 'guard' && Math.hypot(p.vx, p.vy) > 70 && p.crouch < .35)) {
+        // The keeper's jointed body over its own shadow: lying, he sits on it; in the air, it falls away from him.
+        const f = p.team ? -1 : 1, q = gkPose(p);
+        gkShadow(g, sx, sy, q, f, m.night);
+        A.goalie(g, sx, sy - q.lift, q.key, q.J, p.look, p.kit, f);
+      } else A.walker(g, sx + shimmy, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
+      if (p.stun > 0 && !p.human && !p.gk) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 33, 2, 2); }
       if (p.human) {
         const bob = still ? 0 : Math.round(Math.sin(m.t * 6) * 1.5);
         g.fillStyle = '#f2c94c'; g.beginPath(); g.moveTo(sx, sy - 29 + bob); g.lineTo(sx - 5, sy - 36 + bob); g.lineTo(sx + 5, sy - 36 + bob); g.fill();

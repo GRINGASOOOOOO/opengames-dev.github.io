@@ -573,6 +573,75 @@ const StrikerArt = (() => {
     return pt.finish();
   }
 
+  // Match goalkeeper: a jointed body posed in 3D and seen from the match camera, so he can crouch, shuffle,
+  // dive, land, get up, catch, throw and punt. J holds joints as [forward, across, height] from the point on
+  // the ground under his hips (forward is the way he faces, f = ±1 along x); the screen point is
+  // (x + f·forward, y + across − height). key names the pose for the cache.
+  const goalieCache = new Map();
+  const GLOVE = ['#9d9b90', '#cfcdc2', '#f1efe6', '#ffffff'];
+  function goalie(ctx, x, y, key, J, look, kit, f = 1) {
+    x = Math.round(x); y = Math.round(y);
+    if (typeof document === 'undefined') return;
+    const k = key + '|' + JSON.stringify([look, kit, f]);
+    let img = goalieCache.get(k);
+    if (!img) {
+      if (goalieCache.size > 900) goalieCache.clear();
+      img = paintGoalie(J, look || KEEPER_LOOK, kit, f);
+      goalieCache.set(k, img);
+    }
+    ctx.drawImage(img, x - img.ox, y - img.oy);
+  }
+  function paintGoalie(J, look, kit, f) {
+    const W = 76, HT = 76, ox = 38, oy = 50;
+    const pt = painter(W, HT, ox, oy, 1), { cap, ell } = pt;
+    const t = tones(look, kit, { longSleeves: true }, ['#f4f2e8', '#b8483a'], undefined, null);
+    const P = j => [f * j[0], j[1] - Math.max(.3, j[2])];
+    const sh = (R, back = 0) => (nx, ny) => pickTone(R, lightAt(nx, ny) - back);
+    const SK = [t.skinDD, t.skinD, t.skin, t.skinL], SHR = ramp(t.shirt), SHO = ramp(t.shorts), SO = ramp(t.sock), BO = [darker(t.boot, .5), t.bootD, t.boot, mix(t.boot, '#ffffff', .3)];
+    const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const hip = lerp(J.hipA, J.hipB, .5), sho = lerp(J.shA, J.shB, .5);
+    // Parts are painted from the far side (smaller y) to the near side.
+    const parts = [];
+    const leg = (s) => {
+      const hp = J['hip' + s], kn = J['knee' + s], an = J['ank' + s], back = s === 'A' ? .14 : 0;
+      parts.push({ d: (hp[1] + an[1]) / 2 - .01, paint: () => {
+        cap(P(hp), P(kn), 1.3, 1, (nx, ny, k) => k < .45 ? sh(SHO, back)(nx, ny) : sh(SK, back)(nx, ny));
+        cap(P(kn), P(an), 1.05, .8, (nx, ny, k) => k < .2 ? sh(SK, back)(nx, ny) : sh(SO, back)(nx, ny));
+        const toe = [an[0] + 1.1, an[1], an[2] - .4];
+        cap(P(an), P(toe), 1.05, .9, (nx, ny) => ny > .45 ? t.sole : sh(BO, back)(nx, ny));
+      } });
+    };
+    const arm = (s) => {
+      const s0 = J['sh' + s], el = J['el' + s], ha = J['ha' + s], back = s === 'A' ? .14 : 0;
+      parts.push({ d: (s0[1] + ha[1]) / 2 + .01, paint: () => {
+        cap(P(s0), P(el), 1.1, .95, sh(SHR, back));
+        cap(P(el), P(ha), .95, .85, sh(SHR, back));
+        ell(P(ha), 1.55, 1.55, (nx, ny) => Math.hypot(nx + .25, ny + .25) < .4 ? GLOVE[1] : pickTone(GLOVE, lightAt(nx, ny) - back));
+      } });
+    };
+    leg('A'); leg('B'); arm('A'); arm('B');
+    // Torso with the shorts at the bottom, then the head with hair on top and behind.
+    parts.push({ d: hip[1], paint: () => {
+      cap(P(hip), P(lerp(hip, sho, .3)), 2.3, 2.3, sh(SHO));
+      cap(P(lerp(hip, sho, .25)), P(sho), 2.35, 2.6, sh(SHR));
+      cap(P(sho), P(J.neck), 1, .9, sh(SK));
+      // up runs from the neck to the crown on screen; fw is the way the face looks, square to it.
+      const hc = P(J.head), nk = P(J.neck), ux = hc[0] - nk[0], uy = hc[1] - nk[1], ul = Math.hypot(ux, uy) || 1, up = [ux / ul, uy / ul];
+      const fw = [-up[1] * f, up[0] * f];
+      const HR = [darker(t.hair, .55), t.hairD, t.hair, t.hairL], style = look.hair | 0;
+      ell(hc, 2.45, 2.75, (nx, ny, X, Y) => {
+        const along = nx * up[0] + ny * up[1], back = -(nx * fw[0] + ny * fw[1]);
+        const hair = style === 5 ? false : style === 0 ? along > .5 && (X + Y) % 2 : along > .3 || (back > (style === 3 || style === 8 ? .25 : .55) && along > -.45);
+        return hair ? pickTone(HR, lightAt(nx, ny) - (noise(X, Y) < .2 ? .3 : 0)) : pickTone(SK, lightAt(nx, ny));
+      });
+      // Eye and nose on the side he faces.
+      pt.dot([hc[0] + fw[0] * 1.3 - up[0] * .2, hc[1] + fw[1] * 1.3 - up[1] * .2], t.eye);
+      pt.dot([hc[0] + fw[0] * 2.4 - up[0] * .9, hc[1] + fw[1] * 2.4 - up[1] * .9], t.skinD);
+    } });
+    parts.sort((a, b) => a.d - b.d).forEach(p => p.paint());
+    return pt.finish();
+  }
+
   // Top-down walker, about 13×25 pixels with feet at (x, y): a five-heads-tall person, lit from the upper left.
   // dir is down, up, left or right; frame 0 stands, 1–3 walk (1 and 3 are the long strides).
   // look.kid draws a child. Each look is drawn once with a soft outline (so people read against any ground) and reused.
@@ -1037,5 +1106,5 @@ const StrikerArt = (() => {
     r(2, 3, 12, 11, tint); r(2, 3, 12, 2, darker(tint, .7)); r(4, 7, 8, 4, '#f4f2e8'); r(5, 8, 6, 2, darker(tint, .9));
     if (item.style >= 4) { r(12, 1, 2, 2, '#f2c94c'); r(13, 0, 1, 1, '#f2c94c'); }
   }
-  return { walker, car, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, flag, badge, turf, hturf, icon };
+  return { walker, car, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon };
 })();
