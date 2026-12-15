@@ -253,7 +253,8 @@ const StrikerLogic = (() => {
   const freshWorld = home => ({ city: home, home, day: 1, hour: 8, energy: 100, x: null, y: null, dir: 'down', played: false, daily: {}, quests: {} });
   const freshLife = () => ({
     followers: 120, owned: {}, outfit: { top: 'tee-white', bottom: 'jeans-blue', shoes: 'sneaker-white', hat: null, glasses: null, chain: null, watch: null },
-    phone: 'basic', cars: [], carAt: null, homes: {}, savings: 0, agent: null, tx: [], posts: [], photos: [], threads: {}, news: [], wallpaper: 0, interview: 0, inCar: false
+    phone: 'basic', cars: [], carAt: null, homes: {}, savings: 0, agent: null, tx: [], posts: [], photos: [], threads: {}, news: [], wallpaper: 0, interview: 0, inCar: false,
+    games: {}, stickers: {}, runs: {}
   });
   const homeCityFor = career => career.youth ? HOME_CITY[career.country] : CLUBS[career.club].city;
 
@@ -315,6 +316,29 @@ const StrikerLogic = (() => {
     }
     if (career.level >= 60) career.xp = 0;
     return gained;
+  }
+  // Side games around the city: the stat each one trains. Reaching silver and gold for the
+  // first time each add 1 to that stat; every play earns XP, the first of the day the most.
+  const SIDE_GAMES = {
+    keepy: { name: 'Keepy-uppy', stat: 'ballControl' },
+    crossbar: { name: 'Crossbar challenge', stat: 'longShots' },
+    volley: { name: 'Football tennis', stat: 'agility' },
+    quiz: { name: 'Quiz night', stat: 'footballIQ' }
+  };
+  function sideGame(career, kind, result, firstToday) {
+    const game = SIDE_GAMES[kind], games = (career.life.games ||= {});
+    const rec = (games[kind] ||= { plays: 0, best: null, medal: 0 });
+    const medal = clamp(Math.round(Number(result.medal) || 0), 0, 3), best = Number.isFinite(result.best) ? result.best : null;
+    rec.plays++;
+    const newBest = best != null && (rec.best == null || best > rec.best);
+    if (newBest) rec.best = best;
+    const steps = [2, 3].filter(m => medal >= m && rec.medal < m).length;
+    rec.medal = Math.max(rec.medal, medal);
+    const before = career.stats[game.stat];
+    if (steps) career.stats[game.stat] = Math.min(99, before + steps);
+    const xp = Math.round([4, 10, 16, 24][medal] * (firstToday ? 1 : .5));
+    const levels = addXP(career, xp);
+    return { medal, xp, levels, stat: career.stats[game.stat] - before, statName: LABEL[game.stat], newBest, best: rec.best };
   }
   const REP_TITLES = [[0, 'Unknown'], [50, 'Prospect'], [150, 'Rising Star'], [300, 'Established'], [500, 'Star'], [750, 'World Class'], [900, 'Icon']];
   const repTitle = rep => (REP_TITLES.filter(([min]) => rep >= min).pop() || REP_TITLES[0])[1];
@@ -755,7 +779,7 @@ const StrikerLogic = (() => {
     COUNTRIES, COUNTRY, EXTRA_FLAGS, LEAGUES, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
     CITIES, CITY, HOME_CITY, DAYS, MONTHS, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
     distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, freshLife, clubsIn, seasonLength, seasonLabel, intlWeeks, dateText, logMoney,
-    mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, repTitle, clubRating, maxEnergy,
+    mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, SIDE_GAMES, sideGame, repTitle, clubRating, maxEnergy,
     trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
     roundRobin, youthLeague, proLeague, simScore, standings, team, fixture, intlFixture, squadRole, teamStrength, planMatch, rateMatch,

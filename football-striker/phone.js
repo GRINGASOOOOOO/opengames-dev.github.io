@@ -7,7 +7,7 @@ const StrikerPhone = S => {
   const TIER = { basic: 0, smart: 1, pro: 2, ultra: 3 };
   // [id, label, colour, tier, opens]
   const APPS = [
-    ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['map', 'Map', '#2f5f8a', 0, 'map'],
+    ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['jobs', 'Activities', '#e07b39', 0, 'in'], ['map', 'Map', '#2f5f8a', 0, 'map'],
     ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['league', 'League', '#3c7a4a', 0, 'league'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
     ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'],
     ['social', 'Pitchgram', '#d94f8a', 1, 'in'], ['news', 'News', '#b8483a', 1, 'in'], ['camera', 'Camera', '#252921', 1, 'in'], ['gallery', 'Gallery', '#e8a0b8', 1, 'in'],
@@ -116,7 +116,7 @@ const StrikerPhone = S => {
     const g = ctx(), a = APP[id], k = s / 32;
     S.rr(x, y, s, s, 8 * k); g.fillStyle = tier() === 0 ? '#5f6b4a' : a[2]; g.fill();
     const r = A.grid(g, x + 8 * k, y + 8 * k, k), w = '#f8f7f2';
-    const p = { messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
+    const p = { jobs: () => { r(2, 1, 12, 14, w); for (const y of [4, 8, 12]) { r(4, y - 1, 2, 2, a[2]); r(7, y - 1, 5, 1, a[2]); } }, messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
       player: () => { r(5, 1, 6, 6, w); r(3, 8, 10, 7, w); r(7, 9, 2, 4, a[2]); }, skills: () => { r(7, 1, 2, 2, w); r(2, 12, 3, 3, w); r(11, 12, 3, 3, w); r(7, 3, 2, 5, w); r(3, 8, 10, 2, w); r(3, 10, 2, 2, w); r(11, 10, 2, 2, w); }, league: () => { r(1, 8, 4, 7, w); r(6, 2, 4, 13, w); r(11, 5, 4, 10, w); }, transfers: () => { r(1, 4, 11, 2, w); r(9, 2, 2, 6, w); r(4, 10, 11, 2, w); r(5, 8, 2, 6, w); },
       mentors: () => { r(7, 1, 2, 3, w); r(2, 5, 12, 3, w); r(4, 8, 8, 3, w); r(3, 11, 3, 4, w); r(10, 11, 3, 4, w); }, bank: () => { r(1, 5, 14, 2, w); r(7, 1, 2, 4, w); r(2, 8, 2, 5, w); r(7, 8, 2, 5, w); r(12, 8, 2, 5, w); r(1, 13, 14, 2, w); }, wardrobe: () => { r(3, 2, 10, 2, w); r(1, 4, 14, 3, w); r(3, 7, 10, 8, w); }, garage: () => { r(1, 7, 14, 5, w); r(3, 4, 10, 3, w); r(2, 12, 3, 2, '#252921'); r(11, 12, 3, 2, '#252921'); },
       social: () => { r(2, 2, 12, 12, w); r(4, 4, 8, 8, a[2]); r(6, 6, 4, 4, w); r(11, 3, 2, 2, a[2]); }, news: () => { r(1, 2, 14, 12, w); r(3, 4, 6, 4, a[2]); r(10, 4, 3, 1, a[2]); r(10, 6, 3, 1, a[2]); r(3, 10, 10, 1, a[2]); }, camera: () => { r(1, 4, 14, 10, w); r(5, 2, 6, 2, w); r(5, 6, 6, 6, a[2]); r(6, 7, 4, 4, w); }, gallery: () => { r(1, 2, 14, 12, w); r(2, 9, 5, 4, '#3c7a4a'); r(6, 7, 5, 6, '#2f6b5e'); r(10, 4, 3, 3, '#d9a441'); },
@@ -440,7 +440,31 @@ const StrikerPhone = S => {
     if (!S.storageOK) S.text('This view cannot keep saves: use Save code.', SX + 10, SY + 266, { size: 8, color: C.bad || '#b8483a', max: SW - 20 });
     S.wrapText(L.DISCLAIMER, SX + 10, SY + 280, SW - 20, 10, { size: 8, color: mute(), maxLines: 3 });
   }
-  const IN_APP = { messages: drawMessages, contacts: drawContacts, bank: drawBank, garage: drawGarage, social: drawSocial, news: drawNews, camera: drawCamera, gallery: drawGallery, flights: drawFlights, fitness: drawFitness, weather: drawWeather, scout: drawScout, settings: drawSettings };
+  // Side jobs this week in this city, and the side games with your best scores. Tap one to track it.
+  function drawJobs() {
+    const c = career(), sub = S.scr().sub, tab = sub.tab || 'jobs';
+    appHeader('Activities');
+    [['jobs', 'Side jobs'], ['games', 'Side games']].forEach(([id, label], i) => S.button('jobs-tab-' + id, SX + 6 + i * 107, SY + 42, 104, 20, label, { size: 9, radius: 6, selected: tab === id, onPress: () => { sub.tab = id; S.focus('jobs-tab-' + id); } }));
+    if (tab === 'jobs') {
+      S.jobs().forEach((j, i) => {
+        const y = SY + 66 + i * 30, done = j.state === 'done';
+        S.button('job-' + j.key, SX + 6, y, SW - 12, 28, j.name, { size: 10, sub: j.status, align: 'left', pad: 8, radius: 6, disabled: done || !j.target, onPress: () => S.pinJob(j.key) });
+        if (done) S.text('✓', SX + SW - 14, y + 18, { size: 11, color: C.good, align: 'right' });
+      });
+      S.text(`Tap a job to track it · sticker sets ${S.stickerSets()}`, SX + 8, SY + 66 + 7 * 30 + 10, { size: 8, color: mute(), max: SW - 16 });
+      return;
+    }
+    Object.entries(L.SIDE_GAMES).forEach(([kind, game], i) => {
+      const rec = c.life.games[kind], y = SY + 66 + i * 46, today = c.world.daily['game:' + kind];
+      S.button('game-' + kind, SX + 6, y, SW - 12, 42, '', { radius: 6, onPress: () => S.pinJob('game:' + kind) });
+      S.text(game.name, SX + 14, y + 14, { size: 10, color: inner(), max: 130 });
+      S.text(rec && rec.best != null ? `Best: ${S.bestText(kind, rec.best)} · ${rec.plays} played` : 'Not played yet', SX + 14, y + 26, { size: 8, color: mute(), max: 150 });
+      S.text(`${L.LABEL[game.stat]} · ${today ? 'played today' : 'full XP today'}`, SX + 14, y + 37, { size: 8, color: today ? mute() : C.good, max: 150 });
+      for (let k = 1; k <= 3; k++) S.medal(SX + SW - 54 + k * 12, y + 21, 4, (rec?.medal || 0) >= k ? k : 0);
+    });
+    S.wrapText('Tap a game to find it. Keepy-uppy by the park pitch, the crossbar at the training pitch, football tennis on the beach or park, quiz night at the café from 18:00.', SX + 8, SY + 66 + 4 * 46 + 10, SW - 16, 10, { size: 8, color: mute(), maxLines: 4 });
+  }
+  const IN_APP = { jobs: drawJobs, messages: drawMessages, contacts: drawContacts, bank: drawBank, garage: drawGarage, social: drawSocial, news: drawNews, camera: drawCamera, gallery: drawGallery, flights: drawFlights, fitness: drawFitness, weather: drawWeather, scout: drawScout, settings: drawSettings };
 
   // ---------- Home screen ----------
   function draw() {

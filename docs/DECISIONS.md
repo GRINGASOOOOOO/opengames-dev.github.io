@@ -892,6 +892,79 @@ fixed reach of him.
 - **Cost:** a new pose takes about 0.4 ms to paint and is then cached; a frame
   during a dive takes about 1.2 to 1.8 ms in headless Chromium.
 
+## D29 — Football Striker: side jobs and side games (added 2026-12-15)
+
+**Decision:** At the user's request ("add more things to do, like more quests
+games … while waiting for the weekend game"), every city has five more side
+jobs and four side games for the days between matches. They are short, are
+found by walking around, and pay out in XP, money, reputation, followers, form
+or a small stat rise. None of them is needed to progress.
+
+- **Side jobs**, offered afresh each week in the city you are in, alongside
+  the existing lost ball and delivery:
+  - *Runaway dog.* An owner near home asks you to catch their dog. It
+    wanders, bolts and jinks when you come close, tires after a few seconds of
+    chasing, and follows you on a lead once caught. €70, +2 reputation, 20 XP.
+  - *Lost tourist.* A visitor outside the hotel asks to be walked to a sight
+    at least 400 pixels away. They follow you, and ride along in your car.
+    €90, +2 reputation, 15 XP.
+  - *Selfie tour.* An influencer at the plaza or landmark asks for selfies at
+    up to three different sights. Each selfie is +40 followers; all three add
+    200 more, €60, +3 reputation and 20 XP.
+  - *Run club.* The coach at the track (or the park) sets four flags and a
+    finish, with a time limit. The limit is the walking distance between them
+    over 138 pixels a second, plus 5 seconds. The first finish of the week
+    is +3 form, €80, +2 reputation and 25 XP; later runs give 10 XP (4 after
+    the first of the day) and +1 form once a day. Best times are kept per
+    city. Getting in a car abandons the run.
+  - *Sticker hunt.* Five collectable stickers are hidden in each city, each
+    worth 10 XP; a full set adds €150 and +3 reputation. A hint shows when one
+    is close.
+- **Side games**, played with the drill screen and its intro, result and medal
+  rules:
+  - *Keepy-uppy* (freestyler by the park pitch, ball control). Touch the ball
+    in your foot, thigh or head zone as it drops for 45 seconds; clean touches
+    go straight up, scuffed ones drift. Headers and tricks score more, and
+    every ten in a row adds 5.
+  - *Crossbar challenge* (by the training pitch, long shots). Five shots: stop
+    a marker across the goal, then one for height, allowing for wind. The bar
+    scores 2, dead centre 3, the corner 4, a post 1.
+  - *Football tennis* (beach or park court, agility). First to five against a
+    local champion, one touch a side and one bounce. Moving towards the net as
+    you touch plays it short, away plays it deep, and a high ball by the net
+    is smashed.
+  - *Quiz night* (the café, 18:00 to 23:00, football IQ). The existing quiz
+    drill with a quizmaster and a cash prize on the first play of the day.
+  - Each costs time and energy like other activities (half an hour or an
+    hour; 0 to 12 energy). Medals give 4, 10, 16 or 24 XP, halved after the
+    first play of a game on a day. The first silver and the first gold in a
+    game each raise its stat by 1, so a game is worth at most +2. A medal on
+    a game's first play of the day is +1 form.
+- **Finding them.** A phone app, Activities, lists the side jobs with their
+  progress and the side games with best scores and medals. Tapping one tracks
+  it in the objective line and on the minimap. NPCs with something to offer
+  wear a marker over their head ('?' for a new job, a star for a game: gold
+  until played that day).
+- **Reachability.** Dog spots, stickers and run flags are placed only where a
+  walk from home can reach them, found by a flood fill over the walk grid.
+  Run limits use walking distance, not straight lines, so walls and rivers do
+  not make a run impossible.
+- **Saved state.** `life.games` (plays, best score and best medal per game),
+  `life.stickers` and `life.runs` are added to the career. Old saves gain them
+  empty. Job progress is kept in the week's quest state as before.
+  A chased dog, a tourist being escorted and a run in progress are not saved;
+  they reset when you leave the city.
+- **Files:** `minigames.js` (new: the three side games and their backdrops),
+  `game.js` (NPCs, jobs, markers, run club, stickers, game launching and
+  results), `logic.js` (`SIDE_GAMES`, `sideGame`, new career fields),
+  `phone.js` (Activities app), `art.js` (a dog), and `drills.js`, which now
+  exports its drawing helpers as `StrikerDrills.kit`.
+- **Balance:** checked with bots that press with a timing error of 20, 50 or
+  70 ms. Keepy-uppy gives gold, silver, and mostly silver; the crossbar
+  challenge gives gold, silver or gold, and bronze or silver. A path-following
+  bot finished every run (8 cities × 6) using 57–69% of the time allowed, and
+  caught every dog (8 × 5) in 5 to 11 seconds, 1 to 4 of them chasing.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

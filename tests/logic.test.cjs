@@ -777,3 +777,105 @@ test('Shooting: a placed shot in the corner scores, one at the keeper is saved, 
     assert.equal(r.scored, true, `chip over the rushing keeper: ${r.text}`);
   });
 });
+
+test('Side games: a first silver and a first gold each raise the stat once; repeat plays the same day earn half XP; old saves migrate', () => {
+  const career = newPlayer();
+  assert.deepEqual(career.life.games, {});
+  assert.deepEqual(career.life.stickers, {});
+  const base = career.stats.ballControl;
+  let r = Striker.sideGame(career, 'keepy', { medal: 1, best: 20 }, true);
+  assert.equal(r.stat, 0, 'bronze does not raise the stat');
+  assert.equal(r.xp, 10); assert.equal(r.newBest, true);
+  r = Striker.sideGame(career, 'keepy', { medal: 2, best: 30 }, false);
+  assert.equal(r.stat, 1, 'first silver raises ball control');
+  assert.equal(r.xp, 8, 'second play of the day earns half');
+  r = Striker.sideGame(career, 'keepy', { medal: 2, best: 25 }, false);
+  assert.equal(r.stat, 0, 'a second silver does not'); assert.equal(r.newBest, false); assert.equal(r.best, 30);
+  r = Striker.sideGame(career, 'keepy', { medal: 3, best: 70 }, true);
+  assert.equal(r.stat, 1, 'first gold raises it again');
+  assert.equal(career.stats.ballControl, base + 2);
+  assert.deepEqual(career.life.games.keepy, { plays: 4, best: 70, medal: 3 });
+  const jump = newPlayer();
+  r = Striker.sideGame(jump, 'crossbar', { medal: 3, best: 12 }, true);
+  assert.equal(r.stat, 2, 'gold straight away counts both steps');
+  const old = newPlayer();
+  delete old.life.games; delete old.life.stickers; delete old.life.runs;
+  const loaded = Striker.validate(JSON.parse(JSON.stringify(old)));
+  assert.deepEqual([loaded.life.games, loaded.life.stickers, loaded.life.runs], [{}, {}, {}], 'an old save gains the new records');
+});
+
+function minigameSandbox() {
+  const { Drills } = strikerSandbox();
+  global.StrikerDrills = Drills;
+  delete require.cache[require.resolve('../football-striker/minigames.js')];
+  return require('../football-striker/minigames.js');
+}
+const gameCfg = (extra = {}) => ({ d: .3, s: stats(.6), look: {}, kit: ['#000', '#fff'], ...extra });
+
+test('Keepy-uppy: a clean touch under the ball scores and keeps it up; missing it drops it and resets the run', () => {
+  const MG = minigameSandbox();
+  withRandom(.5, () => {
+    const k = MG.create('keepy', gameCfg());
+    k.begin();
+    for (let i = 0; i < 60 && k.state !== 'live'; i++) k.update(1 / 60, { held: {} });
+    assert.equal(k.state, 'live');
+    // Let the ball fall into the foot zone, right in front of the player, then touch.
+    for (let i = 0; i < 120 && 272 - k.ball.y > 16; i++) k.update(1 / 60, { held: {} });
+    k.x = k.ball.x;
+    assert.equal(k.touch(false), true);
+    assert.equal(k.pts, 2, 'a clean foot touch is worth 2'); assert.equal(k.combo, 1);
+    assert.ok(k.ball.vy < 0, 'the ball goes back up');
+    // Walk away and let it drop.
+    k.x = 560;
+    for (let i = 0; i < 240 && k.state === 'live'; i++) k.update(1 / 60, { held: {} });
+    assert.equal(k.state, 'drop'); assert.equal(k.combo, 0); assert.equal(k.drops, 1);
+    // Time runs out and a medal is given by points.
+    k.pts = 70; k.left = .01;
+    k.update(1 / 60, { held: {} });
+    assert.equal(k.result.medal, 3); assert.equal(k.result.best, 70);
+  });
+});
+
+test('Crossbar challenge: ringing the bar scores, the corner most; the net and over the bar score nothing', () => {
+  const MG = minigameSandbox();
+  const c = MG.create('crossbar', gameCfg());
+  c.begin();
+  const shoot = (tx, ty) => { c.tx = tx; c.ty = ty; c.resolve(); return c.kind; };
+  assert.equal(shoot(320, 150), 'bar'); assert.equal(c.pts, 3, 'dead centre is 3');
+  assert.equal(shoot(205, 148), 'bar'); assert.equal(c.pts, 7, 'the corner by a post is 4');
+  assert.equal(shoot(380, 152), 'bar'); assert.equal(c.pts, 9, 'elsewhere on the bar is 2');
+  assert.equal(shoot(200, 200), 'post'); assert.equal(c.pts, 10);
+  assert.equal(shoot(320, 200), 'net'); assert.equal(shoot(320, 120), 'miss'); assert.equal(shoot(480, 200), 'miss');
+  assert.equal(c.pts, 10);
+  // Stopping the markers: the first press fixes the line, the second the height.
+  const d = MG.create('crossbar', gameCfg()); d.begin();
+  d.update(.3); d.act(); assert.equal(d.state, 'aimY');
+  d.update(.2); d.act(); assert.equal(d.state, 'runup');
+  assert.equal(d.wind, 0, 'the first shot is calm');
+});
+
+test('Football tennis: a ball that bounces twice on one side or fails to cross the net loses the point', () => {
+  const MG = minigameSandbox();
+  withRandom(.5, () => {
+    const v = MG.create('volley', gameCfg({ court: 'beach' }));
+    v.begin();
+    for (let i = 0; i < 80 && v.state !== 'rally'; i++) v.update(1 / 60, { held: {} });
+    assert.equal(v.state, 'rally');
+    // The opponent plays it onto my side and I never touch it.
+    Object.assign(v.ball, { x: 200, y: 200, vx: 0, vy: 0 }); v.last = 'ai'; v.bounces = 0; v.me.x = 60;
+    for (let i = 0; i < 400 && v.state === 'rally'; i++) v.update(1 / 60, { held: {} });
+    assert.deepEqual(v.score, { me: 0, ai: 1 }); assert.match(v.msg.text, /Two bounces/);
+    // My touch that drops on my own side.
+    v.state = 'rally'; Object.assign(v.ball, { x: 200, y: 240, vx: 0, vy: 0 }); v.last = 'me'; v.bounces = 0;
+    for (let i = 0; i < 60 && v.state === 'rally'; i++) v.update(1 / 60, { held: {} });
+    assert.deepEqual(v.score, { me: 0, ai: 2 }); assert.match(v.msg.text, /Not over/);
+    // A touch played from a good height clears the net.
+    v.state = 'rally'; Object.assign(v.ball, { x: 150, y: 240, vx: 0, vy: 0 }); v.last = 'ai'; v.me.x = 150;
+    assert.equal(v.touch(), true);
+    let crossed = false;
+    for (let i = 0; i < 200 && v.state === 'rally' && !crossed; i++) { v.update(1 / 60, { held: {} }); crossed = v.ball.x > 320; }
+    assert.ok(crossed, 'the ball goes over the net');
+    v.score = { me: 4, ai: 1 }; v.point('me', 'Test');
+    assert.equal(v.result.medal, 3, 'winning by three is gold'); assert.equal(v.result.best, 4);
+  });
+});

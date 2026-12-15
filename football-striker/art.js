@@ -930,6 +930,22 @@ const StrikerArt = (() => {
     if (hat.look === 'fedora') { r(6, H - 2, 3, 1, c); r(5, H - 1, 5, 1, c); r(5, H, 5, 1, INK); r(3, H + 1, 9, 1, d); }
   }
   // Top-down car. dir: left, right, up, down.
+  // A small dog for the city, seen from the side (up and down reuse its last facing).
+  function dog(ctx, x, y, face = 1, frame = 0, coat = '#b98a56') {
+    const dark = darker(coat, .7), f = Math.floor(frame) % 4;
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(face < 0 ? -1 : 1, 1);
+    ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(0, 0, 8, 2, 0, 0, Math.PI * 2); ctx.fill();
+    const legs = [[-5, f === 1 ? -1 : 0], [-3, f === 3 ? -1 : 0], [2, f === 3 ? -1 : 0], [4, f === 1 ? -1 : 0]];
+    for (const [lx, up] of legs) { ctx.fillStyle = lx === -3 || lx === 2 ? dark : coat; ctx.fillRect(lx, -4 + up, 2, 4 + up * 0); }
+    ctx.fillStyle = coat; ctx.fillRect(-6, -9, 12, 5);
+    ctx.fillStyle = dark; ctx.fillRect(-6, -5, 12, 1);
+    ctx.fillStyle = coat; ctx.fillRect(4, -13, 5, 5); ctx.fillRect(8, -11, 3, 3);
+    ctx.fillStyle = '#252921'; ctx.fillRect(10, -11, 1, 1); ctx.fillRect(6, -12, 1, 1);
+    ctx.fillStyle = dark; ctx.fillRect(4, -14, 2, 3);
+    ctx.fillStyle = '#b8483a'; ctx.fillRect(4, -9, 3, 1);
+    ctx.fillStyle = coat; const wag = f % 2 ? -1 : 0; ctx.fillRect(-8, -11 + wag, 2, 2); ctx.fillRect(-7, -10, 2, 2);
+    ctx.restore();
+  }
   function car(ctx, x, y, color, dir, body = 'saloon') {
     if (body !== 'saloon') { carBody(ctx, x, y, color, dir, body); return; }
     ctx.save();
@@ -1106,5 +1122,5 @@ const StrikerArt = (() => {
     r(2, 3, 12, 11, tint); r(2, 3, 12, 2, darker(tint, .7)); r(4, 7, 8, 4, '#f4f2e8'); r(5, 8, 6, 2, darker(tint, .9));
     if (item.style >= 4) { r(12, 1, 2, 2, '#f2c94c'); r(13, 0, 1, 1, '#f2c94c'); }
   }
-  return { walker, car, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon };
+  return { walker, car, dog, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon };
 })();

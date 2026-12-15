@@ -1605,6 +1605,8 @@ const StrikerDrills = (() => {
     const key = TRICK_ORDER.find(f => TRICKS[f].ids.includes(id));
     return key ? { key, label: TRICKS[key].label, beats: TELLS[TRICKS[key].beats].word.toLowerCase(), color: TELLS[TRICKS[key].beats].color } : null;
   }
-  return { create, medalFor, trickOf };
+  // Shared pieces for the side games in minigames.js.
+  const kit = { hud, say, drawMsg, tick, end, pad, crowdStrip };
+  return { create, medalFor, trickOf, kit };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerDrills;

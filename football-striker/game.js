@@ -1,5 +1,5 @@
 (() => {
-  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, MT = StrikerMatch, C = A.C;
+  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, MG = StrikerMinigames, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, MT = StrikerMatch, C = A.C;
   // The game draws into a fixed 640×360 pixel buffer; CSS scales it with crisp pixels.
   const W = 640, H = 360;
   const SAVE_KEY = 'football-striker:career';
@@ -29,7 +29,7 @@
   const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
   const money = SH.money;
   // What activities cost. Hours pass only when you do something; walking and driving are free.
-  const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25] };
+  const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25], keepy: [.5, 8], crossbar: [.5, 8], volley: [1, 12], quiz: [1, 0], run: [.5, 12] };
   const TAXI = 20, HOTEL = 90;
   const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
 
@@ -846,7 +846,7 @@
     pl = { x: spot.x, y: spot.y + 8, dir: at === 'saved' ? w.dir || 'down' : 'down', dist: 0, moving: false, car: null, speed: 0 };
     if (!WD.canStand(world, pl.x, pl.y)) { const s = world.spawn.home; pl.x = s.x; pl.y = s.y + 8; }
     placeCar();
-    dialog = null;
+    dialog = null; pet = null; guest = null; race = null;
     setupNpcs();
     snapCamera();
   }
@@ -872,8 +872,22 @@
     const rng = L.seeded(world.city.id.length * 97 + career.week);
     npcs.push({ type: 'kidquest', x: pp.x - 30, y: pp.y + pp.h - 6, dir: 'right', look: { ...WD.randomLook(rng), beard: 0, kid: true }, kit: ['#e07b39', '#252921'], pants: '#3f5a7a' });
     if (shop) npcs.push({ type: 'shopquest', x: shop.x + 30, y: shop.y + 2, dir: 'left', look: WD.randomLook(rng), kit: ['#f4f2e8', '#3f5a7a'], pants: '#252921' });
-    for (const n of npcs) for (let i = 0; i < 6 && !WD.canStand(world, n.x, n.y); i++) n.x -= 12;
+    // Side jobs and side games: who offers them and where they stand.
+    const spot = kind => world.spots.find(s => s.kind === kind), place = kind => world.places.find(p => p.kind === kind);
+    const hotel = spot('hotel') || world.spawn.hotel, home = world.spawn.home, track = spot('track'), beach = spot('beach'), tp = spot('trainpitch');
+    const square = place('plaza') || place('landmark') || { x: pp.x + pp.w / 2, y: pp.y - 40 };
+    const person = (type, x, y, dir, kit, extra) => npcs.push({ type, x, y, dir, look: WD.randomLook(rng), kit, pants: '#252921', ...extra });
+    person('dogquest', home.x + 44, home.y + 18, 'left', ['#7a9a6a', '#3f5a7a'], { pants: '#3f5a7a' });
+    person('tourist', hotel.x - 34, hotel.y + 8, 'right', ['#e8a0b8', '#b9a77a'], { outfit: WD.randomOutfit(rng) });
+    person('selfiequest', square.x + 26, square.y + 6, 'left', ['#d94f8a', '#252921']);
+    person('runclub', track ? track.x + 34 : pp.x - 34, track ? track.y + 6 : pp.y + 30, 'down', ['#2fb38a', '#252921']);
+    person('freestyler', pp.x + pp.w + 24, pp.y + 22, 'left', ['#252921', '#d9a441'], { look: { ...WD.randomLook(rng), beard: 0 } });
+    person('crossbar', tp ? tp.x - 40 : pp.x + pp.w / 2, tp ? tp.y + 10 : pp.y + pp.h + 16, 'down', ['#f2c94c', '#252921']);
+    person('tennis', beach ? beach.x + 40 : pp.x + pp.w + 24, beach ? beach.y + 12 : pp.y + pp.h - 12, 'left', ['#e07b39', '#f4f2e8']);
+    for (const n of npcs) Object.assign(n, standNear(n.x, n.y));
   }
+  const NEAR = [[0, 0], [-12, 0], [12, 0], [0, 12], [0, -12], [-24, 0], [24, 0], [0, 24], [0, -24], [-36, 0], [36, 0], [0, 36], [0, -36], [-48, 0], [48, 0], [-60, 0], [60, 0], [0, 48]];
+  function standNear(x, y) { for (const [dx, dy] of NEAR) if (WD.canStand(world, x + dx, y + dy)) return { x: x + dx, y: y + dy }; return { x, y }; }
   const npcPlaceFor = m => { const n = npcs.find(x => x.type === 'mentor' && x.id === m.id); return n ? n.place : PLACE[(PREF[m.drill] || [])[0]] || 'park'; };
   function questState() {
     const w = wd(), key = `${world.city.id}:${career.season}:${career.week}`;
@@ -881,7 +895,246 @@
       const targets = ['stadium', 'training', 'museum', 'gym', 'airport', 'cafe', 'tv', 'hotel'].filter(kind => world.spots.some(s => s.kind === kind));
       w.quests = { [key]: { ball: 'new', ballPos: WD.randomGrassSpot(world), delivery: 'new', target: pick(targets) } };
     }
-    return w.quests[key];
+    return questExtras(w.quests[key]);
+  }
+
+  // ---------- Side jobs: a runaway dog, a lost tourist, a selfie tour, the run club and stickers ----------
+  const DOG_NAMES = ['Biscuit', 'Rocky', 'Luna', 'Pepper', 'Bruno', 'Coco', 'Nala', 'Max'];
+  const DOG_COATS = ['#b98a56', '#3d3a36', '#e8d8b8', '#8a5a3a', '#d9a441'];
+  const SIGHTS = ['landmark', 'plaza', 'beach', 'river', 'district', 'stadium', 'museum', 'track', 'airport', 'tv'];
+  const GAME_NPC = { freestyler: 'keepy', crossbar: 'crossbar', tennis: 'volley' };
+  // Live state that is not saved: the dog and tourist on screen, a run in progress, and a job pinned from the phone.
+  let pet = null, guest = null, race = null, pinned = null, flashT = 0, stickerNear = false;
+  const far = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) > d;
+  const nearestTo = list => list.reduce((best, p) => !best || Math.hypot(p.x - pl.x, p.y - pl.y) < Math.hypot(best.x - pl.x, best.y - pl.y) ? p : best, null);
+  // Weeks saved before these jobs existed get them on first look.
+  function questExtras(q) {
+    if (q.dog) return q;
+    const sights = world.places.filter(p => SIGHTS.includes(p.kind)), mixed = sights.slice().sort(() => Math.random() - .5), picks = [];
+    for (const spread of [260, 0]) for (const p of mixed) if (picks.length < 3 && !picks.includes(p) && picks.every(o => far(o, p, spread) && o.label !== p.label)) picks.push(p);
+    const hotel = world.spots.find(s => s.kind === 'hotel') || world.spawn.hotel, tours = sights.filter(p => far(p, hotel, 400)), to = pick(tours.length ? tours : sights);
+    Object.assign(q, {
+      dog: 'new', dogName: pick(DOG_NAMES), dogCoat: pick(DOG_COATS), dogPos: null,
+      tourist: to ? 'new' : 'none', tourTo: to ? { label: to.label, x: to.x, y: to.y } : null,
+      selfie: picks.length >= 2 ? 'new' : 'none', selfieAt: picks.map(p => ({ label: p.label, x: p.x, y: p.y })), selfieGot: [],
+      run: 'new'
+    });
+    return q;
+  }
+  // Every side job this week: its state, what to do next and where. The HUD objective and the phone use it.
+  function jobs() {
+    const q = questState(), by = type => npcs.find(n => n.type === type), found = stickersFound().length, rest = q.selfieAt.filter((p, i) => !q.selfieGot.includes(i));
+    const best = career.life.runs[world.city.id];
+    return [
+      { key: 'ball', name: 'Lost ball', state: q.ball, active: q.ball === 'search' || q.ball === 'found', status: { new: 'A kid by the park pitch lost a ball', search: 'Find the lost ball (see your map)', found: 'Return the ball to the kid in the park', done: 'Ball returned' }[q.ball], target: q.ball === 'search' ? q.ballPos : q.ball !== 'done' ? by('kidquest') : null },
+      { key: 'delivery', name: 'Boot delivery', state: q.delivery, active: q.delivery === 'carrying', status: q.delivery === 'new' ? 'Pro Sport needs a courier' : q.delivery === 'carrying' ? `Deliver the boots to the ${PLACE[q.target]}` : 'Boots delivered', target: q.delivery === 'new' ? by('shopquest') : q.delivery === 'carrying' ? world.spots.find(s => s.kind === q.target) : null },
+      { key: 'dog', name: 'Runaway dog', state: q.dog, active: q.dog === 'chase' || q.dog === 'caught', status: { new: 'A dog owner near the homes needs help', chase: `Catch ${q.dogName}! (see your map)`, caught: `Take ${q.dogName} back to the owner`, done: `${q.dogName} is home` }[q.dog], target: q.dog === 'chase' ? pet || q.dogPos : q.dog !== 'done' ? by('dogquest') : null },
+      { key: 'tourist', name: 'Lost tourist', state: q.tourist, active: q.tourist === 'escort', status: q.tourist === 'new' ? 'A tourist by the hotel is lost' : q.tourist === 'escort' ? `Show the tourist to the ${q.tourTo.label}` : 'Tourist found the way', target: q.tourist === 'new' ? by('tourist') : q.tourist === 'escort' ? q.tourTo : null },
+      { key: 'selfie', name: 'Selfie tour', state: q.selfie, active: q.selfie === 'active', status: q.selfie === 'new' ? 'An influencer wants a selfie tour' : q.selfie === 'active' ? `Selfie tour ${q.selfieGot.length}/${q.selfieAt.length}: next, ${nearestTo(rest)?.label}` : 'Selfie tour posted', target: q.selfie === 'new' ? by('selfiequest') : q.selfie === 'active' ? nearestTo(rest) : null },
+      { key: 'run', name: 'Run club', state: q.run, active: false, status: q.run === 'new' ? 'Run the weekly loop with the run club' : `Loop done${best != null ? ` · best ${best.toFixed(1)} s` : ''}`, target: by('runclub') },
+      { key: 'stickers', name: 'Sticker hunt', state: found >= 5 ? 'done' : 'new', active: false, status: `${found} of 5 stickers found in ${world.city.name}`, target: null }
+    ].filter(j => j.state !== 'none');
+  }
+  // Moves along x and y separately so bodies slide along walls instead of sticking.
+  function moveBody(o, vx, vy, step) {
+    let moved = false;
+    if (WD.canStand(world, o.x + vx * step, o.y)) { o.x += vx * step; moved = true; }
+    if (WD.canStand(world, o.x, o.y + vy * step)) { o.y += vy * step; moved = true; }
+    return moved;
+  }
+  // A dog on a lead or a tourist walks a step behind you, and rides along in the car.
+  function follow(o, dt, gap) {
+    const dx = pl.x - o.x, dy = pl.y - o.y, d = Math.hypot(dx, dy);
+    o.hidden = !!pl.car;
+    if (pl.car || d > 240) { o.x = pl.x; o.y = pl.y; o.moving = false; return; }
+    if (d <= gap) { o.moving = false; return; }
+    const step = Math.min(d - gap, 175 * dt), vx = dx / d, vy = dy / d;
+    o.moving = moveBody(o, vx, vy, step);
+    if (!o.moving && d > gap + 40) { o.x = pl.x; o.y = pl.y; }
+    if (o.moving) { o.dist += step; o.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up'); if (Math.abs(vx) > .3) o.face = vx > 0 ? 1 : -1; }
+  }
+  function dogSpot(owner) {
+    let p = WD.randomGrassSpot(world);
+    for (let i = 0; i < 60 && (!far(p, owner, 350) || far(p, owner, 1100) || !reachable(p)); i++) p = WD.randomGrassSpot(world);
+    return p;
+  }
+  const newPet = (q, at) => ({ x: at.x, y: at.y, face: 1, dir: 'down', dist: 0, moving: false, t: 0, run: 0, wander: null, tired: false, coat: q.dogCoat });
+  // The runaway dog sniffs about until you get close, then bolts, jinking, and tires after a few seconds.
+  function updatePet(dt, q) {
+    if (q.dog === 'caught') { pet ||= newPet(q, { x: pl.x - 14, y: pl.y + 4 }); follow(pet, dt, 18); return; }
+    if (q.dog !== 'chase') { pet = null; return; }
+    pet ||= newPet(q, q.dogPos || dogSpot(pl));
+    const dx = pet.x - pl.x, dy = pet.y - pl.y, d = Math.hypot(dx, dy) || 1;
+    if (!pl.car && d < 14) { q.dog = 'caught'; OGAudio.play('success'); toast(`Caught ${q.dogName}! Take them back to the owner.`); save(); return; }
+    let vx = 0, vy = 0, sp = 0;
+    if (d < 100 && !pl.car) {
+      pet.run += dt;
+      const a = Math.atan2(dy, dx) + Math.sin(pet.run * 3.1) * .7;
+      vx = Math.cos(a); vy = Math.sin(a); sp = pet.run > 3.5 ? 64 : 116;
+      if (pet.run > 3.5 && !pet.tired) { pet.tired = true; toast(`${q.dogName} is tiring!`); }
+    } else {
+      pet.run = Math.max(0, pet.run - dt * .5); if (pet.run < 1) pet.tired = false;
+      if ((pet.t -= dt) <= 0) { pet.t = 1 + Math.random() * 2; pet.wander = Math.random() < .35 ? null : Math.random() * Math.PI * 2; }
+      if (pet.wander != null) { vx = Math.cos(pet.wander); vy = Math.sin(pet.wander); sp = 34; }
+    }
+    pet.moving = false;
+    if (sp) {
+      const step = sp * dt;
+      pet.moving = moveBody(pet, vx, vy, step) || moveBody(pet, -vy, vx, step) || moveBody(pet, vy, -vx, step);
+      if (!pet.moving) pet.wander = null;
+      else { pet.dist += step; if (Math.abs(vx) > .2) pet.face = vx > 0 ? 1 : -1; }
+    }
+  }
+  // Walkable tiles, for timing the run club by its real route and keeping the dog and stickers
+  // where you can reach them.
+  const cellOf = p => clamp(Math.floor(p.x / WD.T), 0, world.MW - 1) + clamp(Math.floor(p.y / WD.T), 0, world.MH - 1) * world.MW;
+  function walkGrid() {
+    const T = WD.T, MW = world.MW, MH = world.MH;
+    return (world.walk ||= (() => { const g = new Uint8Array(MW * MH); for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) g[y * MW + x] = WD.canStand(world, x * T + 8, y * T + 12) ? 1 : 0; return g; })());
+  }
+  // Steps from a to every tile, or only until b is reached; -1 where you cannot get.
+  function flood(a, b) {
+    const MW = world.MW, size = MW * world.MH, grid = walkGrid(), start = cellOf(a), goal = b ? cellOf(b) : -1;
+    const dist = new Int32Array(size).fill(-1), queue = new Int32Array(size);
+    let head = 0, tail = 0;
+    dist[start] = 0; queue[tail++] = start;
+    while (head < tail) {
+      const c = queue[head++];
+      if (c === goal) break;
+      const x = c % MW;
+      for (const n of [x > 0 ? c - 1 : -1, x < MW - 1 ? c + 1 : -1, c - MW, c + MW]) if (n >= 0 && n < size && dist[n] < 0 && (grid[n] || n === goal)) { dist[n] = dist[c] + 1; queue[tail++] = n; }
+    }
+    return dist;
+  }
+  function walkDist(a, b) { const d = flood(a, b)[cellOf(b)]; return d < 0 ? Infinity : d * WD.T; }
+  const reachable = p => (world.reach ||= flood(world.spawn.home))[cellOf(p)] >= 0;
+  // The run club loop: four flags spread around the coach, then back. The clock allows a steady run.
+  function startRun(coach) {
+    const start = { x: coach.x, y: coach.y + 16, label: 'the finish' };
+    const stops = world.places.filter(p => !far(p, coach, 760) && far(p, coach, 140))
+      .map(p => ({ ...standNear(p.x, p.y + 12), label: p.label, a: Math.atan2(p.y - coach.y, p.x - coach.x) }))
+      .filter(p => WD.canStand(world, p.x, p.y)).sort((a, b) => a.a - b.a);
+    const n = Math.min(4, stops.length), cps = [];
+    let len = 0, prev = start;
+    for (let i = 0; i < n; i++) {
+      const p = stops[Math.floor((i + Math.random() * .7) * stops.length / n)], d = walkDist(prev, p);
+      if (!Number.isFinite(d) || cps.includes(p)) continue;
+      cps.push(p); len += d; prev = p;
+    }
+    const back = walkDist(prev, start);
+    if (!cps.length || !Number.isFinite(back)) { toast('The run club is resting today'); return; }
+    cps.push(start); len += back;
+    const limit = Math.ceil(len / 138 + 5);
+    spend(...COST.run);
+    race = { cps, i: 0, t: 0, limit };
+    dialog = null; save(); OGAudio.play('move');
+    toast(`Go! ${cps.length} flags in ${limit} s. Hold Shift to run.`);
+  }
+  function finishRun() {
+    const q = questState(), t = race.t, w = wd(), runs = career.life.runs, id = world.city.id, best = runs[id], record = best == null || t < best;
+    if (record) runs[id] = Math.round(t * 10) / 10;
+    race = null; OGAudio.play('success');
+    let line;
+    if (q.run !== 'done') { q.run = 'done'; career.form = clamp(career.form + 3, 0, 100); line = `The run club cheers you in. +3 form · ${reward(80, 2, 25)}`; }
+    else {
+      const first = !w.daily.run, xp = first ? 10 : 4, lv = L.addXP(career, xp);
+      w.daily.run = true; if (first) career.form = clamp(career.form + 1, 0, 100); save();
+      line = `+${xp} XP${first ? ' · +1 form' : ''}${lv.length ? ` · Level ${career.level}!` : ''}`;
+    }
+    openDialog({ title: record ? `New best: ${t.toFixed(1)} s` : `Run complete: ${t.toFixed(1)} s`, text: `${line}${!record ? ` Best here ${best.toFixed(1)} s.` : ''}`, options: [leave('Nice')] });
+  }
+  // Five stickers hide on grass, sand and paths in every city; find a whole set for a bonus.
+  function stickerSpots() {
+    if (world.stickers) return world.stickers;
+    const rng = L.seeded([...world.city.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 11) + 4241), list = [];
+    for (let i = 0; i < 120 && list.length < 5; i++) { const p = WD.randomGrassSpot(world, rng); if (list.every(o => far(o, p, 220)) && reachable(p)) list.push(p); }
+    return (world.stickers = list);
+  }
+  const stickersFound = (id = world.city.id) => career.life.stickers[id] || [];
+  const stickerSets = () => Object.values(career.life.stickers).filter(list => list.length >= 5).length;
+  function collectSticker(i) {
+    const id = world.city.id, list = (career.life.stickers[id] ||= []);
+    if (list.includes(i)) return;
+    list.push(i); OGAudio.play('success');
+    const lv = L.addXP(career, 10), level = lv.length ? ` · Level ${career.level}!` : '';
+    if (list.length >= 5) {
+      career.money += 150; career.rep = Math.min(1000, career.rep + 3); L.logMoney(career, 'Sticker set', 150);
+      openDialog({ title: `${world.city.name} sticker set!`, text: `All five ${world.city.name} stickers found. +${money(150)} · +3 reputation · +10 XP${level}. Sets complete: ${stickerSets()}.`, options: [leave('Nice')] });
+    } else toast(`Sticker found! ${list.length} of 5 in ${world.city.name} · +10 XP${level}`);
+    save();
+  }
+  // Runs every frame in the city: the dog, the tourist, a run in progress and stickers underfoot.
+  function updateSide(dt) {
+    const q = questState();
+    updatePet(dt, q);
+    if (q.tourist === 'escort') {
+      if (!guest) { const n = npcs.find(x => x.type === 'tourist'); guest = { x: pl.x - 16, y: pl.y + 4, dir: 'down', face: 1, dist: 0, moving: false, look: n.look, kit: n.kit, outfit: n.outfit }; }
+      follow(guest, dt, 20);
+      if (!pl.car && !far(pl, q.tourTo, 56) && !dialog) {
+        q.tourist = 'done'; OGAudio.play('success');
+        const portrait = { look: guest.look, kit: guest.kit, outfit: guest.outfit };
+        guest = null;
+        openDialog({ title: 'A happy tourist', portrait, text: `"The ${q.tourTo.label}! Thank you, please take this." ${reward(90, 2, 15)}`, options: [leave('Enjoy!')] });
+      }
+    } else guest = null;
+    if (race) {
+      if (pl.car) { race = null; OGAudio.play('failure'); toast('The run club is on foot. Run called off.'); }
+      else {
+        race.t += dt;
+        if (!far(pl, race.cps[race.i], 26)) { race.i++; OGAudio.play('move'); if (race.i >= race.cps.length) finishRun(); }
+        else if (race.t > race.limit) { race = null; OGAudio.play('failure'); toast('Out of time! Talk to the coach to try again.'); }
+      }
+    }
+    stickerNear = false;
+    if (!pl.car) {
+      const found = stickersFound();
+      stickerSpots().forEach((p, i) => { if (found.includes(i)) return; const d = Math.hypot(p.x - pl.x, p.y - pl.y); if (d < 14) collectSticker(i); else if (d < 140) stickerNear = true; });
+    }
+  }
+  // ---------- Side games: keepy-uppy, the crossbar challenge, football tennis and quiz night ----------
+  const GAME_TEXT = {
+    keepy: '"Keepy-uppy challenge! Forty-five seconds: foot, thigh and head. Ten in a row earns a bonus."',
+    crossbar: '"Crossbar challenge: five shots from the edge of the box. Ring the bar, not the net."',
+    volley: '"Football tennis, first to five. One touch to get it back over the net. You in?"',
+    quiz: 'Quiz night! Five football questions, with a cash prize for a good score once a night.'
+  };
+  const quizNight = () => wd().hour >= 18 && wd().hour < 23;
+  const bestText = (kind, v) => kind === 'volley' ? (v > 0 ? `won by ${v}` : `lost by ${-v}`) : `${v} points`;
+  function gameSpot(kind) {
+    if (kind === 'quiz') return { status: 'Quiz night at the café, 18:00 to 23:00', target: world.spots.find(s => s.kind === 'cafe') };
+    const n = npcs.find(x => GAME_NPC[x.type] === kind);
+    return n && { status: `${L.SIDE_GAMES[kind].name}: look for the ★`, target: n };
+  }
+  function gameDialog(kind, portrait) {
+    const rec = career.life.games[kind], reason = blockReason(...COST[kind]);
+    const best = rec && rec.best != null ? ` Your best: ${bestText(kind, rec.best)}${rec.medal ? `, ${['', 'bronze', 'silver', 'gold'][rec.medal]}` : ''}.` : '';
+    const options = [{ label: 'Play', sub: reason || costText(...COST[kind]), primary: !reason, disabled: !!reason, onPress: () => startGame(kind) }];
+    if (kind === 'quiz') options.push({ label: 'Order', sub: 'Café menu', onPress: () => { dialog = null; go('shop', { kind: 'cafe', cat: null, page: 0 }); } });
+    options.push(leave('Not now'));
+    openDialog({ title: L.SIDE_GAMES[kind].name, portrait, text: GAME_TEXT[kind] + best, options });
+  }
+  function startGame(kind) {
+    dialog = null;
+    if (pinned === 'game:' + kind) pinned = null;
+    const extra = kind === 'quiz' ? { tier: clamp(Math.ceil(career.level / 8), 1, 5), mentor: { name: 'Quiz night', nick: 'The quizmaster' } } : { d: clamp(.15 + career.level * .012, .15, .6), court: world.spots.some(s => s.kind === 'beach') ? 'beach' : 'park' };
+    const cfg = drillConfig({ mode: 'moment', ...extra }), drill = kind === 'quiz' ? D.create('quiz', cfg) : MG.create(kind, cfg);
+    if (kind === 'quiz') drill.title = 'Quiz night';
+    const first = !wd().daily['game:' + kind], stat = L.LABEL[L.SIDE_GAMES[kind].stat];
+    go('drill', { side: { kind, seq: [kind], step: 0, game: true }, drill, context: `${first ? 'First game today: full XP.' : 'Played today already: half XP.'} Your first silver and gold here each add 1 ${stat}.`, focus: 'start' });
+  }
+  function gameDone(kind, result) {
+    const w = wd(), key = 'game:' + kind, first = !w.daily[key];
+    w.daily[key] = (w.daily[key] || 0) + 1;
+    if (kind === 'quiz') result.best = Math.round((result.score || 0) * 15);
+    const out = L.sideGame(career, kind, result, first);
+    const cash = kind === 'quiz' && first ? [0, 40, 100, 220][out.medal] : 0;
+    if (cash) { career.money += cash; L.logMoney(career, 'Quiz night prize', cash); }
+    if (first && out.medal) career.form = clamp(career.form + 1, 0, 100);
+    save();
+    go('world');
+    const bits = [`${['No medal', 'Bronze', 'Silver', 'Gold'][out.medal]}`, `+${out.xp} XP`, cash ? `${money(cash)} prize` : '', first && out.medal ? '+1 form' : '', out.stat ? `${out.statName} +${out.stat}` : '', out.newBest ? 'New best!' : '', out.levels.length ? `Level ${career.level}!` : ''].filter(Boolean);
+    const reason = blockReason(...COST[kind]), canAgain = kind !== 'quiz' || quizNight();
+    openDialog({ title: L.SIDE_GAMES[kind].name, text: `${result.summary}. ${bits.join(' · ')}`, options: [...(canAgain ? [{ label: 'Play again', sub: reason || costText(...COST[kind]), disabled: !!reason, onPress: () => startGame(kind) }] : []), leave('Back to the city')] });
   }
   function snapCamera() {
     cam.x = clamp(Math.round(pl.x - W / 2), 0, world.PW - W);
@@ -933,6 +1186,7 @@
     } else pl.moving = false;
     const q = questState();
     if (q.ball === 'search' && !pl.car && Math.hypot(q.ballPos.x - pl.x, q.ballPos.y - pl.y) < 16) { q.ball = 'found'; OGAudio.play('success'); toast('Found the ball! Take it back to the kid in the park.'); save(); }
+    updateSide(dt);
     for (const n of npcs) if (Math.hypot(n.x - pl.x, n.y - pl.y) < 70) { const dx = pl.x - n.x, dy = pl.y - n.y; n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
     snapCamera();
   }
@@ -959,7 +1213,9 @@
     const list = [];
     if (pl.car) return [{ x: pl.x, y: pl.y, r: 999, kind: 'exitcar' }];
     for (const s of world.spots) if (s.kind && s.r) list.push({ x: s.x, y: s.y, r: s.r, kind: s.kind, spot: s });
-    for (const n of npcs) list.push({ x: n.x, y: n.y, r: 22, kind: n.type, npc: n });
+    const q = questState();
+    for (const n of npcs) if (n.type !== 'tourist' || q.tourist === 'new') list.push({ x: n.x, y: n.y, r: 22, kind: n.type, npc: n });
+    if (q.selfie === 'active') q.selfieAt.forEach((p, i) => { if (!q.selfieGot.includes(i)) list.push({ x: p.x, y: p.y, r: 48, kind: 'selfie', idx: i, label: p.label }); });
     world.fans.forEach(f => list.push({ x: f.x, y: f.y, r: 18, kind: 'fan', fan: f }));
     const captain = world.kids[0];
     list.push({ x: captain.x, y: captain.y, r: 22, kind: 'pickup' });
@@ -972,7 +1228,8 @@
     if (!pl) return null;
     let best = null, bd = Infinity;
     // Doors and named people win over passers-by who happen to walk past.
-    for (const t of interactables()) { const raw = Math.hypot(t.x - pl.x, t.y - pl.y), d = raw + (t.kind === 'chat' ? 30 : 0); if (raw < t.r && d < bd) { bd = d; best = t; } }
+    // Selfie spots win over the doors they stand by, so the tour can always be finished.
+    for (const t of interactables()) { const raw = Math.hypot(t.x - pl.x, t.y - pl.y), d = raw + (t.kind === 'chat' ? 30 : t.kind === 'selfie' ? -40 : 0); if (raw < t.r && d < bd) { bd = d; best = t; } }
     return best;
   }
   const nearestPlace = () => { let best = 'Street', bd = 260; for (const p of world.places) { const d = Math.hypot(p.x - pl.x, p.y - pl.y); if (d < bd) { bd = d; best = p.label; } } return best; };
@@ -982,7 +1239,9 @@
     if (t.spot && q.delivery === 'carrying' && t.kind === q.target) return 'Deliver the boots';
     if (t.kind === 'stadium') return t.spot.club.mine ? 'Your stadium' : t.spot.label;
     if (t.kind === 'restaurant') return t.spot.label;
-    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', fashion: 'Atelier fashion', jeweller: 'Lumière jewellers', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat', mycar: `Drive your ${SH.carOf(career)?.name || 'car'}`, exitcar: 'Get out of the car' }[t.kind] || 'Look';
+    if (t.kind === 'selfie') return `Selfie at ${t.label}`;
+    if (t.kind === 'cafe' && quizNight()) return 'Café · quiz night';
+    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', fashion: 'Atelier fashion', jeweller: 'Lumière jewellers', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', dogquest: 'Talk to the dog owner', tourist: 'Talk to the tourist', selfiequest: 'Talk to the influencer', runclub: 'Run club', freestyler: 'Keepy-uppy challenge', crossbar: 'Crossbar challenge', tennis: 'Football tennis', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat', mycar: `Drive your ${SH.carOf(career)?.name || 'car'}`, exitcar: 'Get out of the car' }[t.kind] || 'Look';
   }
   function openDialog(d) { dialog = d; focusId = 'dialog-0'; changedAt = performance.now(); ui.announce(`${d.title}. ${d.text}`); }
   const closeDialog = () => { dialog = null; };
@@ -1004,6 +1263,7 @@
       openDialog({ title: 'Delivery complete', text: `They sign for the boots. "Cheers, ${first}!" ${reward(120, 2, 15)}`, options: [leave('Nice')] });
       return;
     }
+    if (t.kind === 'cafe' && quizNight()) { gameDialog('quiz'); return; }
     if (SHOP_KINDS.includes(t.kind)) {
       if (t.kind === 'estate' && career.youth) { openDialog({ title: 'Prime Estates', text: 'Academy players live in club digs. Come back when you sign a professional contract.', options: [leave()] }); return; }
       go('shop', { kind: t.kind, cat: null, page: 0 }); return;
@@ -1071,6 +1331,47 @@
         else openDialog({ title: 'Pro Sport manager', portrait, text: '"Thanks for the help this week. Come in and look at the new boots!"', options: [leave('Bye')] });
         return;
       }
+      case 'dogquest': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit }, name = q.dogName;
+        if (q.dog === 'new') openDialog({ title: 'A worried owner', portrait, text: `"${name} slipped the lead and bolted! Fast, but tires quickly. Could you catch my dog?"`, options: [{ label: 'I will catch them', primary: true, onPress: () => { q.dog = 'chase'; q.dogPos = dogSpot(t.npc); pet = null; save(); dialog = null; toast(`${name} is on your map. Run to catch up!`); } }, leave('Not now')] });
+        else if (q.dog === 'chase') openDialog({ title: 'A worried owner', portrait, text: `"Any sign of ${name}? Your map shows where. Run, or you will never catch up!"`, options: [leave('On it')] });
+        else if (q.dog === 'caught') { q.dog = 'done'; pet = null; OGAudio.play('success'); openDialog({ title: 'A happy owner', portrait, text: `"${name}! Thank you so much!" ${reward(70, 2, 20)}`, options: [leave('Good dog')] }); }
+        else openDialog({ title: 'Dog owner', portrait, text: `"${name} has not left my side since. Thanks again!"`, options: [leave('Bye')] });
+        return;
+      }
+      case 'tourist': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit, outfit: t.npc.outfit };
+        openDialog({ title: 'A lost tourist', portrait, text: `"Excuse me! I am looking for the ${q.tourTo.label}. Could you show me the way?"`, options: [{ label: 'Follow me', primary: true, onPress: () => { q.tourist = 'escort'; guest = null; save(); dialog = null; toast(`Lead the tourist to the ${q.tourTo.label}`); } }, leave('Sorry, busy')] });
+        return;
+      }
+      case 'selfiequest': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit }, names = q.selfieAt.map(p => p.label), rest = q.selfieAt.filter((p, i) => !q.selfieGot.includes(i)).map(p => p.label);
+        const list = n => n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0];
+        if (q.selfie === 'new') openDialog({ title: 'Influencer', portrait, text: `"A real footballer for my city challenge! Take selfies at ${list(names)} and I will share them."`, options: [{ label: 'Deal', primary: true, onPress: () => { q.selfie = 'active'; save(); dialog = null; toast('Selfie spots are on your map'); } }, leave('Not now')] });
+        else if (q.selfie === 'active') openDialog({ title: 'Influencer', portrait, text: `"${q.selfieGot.length} of ${names.length} done! Still to go: ${list(rest)}."`, options: [leave('On my way')] });
+        else openDialog({ title: 'Influencer', portrait, text: '"Your tour went viral! Everyone wants a selfie with you now."', options: [leave('Bye')] });
+        return;
+      }
+      case 'selfie': {
+        q.selfieGot.push(t.idx); flashT = .35; OGAudio.play('flip');
+        const l = career.life;
+        l.followers += 40;
+        l.photos.push({ city: world.city.id, label: t.label, when: `S${career.season} W${career.week} ${dayName()}`, x: Math.round(pl.x), y: Math.round(pl.y), hour: w.hour });
+        if (l.photos.length > 24) l.photos.shift();
+        if (q.selfieGot.length >= q.selfieAt.length) {
+          q.selfie = 'done'; l.followers += 200; OGAudio.play('success');
+          openDialog({ title: 'Selfie tour done', text: `The influencer shares your city tour and it goes viral. +240 followers · ${reward(60, 3, 20)}`, options: [leave('Nice')] });
+        } else { save(); toast(`Selfie at ${t.label} · ${q.selfieGot.length} of ${q.selfieAt.length} · +40 followers`); }
+        return;
+      }
+      case 'runclub': {
+        const portrait = { look: t.npc.look, kit: t.npc.kit }, best = career.life.runs[world.city.id];
+        if (race) { openDialog({ title: 'Run club', portrait, text: '"Keep going! Follow the flags and come back here."', options: [{ label: 'Give up', onPress: () => { race = null; dialog = null; } }, leave('Run on')] }); return; }
+        const reason = blockReason(...COST.run);
+        openDialog({ title: 'Run club', portrait, text: `"${q.run === 'done' ? 'Back for more? Beat your time.' : 'Our weekly loop: reach every flag and get back here before the clock runs out.'} Hold Shift, or push the stick all the way, to run."${best != null ? ` Best here: ${best.toFixed(1)} s.` : ''}`, options: [{ label: 'Start the run', sub: reason || costText(...COST.run), primary: !reason, disabled: !!reason, onPress: () => startRun(t.npc) }, leave('Not now')] });
+        return;
+      }
+      case 'freestyler': case 'crossbar': case 'tennis': gameDialog(GAME_NPC[t.kind], { look: t.npc.look, kit: t.npc.kit }); return;
       case 'chat': {
         const famous = career.rep >= 150 || career.life.followers > 5000;
         const line = pick(famous ? CHAT_FAMOUS(first) : CHAT);
@@ -1093,6 +1394,7 @@
   }
   function sideStep(result) {
     const s = scr.side, w = wd();
+    if (s.game) { gameDone(s.kind, result); return; }
     if (s.seq[s.step] === 'takeon' && result.success) {
       s.step++;
       go('drill', { side: s, started: true, drill: sideDrill(s.kind, 'shot', result.bonus), context: 'Through on goal. Finish it!', focus: 'start' });
@@ -1123,18 +1425,22 @@
     const w = wd(), atHome = world.city.id === w.home;
     const gate = myGate(), airport = world.spawn.airport;
     if (seasonOver()) return { text: 'Season over: open your phone' };
+    if (race) return { text: `Run club: flag ${race.i + 1} of ${race.cps.length}${race.i === race.cps.length - 1 ? ' (the finish)' : ''}`, target: race.cps[race.i] };
     if (isMatchDay()) return { text: lastChance() ? 'Match today: press Match when you are ready' : 'Match weekend: play it today or tomorrow (Match button)', target: atHome ? gate : null };
     if (intlToday()) return { text: 'International duty today: press Match to join the squad' };
     if (w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
-    const q = questState();
-    if (q.delivery === 'carrying') return { text: `Deliver the boots to the ${PLACE[q.target]}`, target: world.spots.find(s => s.kind === q.target) };
-    if (q.ball === 'found') return { text: 'Return the ball to the kid in the park', target: npcs.find(n => n.type === 'kidquest') };
-    if (q.ball === 'search') return { text: 'Find the lost ball (see your map)', target: q.ballPos };
+    // A job pinned on the phone comes first, then any job already under way.
+    const list = jobs(), pin = pinned && (pinned.startsWith('game:') ? gameSpot(pinned.slice(5)) : list.find(j => j.key === pinned && j.state !== 'done' && j.target));
+    if (pin && pin.target) return { text: pin.status, target: pin.target };
+    const live = list.find(j => j.active && j.target);
+    if (live) return { text: live.status, target: live.target };
     const mentor = npcs.find(n => n.type === 'mentor' && openLessonFor(n.id));
     if (mentor && wd().energy >= energyCost(COST.lesson[1])) return { text: `Train with ${L.MENTOR[mentor.id].name} at the ${mentor.place}`, target: mentor };
     if (career.sp > 0) return { text: `${career.sp} skill point${career.sp > 1 ? 's' : ''} to spend: open your phone` };
     if (PH.unread()) return { text: `${PH.unread()} unread message${PH.unread() > 1 ? 's' : ''} on your phone` };
     if (atHome && !w.daily.trainCount) return { text: 'Train with the squad at the training ground', target: world.spots.find(s => s.kind === 'training') };
+    const open = list.filter(j => j.state === 'new' && j.target);
+    if (open.length) return { text: `${open.length} side job${open.length > 1 ? 's' : ''} in ${world.city.name}: see Activities on your phone`, target: nearestTo(open.map(j => j.target)) };
     return { text: 'Explore, shop, or fly to meet more mentors', target: airport };
   }
   function marker(x, y, color, label) {
@@ -1152,13 +1458,37 @@
     } }];
     const car = carHere();
     if (car) list.push({ x: car.x, y: car.y + 6, draw: (sx, sy) => A.car(ctx, sx, sy - 6, SH.carOf(career).color, car.dir, SH.carOf(career).body) });
-    const q = questState();
-    for (const n of npcs) list.push({ x: n.x, y: n.y, draw: (sx, sy) => {
-      A.walker(ctx, sx, sy, n.look, n.kit, n.acc || {}, n.dir, 0, undefined, n.pants);
+    const q = questState(), daily = wd().daily;
+    for (const n of npcs) if (n.type !== 'tourist' || q.tourist === 'new') list.push({ x: n.x, y: n.y, draw: (sx, sy) => {
+      A.walker(ctx, sx, sy, n.look, n.kit, n.acc || {}, n.dir, 0, undefined, n.pants, n.outfit);
       if (n.type === 'mentor') { const locked = career.level < L.mentorUnlockLevel(career, L.MENTOR[n.id]); marker(sx, sy - 35, locked ? '#b9bcb0' : openLessonFor(n.id) ? C.gold : '#9fd0a8', locked ? '…' : '!'); }
       if (n.type === 'kidquest' && (q.ball === 'new' || q.ball === 'found')) marker(sx, sy - 35, '#8fc1e3', '?');
       if (n.type === 'shopquest' && q.delivery === 'new') marker(sx, sy - 35, '#8fc1e3', '?');
+      const ask = { dogquest: q.dog === 'new' ? '?' : q.dog === 'caught' ? '!' : '', tourist: '?', selfiequest: q.selfie === 'new' ? '?' : '' }[n.type];
+      if (ask) marker(sx, sy - 35, ask === '!' ? C.gold : '#8fc1e3', ask);
+      if (n.type === 'runclub') marker(sx, sy - 35, q.run === 'done' ? '#9fd0a8' : C.gold, '★');
+      if (GAME_NPC[n.type]) marker(sx, sy - 35, daily['game:' + GAME_NPC[n.type]] ? '#9fd0a8' : C.gold, '★');
     } });
+    if (pet && !pet.hidden) list.push({ x: pet.x, y: pet.y, draw: (sx, sy) => {
+      if (q.dog === 'caught') { ctx.strokeStyle = '#b8483a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx + 5 * pet.face, sy - 9); ctx.lineTo(Math.round(pl.x - cam.x) + 5, Math.round(pl.y - cam.y) - 12); ctx.stroke(); }
+      A.dog(ctx, sx, sy, pet.face, pet.moving ? pet.dist / 5 : 0, pet.coat);
+    } });
+    if (guest && !guest.hidden) list.push({ x: guest.x, y: guest.y, draw: (sx, sy) => A.walker(ctx, sx, sy, guest.look, guest.kit, {}, guest.dir, guest.moving ? Math.floor(guest.dist / 7) % 4 : 0, undefined, undefined, guest.outfit) });
+    if (q.selfie === 'active') q.selfieAt.forEach((p, i) => { if (!q.selfieGot.includes(i)) list.push({ x: p.x, y: p.y, draw: (sx, sy) => marker(sx, sy - 22, '#e8a0b8', '♥') }); });
+    if (race) race.cps.forEach((p, i) => { if (i >= race.i && i <= race.i + 1) list.push({ x: p.x, y: p.y - 6, draw: (sx, sy) => {
+      const next = i === race.i, y = sy + 6;
+      ctx.strokeStyle = next ? C.gold : '#f4f2e888'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(sx, y, 22, 9, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#3d4246'; ctx.fillRect(sx + 20, y - 30, 2, 30);
+      ctx.fillStyle = next ? C.gold : '#f4f2e8'; ctx.fillRect(sx + 22, y - 30, 12, 9);
+      text(i === race.cps.length - 1 ? 'F' : i + 1, sx + 28, y - 23, { size: 8, color: C.ink, align: 'center' });
+    } }); });
+    const found = stickersFound(), twinkle = OG.reducedMotion.matches ? 0 : Math.floor(now * 3);
+    stickerSpots().forEach((p, i) => { if (!found.includes(i)) list.push({ x: p.x, y: p.y - 2, draw: (sx, sy) => {
+      const x = Math.round(sx), y = Math.round(sy) - 4;
+      ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 5, 7, 2);
+      ctx.fillStyle = '#f8f7f2'; ctx.fillRect(x - 3, y - 4, 6, 8); ctx.fillStyle = L.COUNTRY[world.city.country]?.kit[0] === '#f4f2e8' ? L.COUNTRY[world.city.country].kit[1] : L.COUNTRY[world.city.country]?.kit[0] || C.orange; ctx.fillRect(x - 2, y - 3, 4, 3); ctx.fillStyle = '#b9bcb0'; ctx.fillRect(x - 2, y + 1, 4, 1);
+      if ((twinkle + i) % 4 === 0) { ctx.fillStyle = '#fff6c8'; ctx.fillRect(x + 3, y - 7, 1, 3); ctx.fillRect(x + 2, y - 6, 3, 1); }
+    } }); });
     if (q.ball === 'search') list.push({ x: q.ballPos.x, y: q.ballPos.y, draw: (sx, sy) => A.ball(ctx, sx, sy - 3, 4) });
     return list;
   }
@@ -1184,6 +1514,9 @@
     for (const n of npcs) if (n.type === 'mentor') dot(n.x, n.y, C.gold, big ? 3 : 1.5);
     const q = questState();
     if (q.ball === 'search') dot(q.ballPos.x, q.ballPos.y, '#ffffff', big ? 3 : 1.5);
+    if (q.dog === 'chase') { const d = pet || q.dogPos; if (d) dot(d.x, d.y, '#e8d8b8', big ? 3 : 1.5); }
+    if (q.selfie === 'active') q.selfieAt.forEach((p, i) => { if (!q.selfieGot.includes(i)) dot(p.x, p.y, '#e8a0b8', big ? 3 : 1.5); });
+    if (race) dot(race.cps[race.i].x, race.cps[race.i].y, C.gold, big ? 3 : 1.5);
     const car = carHere();
     if (car) dot(car.x, car.y, '#8fc1e3', big ? 3 : 1.5);
     const obj = objective();
@@ -1244,6 +1577,15 @@
       }
     }
     if (pl.car) { panel(8, 92, 150, 18, { fill: '#23352dd9', stroke: 'transparent', radius: 9 }); text(`${pl.car.name} · ${Math.round(pl.speed / 4)} km/h`, 16, 104, { size: 9, color: C.chalk, max: 138 }); }
+    if (race) {
+      const left = Math.max(0, race.limit - race.t);
+      panel(8, 92, 176, 18, { fill: left < 10 ? '#b8483ae6' : '#23352dd9', stroke: 'transparent', radius: 9 });
+      text(`Run club · flag ${Math.min(race.i + 1, race.cps.length)}/${race.cps.length} · ${left.toFixed(1)} s`, 16, 104, { size: 9, color: C.chalk, max: 160 });
+    } else if (stickerNear) {
+      panel(8, pl.car ? 114 : 92, 150, 18, { fill: '#23352dd9', stroke: 'transparent', radius: 9 });
+      text('★ A sticker glints nearby', 16, pl.car ? 126 : 104, { size: 9, color: C.gold, max: 138 });
+    }
+    if (flashT > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${clamp(flashT / .35, 0, 1) * .85})`; ctx.fillRect(0, 0, W, H); }
     if (dialog) { drawDialog(); return; }
     const t = nearest();
     const label = t ? promptLabel(t) : '';
@@ -1275,6 +1617,8 @@
     const n = d.options.length, bw = Math.min(190, (w - 32 - (n - 1) * 8) / n);
     d.options.forEach((o, i) => button('dialog-' + i, x + w - 16 - (n - i) * bw - (n - 1 - i) * 8, y + h - 50, bw, 40, o.label, { primary: o.primary, sub: o.sub, disabled: o.disabled, size: 12, onPress: o.onPress }));
   }
+  // Tracks a side job or game from the phone: the HUD objective and arrow point to it.
+  function pinJob(key) { pinned = key; go('world'); toast(`Tracking: ${objective().text}`); }
   function openPhone() { if (scr.name === 'world' && !dialog) go('phone', { focus: null }); }
 
   // ---------- Modules: phone, skill trees, shops ----------
@@ -1282,7 +1626,8 @@
     L, SH, A, C, ctx: () => ctx, text, wrapText: wrap, lines, measure: (s, size) => F.measure(s, size), panel, rr, button, bar, header, menuBg, medal, toast, notify,
     go, scr: () => scr, focus: id => { focusId = id; }, focusId: () => focusId, keyboard: () => keyboardMode, now: () => now, announce: m => ui.announce(m),
     career: () => career, world: () => world, cam: () => cam, pl: () => pl, save, clock, dayName, wd, weatherGlyph, weatherOn, myTeam, kitNow, nation, outfit, equippedAcc,
-    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay: lastChance, drawWorldBehind, placeCar, openSaveCode: from => openSaveCode(from), storageOK
+    nearestPlace, placeName, blockReason, spend, sleep, isMatchDay: lastChance, drawWorldBehind, placeCar, openSaveCode: from => openSaveCode(from), storageOK,
+    jobs: () => jobs(), pinJob: key => pinJob(key), stickerSets: () => stickerSets(), bestText: (kind, v) => bestText(kind, v)
   };
   MT.init(S);
   const PH = StrikerPhone(S);
@@ -1302,6 +1647,7 @@
     npcs.filter(n => n.type === 'mentor').forEach(n => places.unshift({ kind: 'mentor', label: `${L.MENTOR[n.id].name}`, x: n.x, y: n.y }));
     const q = questState();
     if (q.ball === 'search') places.unshift({ kind: 'ball', label: 'Lost ball', x: q.ballPos.x, y: q.ballPos.y });
+    if (q.dog === 'chase' && (pet || q.dogPos)) places.unshift({ kind: 'ball', label: `${q.dogName} the dog`, x: (pet || q.dogPos).x, y: (pet || q.dogPos).y });
     for (const p of places) {
       if (p.kind === 'mentor' || p.kind === 'ball') continue;
       const px = mx + p.x * sx, py = my + p.y * sy;
@@ -1897,6 +2243,7 @@
   function update(dt) {
     if (toastMsg) toastMsg.t -= dt;
     if (banner) banner.t -= dt;
+    if (flashT > 0) flashT -= dt;
     if (scr.name === 'drill') {
       scr.drill.update(dt, { held });
       if (scr.drill.phase === 'done') drillDone();

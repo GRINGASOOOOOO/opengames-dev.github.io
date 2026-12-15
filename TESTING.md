@@ -702,7 +702,49 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker goalkeepers (2026-12-15, latest)
+## Football Striker side jobs and games (2026-12-15, latest)
+
+**Changes:** `football-striker/minigames.js` (new), `game.js`, `logic.js`,
+`phone.js`, `art.js` and `drills.js`.
+- Five side jobs in every city: a runaway dog, a lost tourist, a selfie tour,
+  the run club and a sticker hunt.
+- Four side games: keepy-uppy, the crossbar challenge, football tennis and
+  quiz night at the café.
+- An Activities app on the phone that lists and tracks them.
+- New career fields `life.games`, `life.stickers` and `life.runs`.
+
+Docs: D29. Asset token `2026-12-15.3`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 39 passed. New tests cover side-game
+  stat rises, half XP on repeat plays and migrating old saves; a clean
+  keepy-uppy touch and a drop; crossbar, post, net and miss scoring; and
+  football tennis's two-bounce and not-over faults, a touch that clears the
+  net and the gold medal.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- A scripted play-through on a debug build, not committed, in Rio, London,
+  Tokyo, Dakar and Amsterdam: every new NPC stands on walkable ground and
+  opens its dialog. The tourist, the selfie tour (three of three), the run
+  club, all five stickers (with the set prize), all four games (stat rise at
+  silver, records saved), quiz night's dialog and the Activities app's two
+  tabs and tracking work. No page errors.
+- Path-following bots, not committed: every run club route finished in 8
+  cities × 6 runs, using 57–69% of the time allowed; every dog caught in
+  8 × 5 tries, in 5 to 11 seconds.
+- Timing bots for the side games, not committed, pressing with errors of 20,
+  50 and 70 ms. The medals they earn are in D29.
+- Screenshots, not committed: the three side games on each backdrop, the
+  dog, the tourist, the run, the phone app and the world markers. Checked by
+  eye.
+
+**Not verified:** how the games feel by hand on a phone, Safari, Firefox and
+physical devices. Balance was checked against scripted players only.
+
+## Football Striker goalkeepers (2026-12-15, later)
 
 **Changes:** `football-striker/matchplay.js`, `art.js` and `drills.js`.
 - Match keepers: a jointed body with set, shuffle, ballistic dives, jumps,
