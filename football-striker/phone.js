@@ -83,7 +83,7 @@ const StrikerPhone = S => {
       if (roll < .12) send('mum', ['Good morning! Wrap up warm today.', 'Your grandad watched your highlights five times.', 'Are you eating vegetables?'][Math.floor(roll * 25) % 3]);
       else if (roll < .2 && !c.youth) send('captain', 'Fancy a kickabout in the park later? Some of the lads are going.');
       else if (roll < .26 && c.rep >= 80) onEvent('sponsor');
-    } else if (kind === 'callup') send('coach', `Congratulations, ${first}. You are in my squad. See you at camp on Wednesday.`);
+    } else if (kind === 'callup') send('coach', `Congratulations, ${first}. You are in my squad. See you at camp on Thursday.`);
   }
 
   // ---------- Drawing helpers ----------
@@ -280,7 +280,7 @@ const StrikerPhone = S => {
     const c = career(), rng = L.seeded(c.season * 53 + c.week * 11 + c.world.day);
     const club = S.myTeam(), m = L.MENTORS[Math.floor(rng() * L.MENTORS.length)];
     return [
-      { who: club.name, text: `Matchday ${Math.min(c.week, L.seasonLength(c))} is coming. Get your tickets!`, likes: 2000 + Math.floor(rng() * 40000) },
+      { who: club.name, text: `Matchday ${Math.min(c.league.next + 1, c.league.fixtures.length)} is coming. Get your tickets!`, likes: 2000 + Math.floor(rng() * 40000) },
       { who: m.name, text: `Great session in ${L.CITY[m.at].name} today.`, likes: 50000 + Math.floor(rng() * 900000) },
       { who: 'Football Daily', text: 'Who is the best young player in the world right now?', likes: 800 + Math.floor(rng() * 9000) }
     ];
@@ -290,11 +290,11 @@ const StrikerPhone = S => {
     const c = career(), table = L.standings(c.league), leader = table[0].team, me = table.findIndex(r => r.team.id === c.club) + 1;
     const rng = L.seeded(c.season * 97 + c.week);
     const m = L.MENTORS[Math.floor(rng() * L.MENTORS.length)];
-    const last = c.league.results.filter(r => r.week === c.week - 1).slice(0, 3);
+    const last = c.league.results.filter(r => r.round === c.league.next).slice(0, 3);
     const list = [
       [`${leader.name} top the ${c.league.name.split(' · ').pop()}`, `${table[0].pts} points from ${table[0].p} games.`],
       [`${S.myTeam().name} sit ${me}${['st', 'nd', 'rd'][me - 1] || 'th'}`, c.seasonStats.goals ? `${c.name} has ${c.seasonStats.goals} goal${c.seasonStats.goals > 1 ? 's' : ''} this season.` : `Fans wait for ${c.name.split(' ').pop()} to make a mark.`],
-      ...last.map(r => { const h = L.team(c.league, r.home), a = L.team(c.league, r.away); return [`${h.short} ${r.hg}–${r.ag} ${a.short}`, `${h.name} vs ${a.name}, week ${r.week}.`]; }),
+      ...last.map(r => { const h = L.team(c.league, r.home), a = L.team(c.league, r.away); return [`${h.short} ${r.hg}–${r.ag} ${a.short}`, `${h.name} vs ${a.name}, matchday ${r.round}.`]; }),
       [`${m.name} spotted in ${L.CITY[m.at].name}`, 'Rumours say they are coaching young players again.'],
       c.offers.length ? [`Clubs circle for ${c.name.split(' ').pop()}`, `${c.offers.length} offer${c.offers.length > 1 ? 's' : ''} on the table, sources say.`] : [`Transfer window ${c.week < Math.floor(L.seasonLength(c) / 2) + 1 ? 'opens soon' : 'talk heats up'}`, 'Agents are busy across Europe.']
     ];

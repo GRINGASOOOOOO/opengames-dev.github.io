@@ -965,6 +965,41 @@ or a small stat rise. None of them is needed to progress.
   bot finished every run (8 cities × 6) using 57–69% of the time allowed, and
   caught every dog (8 × 5) in 5 to 11 seconds, 1 to 4 of them chasing.
 
+## D30 — Football Striker: two matches a week (added 2026-12-15)
+
+**Decision:** At the user's request ("make it 2 games a week"), every week has
+a midweek league match and a weekend one. This supersedes the "Match weekend"
+part of D17 and the Wednesday internationals.
+
+- **Windows.** The midweek match can be played any time on Tuesday or
+  Wednesday, and the weekend match on Saturday or Sunday, from the Match button
+  or the stadium as before. Letting Wednesday or Sunday end without playing
+  means the team plays without you, with the usual loss of reputation and form.
+  Internationals move to Thursday.
+- **Four meetings, same season length.** Leagues have ten clubs, so each pair
+  now meets four times (twice at each ground), as in Switzerland's ten-club
+  league: 36 rounds over the same 18 weeks (20 rounds over 10 weeks in the
+  under-18 league). The second pair of meetings comes in a different order.
+  Keeping the weeks means wages, rent, transfer windows, international weeks
+  and quests are unchanged. Matches, and so match XP, reputation, followers,
+  form changes and win bonuses, come twice as often.
+- **Only the weekend match ends the week.** Wages and the new week arrive after
+  the weekend match, as before; the midweek match just plays that round.
+- **Saved state.** A league now has `plan` (the rounds of each week:
+  [midweek, weekend]), `next` (the club's next round) and results numbered by
+  `round`. Saves from before keep the rounds already played, one a week, and
+  the rest of the season gains a midweek round: this week's too, unless its
+  Wednesday has passed. Joining a club mid-week keeps a midweek match already
+  played as played.
+- **Screens.** The calendar marks the midweek match on Tuesday and shows both
+  of each week's matches in the season grid; the league screen lists the
+  fourteen fixtures around the next one, labelled by week and Tue or Sat; the
+  match intro says midweek or weekend and the matchday out of 36.
+- **Files:** `logic.js` (fixtures, plan, `fixtureAt`, `weekRounds`,
+  `matchSlot`, `clubResult`, upgrading old leagues), `game.js` (match
+  windows, missed matches, calendar, fixtures list), `phone.js` (news and
+  camp texts).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

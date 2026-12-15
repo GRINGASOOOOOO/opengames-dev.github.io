@@ -348,24 +348,38 @@ test('Football Striker leagues are complete double round robins', () => {
   const career = newPlayer('JPN', 'CM');
   const rng = seeded(4);
   assert.equal(Striker.seasonLength(career), 10);
+  assert.equal(career.league.fixtures.length, 20, 'two rounds a week, so every pair meets four times');
+  const meetings = {};
+  for (const round of career.league.fixtures) {
+    assert.equal(new Set(round.flat()).size, 6);
+    for (const [home, away] of round) meetings[home + '-' + away] = (meetings[home + '-' + away] || 0) + 1;
+  }
+  assert.equal(Object.keys(meetings).length, 30);
+  assert(Object.values(meetings).every(n => n === 2), 'two home games against each club');
   for (let week = 1; week <= 10; week++) {
-    const plan = Striker.planMatch(career, Striker.fixture(career), rng);
-    assert(plan.events.filter(event => event.type === 'moment').length >= 1);
-    Striker.finishMatch(career, plan, { goals: 0, assists: 1, stops: 1, misses: 0, for: 1, against: 1 }, rng);
+    for (const slot of ['mid', 'weekend']) {
+      assert.equal(Striker.matchSlot(career), slot);
+      const plan = Striker.planMatch(career, Striker.fixture(career), rng);
+      assert(plan.events.filter(event => event.type === 'moment').length >= 1);
+      Striker.finishMatch(career, plan, { goals: 0, assists: 1, stops: 1, misses: 0, for: 1, against: 1 }, rng);
+    }
+    assert.equal(Striker.matchSlot(career), null, 'both of the week\'s matches are done');
     const events = Striker.advanceWeek(career, rng);
     assert.equal(events.includes('season'), week === 10);
   }
   const table = Striker.standings(career.league);
-  assert(table.every(row => row.p === 10));
+  assert(table.every(row => row.p === 20));
   const wins = table.reduce((sum, row) => sum + row.w, 0), draws = table.reduce((sum, row) => sum + row.d, 0);
   assert.equal(table.reduce((sum, row) => sum + row.pts, 0), wins * 3 + draws);
   assert.equal(table.reduce((sum, row) => sum + row.gf, 0), table.reduce((sum, row) => sum + row.ga, 0));
-  assert.equal(career.seasonStats.apps, 10);
-  // A professional league has ten clubs and eighteen rounds.
+  assert.equal(career.seasonStats.apps, 20);
+  assert.equal(Striker.clubResult(career, 19).hg, 1);
+  // A professional league has ten clubs, 36 rounds and an eighteen-week season.
   const pro = newPlayer();
   Striker.joinClub(pro, 'GER0', seeded(2));
   assert.equal(pro.league.teams.length, 10);
   assert.equal(Striker.seasonLength(pro), 18);
+  assert.equal(pro.league.fixtures.length, 36);
   assert.deepEqual(Striker.intlWeeks(pro), [5, 13]);
 });
 
@@ -517,7 +531,8 @@ test('Football Striker pays wages and rent, rewards wins, and punishes missed ma
   assert(missed && Number.isInteger(missed.for));
   assert.equal(career.rep, before.rep - 8);
   assert.equal(career.form, before.form - 15);
-  assert.equal(Striker.standings(career.league).reduce((n, row) => n + row.p, 0), career.week * 10, 'the missed round is still played, after the round simulated on joining');
+  assert.equal(Striker.standings(career.league).reduce((n, row) => n + row.p, 0), 3 * 10, 'the missed round is still played, after the two rounds simulated on joining in week 2');
+  assert.equal(career.league.next, 3);
   // Rent and savings interest arrive with the wages.
   career.life.homes.manchester = { tier: 2, owned: false };
   career.life.savings = 10000;
@@ -606,7 +621,8 @@ test('Football Striker upgrades version 1 and 2 saves to real clubs and the new 
   const v3 = Striker.validate(JSON.stringify(pro));
   assert.equal(v3.v, 3);
   assert.equal(v3.league.teams.length, 10);
-  assert.equal(Striker.standings(v3.league).reduce((n, row) => n + row.p, 0), 3 * 10, 'earlier rounds are simulated');
+  assert.equal(Striker.standings(v3.league).reduce((n, row) => n + row.p, 0), 6 * 10, 'the rounds of weeks 1 to 3 are simulated');
+  assert.equal(v3.league.next, 6);
   const broken = newPlayer(); broken.world.city = 'atlantis';
   assert.equal(Striker.validate(JSON.stringify(broken)), null);
 });
@@ -878,4 +894,35 @@ test('Football tennis: a ball that bounces twice on one side or fails to cross t
     v.score = { me: 4, ai: 1 }; v.point('me', 'Test');
     assert.equal(v.result.medal, 3, 'winning by three is gold'); assert.equal(v.result.best, 4);
   });
+});
+
+test('Two matches a week: joining mid-week keeps the midweek game played, and older saves gain midweek rounds', () => {
+  // Signing on Thursday after playing Wednesday's game: the new club's midweek round is already played.
+  const mover = newPlayer('ENG', 'ST');
+  const play = () => Striker.finishMatch(mover, Striker.planMatch(mover, Striker.fixture(mover), seeded(2)), { goals: 0, assists: 0, stops: 0, misses: 0, for: 1, against: 0 }, seeded(3));
+  play(); play(); Striker.advanceWeek(mover, seeded(1)); play();
+  assert.equal(Striker.matchSlot(mover), 'weekend');
+  Striker.joinClub(mover, 'ENG2', seeded(4));
+  assert.equal(mover.league.next, 3, 'weeks 1 and the midweek of week 2 are played');
+  assert.equal(Striker.matchSlot(mover), 'weekend');
+  // A save from before: eighteen rounds, one a week, now on Monday of week 5.
+  const old = newPlayer('ENG', 'ST');
+  Striker.joinClub(old, 'ENG3');
+  const lg = old.league;
+  lg.fixtures = Striker.roundRobin(10); delete lg.plan; delete lg.next;
+  old.week = 5; old.world.day = 1;
+  for (let round = 0; round < 4; round++) for (const [h, a] of lg.fixtures[round]) lg.results.push({ week: round + 1, home: lg.teams[h].id, away: lg.teams[a].id, hg: 1, ag: 0 });
+  let up = Striker.validate(JSON.stringify(old));
+  assert.equal(Striker.seasonLength(up), 18, 'the season keeps its weeks');
+  assert.equal(up.league.next, 4);
+  assert.deepEqual(up.league.plan.slice(3, 6), [[3], [4, 5], [6, 7]]);
+  assert.equal(up.league.fixtures.length, 4 + 14 * 2);
+  assert.equal(Striker.matchSlot(up), 'mid');
+  assert.equal(up.league.results[0].round, 1, 'old results are numbered by round');
+  // The same save on Friday: this week's midweek has gone, so only the weekend game is left.
+  old.world.day = 5;
+  up = Striker.validate(JSON.stringify(old));
+  assert.deepEqual(up.league.plan[4], [4]);
+  assert.equal(Striker.matchSlot(up), 'weekend');
+  assert.equal(up.league.fixtures.length, 4 + 1 + 13 * 2);
 });

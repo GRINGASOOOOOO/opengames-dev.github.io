@@ -229,9 +229,18 @@
   const clock = h => { const mins = Math.round(h * 60); return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`; };
   const dayName = d => L.DAYS[(d ?? wd().day) - 1];
   const seasonOver = () => career.week > L.seasonLength(career);
-  // The week's match can be played any time on Saturday or Sunday.
-  const isMatchDay = () => wd().day >= L.MATCH_DAY && !wd().played && !seasonOver();
-  const lastChance = () => isMatchDay() && wd().day === 7;
+  // Two league matches a week: midweek any time on Tuesday or Wednesday, and at the
+  // weekend any time on Saturday or Sunday. Returns 'mid', 'weekend' or null.
+  function matchWindow() {
+    if (seasonOver()) return null;
+    const w = wd(), slot = L.matchSlot(career);
+    if (slot === 'mid' && w.day >= L.MIDWEEK_DAY && w.day <= L.MIDWEEK_DAY + 1) return 'mid';
+    if (slot === 'weekend' && w.day >= L.MATCH_DAY && !w.played) return 'weekend';
+    return null;
+  }
+  const isMatchDay = () => !!matchWindow();
+  const lastChance = () => { const m = matchWindow(); return m === 'mid' ? wd().day === L.MIDWEEK_DAY + 1 : m === 'weekend' && wd().day === 7; };
+  const missedDay = () => matchWindow() === 'mid' ? 'Wednesday' : 'Sunday';
   const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
   const homeName = () => L.CITY[wd().home].name;
   const maxE = () => L.maxEnergy(career);
@@ -251,16 +260,19 @@
     // No curfew: the clock simply runs on past midnight into the next day.
     while (w.hour >= 24) { w.hour -= 24; nextDay(); }
   }
-  // Moves the calendar on one day. Leaving Sunday without playing the match
-  // means the team played without you; leaving Wednesday skips international duty.
+  // Moves the calendar on one day. Leaving Wednesday or Sunday without playing that
+  // match means the team played without you; leaving Thursday skips international duty.
   function nextDay() {
     const w = wd();
     if (lastChance()) {
-      const missed = L.missMatch(career);
-      const events = L.advanceWeek(career);
-      w.played = true;
-      if (missed) { toast(`The team played without you (${missed.for}–${missed.against}).`); PH.onEvent('payday', { net: L.weeklyIncome(career).wage }); }
-      if (events.includes('season')) { w.day = 7; return 'season'; }
+      const weekend = matchWindow() === 'weekend', missed = L.missMatch(career);
+      if (missed) toast(`The team played without you (${missed.for}–${missed.against}).`);
+      if (weekend) {
+        const events = L.advanceWeek(career);
+        w.played = true;
+        if (missed) PH.onEvent('payday', { net: L.weeklyIncome(career).wage });
+        if (events.includes('season')) { w.day = 7; return 'season'; }
+      }
     }
     const intl = intlToday();
     if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
@@ -278,18 +290,18 @@
   const weatherGlyph = () => ({ sun: '☀', cloud: '☁', rain: '☁' })[weather()];
   function sleep(kind) {
     const w = wd();
-    const weekBefore = career.week, missing = lastChance();
+    const nextBefore = career.league.next, missing = lastChance() && missedDay();
     // Going to bed after midnight still wakes you the same morning.
     if (w.hour >= 8) nextDay();
     w.hour = 8; w.energy = kind === 'bench' ? Math.round(maxE() * .6) : maxE();
-    const missed = missing && career.week !== weekBefore;
+    const missed = missing && career.league.next !== nextBefore;
     dialog = null;
     if (pl) pl.car = null;
     save();
     if (seasonOver()) { go('season'); return; }
     go('world');
     PH.onEvent('morning');
-    toast(missed ? `The team played without you on Sunday. ${dayName()} morning.` : `${dayName()} ${L.dateText(career)} · energy ${w.energy}`);
+    toast(missed ? `The team played without you on ${missing}. ${dayName()} morning.` : `${dayName()} ${L.dateText(career)} · energy ${w.energy}`);
   }
 
   // ---------- Screens ----------
@@ -735,20 +747,18 @@
     });
     panel(424, 48, 204, 304);
     text('Your fixtures', 436, 66, { size: 10, color: C.muted });
-    const index = career.league.teams.findIndex(t => t.id === career.club);
-    const fs = career.league.fixtures, fstep = Math.min(25, 272 / fs.length);
-    fs.forEach((round, i) => {
-      const pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
-      const opp = career.league.teams[home ? pair[1] : pair[0]];
-      const res = career.league.results.find(r => r.week === i + 1 && (r.home === career.club || r.away === career.club));
-      const y = 84 + i * fstep;
-      text(`W${i + 1}`, 436, y, { size: 9, color: C.muted });
-      text(`${home ? 'H' : 'A'} ${opp.name}`, 464, y, { size: 9, color: i + 1 === career.week ? C.orange : C.ink, max: 116 });
+    // Two a week, so show the fourteen around the next one.
+    const lg = career.league, rows = 14, first = clamp(lg.next - 4, 0, Math.max(0, lg.fixtures.length - rows));
+    for (let i = first; i < Math.min(lg.fixtures.length, first + rows); i++) {
+      const f = L.fixtureAt(career, i), res = L.clubResult(career, i), y = 84 + (i - first) * 19;
+      const week = lg.plan.findIndex(rs => rs.includes(i)) + 1, mid = lg.plan[week - 1].length > 1 && lg.plan[week - 1][0] === i;
+      text(`W${week} ${mid ? 'Tue' : 'Sat'}`, 436, y, { size: 8, color: C.muted });
+      text(`${f.isHome ? 'H' : 'A'} ${f.them.name}`, 476, y, { size: 9, color: i === lg.next ? C.orange : C.ink, max: 112 });
       if (res) {
-        const mine = home ? res.hg : res.ag, theirs = home ? res.ag : res.hg;
+        const mine = f.isHome ? res.hg : res.ag, theirs = f.isHome ? res.ag : res.hg;
         text(`${mine}–${theirs}`, 616, y, { size: 9, align: 'right', color: mine > theirs ? C.good : mine < theirs ? C.bad : C.muted });
-      } else if (i + 1 === career.week) text('next', 616, y, { size: 9, align: 'right', color: C.orange });
-    });
+      } else if (i === lg.next) text('next', 616, y, { size: 9, align: 'right', color: C.orange });
+    }
   }
 
   // Inbox and transfers
@@ -1426,7 +1436,7 @@
     const gate = myGate(), airport = world.spawn.airport;
     if (seasonOver()) return { text: 'Season over: open your phone' };
     if (race) return { text: `Run club: flag ${race.i + 1} of ${race.cps.length}${race.i === race.cps.length - 1 ? ' (the finish)' : ''}`, target: race.cps[race.i] };
-    if (isMatchDay()) return { text: lastChance() ? 'Match today: press Match when you are ready' : 'Match weekend: play it today or tomorrow (Match button)', target: atHome ? gate : null };
+    if (isMatchDay()) return { text: lastChance() ? 'Match today: press Match when you are ready' : `${matchWindow() === 'mid' ? 'Midweek match' : 'Match weekend'}: play it today or tomorrow (Match button)`, target: atHome ? gate : null };
     if (intlToday()) return { text: 'International duty today: press Match to join the squad' };
     if (w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
     // A job pinned on the phone comes first, then any job already under way.
@@ -1678,7 +1688,9 @@
     menuBg();
     const w = wd(), n = L.seasonLength(career);
     header('Calendar', () => scr.back === 'phone' ? go('phone', { focus: 'app-calendar' }) : go('world'), `${L.dateText(career)} · week ${Math.min(career.week, n)} of ${n}`);
-    const fx = L.fixture(career), intl = L.intlFixture(career);
+    const rounds = L.weekRounds(career), intl = L.intlFixture(career);
+    const midFx = rounds.length > 1 ? L.fixtureAt(career, rounds[0]) : null, fx = rounds.length ? L.fixtureAt(career, rounds[rounds.length - 1]) : null;
+    const midOpen = midFx && career.league.next === rounds[0];
     for (let d = 1; d <= 7; d++) {
       const x = 12 + (d - 1) * 88, today = d === w.day;
       panel(x, 48, 82, 100, { fill: today ? C.tint : C.card, stroke: today ? C.accent : C.line });
@@ -1688,24 +1700,25 @@
       const list = [];
       if (d === 1) list.push(['Payday', C.good]);
       list.push(['Training', C.muted]);
+      if (d === L.MIDWEEK_DAY && midFx) list.push(['Midweek', C.bad], [`${midFx.isHome ? 'vs' : 'at'} ${midFx.them.short}`, C.ink]);
+      if (d === L.MIDWEEK_DAY + 1 && midOpen) list.push(['or play today', C.muted]);
       if (d === L.INTL_DAY && intl) list.push([`Intl vs ${intl.them.short}`, C.orange]);
       if (d === L.MATCH_DAY && fx) list.push(['Match day', C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
       if (d === 7) list.push([fx && !w.played ? 'or play today' : 'Rest day', C.muted]);
       list.forEach(([t, color], i) => text(t, x + 8, 94 + i * 13, { size: 9, color, max: 70 }));
     }
     text('Season', 12, 166, { size: 10, color: C.muted });
-    const index = career.league.teams.findIndex(t => t.id === career.club);
     const perRow = n > 10 ? Math.ceil(n / 2) : n, cw = Math.floor((616 - (perRow - 1) * 4) / perRow);
-    career.league.fixtures.forEach((round, i) => {
-      const x = 12 + (i % perRow) * (cw + 4), y = 172 + Math.floor(i / perRow) * 40, pair = round.find(([h, a]) => h === index || a === index), home = pair[0] === index;
-      const opp = career.league.teams[home ? pair[1] : pair[0]];
-      const res = career.league.results.find(r => r.week === i + 1 && (r.home === career.club || r.away === career.club));
-      const current = i + 1 === career.week;
+    career.league.plan.forEach((week, i) => {
+      const x = 12 + (i % perRow) * (cw + 4), y = 172 + Math.floor(i / perRow) * 40, current = i + 1 === career.week;
       panel(x, y, cw, 36, { fill: current ? C.tint : C.card, stroke: current ? C.accent : C.line, radius: 5 });
-      text(`W${i + 1} ${home ? 'H' : 'A'}`, x + 4, y + 12, { size: 8, color: C.muted });
-      text(opp.short, x + 4, y + 23, { size: 9, max: cw - 6 });
-      if (res) { const a = home ? res.hg : res.ag, b = home ? res.ag : res.hg; text(`${a}–${b}`, x + 4, y + 33, { size: 8, color: a > b ? C.good : a < b ? C.bad : C.muted }); }
-      else if (current) text('next', x + 4, y + 33, { size: 8, color: C.orange });
+      text(`W${i + 1}`, x + 4, y + 11, { size: 8, color: C.muted });
+      week.forEach((r, k) => {
+        const f = L.fixtureAt(career, r), res = L.clubResult(career, r), ly = y + 22 + k * 11;
+        text(`${f.isHome ? 'H' : 'A'} ${f.them.short}`, x + 4, ly, { size: 8, max: cw - 26 });
+        if (res) { const a = f.isHome ? res.hg : res.ag, b = f.isHome ? res.ag : res.hg; text(`${a}–${b}`, x + cw - 3, ly, { size: 8, align: 'right', color: a > b ? C.good : a < b ? C.bad : C.muted }); }
+        else if (r === career.league.next) text('next', x + cw - 3, ly, { size: 8, align: 'right', color: C.orange });
+      });
     });
     const pay = L.weeklyIncome(career);
     panel(12, 258, 616, 94);
@@ -1714,7 +1727,7 @@
     text('Form', 26, 314, { size: 10 }); bar(64, 307, 160, 7, career.form / 100, career.form >= 60 ? C.good : C.gold);
     text(`${career.form}`, 232, 314, { size: 10 });
     text('Energy', 290, 314, { size: 10 }); bar(336, 307, 160, 7, w.energy / maxE(), C.good); text(`${Math.round(w.energy)}/${maxE()}`, 504, 314, { size: 10 });
-    text(`Play the match any time on Saturday or Sunday (Match button). Internationals: Wednesdays of weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
+    text(`Two matches a week: Tue or Wed, and Sat or Sun (Match button). Internationals: Thursdays of weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
   }
 
   // ---------- Airport ----------
@@ -1848,6 +1861,7 @@
     dialog = null;
     const plan = L.planMatch(career, fx);
     match = MT.create({ plan, career, kitUs: fx.intl ? country().kit : clubKit(), difficulty: ui.difficulty, nation: nation() });
+    match.slot = fx.intl ? null : matchWindow();
     go('match', { focus: 'kickoff' });
   }
   // The Match button: the club takes you to the stadium (and flies you home) whenever you are ready.
@@ -1882,6 +1896,7 @@
     const m = match, w = wd();
     match = null; mjoy = null;
     if (m.plan.intl) { spend(3); save(); go('world'); toast('Back from international duty'); return; }
+    if (m.slot === 'mid') { spend(2); w.energy = clamp(w.energy - 30, 0, maxE()); save(); go('world'); toast('Rest up. Next match at the weekend.'); return; }
     const before = career.money;
     const events = L.advanceWeek(career);
     w.played = true; spend(2); w.energy = clamp(w.energy - 30, 0, maxE());
@@ -1890,7 +1905,7 @@
     save();
     if (events.includes('season')) { go('season'); return; }
     go('world');
-    toast(events.includes('window') ? 'Transfer window open: check your phone' : 'Rest up. Next match next weekend.');
+    toast(events.includes('window') ? 'Transfer window open: check your phone' : `Rest up. Next match on ${L.weekRounds(career).length > 1 ? 'Tuesday or Wednesday' : 'Saturday or Sunday'}.`);
   }
   function drawMatch() {
     const m = match;
@@ -1902,7 +1917,7 @@
     if (m.phase === 'pre') {
       ctx.fillStyle = '#23352d88'; ctx.fillRect(0, 0, W, H);
       panel(150, 56, 340, 260);
-      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · week ${career.week}`, 170, 80, { size: 11, color: C.orange });
+      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange });
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
       const lines = [

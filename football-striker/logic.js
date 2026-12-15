@@ -125,7 +125,8 @@ const StrikerLogic = (() => {
   const CITY = Object.fromEntries(CITIES.map(c => [c.id, c]));
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const MATCH_DAY = 6, INTL_DAY = 3, KICKOFF = 15;
+  // League matches: midweek on Tuesday or Wednesday, and at the weekend on Saturday or Sunday.
+  const MIDWEEK_DAY = 2, MATCH_DAY = 6, INTL_DAY = 4, KICKOFF = 15;
   function distanceKm(a, b) {
     const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
     return 12742 * Math.asin(Math.sqrt(x));
@@ -288,7 +289,7 @@ const StrikerLogic = (() => {
 
   // ---------- Calendar ----------
   const seasonLabel = season => `${2025 + season}/${String(2026 + season).slice(-2)}`;
-  const seasonLength = career => career.league ? career.league.fixtures.length : 10;
+  const seasonLength = career => career.league ? (career.league.plan || career.league.fixtures).length : 10;
   const intlWeeks = career => { const n = seasonLength(career); return [Math.round(n * .3), Math.round(n * .7)]; };
   function dateFor(season, week, day) {
     const year = 2025 + season;
@@ -378,7 +379,7 @@ const StrikerLogic = (() => {
     career.unlocked[node.id] = true;
     if (node.kind === 'learn') career.learned.push(node.pos);
     if (node.acc) career.acc[node.acc] = true;
-    if (node.kind === 'callup') { career.intl.called = true; const [a, b] = intlWeeks(career); message(career, 'International call-up', `You are in the ${COUNTRY[career.country].name} squad. Internationals are on Wednesdays in weeks ${a} and ${b}.`); }
+    if (node.kind === 'callup') { career.intl.called = true; const [a, b] = intlWeeks(career); message(career, 'International call-up', `You are in the ${COUNTRY[career.country].name} squad. Internationals are on Thursdays in weeks ${a} and ${b}.`); }
     if (node.kind === 'move' && career.equipped.length < moveSlots(career)) career.equipped.push(node.move);
     return true;
   }
@@ -462,7 +463,19 @@ const StrikerLogic = (() => {
     }
     return [...rounds, ...rounds.map(pairs => pairs.map(([a, b]) => [b, a]))];
   }
+  // Two league rounds a week, so every pair meets four times, as in a ten-club league
+  // like Switzerland's. The second pair of meetings comes in a different order.
+  function seasonFixtures(n) {
+    const first = roundRobin(n), swap = i => i === 0 ? 0 : i % (n - 1) + 1;
+    return [...first, ...first.map(pairs => pairs.map(([a, b]) => [swap(a), swap(b)]))];
+  }
+  // plan[week - 1] lists that week's rounds: [midweek, weekend], or just [weekend].
+  const weeklyPlan = rounds => Array.from({ length: Math.ceil(rounds / 2) }, (_, w) => 2 * w + 1 < rounds ? [2 * w, 2 * w + 1] : [2 * w]);
   const freshTable = teams => Object.fromEntries(teams.map(team => [team.id, { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
+  function newLeague(id, name, teams) {
+    const fixtures = seasonFixtures(teams.length);
+    return { id, name, teams, table: freshTable(teams), fixtures, plan: weeklyPlan(fixtures.length), next: 0, results: [] };
+  }
   function youthLeague(countryId) {
     const c = COUNTRY[countryId], home = HOME_CITY[countryId];
     let teams;
@@ -472,12 +485,12 @@ const StrikerLogic = (() => {
       const others = clubs.filter(club => club !== academy).slice(0, 5);
       teams = [academy, ...others].map((club, i) => ({ id: 'Y' + i, name: club.name + ' U18', short: club.short, colors: club.colors, rating: 48 + Math.round(club.tier * 1.6), parent: club.id }));
     } else teams = ACADEMIES[countryId].map(([name, short, c1, c2], i) => ({ id: 'Y' + i, name: name + ' U18', short, colors: [c1, c2], rating: [54, 55, 52, 53, 50, 51][i] }));
-    return { id: 'youth', name: `${c.name} · U18 League`, teams, table: freshTable(teams), fixtures: roundRobin(6), results: [] };
+    return newLeague('youth', `${c.name} · U18 League`, teams);
   }
   function proLeague(leagueId) {
     const league = LEAGUES[leagueId];
     const teams = league.clubs.map(club => ({ id: club.id, name: club.name, short: club.short, colors: club.colors, rating: clubRating(club), city: club.city }));
-    return { id: leagueId, name: `${league.country} · ${league.name}`, teams, table: freshTable(teams), fixtures: roundRobin(teams.length), results: [] };
+    return newLeague(leagueId, `${league.country} · ${league.name}`, teams);
   }
   function poisson(lambda, rng) {
     const limit = Math.exp(-lambda);
@@ -500,14 +513,29 @@ const StrikerLogic = (() => {
       .sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.name.localeCompare(y.team.name));
   }
   const team = (league, id) => league.teams.find(item => item.id === id);
-  function fixture(career) {
+  function fixtureAt(career, roundIndex) {
     const league = career.league;
-    const round = league.fixtures[career.week - 1];
+    const round = league.fixtures[roundIndex];
     if (!round) return null;
     const index = league.teams.findIndex(item => item.id === career.club);
     const pair = round.find(([h, a]) => h === index || a === index);
     const home = league.teams[pair[0]], away = league.teams[pair[1]];
-    return { home, away, isHome: pair[0] === index, us: pair[0] === index ? home : away, them: pair[0] === index ? away : home, round: career.week - 1 };
+    return { home, away, isHome: pair[0] === index, us: pair[0] === index ? home : away, them: pair[0] === index ? away : home, round: roundIndex };
+  }
+  // The club's next league match, which may be this week's or next week's.
+  const fixture = career => fixtureAt(career, career.league.next);
+  const weekRounds = (career, week = career.week) => career.league.plan[week - 1] || [];
+  // Which of this week's matches comes next: 'mid', 'weekend', or null once both are done.
+  function matchSlot(career) {
+    const rounds = weekRounds(career), next = career.league.next;
+    if (rounds.length > 1 && next === rounds[0]) return 'mid';
+    return rounds.length && next === rounds[rounds.length - 1] ? 'weekend' : null;
+  }
+  const clubResult = (career, roundIndex) => career.league.results.find(r => r.round === roundIndex + 1 && (r.home === career.club || r.away === career.club));
+  // Plays every round before `upTo` without you, e.g. after joining a club mid-season.
+  function catchUp(league, upTo, rng) {
+    for (let round = league.next || 0; round < Math.min(upTo, league.fixtures.length); round++) simulateOthers(league, round, null, rng);
+    league.next = Math.max(league.next || 0, upTo);
   }
   function intlFixture(career) {
     const c = COUNTRY[career.country];
@@ -573,8 +601,9 @@ const StrikerLogic = (() => {
       career.apps++;
       const fx = fixture(career);
       record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for);
-      career.league.results.push({ week: career.week, home: fx.home.id, away: fx.away.id, hg: fx.isHome ? outcome.for : outcome.against, ag: fx.isHome ? outcome.against : outcome.for });
-      simulateOthers(career.league, career.week - 1, career.club, rng);
+      career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg: fx.isHome ? outcome.for : outcome.against, ag: fx.isHome ? outcome.against : outcome.for });
+      simulateOthers(career.league, fx.round, career.club, rng);
+      career.league.next++;
     }
     t.apps++; t.goals += outcome.goals; t.assists += outcome.assists; t.tackles += outcome.stops;
     if (rating >= 8.5) t.motm++;
@@ -592,7 +621,7 @@ const StrikerLogic = (() => {
       if (home.id === skipId || away.id === skipId) continue;
       const [hg, ag] = simScore(home.rating, away.rating, rng);
       record(league, home.id, away.id, hg, ag);
-      league.results.push({ week: roundIndex + 1, home: home.id, away: away.id, hg, ag });
+      league.results.push({ round: roundIndex + 1, home: home.id, away: away.id, hg, ag });
     }
   }
   function logMoney(career, label, amount) {
@@ -617,15 +646,16 @@ const StrikerLogic = (() => {
     if (!fx) return null;
     const [hg, ag] = simScore(fx.home.id === career.club ? fx.home.rating - 2 : fx.home.rating, fx.away.id === career.club ? fx.away.rating - 2 : fx.away.rating, rng);
     record(career.league, fx.home.id, fx.away.id, hg, ag);
-    career.league.results.push({ week: career.week, home: fx.home.id, away: fx.away.id, hg, ag });
-    simulateOthers(career.league, career.week - 1, career.club, rng);
+    career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg, ag });
+    simulateOthers(career.league, fx.round, career.club, rng);
+    career.league.next++;
     career.rep = Math.max(0, career.rep - 8);
     career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
     message(career, 'You missed the match', `${fx.us.name} ${ours}–${theirs} ${fx.them.name} without you. The manager is not impressed.`);
     return { for: ours, against: theirs };
   }
-  // After the club match: next week, pay, windows, and season end.
+  // After the weekend match: next week, pay, windows, and season end.
   function advanceWeek(career, rng = Math.random) {
     career.week++;
     career.sessions = 2;
@@ -700,9 +730,15 @@ const StrikerLogic = (() => {
     career.offers = [];
     const club = CLUBS[clubId];
     const midSeason = career.week > 1 && career.week <= seasonLength(career);
-    const weeksPlayed = career.week - 1;
+    // Matches already played this week (midweek) stay played at the new club.
+    const was = career.league, wasRounds = was.plan?.[career.week - 1] || [];
+    const doneThisWeek = wasRounds.length ? clamp((was.next || 0) - wasRounds[0], 0, wasRounds.length - 1) : 0;
     career.league = proLeague(club.league);
-    if (midSeason) { career.week = Math.min(career.week, career.league.fixtures.length); for (let round = 0; round < Math.min(weeksPlayed, career.league.fixtures.length); round++) simulateOthers(career.league, round, null, rng); }
+    if (midSeason) {
+      career.week = Math.min(career.week, career.league.plan.length);
+      const rounds = weekRounds(career);
+      catchUp(career.league, rounds[Math.min(doneThisWeek, rounds.length - 1)], rng);
+    }
     const owned = ownedAccessories(career);
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
@@ -742,8 +778,8 @@ const StrikerLogic = (() => {
         if (!CLUBS[career.club]) return null;
         career.league = proLeague(CLUBS[career.club].league);
       }
-      career.week = Math.min(week, career.league.fixtures.length);
-      for (let round = 0; round < career.week - 1; round++) simulateOthers(career.league, round, null, seeded(round + 7));
+      career.week = Math.min(week, career.league.plan.length);
+      catchUp(career.league, weekRounds(career)[0], seeded(7));
       const home = homeCityFor(career);
       career.world = { ...freshWorld(home), day: career.world?.day || 1, hour: career.world?.hour || 8, energy: career.world?.energy ?? 100, played: !!career.world?.played };
       // Skill points from nodes that no longer exist come back.
@@ -752,6 +788,23 @@ const StrikerLogic = (() => {
       career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]);
     }
     return career;
+  }
+  // Saves from before two matches a week: rounds already played stay one a week, and
+  // the rest of the season gains a midweek round (this week's too, unless it has passed).
+  function twiceWeekly(career) {
+    const league = career.league, rounds = league.fixtures.length, played = clamp(career.week - 1, 0, rounds);
+    for (const r of league.results) r.round ??= r.week;
+    league.next = played;
+    const plan = Array.from({ length: played }, (_, i) => [i]);
+    if (career.week > rounds) { league.plan = plan; return; }
+    const w = career.world || {}, gone = !w.played && (w.day || 1) > MIDWEEK_DAY + 1;
+    const all = [...league.fixtures, ...seasonFixtures(league.teams.length).slice(rounds)];
+    let r = played;
+    for (let week = career.week; week <= rounds; week++) {
+      const both = !(week === career.week && gone);
+      plan.push(both ? [r, r + 1] : [r]); r += both ? 2 : 1;
+    }
+    league.fixtures = all.slice(0, r); league.plan = plan;
   }
   function validate(data) {
     try {
@@ -769,6 +822,7 @@ const StrikerLogic = (() => {
       career.life = { ...freshLife(), ...career.life, outfit: { ...freshLife().outfit, ...(career.life.outfit || {}) } };
       if (!Array.isArray(career.boots)) career.boots = [0, 1, 2, 3, 4];
       if (!career.league.teams.some(item => item.id === career.club)) return null;
+      if (!Array.isArray(career.league.plan)) twiceWeekly(career);
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       return career;
     } catch { return null; }
@@ -777,12 +831,12 @@ const StrikerLogic = (() => {
   return {
     clamp, DISCLAIMER, MAINS, MAIN_LABEL, SUBS, LABEL, ALL_SUBS, MOVES, MOVE_COST, MOVE_LEVEL, ACCESSORIES, POSITIONS, POSITION_ORDER,
     COUNTRIES, COUNTRY, EXTRA_FLAGS, LEAGUES, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
-    CITIES, CITY, HOME_CITY, DAYS, MONTHS, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
+    CITIES, CITY, HOME_CITY, DAYS, MONTHS, MIDWEEK_DAY, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
     distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, freshLife, clubsIn, seasonLength, seasonLabel, intlWeeks, dateText, logMoney,
     mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, SIDE_GAMES, sideGame, repTitle, clubRating, maxEnergy,
     trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
-    roundRobin, youthLeague, proLeague, simScore, standings, team, fixture, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
+    roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate
   };
 })();

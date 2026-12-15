@@ -293,7 +293,7 @@ async function run(browser, label, touch = false) {
   console.log(`${label}: Blocks rotation, held-key guard, movement, line clear, pause, top-out, and replay passed`);
 
   // Football Striker: create a player, walk the city, train with a mentor, pause/restart a drill,
-  // sleep through the week, play Saturday's match, and reload the save.
+  // play the midweek match, sleep to Saturday, play that match, and reload the save.
   await visit(page, 'football-striker');
   await page.evaluate(() => localStorage.removeItem('opengames:football-striker:career'));
   await visit(page, 'football-striker');
@@ -396,15 +396,32 @@ async function run(browser, label, touch = false) {
   await fsKey('m'); await fsTap(350, 305);
   assert.match(await announced(), /Skill trees/);
   await fsTap(45, 20); await fsTap(504, 327);
-  // Sleep at home until Saturday.
+  // Sleep at home until Tuesday and play the midweek match, simulated to full time.
   await fsTaxi('home');
-  for (let day = 1; day < 6; day++) {
+  await fsKey('Space');
+  assert.match(await announced(), /^Home/, 'the home door opens your home');
+  await fsKey('Space');
+  fs = await fsSave();
+  assert.equal(fs.world.day, 2, 'one night later it is Tuesday');
+  await fsTaxi('stadium');
+  await fsKey('Space'); await fsKey('Space'); // stadium → Play the match
+  await fsKey('Space'); // Kick off
+  await fsTap(595, 15); // Sim to full time
+  assert.match(await announced(), /^Full time/);
+  await fsKey('Space');
+  assert.equal(await page.locator('#week').textContent(), '1/10', 'the week goes on after the midweek match');
+  fs = await fsSave();
+  assert.equal(fs.seasonStats.apps, 1);
+  assert.equal(fs.league.next, 1);
+  // Then sleep at home until Saturday.
+  await fsTaxi('home');
+  for (let day = 2; day < 6; day++) {
     await fsKey('Space');
     assert.match(await announced(), /^Home/, 'the home door opens your home');
     await fsKey('Space');
   }
   fs = await fsSave();
-  assert.equal(fs.world.day, 6, 'five nights later it is Saturday');
+  assert.equal(fs.world.day, 6, 'four more nights and it is Saturday');
   assert.equal(fs.world.energy, 100);
   assert.match(await page.evaluate(() => document.querySelector('#announcement').textContent), /Sat|morning/);
   // Match day: report to the stadium and play the match yourself.
@@ -438,7 +455,8 @@ async function run(browser, label, touch = false) {
   await fsKey('Space');
   assert.equal(await page.locator('#week').textContent(), '2/10');
   fs = await fsSave();
-  assert.equal(fs.seasonStats.apps, 1);
+  assert.equal(fs.seasonStats.apps, 2);
+  assert.equal(fs.league.next, 2);
   assert.equal(fs.world.played, true);
   assert(fs.seasonStats.ratingSum > 0, 'the match gave you a rating');
   await page.reload();
@@ -465,8 +483,8 @@ async function run(browser, label, touch = false) {
   await page.waitForFunction(() => document.querySelector('#week').textContent === '2/10');
   fs = await fsSave();
   assert.equal(fs.name, 'Test Striker', 'a pasted save code brings the career back');
-  assert.equal(fs.seasonStats.apps, 1);
-  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, playable match with passing, saved career, and save code passed`);
+  assert.equal(fs.seasonStats.apps, 2);
+  console.log(`${label}: Football Striker creation, 640×360 buffer, walking, touch joystick, taxi, lesson, pause/restart, café, phone, sleep, midweek and weekend matches with passing, saved career, and save code passed`);
 
   // No web server is required. All pages also load through file://.
   for (const game of games) {

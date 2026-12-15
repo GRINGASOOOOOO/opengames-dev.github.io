@@ -702,7 +702,42 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker side jobs and games (2026-12-15, latest)
+## Football Striker two matches a week (2026-12-15, latest)
+
+**Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.
+- A midweek match (Tuesday or Wednesday) and a weekend match (Saturday or
+  Sunday) every week; internationals on Thursday.
+- Leagues play each pair four times: 36 rounds in 18 weeks, 20 in 10 for the
+  under-18 league.
+- Older saves gain midweek rounds for the rest of the season.
+
+Docs: D30. Asset token `2026-12-15.4`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 40 passed. The season test now plays
+  a midweek and a weekend match each week, checks that each pair meets four
+  times with two home games each, and that the season still ends after week
+  10. New tests cover joining a club after a midweek match and upgrading an
+  old save on a Monday and on a Friday. Tests for joining mid-season and
+  upgrading v2 saves now count two rounds a week.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors. The Football Striker check now sleeps to Tuesday, plays the
+  midweek match at the stadium (the week stays 1 of 10), sleeps to Saturday
+  and plays that match, then reloads the save and loads the save code.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- A scripted week on a debug build, not committed: sleeping through Wednesday
+  plays the midweek match without you ("The team played without you on
+  Wednesday", form −15); Saturday's match starts as the weekend match and moves
+  to week 2; the next Tuesday's match starts as midweek and keeps week 2.
+  Screenshots of the calendar, the league screen, the match intro and the
+  phone's news were checked by eye. No page errors.
+
+**Not verified:** how two matches a week feel over a whole season by hand, on
+a phone, Safari, Firefox and physical devices.
+
+## Football Striker side jobs and games (2026-12-15, later)
 
 **Changes:** `football-striker/minigames.js` (new), `game.js`, `logic.js`,
 `phone.js`, `art.js` and `drills.js`.
@@ -744,7 +779,7 @@ Docs: D29. Asset token `2026-12-15.3`. The claude.ai page was updated.
 **Not verified:** how the games feel by hand on a phone, Safari, Firefox and
 physical devices. Balance was checked against scripted players only.
 
-## Football Striker goalkeepers (2026-12-15, later)
+## Football Striker goalkeepers (2026-12-15)
 
 **Changes:** `football-striker/matchplay.js`, `art.js` and `drills.js`.
 - Match keepers: a jointed body with set, shuffle, ballistic dives, jumps,
