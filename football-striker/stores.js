@@ -237,6 +237,7 @@ const StrikerStores = S => {
       const reason = mine ? 'Your agent' : c.rep < a.rep ? `Needs ${a.rep} reputation` : c.money < a.fee ? `Needs ${money(a.fee)}` : '';
       S.button('agent-' + id, x + 12, y + 132, 176, 32, mine ? 'Signed' : 'Sign', { primary: !reason, disabled: !!reason, sub: reason, onPress: () => { if (SH.signAgent(c, id)) { OGAudio.play('success'); S.phone.send('agent', `Welcome to ${a.name}. I will find you the best deals.`); S.save(); } } });
     });
+    S.button('agency-talk', 428, 318, 200, 32, 'Talk to clubs ▶', { size: 11, primary: !!l.agent, onPress: () => S.go('clubs', { from: { name: 'agency' }, page: 0 }) });
     if (l.agent) S.button('release', 12, 318, 200, 32, 'Release your agent', { size: 11, onPress: () => { l.agent = null; S.save(); S.toast('You now represent yourself'); } });
   }
 

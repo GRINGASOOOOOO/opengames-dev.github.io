@@ -1140,3 +1140,81 @@ test('Champions League: the other continents, missed matches, moving mid-season 
   up = Striker.validate(JSON.stringify(old));
   assert.equal(up.euro, null, 'none once the season is over');
 });
+
+test('Contract talks: any club at any time, counter-offers, deals at the window, renewals and older saves', () => {
+  const career = newPlayer('ENG', 'ST');
+  for (const key of Object.keys(career.stats)) career.stats[key] += 10;
+  assert.equal(Striker.transferWindow(career), 'before');
+  const keen = Striker.interestedClubs(career);
+  assert(keen.length >= 3 && keen.every(row => row.level !== 'no'), 'clubs are interested in week 1');
+  const rank = { keen: 3, interested: 2, doubtful: 1 };
+  assert(keen.every((row, i) => i === 0 || rank[keen[i - 1].level] > rank[row.level] || (rank[keen[i - 1].level] === rank[row.level] && Striker.clubRating(Striker.CLUBS[keen[i - 1].id]) >= Striker.clubRating(Striker.CLUBS[row.id]))), 'keenest, then biggest, first');
+  const id = keen[0].id;
+  assert.equal(Striker.clubInterest(career, id).level, keen[0].level, 'interest holds for the week');
+  const talks = Striker.openTalks(career, id);
+  const first = { ...talks.offer };
+  assert(first.wage > 0 && first.years >= 1 && talks.max.wage >= first.wage);
+  // Asking for too much costs patience; the club moves towards you, never past its limit.
+  let reply = Striker.counterOffer(career, { wage: first.wage * 1.6, years: first.years, bonus: first.bonus });
+  assert.equal(reply.result, 'counter');
+  assert(career.talks.offer.wage > first.wage && career.talks.offer.wage <= career.talks.max.wage);
+  assert(career.talks.patience < talks.start);
+  // Within its limits it says yes; the move waits for the window in week 6 (academy season).
+  reply = Striker.counterOffer(career, { wage: career.talks.offer.wage, years: 2, bonus: career.talks.offer.bonus });
+  assert.equal(reply.result, 'accepted');
+  const agreed = { ...career.talks.offer };
+  const deal = Striker.agree(career, seeded(1));
+  assert.equal(deal.kind, 'deal'); assert.equal(career.deal.at, 'mid'); assert.equal(career.youth, true);
+  assert(Striker.openTalks(career, keen[1].id).error, 'no other talks with a move agreed');
+  let moved = false;
+  while (career.week < 6) { const events = Striker.advanceWeek(career, seeded(career.week)); if (events.includes('moved')) moved = true; }
+  assert(moved && !career.youth && career.club === id && career.deal === null);
+  assert.deepEqual(career.contract, { club: id, wage: agreed.wage, until: 2 });
+  assert(Striker.weeklyIncome(career).wage >= agreed.wage, 'paid what was agreed');
+  assert.equal(career.league.next, Striker.weekRounds(career)[0], 'the new league picks up at the start of the week');
+  // Walking away: four weeks without talks. Pushing too hard ends them the same way.
+  const other = Striker.interestedClubs(career).find(row => !row.renew).id;
+  const t2 = Striker.openTalks(career, other);
+  while (career.talks) reply = Striker.counterOffer(career, { wage: t2.max.wage * 3, years: 3, bonus: 0 });
+  assert.equal(reply.result, 'broken');
+  assert.equal(Striker.clubInterest(career, other).level, 'no');
+  assert(Striker.openTalks(career, other).error);
+  // Your own club: a new contract starts now, with its bonus paid.
+  const renew = Striker.openTalks(career, career.club);
+  assert.equal(renew.renew, true);
+  assert(renew.offer.wage >= career.contract.wage);
+  const cash = career.money;
+  assert.equal(Striker.agree(career).kind, 'renewed');
+  assert.equal(career.money, cash + renew.offer.bonus);
+  assert.equal(career.contract.wage, renew.offer.wage);
+  assert.equal(Striker.clubInterest(career, career.club).level, 'no', 'one new deal a season');
+  // In the window a move happens at once; after it, in the summer.
+  const pro = newPlayer('ENG', 'ST');
+  Striker.joinClub(pro, 'ENG8', seeded(2));
+  assert.equal(pro.contract.club, 'ENG8');
+  pro.week = 10; pro.league.next = 18;
+  assert.equal(Striker.transferWindow(pro), 'open');
+  const target = Striker.interestedClubs(pro).find(row => !row.renew).id;
+  Striker.openTalks(pro, target);
+  assert.equal(Striker.agree(pro, seeded(3)).kind, 'moved');
+  assert.equal(pro.club, target);
+  pro.week = 12;
+  const later = Striker.interestedClubs(pro).find(row => !row.renew).id;
+  Striker.openTalks(pro, later);
+  assert.equal(Striker.agree(pro).at, 'summer');
+  assert(Striker.cancelDeal(pro) && pro.deal === null);
+  // An expired contract is extended at the start of a season.
+  pro.contract.until = pro.season;
+  pro.week = 19;
+  Striker.startSeason(pro);
+  assert.equal(pro.contract.until, pro.season + 1);
+  // Saves from before contracts keep their wage.
+  const old = newPlayer('ENG', 'ST');
+  Striker.joinClub(old, 'ENG0', seeded(4));
+  const wage = Striker.weeklyIncome(old).wage;
+  delete old.contract; delete old.talkOff; delete old.talks; delete old.deal;
+  const up = Striker.validate(JSON.stringify(old));
+  assert.equal(up.contract.club, 'ENG0'); assert.equal(up.contract.until, up.season + 1);
+  assert.equal(Striker.weeklyIncome(up).wage, Math.max(800, Math.round((Striker.clubRating(Striker.CLUBS.ENG0) - 50) ** 2 * 9)));
+  assert(Number.isFinite(wage));
+});

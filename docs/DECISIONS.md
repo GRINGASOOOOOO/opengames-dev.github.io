@@ -1116,6 +1116,61 @@ seasons have a continental competition alongside the league and the cup.
   (match windows, competition screen, calendar, match screens, help),
   `phone.js` (Champions app and news).
 
+## D33 — Football Striker: contract talks at any time (added 2026-12-16)
+
+**Decision:** At the user's request ("make it that I can already in any moment
+of the season start negotiating contracts with teams"), you can open contract
+talks with any club, or your own, on any day of the season. As in real
+football, the move itself waits for a transfer window.
+
+- **Contracts.** Every professional has one: a weekly wage and the last season
+  it runs to. Wages come from the contract (still raised by agent and skill
+  bonuses) instead of from the club alone. In the final year a message says so,
+  and other clubs are keener. A contract that runs out is extended for two
+  seasons at the start of the next, at no less than the player's market wage.
+- **Who will talk.** Interest is worked out from the same scouting as the
+  transfer offers (league links, ability against the club's level, reputation,
+  an agent's reach, the academy's parent club), with a little chance that
+  changes each week, so a club can say "Keen", "Interested", "Might listen" or
+  no, with a reason ("Not ready yet", "Too small for you"). Clubs that made an
+  offer always talk. Your own club offers a new contract, once a season.
+- **The talks.** The club makes an opening offer: a weekly wage, seasons (up to
+  five, fewer as you get older) and a signing bonus. You set your demands
+  with − and + and make a counter-offer. Inside the club's hidden limits it
+  says yes; above them it loses patience (two hearts for a demand far above,
+  one otherwise) and moves halfway towards you, never past its limit. With no
+  patience left, talks end and that club will not talk for four weeks. Keen
+  clubs open higher, go further and have more patience; an agent adds a heart,
+  raises the limits by its reach and gives an estimate of the top wage.
+- **When you move.** A deal agreed while a window is open moves you at once.
+  Agreed before the mid-season window, the move happens as it opens (week 10,
+  or week 6 in the academy), at the start of that week, with the usual
+  mid-season rules for the new club's league, cup and continental competition.
+  Agreed after it, you join in the summer: the season review shows the agreed
+  move with a Join button. While a move is agreed, other talks are closed;
+  calling it off, or signing for another club, costs 15 reputation. A new
+  contract with your own club starts at once.
+- **Offers.** Transfer offers in the windows and the summer now show their
+  weekly wage, and have Sign (as offered) and Negotiate buttons. The summer
+  review shows three offers and a button to see them all and talk to any club.
+- **Screens.** "Talk to any club" on the Transfers screen, "Talk to clubs" at
+  the sports agency and on the season review open a list: the clubs interested
+  in you (yours first, then offers, then by interest and size) and each
+  league's ten clubs, with their level, your role, the wage they would pay and
+  their interest. The talks screen shows their offer, your demands, the
+  club's reply and its patience.
+- **Older saves** get a contract at the wage they had, to the end of next
+  season.
+- **Saved state.** `career.contract` (`club`, `wage`, `until`),
+  `career.talks` (the talks in progress, with the club's limits),
+  `career.deal` (an agreed move: terms and `mid` or `summer`),
+  `career.talkOff` (clubs not talking, until which week) and
+  `career.renewed` (the season of the last new contract).
+- **Files:** `logic.js` (contracts, wages, interest, talks, deals, moves at
+  the window, contract ends, older saves), `game.js` (Transfers screen, offer
+  cards, clubs list, talks, season review, the move at the window, help),
+  `stores.js` (the agency's button).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

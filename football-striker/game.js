@@ -286,6 +286,7 @@
         const events = L.advanceWeek(career);
         w.played = true;
         if (missed) PH.onEvent('payday', { net: L.weeklyIncome(career).wage });
+        if (events.includes('moved')) movedNow();
         if (events.includes('season')) { w.day = 7; return 'season'; }
       }
     }
@@ -330,7 +331,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
+    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -910,29 +911,50 @@
   }
 
   // Inbox and transfers
-  function offerCard(offer, i, x, y, w, onSign) {
-    const club = L.CLUBS[offer.club], league = L.LEAGUES[club.league];
+  function offerCard(offer, i, x, y, w, onSign, onTalk) {
+    const club = L.CLUBS[offer.club], league = L.LEAGUES[club.league], blocked = !!career.deal;
     panel(x, y, w, 62);
     A.badge(ctx, x + 10, y + 10, 30, club.colors, club.short);
     text(club.name, x + 50, y + 22, { size: 11, max: w - 160 });
-    text(`${league.name} · ${'★'.repeat(club.tier)} · ${L.STYLES[club.style].name}`, x + 50, y + 37, { size: 9, color: C.muted, max: w - 160 });
-    text(`${offer.role} · ${L.clubRating(club)} rated · ${L.CITY[club.city].name} · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 52, { size: 9, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 156 });
-    button('sign-' + i, x + w - 96, y + 12, 84, 38, 'Sign', { primary: true, onPress: onSign });
+    text(`${league.name} · ${'★'.repeat(club.tier)} · ${L.CITY[club.city].name}`, x + 50, y + 37, { size: 9, color: C.muted, max: w - 156 });
+    text(`${offer.role} · ${money(L.offerTerms(career, offer.club).wage)} a week · ${offer.link === 'home' ? 'home league' : offer.link === 'scouted' ? 'scouted you' : 'abroad'}`, x + 50, y + 52, { size: 9, color: offer.link === 'abroad' ? C.orange : C.accent, max: w - 156 });
+    button('sign-' + i, x + w - 96, y + 8, 84, 22, 'Sign', { primary: true, size: 11, disabled: blocked, onPress: onSign });
+    button('talk-' + i, x + w - 96, y + 34, 84, 20, 'Negotiate', { size: 10, disabled: blocked, onPress: onTalk });
+  }
+  // The contract you have, or the move you have agreed.
+  function contractLine() {
+    const k = career.contract, d = career.deal;
+    if (d) return [`Agreed: you join ${L.CLUBS[d.club].name} ${d.at === 'mid' ? `in week ${L.windowWeek(career)}` : 'in the summer'} · ${money(d.wage)} a week`, C.accent];
+    if (career.youth) return [`Academy player · ${money(300)} a week`, C.muted];
+    if (!k) return ['', C.muted];
+    const last = k.until <= career.season;
+    return [`Contract: ${L.CLUBS[k.club].name} · ${money(k.wage)} a week · until ${L.seasonLabel(k.until)}${last ? ' · final year' : ''}`, last ? C.orange : C.muted];
+  }
+  const windowNote = () => ({ open: 'Window open: moves happen now', before: `Agreed moves happen in week ${L.windowWeek(career)}`, after: 'Agreed moves happen in the summer', summer: 'Summer window open' })[L.transferWindow(career)];
+  function startTalks(clubId, from) {
+    const t = L.openTalks(career, clubId);
+    if (t.error) { toast(t.error); return; }
+    save();
+    go('talk', { from, ask: { wage: t.offer.wage, years: t.offer.years, bonus: t.offer.bonus }, step: Math.max(50, Math.round(t.offer.wage * .05 / 50) * 50) });
   }
   function drawInbox() {
     menuBg();
     header('Transfers & inbox', () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-transfers' }), career.offers.length ? `${career.offers.length} offer${career.offers.length > 1 ? 's' : ''}` : '');
-    let y = 48;
+    const [line, color] = contractLine();
+    panel(12, 46, 616, 30);
+    text(line, 24, 65, { size: 10, color, max: 440 });
+    button('negotiate', 472, 50, 150, 22, 'Talk to any club ▶', { size: 10, primary: !career.offers.length, onPress: () => go('clubs', { from: { name: 'inbox', back: scr.back }, page: 0 }) });
+    let y = 80;
     if (career.offers.length) {
-      text(`Transfer offers · window closes after week ${Math.floor(L.seasonLength(career) / 2) + 2}`, 12, y + 14, { size: 10, color: C.orange });
-      career.offers.forEach((offer, i) => offerCard(offer, i, 12 + (i % 2) * 312, y + 22 + Math.floor(i / 2) * 68, 304, () => {
+      text(`Transfer offers · window closes after week ${L.windowWeek(career) + 1}`, 12, y + 12, { size: 10, color: C.orange });
+      career.offers.forEach((offer, i) => offerCard(offer, i, 12 + (i % 2) * 312, y + 18 + Math.floor(i / 2) * 66, 304, () => {
         const club = L.CLUBS[offer.club];
         L.joinClub(career, offer.club);
         enterCity(wd().home, 'home');
         PH.send('agent', `Done deal! Welcome to ${club.name}. I found you a club flat in ${L.CITY[club.city].name}.`);
         save(); go('world'); toast(`Signed for ${club.name}! Welcome to ${world.city.name}.`);
-      }));
-      y += 26 + Math.ceil(career.offers.length / 2) * 68;
+      }, () => startTalks(offer.club, { name: 'inbox', back: scr.back })));
+      y += 20 + Math.ceil(career.offers.length / 2) * 66;
     }
     const per = Math.max(1, Math.floor((338 - y) / 44));
     const pages = Math.max(1, Math.ceil(career.inbox.length / per));
@@ -948,6 +970,118 @@
       button('page-prev', 12, 330, 70, 26, '◀', { size: 11, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
       button('page-next', 558, 330, 70, 26, '▶', { size: 11, disabled: page === pages - 1, onPress: () => { scr.page = page + 1; } });
     }
+  }
+  // Every club, by league or by interest: talk to any of them, at any moment of the season.
+  const LEVEL_COLOR = { keen: '#2f7d4a', interested: '#2f6b5e', doubtful: '#c0702a' };
+  function backTo(from) {
+    if (from?.name === 'season' || from?.name === 'agency') go(from.name);
+    else if (from?.name === 'clubs') go('clubs', from.clubs);
+    else go('inbox', { back: from?.back, page: 0 });
+  }
+  function drawClubs() {
+    menuBg();
+    const from = scr.from;
+    header('Talk to clubs', () => backTo(from), windowNote());
+    const [line, color] = contractLine();
+    text(line, 12, 58, { size: 10, color, max: 616 });
+    if (career.deal) {
+      const d = career.deal, club = L.CLUBS[d.club];
+      panel(12, 70, 616, 120);
+      A.badge(ctx, 28, 86, 40, club.colors, club.short);
+      text(`Agreed: ${club.name}`, 82, 100, { size: 15, max: 520 });
+      text(`${L.LEAGUES[club.league].name} · ${L.CITY[club.city].name} · ${L.roleFor(L.ovr(career), L.clubRating(club))}`, 82, 118, { size: 10, color: C.muted, max: 520 });
+      text(`${money(d.wage)} a week · ${d.years} season${d.years > 1 ? 's' : ''} · ${money(d.bonus)} signing bonus · joins ${d.at === 'mid' ? `in week ${L.windowWeek(career)}` : 'in the summer'}`, 82, 136, { size: 10, color: C.accent, max: 530 });
+      text('While a move is agreed, talks with other clubs are closed.', 28, 166, { size: 9, color: C.muted });
+      button('deal-off', 448, 152, 168, 26, 'Call it off (−15 rep)', { size: 10, state: 'bad', onPress: () => { L.cancelDeal(career); save(); toast('Deal called off.'); } });
+      return;
+    }
+    const pages = ['Interested in you', ...Object.values(L.LEAGUES).map(lg => lg.name)];
+    const page = (scr.page + pages.length) % pages.length;
+    button('cl-prev', 12, 66, 34, 24, '◀', { size: 11, onPress: () => { scr.page = page - 1; } });
+    button('cl-next', 594, 66, 34, 24, '▶', { size: 11, onPress: () => { scr.page = page + 1; } });
+    text(pages[page], 320, 83, { size: 13, align: 'center' });
+    text(`${page + 1}/${pages.length}`, 580, 83, { size: 8, color: C.muted, align: 'right' });
+    let rows;
+    if (page === 0) {
+      const all = L.interestedClubs(career);
+      rows = [...all.filter(r => r.renew), ...all.filter(r => !r.renew).slice(0, 9)];
+    } else rows = Object.values(L.LEAGUES)[page - 1].clubs.map(c => ({ id: c.id, ...L.clubInterest(career, c.id) }));
+    const cols = [['Club', 40], ['League', 196], ['Level', 292], ['Role', 352], ['Wage', 412], ['Interest', 482]];
+    cols.forEach(([label, x]) => text(label, x, 104, { size: 8, color: C.muted }));
+    rows.forEach((row, i) => {
+      const club = L.CLUBS[row.id], y = 110 + i * 23, talking = career.talks?.club === row.id;
+      panel(12, y, 616, 21, { radius: 5, fill: row.renew ? C.tint : C.card });
+      A.badge(ctx, 18, y + 3, 15, club.colors);
+      text(row.renew ? `${club.name} (yours)` : club.name, 40, y + 15, { size: 10, max: 150 });
+      text(L.LEAGUES[club.league].name, 196, y + 15, { size: 8, color: C.muted, max: 90 });
+      text(`${'★'.repeat(club.tier)} ${L.clubRating(club)}`, 292, y + 15, { size: 8, color: '#8a6416' });
+      text(L.roleFor(L.ovr(career), L.clubRating(club)), 352, y + 15, { size: 8, max: 56 });
+      text(`${money(L.marketWage(career, row.id))}`, 412, y + 15, { size: 8, color: C.muted, max: 66 });
+      const label = row.level === 'no' ? row.reason : row.renew ? 'New contract' : row.offer ? 'Offer made' : L.TALK_LEVELS[row.level].label;
+      text(label, 482, y + 15, { size: 8, color: row.level === 'no' ? C.muted : row.offer ? C.good : LEVEL_COLOR[row.level], max: 84 });
+      button('cl-talk-' + row.id, 570, y + 2, 54, 17, talking ? 'Resume' : 'Talk', { size: 9, radius: 5, primary: talking, disabled: row.level === 'no', onPress: () => startTalks(row.id, { name: 'clubs', clubs: { from, page } }) });
+    });
+    if (!rows.length) text('No club is interested this week. Train, play well, or hire an agent.', 320, 160, { size: 10, color: C.muted, align: 'center' });
+    text('Wage: about what the club would pay you a week. Interest changes every week. An agent finds more clubs.', 12, 352, { size: 8, color: C.muted, max: 616 });
+  }
+  function drawTalk() {
+    menuBg();
+    const t = career.talks;
+    if (!t) { backTo(scr.from); return; }
+    const club = L.CLUBS[t.club], ask = scr.ask, step = scr.step || 50;
+    header(t.renew ? 'New contract talks' : `Talks: ${club.name}`, () => backTo(scr.from), t.renew ? 'Your club' : `They are: ${L.TALK_LEVELS[t.level].label.toLowerCase()}`);
+    panel(12, 48, 300, 202);
+    A.badge(ctx, 24, 58, 34, club.colors, club.short);
+    text(club.name, 68, 72, { size: 13, max: 236 });
+    text(`${L.LEAGUES[club.league].name} · ${L.CITY[club.city].name}`, 68, 87, { size: 9, color: C.muted, max: 236 });
+    text(`${L.roleFor(L.ovr(career), L.clubRating(club))} · ${L.clubRating(club)} rated · you ${L.ovr(career)}`, 68, 100, { size: 9, color: C.accent, max: 236 });
+    text(t.renew ? 'Their new offer' : 'Their offer', 24, 126, { size: 11, color: C.orange });
+    const start = career.week > L.seasonLength(career) ? career.season + 1 : career.season;
+    [['Wage a week', money(t.offer.wage)], ['Seasons', `${t.offer.years} (to ${L.seasonLabel(start + t.offer.years - 1)})`], ['Signing bonus', money(t.offer.bonus)]].forEach(([label, value], i) => {
+      text(label, 24, 148 + i * 22, { size: 10, color: C.muted }); text(value, 300, 148 + i * 22, { size: 12, align: 'right' });
+    });
+    const when = t.renew ? 'Starts now' : { open: 'You move now', before: `You move in week ${L.windowWeek(career)}, when the window opens`, after: 'You move in the summer', summer: 'You move this summer' }[L.transferWindow(career)];
+    text(when, 24, 222, { size: 9, color: C.accent, max: 276 });
+    if (!career.youth && career.contract) text(`Now: ${money(career.contract.wage)} a week until ${L.seasonLabel(career.contract.until)}`, 24, 238, { size: 9, color: C.muted, max: 276 });
+    panel(324, 48, 304, 202);
+    text('Your demands', 336, 72, { size: 11, color: C.orange });
+    const rows = [
+      ['wage', 'Wage a week', money(ask.wage), step, 50, 1e7],
+      ['years', 'Seasons', String(ask.years), 1, 1, 5],
+      ['bonus', 'Signing bonus', money(ask.bonus), Math.max(50, Math.round(t.offer.wage / 50) * 50), 0, 1e8]
+    ];
+    rows.forEach(([key, label, value, d, lo, hi], i) => {
+      const y = 86 + i * 44;
+      text(label, 336, y + 16, { size: 10, color: C.muted });
+      button(`ask-${key}-down`, 440, y + 2, 30, 24, '−', { size: 13, disabled: ask[key] - d < lo, onPress: () => { ask[key] = Math.max(lo, ask[key] - d); } });
+      text(value, 532, y + 19, { size: 12, align: 'center' });
+      button(`ask-${key}-up`, 594, y + 2, 30, 24, '+', { size: 13, disabled: ask[key] + d > hi, onPress: () => { ask[key] = Math.min(hi, ask[key] + d); } });
+    });
+    if (t.hint) text(`Your agent: they could go to about ${money(t.hint)} a week`, 336, 238, { size: 9, color: C.accent, max: 284 });
+    panel(12, 256, 616, 40);
+    text(`“${t.line}”`, 24, 280, { size: 11, max: 470 });
+    text('Patience', 518, 274, { size: 8, color: C.muted });
+    for (let i = 0; i < t.start; i++) text('♥', 518 + i * 16, 290, { size: 15, color: i < t.patience ? C.bad : '#c9cbc0' });
+    const done = r => {
+      const club = L.CLUBS[r.club || t.club];
+      if (r.kind === 'renewed') { save(); backTo(scr.from); toast(`New contract: ${money(r.terms.wage)} a week until ${L.seasonLabel(r.until)}.`); return; }
+      if (r.kind === 'moved') {
+        enterCity(wd().home, 'home');
+        PH.send('agent', `Done deal! Welcome to ${club.name}. I found you a club flat in ${L.CITY[club.city].name}.`);
+        save(); go('world'); toast(`Signed for ${club.name}! Welcome to ${world.city.name}.`); return;
+      }
+      PH.send('agent', `Agreed with ${club.name}: ${money(r.terms.wage)} a week. You join them ${r.at === 'mid' ? `when the window opens in week ${L.windowWeek(career)}` : 'in the summer'}.`);
+      save(); backTo(scr.from); toast(`Agreed! You join ${club.name} ${r.at === 'mid' ? `in week ${L.windowWeek(career)}` : 'in the summer'}.`);
+    };
+    button('talk-accept', 12, 304, 200, 34, 'Accept their offer', { primary: true, onPress: () => done(L.agree(career)) });
+    button('talk-counter', 220, 304, 200, 34, 'Counter-offer', { onPress: () => {
+      const r = L.counterOffer(career, ask);
+      if (r.result === 'accepted') done(L.agree(career));
+      else if (r.result === 'broken') { save(); backTo(scr.from); toast(t.renew ? 'The board ended the talks. Try again in four weeks.' : `${club.name} walked away from the talks.`); }
+      else save();
+    } });
+    button('talk-leave', 428, 304, 200, 34, 'Walk away', { onPress: () => { career.talks = null; save(); backTo(scr.from); } });
+    text('Ask within their limit and they say yes. Ask too much and they lose patience.', 12, 352, { size: 8, color: C.muted, max: 616 });
   }
   function drawSeason() {
     menuBg();
@@ -970,8 +1104,8 @@
     text(`Trophies: ${career.trophies.length} · ${money(career.money)}`, 28, 308, { size: 10, color: C.muted, max: 220 });
     text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 10, color: C.accent, max: 220 });
     text('Summer transfer window', 276, 66, { size: 13 });
-    const finish = clubId => {
-      if (clubId) L.joinClub(career, clubId);
+    const finish = (clubId, terms) => {
+      if (clubId) L.joinClub(career, clubId, Math.random, terms);
       delete career.pendingSeason;
       L.startSeason(career);
       enterCity(wd().home, 'home');
@@ -979,8 +1113,24 @@
       go('world');
       toast(`Season ${L.seasonLabel(career.season)} · ${world.city.name}`);
     };
-    career.offers.slice(0, 4).forEach((offer, i) => offerCard(offer, i, 276, 76 + i * 66, 352, () => finish(offer.club)));
-    if (!career.youth || !career.offers.length) button('stay', 276, 76 + Math.min(4, career.offers.length) * 66, 352, 34, career.youth ? 'Stay in the academy' : `Stay at ${myTeam().name}`, { onPress: () => finish(null) });
+    // A move agreed during the season (or in talks just now) happens here.
+    if (career.deal) {
+      const d = career.deal, club = L.CLUBS[d.club];
+      panel(276, 76, 352, 150);
+      A.badge(ctx, 290, 90, 36, club.colors, club.short);
+      text(`Agreed: ${club.name}`, 338, 104, { size: 13, max: 280 });
+      text(`${L.LEAGUES[club.league].name} · ${L.CITY[club.city].name}`, 338, 120, { size: 9, color: C.muted, max: 280 });
+      text(`${money(d.wage)} a week · ${d.years} season${d.years > 1 ? 's' : ''} · ${money(d.bonus)} bonus`, 290, 148, { size: 10, color: C.accent, max: 324 });
+      button('deal-join', 290, 160, 324, 34, `Join ${club.name}`, { primary: true, onPress: () => finish(d.club, d) });
+      button('deal-off', 290, 200, 324, 20, 'Call it off (−15 rep)', { size: 9, state: 'bad', onPress: () => { L.cancelDeal(career); save(); } });
+      return;
+    }
+    const shown = career.offers.slice(0, 3);
+    shown.forEach((offer, i) => offerCard(offer, i, 276, 76 + i * 66, 352, () => finish(offer.club), () => startTalks(offer.club, { name: 'season' })));
+    const y = 76 + shown.length * 66;
+    const canStay = !career.youth || !career.offers.length;
+    button('season-talk', 276, y, canStay ? 172 : 352, 30, career.offers.length > 3 ? `All ${career.offers.length} offers and talks ▶` : 'Talk to any club ▶', { size: 11, onPress: () => go('clubs', { from: { name: 'season' }, page: 0 }) });
+    if (canStay) button('stay', 456, y, 172, 30, career.youth ? 'Stay in the academy' : `Stay at ${myTeam().name}`, { size: 11, onPress: () => finish(null) });
   }
 
   // ---------- Open world ----------
@@ -2014,7 +2164,7 @@
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
       ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
-      ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
+      ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
     ];
     blocks.forEach(([title, body], i) => {
@@ -2065,6 +2215,12 @@
     const pens = m.result.cup?.pens || m.result.euro?.pens;
     ui.announce(`Full time. ${m.plan.us.name} ${m.score[0]}, ${m.plan.them.name} ${m.score[1]}${pens ? `. Penalties ${pens[0]}–${pens[1]}` : ''}. Your rating ${m.result.rating}.`);
   }
+  // The window opened on a move agreed earlier: off to the new city.
+  function movedNow() {
+    const club = L.CLUBS[career.club];
+    enterCity(wd().home, 'home');
+    PH.send('agent', `The window is open and the move is done. Welcome to ${club.name}! I found you a club flat in ${L.CITY[club.city].name}.`);
+  }
   function leaveMatch() {
     const m = match, w = wd();
     match = null; mjoy = null;
@@ -2080,9 +2236,11 @@
     w.played = true; spend(2); w.energy = clamp(w.energy - 30, 0, maxE());
     PH.onEvent('payday', { net: career.money - before - (m.result.bonus || 0) });
     if (events.includes('window')) PH.onEvent('offers', { count: career.offers.length });
+    if (events.includes('moved')) movedNow();
     save();
     if (events.includes('season')) { go('season'); return; }
     go('world');
+    if (events.includes('moved')) { toast(`The window is open: you are a ${myTeam().name} player! Welcome to ${world.city.name}.`); return; }
     toast(events.includes('window') ? 'Transfer window open: check your phone' : `Rest up. Next match on ${L.euroWeek(career) || L.weekRounds(career).length > 1 ? 'Tuesday or Wednesday' : 'Saturday or Sunday'}.`);
   }
   // What a continental result means: the table, the aggregate, or the next round.
@@ -2145,7 +2303,7 @@
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {

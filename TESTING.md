@@ -702,6 +702,63 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
+## Football Striker contract talks (2026-12-16, latest)
+
+**Changes:** `football-striker/logic.js`, `game.js` and `stores.js`.
+- Contracts with a wage and an end season; talks with any club (or your own)
+  at any time, with counter-offers, patience and hidden limits; agreed moves
+  happen at once in a window, at the next mid-season window, or in the summer.
+- Clubs list (interested clubs and every league), talks screen, offer cards
+  with the wage and a Negotiate button, the agreed move on the season review,
+  buttons on the Transfers screen and at the agency, and a help line.
+
+Docs: D33. Asset token `2026-12-16.2`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 45 passed. The new test gives an academy
+  player clubs interested in week 1, sorted by level and size, with interest
+  that holds for the week; a demand 60% above the offer costs patience and
+  gets a better offer within the club's limit; a demand within it is accepted;
+  the deal waits for week 6, closes other talks, then moves the player at the
+  start of that week with the agreed wage and end season (2), and the new
+  league picks up at the week's first round. Pushing too hard ends talks (that
+  club then says no); a renewal pays its bonus, sets the new wage and allows
+  one a season; at week 10 a deal moves at once, at week 12 it waits for the
+  summer and can be called off; an expired contract is extended at the start
+  of a season; an older save keeps its old wage. The existing wage test (an
+  academy allowance of 300, a top club paying over ten times as much, payday
+  arithmetic) still passes.
+- A Node run of four seasons for six careers (England, Brazil, Japan, USA,
+  Nigeria, Spain), with random talks and demands on a quarter of the weeks and
+  every week saved and read back through `validate`: 23 moves at once or at
+  the window, 29 deals agreed, 13 summer moves, 32 talks broken off, 2
+  renewals; the contract always matched the club and no errors.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors, before and after the token bump. `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+  Firefox is not installed in this container.
+- The claude.ai build (1002 KB) passed the smoke run with no errors.
+- Scripted runs on a debug build, not committed, clicking the canvas. At West
+  Ham in week 3: Transfers showed the contract line and "Talk to any club";
+  the list showed the renewal first and MLS and Eredivisie clubs keen; the
+  Premier League page showed the big clubs "Not ready yet" with Talk disabled.
+  Talks with Seattle Sounders: eight + presses and a counter-offer moved
+  their wage from €1,950 to €2,350 and cost a heart; accepting agreed a move
+  for week 10. Playing on to the Saturday of week 9 and finishing the match
+  moved the player to Seattle ("The window is open: you are a Seattle
+  Sounders player!") with the agreed wage. A renewal at West Ham raised the
+  wage from €2,250. At Nantes in week 10 with an agent, the talks screen
+  showed the agent's estimate and five hearts, and accepting moved the player
+  to Nantes at once. A Real Sociedad player's summer deal showed on the
+  clubs screen and the season review; Join moved them to Bilbao. A Brazilian
+  academy player's season review showed three offers with wages and "All 4
+  offers and talks", which opened the list with the offers first. Back from
+  the list returned to the agency or the inbox. The help page and agency were
+  checked by eye. No page errors.
+
+**Not verified:** a whole season of talks played by hand, on a phone, Safari,
+Firefox and physical devices.
+
 ## Football Striker Champions League (2026-12-16, later)
 
 **Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.

@@ -320,7 +320,8 @@ const StrikerLogic = (() => {
       level: 1, xp: 0, sp: 3, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
-      history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} }
+      history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} },
+      contract: null, talks: null, deal: null, talkOff: {}
     };
     const first = p.moves.find(id => MOVES[id].stars === 1);
     career.unlocked['move:' + first] = true;
@@ -1038,7 +1039,7 @@ const StrikerLogic = (() => {
   }
   function weeklyIncome(career) {
     const fx = effects(career);
-    const base = career.youth ? 300 : Math.max(800, Math.round((clubRating(CLUBS[career.club]) - 50) ** 2 * 9));
+    const base = career.youth ? 300 : career.contract?.club === career.club ? career.contract.wage : clubBase(CLUBS[career.club]);
     const wage = Math.round(base * (1 + (fx.wageBoost || 0)));
     const followers = career.life ? career.life.followers : 0;
     const sponsor = career.rep >= 100 || followers >= 2000 ? Math.round((career.rep / 3 + followers / 300) * (1 + (fx.sponsorBoost || 0))) : 0;
@@ -1080,7 +1081,12 @@ const StrikerLogic = (() => {
     career.week++;
     cupCatchUp(career, rng);
     euroCatchUp(career, rng);
-    if (career.week <= seasonLength(career)) restIfBusy(career, rng);
+    const events = [];
+    // A move agreed before the window happens as it opens, at the start of the week.
+    if (career.deal?.at === 'mid' && career.week >= windowWeek(career)) {
+      if (career.week === windowWeek(career)) { joinClub(career, career.deal.club, rng, career.deal, { weekStart: true }); events.push('moved'); }
+      else career.deal.at = 'summer';
+    } else if (career.week <= seasonLength(career)) restIfBusy(career, rng);
     career.sessions = 2;
     const pay = weeklyIncome(career), n = seasonLength(career);
     const net = pay.wage + pay.sponsor + pay.interest - pay.agentFee - pay.rent;
@@ -1094,9 +1100,8 @@ const StrikerLogic = (() => {
     if (career.life) career.life.followers += Math.round((career.rep * 1.2 + SH.styleScore(career) * 6) * (1 + (effects(career).followerBoost || 0)));
     if (career.world) career.world.played = false;
     message(career, 'Payday', `+${pay.wage} wage${pay.sponsor ? `, +${pay.sponsor} sponsors` : ''}${pay.interest ? `, +${pay.interest} interest` : ''}${pay.agentFee ? `, −${pay.agentFee} agent` : ''}${pay.rent ? `, −${pay.rent} rent` : ''}.`);
-    const events = [];
     const open = Math.floor(n / 2) + 1;
-    if (career.week === open) {
+    if (career.week === open && !events.includes('moved')) {
       const offers = transferOffers(career, rng, false);
       career.offers = offers.map(offer => ({ ...offer, window: 'mid' }));
       if (offers.length) { message(career, 'Transfer window open', `${offers.length} club${offers.length > 1 ? 's have' : ' has'} made an offer. The window closes after week ${open + 1}.`); events.push('window'); }
@@ -1147,7 +1152,160 @@ const StrikerLogic = (() => {
     return picked.map(row => ({ club: row.club, role: roleFor(rating, clubRating(CLUBS[row.club])), link: row.link >= 30 ? 'home' : row.link >= 18 ? 'scouted' : 'abroad' }));
   }
   const roleFor = (rating, clubRatingValue) => { const d = rating - clubRatingValue; return d >= -3 ? 'Starter' : d >= -8 ? 'Rotation' : 'Bench'; };
-  function joinClub(career, clubId, rng = Math.random) {
+
+  // ---------- Contracts and talks ----------
+  // Every professional has a contract: a weekly wage and the last season it runs to. You can
+  // talk to any club at any time; a move agreed outside a window happens when the next opens.
+  const round50 = v => Math.max(0, Math.round(v / 50) * 50);
+  const clubBase = club => Math.max(800, Math.round((clubRating(club) - 50) ** 2 * 9));
+  const absWeek = career => career.season * 100 + career.week;
+  const windowWeek = career => Math.floor(seasonLength(career) / 2) + 1;
+  // A contract signed after the season's last match starts with the next season.
+  const contractStart = career => career.week > seasonLength(career) ? career.season + 1 : career.season;
+  function hash01(n) {
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  const idHash = id => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
+  // What a club would pay you: its wage level, your ability against its own, and your name.
+  function marketWage(career, clubId) {
+    const club = CLUBS[clubId];
+    return round50(clubBase(club) * clamp(1 + (ovr(career) - clubRating(club) + 3) * .025 + career.rep / 2000, .7, 1.6));
+  }
+  const maxYears = career => career.age <= 23 ? 5 : career.age <= 29 ? 4 : career.age <= 32 ? 3 : 2;
+  const usualYears = career => career.age <= 23 ? 4 : career.age <= 29 ? 3 : 2;
+  // The deal in a transfer offer, signed as it stands.
+  function offerTerms(career, clubId) {
+    const wage = marketWage(career, clubId);
+    return { wage, years: usualYears(career), bonus: round50(wage * 2) };
+  }
+  // 'open' (a move happens now), 'before' (at this season's window), 'after' or 'summer'.
+  function transferWindow(career) {
+    const n = seasonLength(career), open = windowWeek(career);
+    return career.week > n ? 'summer' : career.week >= open && career.week <= open + 1 ? 'open' : career.week < open ? 'before' : 'after';
+  }
+  const TALK_LEVELS = {
+    keen: { label: 'Keen', open: 1.05, max: 1.35, bonus: [3, 8], patience: 4 },
+    interested: { label: 'Interested', open: .95, max: 1.2, bonus: [2, 6], patience: 3 },
+    doubtful: { label: 'Might listen', open: .85, max: 1.05, bonus: [1, 3], patience: 2 }
+  };
+  // How much a club wants you this week (the same scouting as the transfer windows).
+  function clubInterest(career, clubId) {
+    const club = CLUBS[clubId], fit = ovr(career) - clubRating(club);
+    const agent = career.life?.agent ? SH.AGENTS[career.life.agent] : null;
+    if (!career.youth && clubId === career.club) {
+      if (career.renewed === career.season) return { level: 'no', renew: true, score: 0, reason: 'Signed this season' };
+      const off = career.talkOff?.[clubId] || 0;
+      if (off > absWeek(career)) return { level: 'no', renew: true, score: 0, reason: `Wait ${off - absWeek(career)} wk` };
+      return { level: fit >= -3 ? 'keen' : fit >= -8 ? 'interested' : 'doubtful', renew: true, score: 999, reason: '' };
+    }
+    const off = career.talkOff?.[clubId] || 0;
+    if (off > absWeek(career)) return { level: 'no', score: 0, reason: `Off for ${off - absWeek(career)} wk` };
+    const offer = career.offers.some(item => item.club === clubId);
+    const parent = career.youth ? career.league.teams.find(item => item.id === career.club)?.parent : null;
+    if (!offer && clubId !== parent && fit < -9 - (agent ? 2 : 0)) return { level: 'no', score: 0, reason: 'Not ready yet' };
+    if (!offer && fit > 16) return { level: 'no', score: 0, reason: 'Too small for you' };
+    const c = COUNTRY[career.country], league = LEAGUES[club.league];
+    let link = league.id === c.league ? 30 : c.links.includes(league.id) ? 18 : league.region === c.region ? 4 : -16;
+    if (link < 0) link += Math.min(16, career.rep / 40 + (agent ? agent.reach : 0));
+    const noise = hash01(idHash(clubId) + career.season * 977 + career.week * 131) * 20 - 10;
+    const lastYear = career.contract && career.contract.until <= career.season ? 8 : 0;
+    const score = 40 + link + fit * 2 + career.rep / 25 + (club.tier - 3) * 3 + (clubId === parent ? 30 : 0) + (agent ? agent.reach : 0) + noise + lastYear;
+    let level = score >= 70 ? 'keen' : score >= 52 ? 'interested' : score >= 42 ? 'doubtful' : 'no';
+    if (offer && (level === 'no' || level === 'doubtful')) level = 'interested';
+    return { level, score: score + (offer ? 50 : 0), offer, reason: level === 'no' ? 'Not interested' : '' };
+  }
+  // Every club with some interest: your own club's renewal, offers, then the keenest and
+  // the biggest first.
+  const LEVEL_RANK = { keen: 3, interested: 2, doubtful: 1, no: 0 };
+  function interestedClubs(career) {
+    const rank = row => row.renew ? 9 : row.offer ? 8 : LEVEL_RANK[row.level];
+    return Object.keys(CLUBS).map(id => ({ id, ...clubInterest(career, id) })).filter(row => row.level !== 'no' || row.renew)
+      .sort((a, b) => rank(b) - rank(a) || clubRating(CLUBS[b.id]) - clubRating(CLUBS[a.id]) || b.score - a.score);
+  }
+  function openTalks(career, clubId) {
+    if (career.deal) return { error: `You already agreed to join ${CLUBS[career.deal.club].name}` };
+    if (career.talks?.club === clubId) return career.talks;
+    const info = clubInterest(career, clubId);
+    if (info.level === 'no') return { error: info.reason };
+    const lv = TALK_LEVELS[info.level], agent = career.life?.agent ? SH.AGENTS[career.life.agent] : null;
+    const market = marketWage(career, clubId), now = info.renew ? career.contract?.wage || 0 : 0;
+    const wage = round50(Math.max(now, market * lv.open));
+    const top = round50(Math.max(now * 1.1, market * lv.max * (1 + (agent ? agent.reach : 0) / 100)));
+    const patience = lv.patience + (agent ? 1 : 0);
+    career.talks = {
+      club: clubId, renew: !!info.renew, level: info.level, patience, start: patience,
+      offer: { wage, years: usualYears(career), bonus: round50(market * lv.bonus[0]) },
+      max: { wage: top, bonus: round50(market * lv.bonus[1]), years: maxYears(career) },
+      hint: agent ? round50(top * (.9 + agent.reach / 200)) : 0,
+      line: info.renew ? 'The board want to keep you. Here is our offer.' : { keen: 'We really want you. Here is our offer.', interested: 'We like what we have seen. Here is our offer.', doubtful: 'We are not sure yet, but we will make an offer.' }[info.level]
+    };
+    return career.talks;
+  }
+  // Your demands. Within their limits, they accept; above them, they lose patience and move
+  // halfway towards you; at the end of their patience, talks end for four weeks.
+  function counterOffer(career, ask) {
+    const t = career.talks;
+    if (!t) return null;
+    const want = { wage: round50(ask.wage), years: clamp(Math.round(ask.years), 1, 5), bonus: round50(ask.bonus) };
+    const years = Math.min(want.years, t.max.years);
+    if (want.wage <= t.max.wage && want.bonus <= t.max.bonus) {
+      t.offer = { ...want, years };
+      if (years < want.years) { t.line = `At your age we can offer ${years} season${years > 1 ? 's' : ''} at most. The rest is fine.`; return { result: 'counter' }; }
+      t.line = 'You have a deal.';
+      return { result: 'accepted' };
+    }
+    const greedy = want.wage > t.max.wage * 1.4 || want.bonus > t.max.bonus * 2;
+    t.patience -= greedy ? 2 : 1;
+    if (t.patience <= 0) {
+      const club = CLUBS[t.club];
+      career.talkOff = { ...(career.talkOff || {}), [t.club]: absWeek(career) + 4 };
+      career.talks = null;
+      message(career, t.renew ? 'Contract talks stalled' : `Talks with ${club.name} ended`, t.renew ? 'The board will talk again in a few weeks.' : `${club.name} walked away. They will not talk again for four weeks.`);
+      return { result: 'broken' };
+    }
+    const meet = (now, asked, top) => asked <= top ? asked : Math.min(top, round50(now + (asked - now) / 2));
+    t.offer = { wage: meet(t.offer.wage, want.wage, t.max.wage), bonus: meet(t.offer.bonus, want.bonus, t.max.bonus), years };
+    t.line = t.offer.wage >= t.max.wage ? 'That is our limit on wages. We cannot go higher.' : greedy ? 'That is far too much. We will move a little.' : 'We can improve our offer a little.';
+    return { result: 'counter' };
+  }
+  // Shake on the offer on the table: a renewal starts now, a move now (window open), at
+  // this season's window or in the summer.
+  function agree(career, rng = Math.random) {
+    const t = career.talks;
+    if (!t) return null;
+    const terms = { ...t.offer }, club = CLUBS[t.club];
+    career.talks = null;
+    if (t.renew) {
+      const until = contractStart(career) + terms.years - 1;
+      career.contract = { club: t.club, wage: terms.wage, until };
+      career.renewed = career.season;
+      if (terms.bonus) { career.money += terms.bonus; logMoney(career, 'Signing bonus', terms.bonus); }
+      message(career, 'New contract', `${SH.money(terms.wage)} a week at ${club.name} until ${seasonLabel(until)}.`);
+      return { kind: 'renewed', terms, until };
+    }
+    const when = transferWindow(career);
+    if (when === 'open') { joinClub(career, t.club, rng, terms); return { kind: 'moved', terms }; }
+    career.deal = { club: t.club, ...terms, at: when === 'before' ? 'mid' : 'summer' };
+    message(career, `Agreed: ${club.name}`, `You join ${club.name} ${career.deal.at === 'mid' ? `when the window opens in week ${windowWeek(career)}` : 'in the summer'}: ${SH.money(terms.wage)} a week for ${terms.years} season${terms.years > 1 ? 's' : ''}.`);
+    return { kind: 'deal', at: career.deal.at, terms };
+  }
+  function cancelDeal(career) {
+    if (!career.deal) return false;
+    const club = CLUBS[career.deal.club];
+    career.deal = null;
+    career.rep = Math.max(0, career.rep - 15);
+    career.talkOff = { ...(career.talkOff || {}), [club.id]: absWeek(career) + 4 };
+    message(career, 'Deal called off', `You pulled out of the move to ${club.name}. It cost you some reputation.`);
+    return true;
+  }
+  function joinClub(career, clubId, rng = Math.random, terms = null, opts = {}) {
+    terms ||= offerTerms(career, clubId);
+    const start = contractStart(career);
+    if (career.deal && career.deal.club !== clubId) { message(career, 'Deal called off', `You signed elsewhere, so the move to ${CLUBS[career.deal.club].name} is off.`); career.rep = Math.max(0, career.rep - 15); }
+    career.deal = null; career.talks = null; career.renewed = null;
+    career.contract = { club: clubId, wage: terms.wage, until: start + terms.years - 1 };
+    if (terms.bonus) { career.money += terms.bonus; logMoney(career, 'Signing bonus', terms.bonus); }
     const old = career.youth ? null : CLUBS[career.club];
     if (old) for (const node of allNodes(career)) if (node.tree === 'club' && career.unlocked[node.id]) { career.sp += node.cost; delete career.unlocked[node.id]; }
     const fromYouth = career.youth;
@@ -1166,7 +1324,7 @@ const StrikerLogic = (() => {
       const rounds = weekRounds(career);
       catchUp(career.league, rounds[Math.min(doneThisWeek, rounds.length - 1)], rng);
       // Another continent: its competition, with the matchdays gone already played.
-      const def = continental(career), day = career.world?.day || 1, gone = !career.world?.played;
+      const def = continental(career), day = opts.weekStart ? 1 : career.world?.day || 1, gone = opts.weekStart || !career.world?.played;
       if (!career.euro || career.euro.season !== career.season || career.euro.id !== def.id) career.euro = newEuro(career, rng, null, career.week - (gone && day > MIDWEEK_DAY + 1 ? 0 : 1));
       else if (myEuroIndex(career) >= 0) message(career, `${career.euro.name}`, `${club.name} are in the ${career.euro.name}: you can play for them in it.`);
       // Played in the cup already? Then you are cup-tied; otherwise the new club's cup.
@@ -1179,7 +1337,7 @@ const StrikerLogic = (() => {
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
     if (career.world) { career.world.home = club.city; career.world.city = club.city; career.world.x = career.world.y = null; }
-    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}. You move to ${CITY[club.city].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
+    message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}: ${SH.money(terms.wage)} a week until ${seasonLabel(career.contract.until)}. You move to ${CITY[club.city].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
   }
   function startSeason(career) {
     career.season++;
@@ -1191,6 +1349,12 @@ const StrikerLogic = (() => {
     career.league = career.youth ? youthLeague(career.country) : proLeague(CLUBS[career.club].league);
     if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: maxEnergy(career), played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
+    career.talks = null; career.deal = null;
+    const deal = career.contract;
+    if (!career.youth && deal && deal.until < career.season) {
+      deal.wage = Math.max(deal.wage, marketWage(career, career.club)); deal.until = career.season + 1;
+      message(career, 'Contract extended', `Your contract ran out, so ${CLUBS[career.club].name} gave you a new one: ${SH.money(deal.wage)} a week until ${seasonLabel(deal.until)}.`);
+    } else if (!career.youth && deal && deal.until === career.season) message(career, 'Final year of your contract', 'Other clubs know you could leave: they are keener to talk. Or ask your club for a new deal.');
     career.cup = newCup(career);
     career.euro = newEuro(career);
   }
@@ -1275,6 +1439,12 @@ const StrikerLogic = (() => {
         career.euro = career.week > seasonLength(career) ? null : newEuro(career, seeded(career.season * 173 + career.week), null, career.week - (gone ? 0 : 1));
         if (career.euro && w.day <= MIDWEEK_DAY + 1) restIfBusy(career, seeded(career.season * 179 + career.week));
       }
+      // Saves from before contracts keep the wage they had, until the end of next season.
+      if (career.youth) career.contract = null;
+      else if (!career.contract || career.contract.club !== career.club || !Number.isFinite(career.contract.wage) || !Number.isFinite(career.contract.until)) career.contract = { club: career.club, wage: clubBase(CLUBS[career.club]), until: career.season + 1 };
+      if (!career.talkOff || typeof career.talkOff !== 'object') career.talkOff = {};
+      if (career.talks && !(CLUBS[career.talks.club] && career.talks.offer && career.talks.max)) career.talks = null;
+      if (career.deal && !(CLUBS[career.deal.club] && Number.isFinite(career.deal.wage))) career.deal = null;
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       return career;
     } catch { return null; }
@@ -1289,7 +1459,8 @@ const StrikerLogic = (() => {
     trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
-    finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate
+    finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
+    marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal
   };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerLogic;
