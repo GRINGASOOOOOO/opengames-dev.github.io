@@ -230,17 +230,22 @@
   const dayName = d => L.DAYS[(d ?? wd().day) - 1];
   const seasonOver = () => career.week > L.seasonLength(career);
   // Two league matches a week: midweek any time on Tuesday or Wednesday, and at the
-  // weekend any time on Saturday or Sunday. Returns 'mid', 'weekend' or null.
+  // weekend any time on Saturday or Sunday. Cup ties are on Thursday or Friday of cup
+  // weeks. Returns 'mid', 'cup', 'weekend' or null.
   function matchWindow() {
     if (seasonOver()) return null;
-    const w = wd(), slot = L.matchSlot(career);
+    const w = wd(), slot = L.matchSlot(career), tie = L.cupTie(career);
+    if (tie && tie.week === career.week && w.day >= L.CUP_DAY && w.day <= L.CUP_DAY + 1 && !w.played) return 'cup';
     if (slot === 'mid' && w.day >= L.MIDWEEK_DAY && w.day <= L.MIDWEEK_DAY + 1) return 'mid';
     if (slot === 'weekend' && w.day >= L.MATCH_DAY && !w.played) return 'weekend';
     return null;
   }
   const isMatchDay = () => !!matchWindow();
-  const lastChance = () => { const m = matchWindow(); return m === 'mid' ? wd().day === L.MIDWEEK_DAY + 1 : m === 'weekend' && wd().day === 7; };
-  const missedDay = () => matchWindow() === 'mid' ? 'Wednesday' : 'Sunday';
+  const lastChance = () => { const m = matchWindow(); return m === 'mid' ? wd().day === L.MIDWEEK_DAY + 1 : m === 'cup' ? wd().day === L.CUP_DAY + 1 : m === 'weekend' && wd().day === 7; };
+  const missedDay = () => ({ mid: 'Wednesday', cup: 'Friday' })[matchWindow()] || 'Sunday';
+  // The fixture for today's match window.
+  const windowFixture = () => matchWindow() === 'cup' ? L.cupTie(career) : L.fixture(career);
+  const matchesDone = () => `${career.league.next}:${career.cup ? career.cup.rounds.filter(r => r.res).length : 0}`;
   const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
   const homeName = () => L.CITY[wd().home].name;
   const maxE = () => L.maxEnergy(career);
@@ -264,7 +269,10 @@
   // match means the team played without you; leaving Thursday skips international duty.
   function nextDay() {
     const w = wd();
-    if (lastChance()) {
+    if (lastChance() && matchWindow() === 'cup') {
+      const missed = L.missCup(career);
+      if (missed) toast(`The team played the cup tie without you (${missed.for}–${missed.against}${missed.pens ? `, ${missed.pens[0]}–${missed.pens[1]} on penalties` : ''}).`);
+    } else if (lastChance()) {
       const weekend = matchWindow() === 'weekend', missed = L.missMatch(career);
       if (missed) toast(`The team played without you (${missed.for}–${missed.against}).`);
       if (weekend) {
@@ -290,11 +298,11 @@
   const weatherGlyph = () => ({ sun: '☀', cloud: '☁', rain: '☁' })[weather()];
   function sleep(kind) {
     const w = wd();
-    const nextBefore = career.league.next, missing = lastChance() && missedDay();
+    const doneBefore = matchesDone(), missing = lastChance() && missedDay();
     // Going to bed after midnight still wakes you the same morning.
     if (w.hour >= 8) nextDay();
     w.hour = 8; w.energy = kind === 'bench' ? Math.round(maxE() * .6) : maxE();
-    const missed = missing && career.league.next !== nextBefore;
+    const missed = missing && matchesDone() !== doneBefore;
     dialog = null;
     if (pl) pl.car = null;
     save();
@@ -747,6 +755,7 @@
     });
     panel(424, 48, 204, 304);
     text('Your fixtures', 436, 66, { size: 10, color: C.muted });
+    if (career.cup) button('league-cup', 560, 54, 60, 18, 'Cup ▶', { size: 8, radius: 5, onPress: () => go('cup', { back: 'league', leagueBack: scr.back }) });
     // Two a week, so show the fourteen around the next one.
     const lg = career.league, rows = 14, first = clamp(lg.next - 4, 0, Math.max(0, lg.fixtures.length - rows));
     for (let i = first; i < Math.min(lg.fixtures.length, first + rows); i++) {
@@ -759,6 +768,37 @@
         text(`${mine}–${theirs}`, 616, y, { size: 9, align: 'right', color: mine > theirs ? C.good : mine < theirs ? C.bad : C.muted });
       } else if (i === lg.next) text('next', 616, y, { size: 9, align: 'right', color: C.orange });
     }
+  }
+
+  // The cup: every round's ties, drawn afresh each round as in the real cups.
+  function drawCup() {
+    menuBg();
+    const cup = career.cup, back = () => scr.back === 'world' ? go('world') : scr.back === 'league' ? go('league', { back: scr.leagueBack }) : go('phone', { focus: 'app-cup' });
+    header(cup ? cup.name : 'Cup', back, cup ? `${L.seasonLabel(cup.season)}${L.cupStatus(career) ? ' · ' + L.cupStatus(career) : ''}` : '');
+    if (!cup) { panel(12, 48, 616, 60); text('No cup for you this season. A new one starts next season.', 28, 82, { size: 11, color: C.muted }); return; }
+    const me = cup.teams.findIndex(t => t.id === career.club), n = cup.rounds.length, colW = Math.floor((616 - (n - 1) * 8) / n);
+    const first = cup.rounds[0].ties.length, top = 70, area = 272;
+    cup.rounds.forEach((round, k) => {
+      const x = 12 + k * (colW + 8), count = first >> k, slot = area / count, bh = Math.min(32, slot - 4);
+      text(round.name, x + 2, 58, { size: 10, color: round.res ? C.muted : C.ink, max: colW - 50 });
+      text(`week ${round.week}`, x + colW - 2, 58, { size: 8, color: C.muted, align: 'right' });
+      for (let i = 0; i < count; i++) {
+        const y = Math.round(top + slot * (i + .5) - bh / 2), pair = round.ties?.[i], res = round.res?.[i], mine = pair && pair.includes(me);
+        panel(x, y, colW, bh, { fill: mine ? C.tint : C.card, stroke: mine ? C.accent : C.line, radius: 4 });
+        if (!pair) { text('Draw to come', x + 6, y + bh / 2 + 3, { size: 8, color: C.muted }); continue; }
+        pair.forEach((t, j) => {
+          const team = cup.teams[t], lost = res && res.win !== t, ty = y + bh / 2 - 3 + j * 12;
+          text(team.name, x + 6, ty, { size: 8, color: lost ? C.muted : t === me ? C.accent : C.ink, max: colW - 44 });
+          if (res) text(`${j ? res.ag : res.hg}${res.pens ? ` (${res.pens[j]})` : ''}`, x + colW - 5, ty, { size: 8, align: 'right', color: lost ? C.muted : C.ink });
+        });
+      }
+      if (k === n - 1 && cup.winner != null) {
+        const y = Math.round(top + area / 2 + bh / 2 + 18);
+        text('Winners', x + colW / 2, y, { size: 9, color: C.muted, align: 'center' });
+        text(cup.teams[cup.winner].name, x + colW / 2, y + 16, { size: 12, color: '#8a6416', align: 'center', max: colW - 8 });
+      }
+    });
+    text('Single matches, straight to penalties if level. Ties are on Thursday or Friday of the week shown.', 12, 352, { size: 8, color: C.muted, max: 616 });
   }
 
   // Inbox and transfers
@@ -813,6 +853,7 @@
     [['Apps', sum.apps], ['Goals', sum.goals], ['Assists', sum.assists], ['Stops', sum.tackles], ['Avg rating', sum.avg || '–']].forEach(([label, value], i) => {
       text(label, 28, 152 + i * 24, { size: 11, color: C.muted }); text(value, 246, 152 + i * 24, { size: 13, align: 'right' });
     });
+    if (sum.cup?.status) text(`${sum.cup.name}: ${sum.cup.status}`, 28, 270, { size: 10, color: sum.cup.status === 'Winners' ? '#8a6416' : C.muted, max: 220 });
     text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 10, max: 220 });
     text(`Trophies: ${career.trophies.length} · ${money(career.money)}`, 28, 308, { size: 10, color: C.muted, max: 220 });
     text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 10, color: C.accent, max: 220 });
@@ -1293,8 +1334,8 @@
           ...(broke ? [{ label: 'Lobby sofa', sub: 'Free · 60% energy', onPress: () => sleep('bench') }] : []), leave()] }); return;
       }
       case 'stadium': {
-        const fx = L.fixture(career), mine = t.spot.club.mine;
-        if (mine && atHome && isMatchDay() && fx) openDialog({ title: 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}. Kick off whenever you are ready.` : `Away at ${fx.them.name}. The team bus leaves whenever you are ready.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
+        const fx = windowFixture(), mine = t.spot.club.mine;
+        if (mine && atHome && isMatchDay() && fx) openDialog({ title: fx.cup ? `${fx.cupName} ${fx.roundName.toLowerCase()}!` : 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}. Kick off whenever you are ready.` : `Away at ${fx.them.name}. The team bus leaves whenever you are ready.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
         else if (mine && atHome) openDialog({ title: t.spot.label, text: fx ? `Next match: the weekend, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Play it any time on Saturday or Sunday.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, { label: 'Club shop', sub: 'Shirts and scarves', onPress: () => { dialog = null; go('shop', { kind: 'sport', cat: 'training' }); } }, leave()] });
         else openDialog({ title: t.spot.label, text: t.spot.club.id === 'nat' ? 'The national stadium. Internationals are played in places like this.' : `${t.spot.label} play here. Your own club plays in ${homeName()}.`, options: [leave()] });
         return;
@@ -1436,7 +1477,11 @@
     const gate = myGate(), airport = world.spawn.airport;
     if (seasonOver()) return { text: 'Season over: open your phone' };
     if (race) return { text: `Run club: flag ${race.i + 1} of ${race.cps.length}${race.i === race.cps.length - 1 ? ' (the finish)' : ''}`, target: race.cps[race.i] };
-    if (isMatchDay()) return { text: lastChance() ? 'Match today: press Match when you are ready' : `${matchWindow() === 'mid' ? 'Midweek match' : 'Match weekend'}: play it today or tomorrow (Match button)`, target: atHome ? gate : null };
+    if (isMatchDay()) {
+      const win = matchWindow(), tie = win === 'cup' && L.cupTie(career);
+      const what = tie ? `${tie.cupName} ${tie.roundName.toLowerCase()}` : win === 'mid' ? 'Midweek match' : 'Match weekend';
+      return { text: lastChance() ? `${tie ? what : 'Match'} today: press Match when you are ready` : `${what}: play it today or tomorrow (Match button)`, target: atHome ? gate : null };
+    }
     if (intlToday()) return { text: 'International duty today: press Match to join the squad' };
     if (w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
     // A job pinned on the phone comes first, then any job already under way.
@@ -1691,6 +1736,8 @@
     const rounds = L.weekRounds(career), intl = L.intlFixture(career);
     const midFx = rounds.length > 1 ? L.fixtureAt(career, rounds[0]) : null, fx = rounds.length ? L.fixtureAt(career, rounds[rounds.length - 1]) : null;
     const midOpen = midFx && career.league.next === rounds[0];
+    const tie = L.cupTie(career), cupFx = tie && tie.week === career.week ? tie : null;
+    const cupShort = name => ({ 'Round of 16': 'R16', 'Quarter-final': 'QF', 'Semi-final': 'SF', Final: 'Final' })[name] || name;
     for (let d = 1; d <= 7; d++) {
       const x = 12 + (d - 1) * 88, today = d === w.day;
       panel(x, 48, 82, 100, { fill: today ? C.tint : C.card, stroke: today ? C.accent : C.line });
@@ -1703,6 +1750,8 @@
       if (d === L.MIDWEEK_DAY && midFx) list.push(['Midweek', C.bad], [`${midFx.isHome ? 'vs' : 'at'} ${midFx.them.short}`, C.ink]);
       if (d === L.MIDWEEK_DAY + 1 && midOpen) list.push(['or play today', C.muted]);
       if (d === L.INTL_DAY && intl) list.push([`Intl vs ${intl.them.short}`, C.orange]);
+      if (d === L.CUP_DAY && cupFx) list.push([`Cup ${cupShort(cupFx.roundName)}`, C.orange], [`${cupFx.final ? 'v' : cupFx.isHome ? 'vs' : 'at'} ${cupFx.them.short}`, C.ink]);
+      if (d === L.CUP_DAY + 1 && cupFx) list.push(['or play today', C.muted]);
       if (d === L.MATCH_DAY && fx) list.push(['Match day', C.bad], [`${fx.isHome ? 'vs' : 'at'} ${fx.them.short}`, C.ink]);
       if (d === 7) list.push([fx && !w.played ? 'or play today' : 'Rest day', C.muted]);
       list.forEach(([t, color], i) => text(t, x + 8, 94 + i * 13, { size: 9, color, max: 70 }));
@@ -1713,6 +1762,12 @@
       const x = 12 + (i % perRow) * (cw + 4), y = 172 + Math.floor(i / perRow) * 40, current = i + 1 === career.week;
       panel(x, y, cw, 36, { fill: current ? C.tint : C.card, stroke: current ? C.accent : C.line, radius: 5 });
       text(`W${i + 1}`, x + 4, y + 11, { size: 8, color: C.muted });
+      const cupRound = career.cup && career.cup.rounds.find(r => r.week === i + 1);
+      if (cupRound) {
+        const k = career.cup.rounds.indexOf(cupRound), me = career.cup.teams.findIndex(t => t.id === career.club);
+        const mine = cupRound.res ? cupRound.ties.some(p => p.includes(me)) : !career.cup.out && !career.cup.tied && (!tie || tie.round <= k);
+        text(cupShort(cupRound.name), x + cw - 3, y + 11, { size: 8, align: 'right', color: mine ? C.orange : C.muted });
+      }
       week.forEach((r, k) => {
         const f = L.fixtureAt(career, r), res = L.clubResult(career, r), ly = y + 22 + k * 11;
         text(`${f.isHome ? 'H' : 'A'} ${f.them.short}`, x + 4, ly, { size: 8, max: cw - 26 });
@@ -1727,7 +1782,7 @@
     text('Form', 26, 314, { size: 10 }); bar(64, 307, 160, 7, career.form / 100, career.form >= 60 ? C.good : C.gold);
     text(`${career.form}`, 232, 314, { size: 10 });
     text('Energy', 290, 314, { size: 10 }); bar(336, 307, 160, 7, w.energy / maxE(), C.good); text(`${Math.round(w.energy)}/${maxE()}`, 504, 314, { size: 10 });
-    text(`Two matches a week: Tue or Wed, and Sat or Sun (Match button). Internationals: Thursdays of weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
+    text(`League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Internationals: Thursdays of weeks ${L.intlWeeks(career).join(' and ')} (if called up).`, 26, 336, { size: 9, color: C.muted, max: 590 });
   }
 
   // ---------- Airport ----------
@@ -1840,7 +1895,7 @@
     const blocks = [
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
-      ['Your week', 'Do things in any order: lessons, squad training (as often as your energy allows), street games, shops. There is no curfew. Play the match any time on Saturday or Sunday with the Match button. Wages arrive with it.'],
+      ['Your week', 'Do things in any order: lessons, squad training (as often as your energy allows), street games, shops. There is no curfew. League matches: Tuesday or Wednesday, and Saturday or Sunday; cup ties on Thursday or Friday. Use the Match button. Wages come after the weekend match.'],
       ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food and treatments restore energy. Gear and boots carry small bonuses.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
@@ -1872,7 +1927,7 @@
     if (world.city.id !== wd().home) { enterCity(wd().home, 'home'); toast('The club flew you home'); }
     const gate = myGate();
     if (gate) { pl.x = gate.x; pl.y = gate.y + 12; snapCamera(); }
-    startMatch(L.fixture(career));
+    startMatch(windowFixture());
   }
   function matchInput() {
     let x = (held.right ? 1 : 0) - (held.left ? 1 : 0), y = (held.down ? 1 : 0) - (held.up ? 1 : 0);
@@ -1890,13 +1945,19 @@
     PH.onEvent('match', { rating: m.result.rating, goals: m.out.goals });
     save();
     focusId = 'ft-continue';
-    ui.announce(`Full time. ${m.plan.us.name} ${m.score[0]}, ${m.plan.them.name} ${m.score[1]}. Your rating ${m.result.rating}.`);
+    const pens = m.result.cup?.pens;
+    ui.announce(`Full time. ${m.plan.us.name} ${m.score[0]}, ${m.plan.them.name} ${m.score[1]}${pens ? `. Penalties ${pens[0]}–${pens[1]}` : ''}. Your rating ${m.result.rating}.`);
   }
   function leaveMatch() {
     const m = match, w = wd();
     match = null; mjoy = null;
     if (m.plan.intl) { spend(3); save(); go('world'); toast('Back from international duty'); return; }
-    if (m.slot === 'mid') { spend(2); w.energy = clamp(w.energy - 30, 0, maxE()); save(); go('world'); toast('Rest up. Next match at the weekend.'); return; }
+    if (m.slot === 'mid' || m.slot === 'cup') {
+      spend(2); w.energy = clamp(w.energy - 30, 0, maxE()); save(); go('world');
+      const c = m.result.cup;
+      toast(!c ? 'Rest up. Next match at the weekend.' : c.won ? `${m.plan.cupName} winners!` : c.through ? `Through to the ${c.next.toLowerCase()}!` : `Out of the ${m.plan.cupName}.`);
+      return;
+    }
     const before = career.money;
     const events = L.advanceWeek(career);
     w.played = true; spend(2); w.energy = clamp(w.energy - 30, 0, maxE());
@@ -1917,7 +1978,7 @@
     if (m.phase === 'pre') {
       ctx.fillStyle = '#23352d88'; ctx.fillRect(0, 0, W, H);
       panel(150, 56, 340, 260);
-      text(plan.intl ? 'International friendly' : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange });
+      text(plan.intl ? 'International friendly' : plan.cup ? `${plan.cupName} · ${plan.roundName}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`} · penalties if level` : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange, max: 300 });
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
       const lines = [
@@ -1942,12 +2003,14 @@
       const r = m.result, total = m.poss[0] + m.poss[1];
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
       panel(140, 54, 360, 294);
-      text(r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 86, { size: 20, color: r.win ? C.good : r.draw ? C.ink : C.bad });
-      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}`, 160, 106, { size: 10, max: 230 });
+      const cup = r.cup, wonIt = cup ? cup.through : r.win;
+      text(cup?.pens ? (cup.through ? 'Won on penalties' : 'Lost on penalties') : r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 86, { size: cup?.pens ? 17 : 20, color: wonIt ? C.good : r.draw && !cup ? C.ink : C.bad, max: 230 });
+      text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}${cup?.pens ? ` · pens ${cup.pens[0]}–${cup.pens[1]}` : ''}`, 160, 106, { size: 10, max: 230 });
+      if (cup) text(cup.won ? `${plan.cupName} winners!` : cup.through ? `Through to the ${cup.next.toLowerCase()}` : `Out of the ${plan.cupName}`, 160, 122, { size: 9, color: cup.through ? C.orange : C.muted, max: 230 });
       panel(400, 68, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
       text(r.rating.toFixed(1), 442, 104, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
       text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 120, { size: 9, color: C.chalk, align: 'center' });
-      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Your passes', m.out.passes ? `${m.out.passDone}/${m.out.passes}` : '–'], ['Reputation', '+' + r.repGain], ['Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
+      [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Your passes', m.out.passes ? `${m.out.passDone}/${m.out.passes}` : '–'], ['Reputation', '+' + r.repGain], [cup ? 'Cup prize' : 'Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
         text(label, 160, 140 + i * 17, { size: 10, color: C.muted }); text(value, 380, 140 + i * 17, { size: 10, align: 'right' });
       });
       r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 286 + i * 14, { size: 10, color: C.orange }));
@@ -1955,7 +2018,7 @@
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, inbox: drawInbox, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, cup: drawCup, inbox: drawInbox, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {

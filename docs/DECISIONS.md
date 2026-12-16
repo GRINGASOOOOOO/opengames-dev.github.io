@@ -1000,6 +1000,52 @@ part of D17 and the Wednesday internationals.
   windows, missed matches, calendar, fixtures list), `phone.js` (news and
   camp texts).
 
+## D31 — Football Striker: a cup competition (added 2026-12-16)
+
+**Decision:** At the user's request ("add a cup competition too"), every
+season has a knockout cup alongside the league.
+
+- **Real cups and real clubs.** Each league country plays its own cup: the FA
+  Cup, Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France, Taça de
+  Portugal, KNVB Cup, Copa do Brasil, U.S. Open Cup and Emperor's Cup. Sixteen
+  clubs enter: the ten league clubs and six real clubs from outside the league
+  (Wrexham, Sporting Gijón, Schalke 04 and so on), rated below the league so
+  upsets can happen but are rare. Under-18 players play an eight-team national
+  U18 cup: the six youth teams and two more academies (from the unused league
+  clubs, or two real academies in countries without a league here).
+- **Open draw, single ties, penalties.** Each round is drawn at random from
+  the clubs left, as the FA Cup does. Ties are single matches; a draw goes
+  straight to penalties (five each, then sudden death), as in the English
+  League Cup and the Coupe de France, so a tie never needs a replay or extra
+  time. Your team's kicks are slightly better or worse with your overall.
+- **When ties are played.** Rounds are spread through the season on Thursday
+  or Friday of their week, avoiding international weeks, with the final in the
+  last week (weeks 2, 8, 12 and 18 in a 16-team cup). Letting Friday end
+  without playing means the team plays without you (rated a little weaker),
+  with the usual loss of reputation and form.
+- **Squad players start.** As clubs rotate for the cup, a Bench role becomes
+  Rotation for cup ties.
+- **Rewards.** Getting through pays a prize that grows each round (0.3× to
+  0.9× the weekly wage) in place of the win bonus, and +10 XP. Winning the
+  final pays 2× the weekly wage and gives a trophy, +2 skill points, +25
+  reputation and +60 XP. Cup matches count as appearances.
+- **Cup-tied.** A player who has played in one club's cup and moves
+  mid-season cannot play in the new club's cup, as with cup-tied players in
+  real cups. Moving before playing in it enters the new club's cup for the
+  rounds still to come.
+- **Saved state.** `career.cup` holds the teams, rounds (week, ties, results),
+  appearances and whether you are out, cup-tied or the winner. Older saves get
+  a cup from the next week that is still to come, or none if the season is
+  over.
+- **Screens.** A Cup app on the phone and a cup screen (also from the league
+  screen) show the bracket; the calendar marks cup weeks and Thursday's tie;
+  the match intro names the round and says penalties decide a draw; full time
+  shows penalties, whether you are through and the prize; the news app reports
+  each round and shocks; the season review gives how far you went.
+- **Files:** `logic.js` (cups, clubs, draw, schedule, penalties, rewards,
+  cup-tied rule, old saves), `game.js` (match window, cup screen, calendar,
+  match screens), `phone.js` (Cup app and news).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

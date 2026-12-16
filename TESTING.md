@@ -702,6 +702,43 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
+## Football Striker cup (2026-12-16)
+
+**Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.
+- A knockout cup every season: 16 clubs (the league and six real outside
+  clubs) in league countries, an 8-team U18 cup for youth players.
+- Open draw each round, single ties on Thursday or Friday, penalties if level.
+- Cup app, cup screen, calendar marks, match intro and full time, news and
+  season review lines.
+
+Docs: D31. Asset token `2026-12-15.5`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 42 passed. New tests check cup sizes,
+  names and outside clubs rated below the league; ties in weeks 2, 8, 12 and
+  18 in England, missing international weeks; 300 shootouts that never end
+  level; Rotation in place of Bench for cup ties; winning four ties on
+  penalties gives the trophy "FA Cup 2026/27" and status Winners; missing a
+  tie costs 8 reputation and 15 form; the week moving on finishes the cup;
+  cup-tied after playing and moving, a fresh Coppa Italia from week 10 if not;
+  old saves get a cup from week 6, or none at week 17.
+- A whole simulated season in Node (England): four ties, the trophy, 40
+  appearances, the season ending after week 18, every round with results.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors. `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- Scripted runs on a debug build, not committed: at Aston Villa the cup window
+  opened on Thursday of week 2 ("FA Cup round of 16: play it today or
+  tomorrow"); a 1–1 lost 5–6 on penalties showed "Out of the FA Cup" and an
+  inbox message. A youth season in Brazil won through the rules gave the
+  trophies "Brazil U18 Cup 2026/27" and "Brazil · U18 League 2026/27". The
+  bracket, full time, calendar, match intro, phone, news and season review
+  were checked by eye. No page errors.
+
+**Not verified:** playing a whole cup run by hand, on a phone, Safari,
+Firefox and physical devices.
+
 ## Football Striker two matches a week (2026-12-15, latest)
 
 **Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.

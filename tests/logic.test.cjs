@@ -926,3 +926,91 @@ test('Two matches a week: joining mid-week keeps the midweek game played, and ol
   assert.equal(Striker.matchSlot(up), 'weekend');
   assert.equal(up.league.fixtures.length, 4 + 1 + 13 * 2);
 });
+
+test('Cups: real domestic cups with outside clubs, ties settled on penalties, a trophy for the winner', () => {
+  const youth = newPlayer('SEN', 'ST');
+  assert.equal(youth.cup.name, 'Senegal U18 Cup');
+  assert.equal(youth.cup.teams.length, 8);
+  assert.deepEqual(youth.cup.rounds.map(r => r.name), ['Quarter-final', 'Semi-final', 'Final']);
+  for (const r of youth.cup.rounds) assert(!Striker.intlWeeks(youth).includes(r.week), 'cup weeks avoid international weeks');
+  const career = newPlayer('ENG', 'ST');
+  Striker.joinClub(career, 'ENG7', seeded(1));
+  const cup = career.cup;
+  assert.equal(cup.name, 'FA Cup');
+  assert.equal(cup.teams.length, 16);
+  assert(cup.teams.some(t => t.name === 'Wrexham'), 'clubs from outside the league take part');
+  const leagueLow = Math.min(...career.league.teams.map(t => t.rating));
+  assert(cup.teams.filter(t => !career.league.teams.some(l => l.id === t.id)).every(t => t.rating < leagueLow), 'and are rated below it');
+  assert.deepEqual(cup.rounds.map(r => r.week), [2, 8, 12, 18]);
+  assert.equal(new Set(cup.rounds[0].ties.flat()).size, 16, 'everyone is drawn once');
+  // Every shootout has a winner.
+  const rng = seeded(9);
+  for (let i = 0; i < 300; i++) { const [a, b] = Striker.shootout(rng); assert.notEqual(a, b); assert(Math.max(a, b) <= 5 || Math.abs(a - b) === 1, `${a}–${b}`); }
+  // A level tie goes to penalties; win them all and lift the cup.
+  const pick = seeded(3);
+  let ties = 0, wonOnPens = 0, prizes = 0;
+  for (let k = 0; k < 4; k++) {
+    const fx = Striker.cupTie(career);
+    assert.equal(fx.round, k);
+    if (k === 0) assert.equal(Striker.planMatch(career, { ...fx, us: { ...fx.us, rating: 99 } }, pick).role, 'Rotation', 'cup ties give squad players a start');
+    const plan = Striker.planMatch(career, fx, pick);
+    let r;
+    for (let tries = 0; tries < 40; tries++) {
+      const copy = JSON.parse(JSON.stringify(career));
+      r = Striker.finishMatch(copy, plan, { goals: 0, assists: 0, stops: 0, misses: 0, for: 1, against: 1 }, seeded(100 + tries));
+      if (r.cup.through) { Object.assign(career, copy); break; }
+    }
+    assert(r.cup.pens && r.cup.pens[0] > r.cup.pens[1], 'won on penalties');
+    ties++; wonOnPens++; prizes += r.bonus;
+    if (k < 3) assert.equal(r.cup.next, career.cup.rounds[k + 1].name);
+  }
+  assert.equal(ties, 4);
+  assert(career.cup.won && prizes > 0);
+  assert.deepEqual(career.trophies, ['FA Cup 2026/27']);
+  assert.equal(Striker.cupStatus(career), 'Winners');
+  assert.equal(career.cup.winner, career.cup.teams.findIndex(t => t.id === career.club));
+});
+
+test('Cups: missing a tie plays it without you, rounds you are out of are played as the weeks pass, and moving clubs mid-season', () => {
+  const career = newPlayer('ESP', 'ST');
+  Striker.joinClub(career, 'ESP9', seeded(1));
+  const rep = career.rep = 50, form = career.form;
+  const missed = Striker.missCup(career, seeded(2));
+  assert(missed && Number.isInteger(missed.for));
+  assert.equal(career.rep, rep - 8); assert.equal(career.form, form - 15);
+  assert(career.cup.rounds[0].res, 'the whole round is played');
+  // Out or not, by the end of the season every round is played and the cup has a winner.
+  career.cup.out = career.cup.out || 'Round of 16';
+  for (let week = 1; week <= 18; week++) { career.league.next = career.league.plan[week - 1].slice(-1)[0] + 1; Striker.advanceWeek(career, seeded(week)); }
+  assert(career.cup.rounds.every(r => r.res), 'all rounds played');
+  assert(Number.isInteger(career.cup.winner));
+  // Played a cup tie, then signed elsewhere mid-season: cup-tied.
+  const mover = newPlayer('ENG', 'ST');
+  Striker.joinClub(mover, 'ENG8', seeded(3));
+  mover.week = 3; mover.league.next = 4;
+  const fx = Striker.cupTie(mover);
+  Striker.finishMatch(mover, Striker.planMatch(mover, fx, seeded(4)), { goals: 0, assists: 0, stops: 0, misses: 0, for: 3, against: 0 }, seeded(5));
+  assert.equal(mover.cup.apps, 1);
+  mover.week = 10;
+  Striker.joinClub(mover, 'GER0', seeded(6));
+  assert.equal(mover.cup.tied, true);
+  assert.equal(mover.cup.name, 'FA Cup', 'the old cup stays, marked cup-tied');
+  assert.equal(Striker.cupTie(mover), null);
+  // Not played in the cup yet: the new club's cup, squeezed into the weeks left.
+  const fresh = newPlayer('ENG', 'ST');
+  Striker.joinClub(fresh, 'ENG8', seeded(7));
+  fresh.week = 10;
+  Striker.joinClub(fresh, 'ITA0', seeded(8));
+  assert.equal(fresh.cup.name, 'Coppa Italia');
+  assert(fresh.cup.rounds.every(r => r.week >= 10 && r.week <= 18));
+  // A save from before the cup gets one for the weeks left, or none if too few are left.
+  const old = newPlayer('FRA', 'ST');
+  Striker.joinClub(old, 'FRA0', seeded(9));
+  delete old.cup; old.week = 6; old.world.day = 2;
+  let up = Striker.validate(JSON.stringify(old));
+  assert.equal(up.cup.name, 'Coupe de France');
+  assert.equal(up.cup.rounds[0].week, 6);
+  delete old.cup; old.week = 17;
+  up = Striker.validate(JSON.stringify(old));
+  assert.equal(up.cup, null, 'too late in the season for a cup');
+});

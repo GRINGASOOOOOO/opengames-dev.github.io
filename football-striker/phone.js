@@ -8,7 +8,7 @@ const StrikerPhone = S => {
   // [id, label, colour, tier, opens]
   const APPS = [
     ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['jobs', 'Activities', '#e07b39', 0, 'in'], ['map', 'Map', '#2f5f8a', 0, 'map'],
-    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['league', 'League', '#3c7a4a', 0, 'league'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
+    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
     ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'],
     ['social', 'Pitchgram', '#d94f8a', 1, 'in'], ['news', 'News', '#b8483a', 1, 'in'], ['camera', 'Camera', '#252921', 1, 'in'], ['gallery', 'Gallery', '#e8a0b8', 1, 'in'],
     ['flights', 'Flights', '#4a8bc2', 1, 'in'], ['fitness', 'Fitness', '#2fb38a', 2, 'in'], ['weather', 'Weather', '#8fc1e3', 2, 'in'], ['scout', 'Scout', '#7a6a4a', 3, 'in'],
@@ -116,7 +116,7 @@ const StrikerPhone = S => {
     const g = ctx(), a = APP[id], k = s / 32;
     S.rr(x, y, s, s, 8 * k); g.fillStyle = tier() === 0 ? '#5f6b4a' : a[2]; g.fill();
     const r = A.grid(g, x + 8 * k, y + 8 * k, k), w = '#f8f7f2';
-    const p = { jobs: () => { r(2, 1, 12, 14, w); for (const y of [4, 8, 12]) { r(4, y - 1, 2, 2, a[2]); r(7, y - 1, 5, 1, a[2]); } }, messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
+    const p = { cup: () => { r(3, 1, 10, 7, w); r(1, 2, 2, 4, w); r(13, 2, 2, 4, w); r(5, 3, 2, 3, a[2]); r(7, 8, 2, 3, w); r(4, 11, 8, 2, w); r(3, 13, 10, 2, w); }, jobs: () => { r(2, 1, 12, 14, w); for (const y of [4, 8, 12]) { r(4, y - 1, 2, 2, a[2]); r(7, y - 1, 5, 1, a[2]); } }, messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
       player: () => { r(5, 1, 6, 6, w); r(3, 8, 10, 7, w); r(7, 9, 2, 4, a[2]); }, skills: () => { r(7, 1, 2, 2, w); r(2, 12, 3, 3, w); r(11, 12, 3, 3, w); r(7, 3, 2, 5, w); r(3, 8, 10, 2, w); r(3, 10, 2, 2, w); r(11, 10, 2, 2, w); }, league: () => { r(1, 8, 4, 7, w); r(6, 2, 4, 13, w); r(11, 5, 4, 10, w); }, transfers: () => { r(1, 4, 11, 2, w); r(9, 2, 2, 6, w); r(4, 10, 11, 2, w); r(5, 8, 2, 6, w); },
       mentors: () => { r(7, 1, 2, 3, w); r(2, 5, 12, 3, w); r(4, 8, 8, 3, w); r(3, 11, 3, 4, w); r(10, 11, 3, 4, w); }, bank: () => { r(1, 5, 14, 2, w); r(7, 1, 2, 4, w); r(2, 8, 2, 5, w); r(7, 8, 2, 5, w); r(12, 8, 2, 5, w); r(1, 13, 14, 2, w); }, wardrobe: () => { r(3, 2, 10, 2, w); r(1, 4, 14, 3, w); r(3, 7, 10, 8, w); }, garage: () => { r(1, 7, 14, 5, w); r(3, 4, 10, 3, w); r(2, 12, 3, 2, '#252921'); r(11, 12, 3, 2, '#252921'); },
       social: () => { r(2, 2, 12, 12, w); r(4, 4, 8, 8, a[2]); r(6, 6, 4, 4, w); r(11, 3, 2, 2, a[2]); }, news: () => { r(1, 2, 14, 12, w); r(3, 4, 6, 4, a[2]); r(10, 4, 3, 1, a[2]); r(10, 6, 3, 1, a[2]); r(3, 10, 10, 1, a[2]); }, camera: () => { r(1, 4, 14, 10, w); r(5, 2, 6, 2, w); r(5, 6, 6, 6, a[2]); r(6, 7, 4, 4, w); }, gallery: () => { r(1, 2, 14, 12, w); r(2, 9, 5, 4, '#3c7a4a'); r(6, 7, 5, 6, '#2f6b5e'); r(10, 4, 3, 3, '#d9a441'); },
@@ -295,10 +295,19 @@ const StrikerPhone = S => {
       [`${leader.name} top the ${c.league.name.split(' · ').pop()}`, `${table[0].pts} points from ${table[0].p} games.`],
       [`${S.myTeam().name} sit ${me}${['st', 'nd', 'rd'][me - 1] || 'th'}`, c.seasonStats.goals ? `${c.name} has ${c.seasonStats.goals} goal${c.seasonStats.goals > 1 ? 's' : ''} this season.` : `Fans wait for ${c.name.split(' ').pop()} to make a mark.`],
       ...last.map(r => { const h = L.team(c.league, r.home), a = L.team(c.league, r.away); return [`${h.short} ${r.hg}–${r.ag} ${a.short}`, `${h.name} vs ${a.name}, matchday ${r.round}.`]; }),
+      ...cupNews(c),
       [`${m.name} spotted in ${L.CITY[m.at].name}`, 'Rumours say they are coaching young players again.'],
       c.offers.length ? [`Clubs circle for ${c.name.split(' ').pop()}`, `${c.offers.length} offer${c.offers.length > 1 ? 's' : ''} on the table, sources say.`] : [`Transfer window ${c.week < Math.floor(L.seasonLength(c) / 2) + 1 ? 'opens soon' : 'talk heats up'}`, 'Agents are busy across Europe.']
     ];
     return list;
+  }
+  // The latest cup round: a giant-killing if there was one, else the winners.
+  function cupNews(c) {
+    const cup = c.cup, done = cup && cup.season === c.season && cup.rounds.filter(r => r.res).pop();
+    if (!done) return [];
+    if (cup.winner != null) return [[`${cup.teams[cup.winner].name} lift the ${cup.name}`, `Champions of the ${cup.name} ${L.seasonLabel(cup.season)}.`]];
+    const shock = done.res.map((r, i) => { const loser = done.ties[i].find(t => t !== r.win); return { w: cup.teams[r.win], l: cup.teams[loser], gap: cup.teams[loser].rating - cup.teams[r.win].rating, r }; }).sort((a, b) => b.gap - a.gap)[0];
+    return [shock.gap >= 5 ? [`Cup shock! ${shock.w.name} knock out ${shock.l.name}`, `${cup.name} ${done.name.toLowerCase()}${shock.r.pens ? ', on penalties' : ''}.`] : [`${cup.name} ${done.name.toLowerCase()} complete`, `${done.res.length} ties decided.`]];
   }
   function drawNews() {
     appHeader('News');

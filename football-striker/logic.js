@@ -126,7 +126,8 @@ const StrikerLogic = (() => {
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // League matches: midweek on Tuesday or Wednesday, and at the weekend on Saturday or Sunday.
-  const MIDWEEK_DAY = 2, MATCH_DAY = 6, INTL_DAY = 4, KICKOFF = 15;
+  // Cup ties: Thursday or Friday of cup weeks.
+  const MIDWEEK_DAY = 2, CUP_DAY = 4, MATCH_DAY = 6, INTL_DAY = 4, KICKOFF = 15;
   function distanceKm(a, b) {
     const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
     return 12742 * Math.asin(Math.sqrt(x));
@@ -166,6 +167,33 @@ const StrikerLogic = (() => {
     MAR: [['Wydad AC', 'WAC', '#e30613', '#f4f2e8'], ['Raja Casablanca', 'RCA', '#00a650', '#f4f2e8'], ['AS FAR', 'FAR', '#252921', '#e30613'], ['RS Berkane', 'RSB', '#e07b39', '#252921'], ['FUS Rabat', 'FUS', '#0033a0', '#f4f2e8'], ['Maghreb Fès', 'MAS', '#f2c94c', '#252921']],
     KOR: [['FC Seoul', 'SEO', '#e30613', '#252921'], ['Ulsan HD', 'ULS', '#003da5', '#f2c94c'], ['Jeonbuk Hyundai Motors', 'JEO', '#00a650', '#f4f2e8'], ['Pohang Steelers', 'POH', '#e30613', '#252921'], ['Suwon Samsung Bluewings', 'SUW', '#003da5', '#f4f2e8'], ['Daegu FC', 'DAE', '#8fc1e3', '#f4f2e8']]
   };
+
+  // Each country's knockout cup: the league's ten clubs and six real clubs from outside it
+  // here, rated below the league ([name, short, tier, colour, colour]).
+  const CUPS = {
+    ENG: ['FA Cup', [['Leeds United', 'LEE', 1, '#f4f2e8', '#1d428a'], ['Sunderland', 'SUN', 1, '#eb172b', '#f4f2e8'], ['Leicester City', 'LEI', 1, '#003090', '#f4f2e8'], ['Southampton', 'SOU', 1, '#d71920', '#f4f2e8'], ['Sheffield Wednesday', 'SHW', 0, '#0e5bab', '#f4f2e8'], ['Wrexham', 'WRE', 0, '#d6001c', '#f4f2e8']]],
+    ESP: ['Copa del Rey', [['Celta Vigo', 'CEL', 1, '#8ac3ee', '#f4f2e8'], ['Osasuna', 'OSA', 1, '#d91a21', '#0a346f'], ['Getafe', 'GET', 1, '#005999', '#f4f2e8'], ['Real Zaragoza', 'ZAR', 0, '#f4f2e8', '#0047ab'], ['Racing Santander', 'RAC', 0, '#f4f2e8', '#00a650'], ['Sporting Gijón', 'SPO', 0, '#e30613', '#f4f2e8']]],
+    ITA: ['Coppa Italia', [['Genoa', 'GEN', 1, '#a50e2d', '#002e5d'], ['Udinese', 'UDI', 1, '#f4f2e8', '#252921'], ['Parma', 'PAR', 1, '#f4f2e8', '#fcd116'], ['Sampdoria', 'SAM', 0, '#1b5497', '#f4f2e8'], ['Palermo', 'PAL', 0, '#f4a0b8', '#252921'], ['Bari', 'BRI', 0, '#e30613', '#f4f2e8']]],
+    GER: ['DFB-Pokal', [['Union Berlin', 'FCU', 1, '#d4011d', '#f4f2e8'], ['Hamburger SV', 'HSV', 1, '#f4f2e8', '#0a3f86'], ['Schalke 04', 'S04', 1, '#004d9d', '#f4f2e8'], ['1. FC Köln', 'KOE', 1, '#f4f2e8', '#e30613'], ['Hertha BSC', 'BSC', 0, '#005ca9', '#f4f2e8'], ['Fortuna Düsseldorf', 'F95', 0, '#e30613', '#f4f2e8']]],
+    FRA: ['Coupe de France', [['Saint-Étienne', 'STE', 1, '#00a650', '#f4f2e8'], ['Toulouse', 'TFC', 1, '#5b2c83', '#f4f2e8'], ['Auxerre', 'AUX', 1, '#f4f2e8', '#0060a9'], ['Bordeaux', 'BOR', 0, '#0a2240', '#f4f2e8'], ['Montpellier', 'MTP', 0, '#0a2a5c', '#f58220'], ['Le Havre', 'HAC', 0, '#8fc1e3', '#0a2240']]],
+    POR: ['Taça de Portugal', [['Moreirense', 'MOR', 0, '#00a650', '#f4f2e8'], ['Arouca', 'ARO', 0, '#fde047', '#0047ab'], ['Casa Pia', 'CPA', 0, '#252921', '#f4f2e8'], ['Santa Clara', 'SCL', 0, '#e30613', '#f4f2e8'], ['Vitória de Setúbal', 'VSE', 0, '#0bb363', '#f4f2e8'], ['Académica', 'ACA', 0, '#252921', '#f4f2e8']]],
+    NED: ['KNVB Cup', [['FC Groningen', 'GRO', 0, '#00a650', '#f4f2e8'], ['PEC Zwolle', 'PEC', 0, '#0057b8', '#f4f2e8'], ['Vitesse', 'VIT', 0, '#fde047', '#252921'], ['Fortuna Sittard', 'FOR', 0, '#fde047', '#00a650'], ['NAC Breda', 'NAC', 0, '#fde047', '#252921'], ['Heracles Almelo', 'HER', 0, '#252921', '#f4f2e8']]],
+    BRA: ['Copa do Brasil', [['Vasco da Gama', 'VAS', 1, '#252921', '#f4f2e8'], ['Cruzeiro', 'CRU', 1, '#0033a0', '#f4f2e8'], ['Bahia', 'BAH', 1, '#0033a0', '#e30613'], ['Fortaleza', 'FOR', 1, '#e30613', '#0033a0'], ['Athletico Paranaense', 'CAP', 1, '#e30613', '#252921'], ['Ceará', 'CEA', 0, '#252921', '#f4f2e8']]],
+    USA: ['U.S. Open Cup', [['Sacramento Republic', 'SAC', 0, '#8a1538', '#f4f2e8'], ['Louisville City', 'LOU', 0, '#5b2c83', '#f2c94c'], ['Phoenix Rising', 'PHX', 0, '#e30613', '#252921'], ['Tampa Bay Rowdies', 'TBR', 0, '#00a650', '#fde047'], ['Charleston Battery', 'CHS', 0, '#fde047', '#252921'], ['Detroit City', 'DET', 0, '#7a263a', '#f2c94c']]],
+    JPN: ["Emperor's Cup", [['Kashiwa Reysol', 'KSW', 1, '#fde047', '#252921'], ['Shimizu S-Pulse', 'SHI', 0, '#f58220', '#f4f2e8'], ['Júbilo Iwata', 'IWA', 0, '#8fc1e3', '#f4f2e8'], ['Sagan Tosu', 'TOS', 0, '#8fc1e3', '#e8a0b8'], ['Albirex Niigata', 'NII', 0, '#f58220', '#0033a0'], ['Avispa Fukuoka', 'FUK', 0, '#0a2a5c', '#f4f2e8']]]
+  };
+  // Two more academies each for the eight-team under-18 cups of countries without a league here.
+  const YOUTH_CUP = {
+    BEL: [['Union Saint-Gilloise', 'USG', '#fde047', '#0033a0'], ['Cercle Brugge', 'CER', '#00a650', '#252921']],
+    CRO: [['Istra 1961', 'IST', '#fde047', '#00a650'], ['Slaven Belupo', 'SLA', '#0033a0', '#f4f2e8']],
+    ARG: [['Vélez Sarsfield', 'VEL', '#f4f2e8', '#0033a0'], ["Newell's Old Boys", 'NOB', '#e30613', '#252921']],
+    MEX: [['Toluca', 'TOL', '#e30613', '#f4f2e8'], ['Santos Laguna', 'SAN', '#00a650', '#f4f2e8']],
+    NGA: [['Lobi Stars', 'LOB', '#0033a0', '#f4f2e8'], ['Heartland', 'HEA', '#e30613', '#f4f2e8']],
+    SEN: [['Diambars', 'DIA', '#f2c94c', '#252921'], ['AS Douanes', 'DOU', '#00a650', '#f4f2e8']],
+    MAR: [['Hassania Agadir', 'HUS', '#e30613', '#f2c94c'], ['Ittihad Tanger', 'IRT', '#0033a0', '#f4f2e8']],
+    KOR: [['Incheon United', 'INC', '#0033a0', '#252921'], ['Gangwon FC', 'GAN', '#e07b39', '#f4f2e8']]
+  };
+  const CUP_ROUNDS = { 16: ['Round of 16', 'Quarter-final', 'Semi-final', 'Final'], 8: ['Quarter-final', 'Semi-final', 'Final'] };
 
   // Mentors are real legends and current stars. Their lines are invented coaching tips, never quotes.
   const P = (id, name, kind, country, at, drill, stats, unlock, look, intro, extra = {}) => ({ id, name, kind, country, at, drill, stats, unlock, look: { boots: 0, ...look }, intro, ...extra });
@@ -279,6 +307,7 @@ const StrikerLogic = (() => {
     career.equipped = [first];
     career.league = youthLeague(country);
     career.club = career.league.teams[0].id;
+    career.cup = newCup(career);
     message(career, 'Welcome to the academy', `${career.league.teams[0].name} have handed you a youth contract. Train with mentors, play well, and the scouts will come.`);
     return career;
   }
@@ -532,6 +561,118 @@ const StrikerLogic = (() => {
     return rounds.length && next === rounds[rounds.length - 1] ? 'weekend' : null;
   }
   const clubResult = (career, roundIndex) => career.league.results.find(r => r.round === roundIndex + 1 && (r.home === career.club || r.away === career.club));
+  // ---------- Cup ----------
+  function cupTeams(career) {
+    const teams = career.league.teams.map(t => ({ id: t.id, name: t.name, short: t.short, colors: t.colors, rating: t.rating }));
+    const c = COUNTRY[career.country];
+    if (career.youth) {
+      if (c.league) {
+        const used = new Set(teams.map(t => career.league.teams.find(x => x.id === t.id)?.parent));
+        LEAGUES[c.league].clubs.filter(club => !used.has(club.id)).slice(-2).forEach((club, i) => teams.push({ id: 'YC' + i, name: club.name + ' U18', short: club.short, colors: club.colors, rating: 48 + Math.round(club.tier * 1.6) }));
+      } else (YOUTH_CUP[c.id] || []).forEach(([name, short, c1, c2], i) => teams.push({ id: 'YC' + i, name: name + ' U18', short, colors: [c1, c2], rating: 49 - i }));
+    } else {
+      const league = LEAGUES[career.league.id];
+      CUPS[league.id][1].forEach(([name, short, tier, c1, c2], i) => teams.push({ id: league.id + 'C' + i, name, short, colors: [c1, c2], rating: 56 + tier * 5 + league.mod }));
+    }
+    return teams;
+  }
+  const cupName = career => career.youth ? `${COUNTRY[career.country].name} U18 Cup` : CUPS[career.league.id][0];
+  function shuffled(list, rng) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  const drawTies = (entrants, rng) => { const a = shuffled(entrants, rng), ties = []; for (let i = 0; i < a.length; i += 2) ties.push([a[i], a[i + 1]]); return ties; };
+  // Cup weeks, spread from `from` to the last week and clear of international weeks.
+  function cupWeeks(career, rounds, from) {
+    const n = seasonLength(career), intl = intlWeeks(career), free = [];
+    for (let w = from; w <= n; w++) if (!intl.includes(w)) free.push(w);
+    if (free.length < rounds) return null;
+    return Array.from({ length: rounds }, (_, k) => free[rounds > 1 ? Math.round(k * (free.length - 1) / (rounds - 1)) : free.length - 1]);
+  }
+  function newCup(career, rng = Math.random, from = 2) {
+    const teams = cupTeams(career), names = CUP_ROUNDS[teams.length], weeks = names && cupWeeks(career, names.length, from);
+    if (!weeks) return null;
+    const cup = { name: cupName(career), season: career.season, teams, rounds: names.map((name, k) => ({ name, week: weeks[k], ties: k ? null : drawTies(teams.map((_, i) => i), rng), res: null })), apps: 0, out: null, won: false, tied: false, winner: null };
+    const fx = cupTie(career, cup);
+    if (fx) message(career, `${cup.name} draw`, `${cup.rounds[0].name}: ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}, Thursday or Friday of week ${fx.week}.`);
+    return cup;
+  }
+  const myCupIndex = (career, cup = career.cup) => cup.teams.findIndex(t => t.id === career.club);
+  // Your next cup tie, if you are still in and it has been drawn.
+  function cupTie(career, cup = career.cup) {
+    if (!cup || cup.out || cup.won || cup.tied) return null;
+    const k = cup.rounds.findIndex(r => !r.res), round = cup.rounds[k];
+    if (!round || !round.ties) return null;
+    const me = myCupIndex(career, cup), pair = round.ties.find(p => p.includes(me));
+    if (!pair) return null;
+    const home = cup.teams[pair[0]], away = cup.teams[pair[1]], isHome = pair[0] === me;
+    return { home, away, isHome, us: isHome ? home : away, them: isHome ? away : home, cup: true, round: k, roundName: round.name, week: round.week, final: k === cup.rounds.length - 1, cupName: cup.name };
+  }
+  // Level ties go straight to penalties: five each, then sudden death.
+  function shootout(rng, edge = [0, 0]) {
+    const p = [.75 + edge[0], .75 + edge[1]], s = [0, 0];
+    for (let i = 0; i < 5; i++) for (const t of [0, 1]) {
+      if (rng() < p[t]) s[t]++;
+      if (s[0] + 4 - i < s[1] || s[1] + (t ? 4 - i : 5 - i) < s[0]) return s;
+    }
+    while (s[0] === s[1]) { if (rng() < p[0]) s[0]++; if (rng() < p[1]) s[1]++; }
+    return s;
+  }
+  function settleTie(pair, hg, ag, rng, edge) {
+    const pens = hg === ag ? shootout(rng, edge) : null;
+    return { hg, ag, pens, win: (pens ? pens[0] > pens[1] : hg > ag) ? pair[0] : pair[1] };
+  }
+  // Plays round k: your tie with the given score (or none), the rest simulated; then draws the next round.
+  function playCupRound(career, k, mine, rng) {
+    const cup = career.cup, round = cup.rounds[k], me = myCupIndex(career);
+    round.res = round.ties.map(pair => {
+      if (mine && pair.includes(me)) return settleTie(pair, mine.hg, mine.ag, rng, mine.edge);
+      const [hg, ag] = simScore(cup.teams[pair[0]].rating, cup.teams[pair[1]].rating, rng);
+      return settleTie(pair, hg, ag, rng, [0, 0]);
+    });
+    const winners = round.res.map(r => r.win), next = cup.rounds[k + 1];
+    if (next) next.ties = drawTies(winners, rng);
+    else { cup.winner = winners[0]; if (winners[0] !== me) message(career, `${cup.teams[winners[0]].name} win the ${cup.name}`, `They beat ${cup.teams[round.ties[0].find(i => i !== winners[0])].name} in the final.`); }
+    if (!mine) return null;
+    const pair = round.ties.find(p => p.includes(me)), res = round.res[round.ties.indexOf(pair)], home = pair[0] === me;
+    const through = res.win === me, out = { pens: res.pens && (home ? res.pens : [res.pens[1], res.pens[0]]), through, final: !next, won: through && !next, next: next && through ? next.name : null, prize: 0 };
+    if (!through) { cup.out = round.name; message(career, `Out of the ${cup.name}`, `${res.pens ? `Beaten on penalties, ${out.pens[0]}–${out.pens[1]},` : 'Knocked out'} in the ${round.name.toLowerCase()}.`); }
+    else if (next) {
+      const fx = cupTie(career);
+      message(career, `${cup.name} ${next.name.toLowerCase()} draw`, `${fx.isHome ? 'At home to' : 'Away at'} ${fx.them.name}, Thursday or Friday of week ${next.week}.`);
+    } else {
+      cup.won = true; career.sp += 2;
+      career.trophies.push(`${cup.name} ${seasonLabel(career.season)}`);
+      message(career, `${cup.name} winners!`, `You lift the ${cup.name}. +2 skill points.`);
+    }
+    return out;
+  }
+  // The team plays your cup tie without you.
+  function missCup(career, rng = Math.random) {
+    const fx = cupTie(career);
+    if (!fx) return null;
+    const r = t => t.id === career.club ? t.rating - 2 : t.rating;
+    const [hg, ag] = simScore(r(fx.home), r(fx.away), rng);
+    const out = playCupRound(career, fx.round, { hg, ag, edge: [0, 0] }, rng);
+    career.rep = Math.max(0, career.rep - 8);
+    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
+    message(career, 'You missed the cup tie', `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
+    return { for: ours, against: theirs, ...out };
+  }
+  // Rounds whose week has passed are played, with or without you.
+  function cupCatchUp(career, rng = Math.random) {
+    const cup = career.cup;
+    if (!cup || cup.tied) return;
+    for (let k = 0; k < cup.rounds.length; k++) {
+      const round = cup.rounds[k];
+      if (round.res || !round.ties || round.week >= career.week) continue;
+      if (cupTie(career)?.round === k) missCup(career, rng); else playCupRound(career, k, null, rng);
+    }
+  }
+  function cupStatus(career) {
+    const cup = career.cup;
+    if (!cup || cup.season !== career.season) return null;
+    return cup.won ? 'Winners' : cup.tied ? 'Cup-tied' : cup.out ? `Out in the ${cup.out.toLowerCase()}` : cupTie(career) ? `In the ${cupTie(career).roundName.toLowerCase()}` : null;
+  }
+
   // Plays every round before `upTo` without you, e.g. after joining a club mid-season.
   function catchUp(league, upTo, rng) {
     for (let round = league.next || 0; round < Math.min(upTo, league.fixtures.length); round++) simulateOthers(league, round, null, rng);
@@ -558,7 +699,8 @@ const StrikerLogic = (() => {
     return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0) + formEdge(career) * .6;
   }
   function planMatch(career, fx, rng = Math.random) {
-    const role = squadRole(career, fx.us.rating);
+    // Cup ties rest the regulars: squad players start.
+    const role = fx.cup && squadRole(career, fx.us.rating) === 'Bench' ? 'Rotation' : squadRole(career, fx.us.rating);
     const fxs = effects(career);
     const count = (role === 'Starter' ? 3 : role === 'Rotation' ? 2 : 1) + (fxs.extraMoment || 0);
     const first = role === 'Starter' ? 6 : role === 'Rotation' ? 56 : 72;
@@ -572,7 +714,7 @@ const StrikerLogic = (() => {
     const span = (88 - first) / count;
     for (let i = 0; i < count; i++) events.push({ minute: Math.round(first + span * i + rng() * span * .8), side: 'me', type: 'moment', moment: pool[Math.floor(rng() * pool.length)] });
     events.sort((a, b) => a.minute - b.minute || (a.side === 'me' ? -1 : 1));
-    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, difficulty: clamp((them - us + 8) / 24, 0, 1) };
+    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, cup: !!fx.cup, round: fx.round, roundName: fx.roundName, cupName: fx.cupName, final: !!fx.final, difficulty: clamp((them - us + 8) / 24, 0, 1) };
   }
   function rateMatch(career, outcome, plan) {
     const fx = effects(career);
@@ -590,8 +732,8 @@ const StrikerLogic = (() => {
     const fxs = effects(career);
     const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0)) * (1 + (fxs.repBoost || 0))));
     career.rep = Math.min(1000, career.rep + repGain);
-    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0));
     const s = career.seasonStats, t = career.totals;
+    let cup = null;
     if (plan.intl) {
       career.intl.done[plan.key] = true;
       career.intl.caps++;
@@ -599,21 +741,32 @@ const StrikerLogic = (() => {
     } else {
       s.apps++; s.goals += outcome.goals; s.assists += outcome.assists; s.tackles += outcome.stops; s.ratingSum += rating;
       career.apps++;
+    }
+    if (plan.cup) {
+      // Your shootout kick counts for a little.
+      const edge = clamp((ovr(career) - 70) / 300, -.05, .05);
+      career.cup.apps++;
+      const ours = outcome.for, theirs = outcome.against;
+      cup = playCupRound(career, plan.round, { hg: plan.isHome ? ours : theirs, ag: plan.isHome ? theirs : ours, edge: plan.isHome ? [edge, 0] : [0, edge] }, rng);
+      if (cup.through) cup.prize = Math.round(weeklyIncome(career).wage * (cup.won ? 2 : .3 * (plan.round + 1)));
+    } else if (!plan.intl) {
       const fx = fixture(career);
       record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for);
       career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg: fx.isHome ? outcome.for : outcome.against, ag: fx.isHome ? outcome.against : outcome.for });
       simulateOthers(career.league, fx.round, career.club, rng);
       career.league.next++;
     }
+    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0) + (cup?.through ? 10 : 0) + (cup?.won ? 60 : 0));
     t.apps++; t.goals += outcome.goals; t.assists += outcome.assists; t.tackles += outcome.stops;
     if (rating >= 8.5) t.motm++;
-    const bonus = win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
+    const bonus = plan.cup ? cup.prize : win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
     career.money += bonus;
-    if (bonus) logMoney(career, `Win bonus vs ${plan.them.short}`, bonus);
+    if (bonus) logMoney(career, plan.cup ? `${plan.cupName} prize` : `Win bonus vs ${plan.them.short}`, bonus);
+    if (cup?.won) career.rep = Math.min(1000, career.rep + 25);
     const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
     if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
-    return { rating, repGain, levels, win, draw, bonus };
+    return { rating, repGain, levels, win, draw, bonus, cup };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -658,6 +811,7 @@ const StrikerLogic = (() => {
   // After the weekend match: next week, pay, windows, and season end.
   function advanceWeek(career, rng = Math.random) {
     career.week++;
+    cupCatchUp(career, rng);
     career.sessions = 2;
     const pay = weeklyIncome(career), n = seasonLength(career);
     const net = pay.wage + pay.sponsor + pay.interest - pay.agentFee - pay.rent;
@@ -686,11 +840,11 @@ const StrikerLogic = (() => {
     const table = standings(career.league);
     const place = table.findIndex(row => row.team.id === career.club) + 1;
     const s = career.seasonStats;
-    return { place, table, apps: s.apps, goals: s.goals, assists: s.assists, tackles: s.tackles, avg: s.apps ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0, champion: place === 1, clubName: team(career.league, career.club).name };
+    return { place, table, apps: s.apps, goals: s.goals, assists: s.assists, tackles: s.tackles, avg: s.apps ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0, champion: place === 1, clubName: team(career.league, career.club).name, cup: career.cup ? { name: career.cup.name, status: cupStatus(career) } : null };
   }
   function endSeason(career, rng = Math.random) {
     const summary = seasonSummary(career);
-    career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos });
+    career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos, cup: summary.cup?.status || null });
     if (summary.champion) { career.trophies.push(`${career.league.name} ${seasonLabel(career.season)}`); career.sp += 3; }
     career.offers = transferOffers(career, rng, career.youth).map(offer => ({ ...offer, window: 'summer' }));
     return summary;
@@ -738,7 +892,11 @@ const StrikerLogic = (() => {
       career.week = Math.min(career.week, career.league.plan.length);
       const rounds = weekRounds(career);
       catchUp(career.league, rounds[Math.min(doneThisWeek, rounds.length - 1)], rng);
-    }
+      // Played in the cup already? Then you are cup-tied; otherwise the new club's cup.
+      const played = career.cup && career.cup.season === career.season && career.cup.apps;
+      if (played) { if (!career.cup.out && !career.cup.won) { career.cup.tied = true; message(career, 'Cup-tied', `You played in the ${career.cup.name} for your old club, so you cannot play in a cup again this season.`); } }
+      else career.cup = newCup(career, rng, career.week + ((career.world?.day || 1) > CUP_DAY + 1 && !career.world?.played ? 1 : 0));
+    } else if (career.week <= seasonLength(career)) career.cup = newCup(career, rng);
     const owned = ownedAccessories(career);
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
@@ -755,6 +913,7 @@ const StrikerLogic = (() => {
     career.league = career.youth ? youthLeague(career.country) : proLeague(CLUBS[career.club].league);
     if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: maxEnergy(career), played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
+    career.cup = newCup(career);
   }
   function seeded(seed) {
     let s = seed >>> 0 || 1;
@@ -823,6 +982,12 @@ const StrikerLogic = (() => {
       if (!Array.isArray(career.boots)) career.boots = [0, 1, 2, 3, 4];
       if (!career.league.teams.some(item => item.id === career.club)) return null;
       if (!Array.isArray(career.league.plan)) twiceWeekly(career);
+      // Saves from before the cup get one for the rest of this season, if enough weeks are left.
+      if (career.cup && !Array.isArray(career.cup.rounds)) career.cup = null;
+      if (career.cup === undefined) {
+        const late = !w.played && w.day > CUP_DAY + 1;
+        career.cup = career.week > seasonLength(career) ? null : newCup(career, seeded(career.season * 131 + career.week), Math.max(2, career.week + (late ? 1 : 0)));
+      }
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       return career;
     } catch { return null; }
@@ -831,12 +996,12 @@ const StrikerLogic = (() => {
   return {
     clamp, DISCLAIMER, MAINS, MAIN_LABEL, SUBS, LABEL, ALL_SUBS, MOVES, MOVE_COST, MOVE_LEVEL, ACCESSORIES, POSITIONS, POSITION_ORDER,
     COUNTRIES, COUNTRY, EXTRA_FLAGS, LEAGUES, CLUBS, STYLES, MENTORS, MENTOR, LESSON_LEVEL, LESSON_NAME, QUESTIONS, TEAMMATES, ARROW,
-    CITIES, CITY, HOME_CITY, DAYS, MONTHS, MIDWEEK_DAY, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
+    CITIES, CITY, HOME_CITY, DAYS, MONTHS, MIDWEEK_DAY, CUP_DAY, MATCH_DAY, INTL_DAY, KICKOFF, HEIGHTS, CELEBRATIONS, ACADEMIES,
     distanceKm, flight, weeklyIncome, missMatch, homeCityFor, freshWorld, freshLife, clubsIn, seasonLength, seasonLabel, intlWeeks, dateText, logMoney,
     mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, SIDE_GAMES, sideGame, repTitle, clubRating, maxEnergy,
     trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
-    roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
+    roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate
   };
 })();
