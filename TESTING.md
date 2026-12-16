@@ -702,6 +702,60 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
+## Football Striker Champions League (2026-12-16, later)
+
+**Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.
+- A continental competition for professional clubs: the Champions League in
+  Europe, the Copa Libertadores, the CONCACAF Champions Cup and the AFC
+  Champions League Elite elsewhere.
+- Qualification from the top of last season's table; a league phase, groups or
+  a seeded knockout draw, then two-legged (or one-off) knockouts and a final.
+- Matches on Tuesday or Wednesday, moving that week's midweek league match to
+  Thursday or Friday. Champions app, competition screen, calendar, match
+  screens, news, help and season review.
+
+Docs: D32. Asset token `2026-12-16.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 44 passed. Two new tests check the
+  Champions League's 18 clubs (3, 3, 3, 3, 2, 2, 2 by country), its weeks
+  (3, 4, 6, 7, 9, 10, 11, 14, 15, 16, 17), clear of cup ties and internationals;
+  that each club's six league-phase opponents are all different, two from each
+  pot, three at home, once a matchday; winning the league phase and every
+  knockout tie on penalties after 1–1 legs gives 'qualified', 'through',
+  'through', 'won' and the trophy; the top three and the holders go into next
+  season's; Aston Villa are not in it and get a message saying top 3. They also
+  check the Libertadores groups (home and away), the Champions Cup's seeded
+  round of 16 and weeks, the AFC's one-off knockouts, a missed match (8
+  reputation, 15 form), every matchday played by the end of the season, a move
+  to MLS mid-season (weeks gone played), a move to Inter in a week with its
+  cup tie (rested for the midweek league match), and an older save at week 6
+  (fitted around its cup, weeks gone played with no penalty) or after the
+  season (none).
+- Whole seasons simulated in Node for Manchester City, Aston Villa, Real
+  Madrid, Flamengo, Inter Miami and Vissel Kobe, winning every continental
+  match in some: knockouts, aggregates and penalties resolved, a winner every
+  time, next season's draw built from the final table.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` (Chromium): all passed with no
+  console errors. `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed. Firefox is not installed in this
+  container.
+- Scripted runs on a debug build, not committed. At Manchester City the
+  Champions League window opened on Tuesday of week 3 ("Champions League
+  matchday 1: play it today or tomorrow"); a 3–1 win gave "3rd in the league
+  phase. League match on Thursday or Friday."; Wednesday had no match and
+  Thursday opened the midweek league match. Sleeping through the Wednesday of
+  a quarter-final second leg played it without you. This first run showed
+  that sleeping from Saturday to Sunday, after the weekend match had moved the
+  season on a week, played the next week's matchday early; fixed, and the run
+  repeated. The league phase table, the knockout bracket (Champions League,
+  Libertadores, a won Champions Cup), groups, a club not in it, the calendar,
+  the match intro and full time, the phone, the news, the help page and the
+  season review were checked by eye. No page errors.
+
+**Not verified:** playing a whole continental run by hand, on a phone, Safari,
+Firefox and physical devices.
+
 ## Football Striker cup (2026-12-16)
 
 **Changes:** `football-striker/logic.js`, `game.js` and `phone.js`.

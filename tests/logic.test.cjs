@@ -1014,3 +1014,129 @@ test('Cups: missing a tie plays it without you, rounds you are out of are played
   up = Striker.validate(JSON.stringify(old));
   assert.equal(up.cup, null, 'too late in the season for a cup');
 });
+
+test('Champions League: the top clubs qualify, a league phase against two clubs from each pot, two-legged knockouts and a trophy', () => {
+  assert.equal(newPlayer('ENG', 'ST').euro, null, 'youth players are not in it');
+  const career = newPlayer('ENG', 'ST');
+  Striker.joinClub(career, 'ENG0', seeded(1));
+  const euro = career.euro;
+  assert.equal(euro.name, 'Champions League');
+  assert.equal(euro.teams.length, 18);
+  const count = id => euro.teams.filter(t => t.nat === id).length;
+  assert.deepEqual(['ENG', 'ESP', 'ITA', 'GER', 'FRA', 'POR', 'NED'].map(count), [3, 3, 3, 3, 2, 2, 2]);
+  assert.deepEqual(euro.days.map(d => d.week), [3, 4, 6, 7, 9, 10, 11, 14, 15, 16, 17]);
+  for (const d of euro.days) assert(!career.cup.rounds.some(r => r.week === d.week) && !Striker.intlWeeks(career).includes(d.week), 'clear of cup ties and internationals');
+  // Each club: six different opponents, two from each pot, three at home; once a matchday.
+  const pot = i => Math.floor([...euro.teams.keys()].sort((a, b) => euro.teams[b].rating - euro.teams[a].rating || a - b).indexOf(i) / 6);
+  const phase = euro.days.filter(d => d.stage < 0);
+  assert.equal(phase.length, 6);
+  for (const d of phase) assert.equal(new Set(d.fx.flat()).size, 18);
+  euro.teams.forEach((t, i) => {
+    const games = phase.flatMap(d => d.fx.filter(p => p.includes(i)));
+    const opps = games.map(([h, a]) => h === i ? a : h);
+    assert.equal(new Set(opps).size, 6);
+    assert.equal(games.filter(([h]) => h === i).length, 3);
+    assert.deepEqual([0, 1, 2].map(p => opps.filter(o => pot(o) === p).length), [2, 2, 2]);
+  });
+  assert.equal(Striker.euroWeek(career, 3), true);
+  assert.equal(Striker.euroWeek(career, 2), false);
+  assert.equal(Striker.euroFixture(career).code, 'MD1');
+  // Win the league phase, then draw 1–1 in every knockout leg and win on penalties.
+  const sp = career.sp, progress = [];
+  for (let n = 0; n < 11; n++) {
+    const fx = Striker.euroFixture(career);
+    assert(fx, `match ${n + 1}`);
+    const plan = Striker.planMatch(career, fx, seeded(n));
+    if (fx.stage.startsWith('League phase')) { const r = Striker.finishMatch(career, plan, { goals: 1, assists: 0, stops: 0, misses: 0, for: 2, against: 1 }, seeded(n)); if (r.euro.progress) progress.push(r.euro.progress); continue; }
+    let r;
+    for (let tries = 0; tries < 60; tries++) {
+      const copy = JSON.parse(JSON.stringify(career));
+      r = Striker.finishMatch(copy, plan, { goals: 0, assists: 0, stops: 0, misses: 0, for: 1, against: 1 }, seeded(200 + tries));
+      if (fx.leg === 1 || r.euro.progress !== 'out') { Object.assign(career, copy); break; }
+    }
+    if (fx.leg === 1) { assert.equal(r.euro.progress, null, 'nothing is settled after a first leg'); continue; }
+    assert.deepEqual(r.euro.agg, fx.final ? [1, 1] : [2, 2]);
+    assert(r.euro.pens[0] > r.euro.pens[1], 'won on penalties');
+    progress.push(r.euro.progress);
+  }
+  assert.deepEqual(progress, ['qualified', 'through', 'through', 'won']);
+  assert.deepEqual(career.trophies, ['Champions League 2026/27']);
+  assert.equal(Striker.euroStatus(career), 'Winners');
+  assert.equal(career.sp - sp >= 3, true);
+  assert.equal(career.euro.apps, 11);
+  // At the end of the season the top three, and the holders, are in next season's.
+  career.week = 19;
+  const sum = Striker.endSeason(career, seeded(5));
+  assert.deepEqual(career.qualified.clubs, sum.table.slice(0, 3).map(r => r.team.id));
+  assert.equal(career.qualified.holder, 'ENG0');
+  Striker.startSeason(career);
+  assert.equal(career.euro.season, 2);
+  assert(career.euro.teams.some(t => t.id === 'ENG0'), 'holders defend it');
+  for (const id of career.qualified.clubs.filter(id => id !== 'ENG0').slice(0, 2)) assert(career.euro.teams.some(t => t.id === id));
+  // Not in the top clubs: not in it, with a message saying how to get there.
+  const villa = newPlayer('ENG', 'ST');
+  Striker.joinClub(villa, 'ENG7', seeded(2));
+  assert.equal(Striker.euroStatus(villa), 'Not in it');
+  assert.equal(Striker.euroFixture(villa), null);
+  assert(villa.inbox.some(m => m.title === 'No Champions League this season' && m.body.includes('top 3')));
+});
+
+test('Champions League: the other continents, missed matches, moving mid-season and older saves', () => {
+  const brazil = newPlayer('BRA', 'ST');
+  Striker.joinClub(brazil, 'BRA0', seeded(1));
+  assert.equal(brazil.euro.name, 'Copa Libertadores');
+  assert.equal(brazil.euro.teams.length, 16);
+  assert.equal(brazil.euro.groups.length, 4);
+  assert.equal(brazil.euro.teams.filter(t => t.nat === 'BRA').length, 5);
+  for (const g of brazil.euro.groups) assert.equal(brazil.euro.days.filter(d => d.stage < 0).flatMap(d => d.fx).filter(([h, a]) => g.includes(h) && g.includes(a)).length, 12, 'home and away in the group');
+  const usa = newPlayer('USA', 'ST');
+  Striker.joinClub(usa, 'USA0', seeded(2));
+  assert.equal(usa.euro.name, 'CONCACAF Champions Cup');
+  assert.deepEqual(usa.euro.ko.map(r => r.name), ['Round of 16', 'Quarter-final', 'Semi-final', 'Final']);
+  assert.equal(usa.euro.ko[0].ties.length, 8);
+  assert.deepEqual(usa.euro.days.map(d => d.week), [9, 10, 11, 14, 15, 16, 17]);
+  const japan = newPlayer('JPN', 'ST');
+  Striker.joinClub(japan, 'JPN0', seeded(3));
+  assert.equal(japan.euro.name, 'AFC Champions League Elite');
+  assert.deepEqual(japan.euro.ko.map(r => r.legs), [1, 1, 1], 'one-off finals');
+  // Missing a match costs reputation and form; by the end of the season everything is played.
+  const career = newPlayer('ESP', 'ST');
+  Striker.joinClub(career, 'ESP0', seeded(4));
+  const rep = career.rep = 50, form = career.form;
+  const missed = Striker.missEuro(career, seeded(5));
+  assert(missed && Number.isInteger(missed.for));
+  assert.equal(career.rep, rep - 8); assert.equal(career.form, form - 15);
+  for (let week = 1; week <= 18; week++) { career.league.next = career.league.plan[week - 1].slice(-1)[0] + 1; Striker.advanceWeek(career, seeded(week)); }
+  assert(career.euro.days.every(d => d.res), 'every matchday played');
+  assert(Number.isInteger(career.euro.winner));
+  // Moving to another continent mid-season: its competition, with the weeks gone played.
+  const mover = newPlayer('ENG', 'ST');
+  Striker.joinClub(mover, 'ENG0', seeded(6));
+  mover.week = 10; mover.league.next = 18; mover.world.day = 1;
+  Striker.joinClub(mover, 'USA0', seeded(7));
+  assert.equal(mover.euro.name, 'CONCACAF Champions Cup');
+  assert(mover.euro.days.filter(d => d.week < 10).every(d => d.res) && mover.euro.days.filter(d => d.week >= 10).every(d => !d.res));
+  // Moving to a club in it, in a week with its cup tie too: rested for the league midweek match.
+  const inter = newPlayer('ENG', 'ST');
+  Striker.joinClub(inter, 'ENG8', seeded(8));
+  inter.week = 10; inter.league.next = 18; inter.world.day = 1;
+  Striker.joinClub(inter, 'ITA0', seeded(9));
+  assert.equal(inter.cup.name, 'Coppa Italia');
+  assert.equal(Striker.euroWeek(inter), true);
+  assert.equal(Striker.cupTie(inter).week, 10);
+  assert.equal(Striker.matchSlot(inter), 'weekend', 'the midweek league match was played without you');
+  assert.equal(inter.inbox[0].title === 'Rested this midweek' || inter.inbox.some(m => m.title === 'Rested this midweek'), true);
+  // A save from before: this season's, fitted around its cup, with the weeks gone played.
+  const old = newPlayer('ENG', 'ST');
+  Striker.joinClub(old, 'ENG1', seeded(10));
+  delete old.euro; delete old.cup; old.week = 6; old.world.day = 2; old.league.next = 10;
+  let up = Striker.validate(JSON.stringify(old));
+  assert.deepEqual(up.cup.rounds.map(r => r.week), [6, 10, 14, 18]);
+  assert.equal(up.euro.days.length, 11);
+  for (const d of up.euro.days) assert(!up.cup.rounds.some(r => r.week === d.week));
+  assert(up.euro.days.filter(d => d.week < 6).every(d => d.res) && up.euro.days.filter(d => d.week >= 6).every(d => !d.res));
+  assert.equal(up.rep, old.rep, 'no penalty for matchdays before the update');
+  old.week = 19;
+  up = Striker.validate(JSON.stringify(old));
+  assert.equal(up.euro, null, 'none once the season is over');
+});

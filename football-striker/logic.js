@@ -137,6 +137,7 @@ const StrikerLogic = (() => {
     return { km: Math.round(km), hours: clamp(Math.round((1 + km / 750) * 2) / 2, 1, 14), cost: Math.round((40 + km * .045) / 10) * 10 };
   }
   const HEIGHTS = { Short: { cm: 168, mods: { agility: 3, acceleration: 2, strength: -4 } }, Average: { cm: 180, mods: {} }, Tall: { cm: 192, mods: { strength: 4, agility: -2, acceleration: -1 } } };
+  const ord = n => n + ([, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
   const CELEBRATIONS = ['Knee slide', 'Backflip', 'Arms wide', 'Heart hands', 'Corner-flag dance', 'Calm shrug', 'Jump and spin', 'Point to the sky'];
 
   // Real clubs: [name, short, city, tier, colour, colour, style]
@@ -194,6 +195,25 @@ const StrikerLogic = (() => {
     KOR: [['Incheon United', 'INC', '#0033a0', '#252921'], ['Gangwon FC', 'GAN', '#e07b39', '#f4f2e8']]
   };
   const CUP_ROUNDS = { 16: ['Round of 16', 'Quarter-final', 'Semi-final', 'Final'], 8: ['Quarter-final', 'Semi-final', 'Final'] };
+  // Each continent's champions competition: which clubs from the leagues here qualify
+  // (`slots`, the top of last season's table) and real clubs from outside them
+  // ([name, short, rating, nation, colour, colour]). `ko` lists the knockout rounds and
+  // their legs; `phase` is a league phase (each club meets two from every pot), a group
+  // stage, or none.
+  const CONTINENTAL = {
+    europe: { id: 'UCL', name: 'Champions League', short: 'Champions League', phase: 'league', ko: [['Quarter-final', 2], ['Semi-final', 2], ['Final', 1]], slots: { ENG: 3, ESP: 3, ITA: 3, GER: 3, FRA: 2, POR: 2, NED: 2 }, extra: [] },
+    samerica: { id: 'LIB', name: 'Copa Libertadores', short: 'Libertadores', phase: 'groups', ko: [['Quarter-final', 2], ['Semi-final', 2], ['Final', 1]], slots: { BRA: 5 }, extra: [
+      ['River Plate', 'RIV', 74, 'ARG', '#f4f2e8', '#e30613'], ['Boca Juniors', 'BOC', 73, 'ARG', '#003da5', '#f2c94c'], ['Racing Club', 'RAC', 71, 'ARG', '#8fc1e3', '#f4f2e8'], ['Estudiantes', 'EDL', 70, 'ARG', '#e30613', '#f4f2e8'], ['Vélez Sarsfield', 'VEL', 69, 'ARG', '#f4f2e8', '#0033a0'],
+      ['Peñarol', 'PEN', 67, 'URU', '#f2c94c', '#252921'], ['Nacional', 'NAC', 66, 'URU', '#f4f2e8', '#0033a0'], ['Independiente del Valle', 'IDV', 68, 'ECU', '#252921', '#0b5cad'], ['LDU Quito', 'LDU', 67, 'ECU', '#f4f2e8', '#e30613'], ['Olimpia', 'OLI', 64, 'PAR', '#f4f2e8', '#252921'], ['Colo-Colo', 'CCO', 64, 'CHI', '#f4f2e8', '#252921']] },
+    namerica: { id: 'CCC', name: 'CONCACAF Champions Cup', short: 'Champions Cup', phase: null, ko: [['Round of 16', 2], ['Quarter-final', 2], ['Semi-final', 2], ['Final', 1]], slots: { USA: 5 }, extra: [
+      ['Club América', 'AME', 71, 'MEX', '#f2c94c', '#003da5'], ['Monterrey', 'MTY', 70, 'MEX', '#002b5c', '#f4f2e8'], ['Tigres UANL', 'TIG', 70, 'MEX', '#f2c94c', '#003da5'], ['Cruz Azul', 'CRU', 69, 'MEX', '#0033a0', '#f4f2e8'], ['Toluca', 'TOL', 68, 'MEX', '#e30613', '#f4f2e8'], ['Pachuca', 'PAC', 67, 'MEX', '#0033a0', '#f4f2e8'], ['Chivas', 'CHV', 66, 'MEX', '#e30613', '#f4f2e8'],
+      ['Vancouver Whitecaps', 'VAN', 62, 'CAN', '#002b5c', '#f4f2e8'], ['Saprissa', 'SAP', 59, 'CRC', '#5b2c83', '#f4f2e8'], ['Alajuelense', 'LDA', 59, 'CRC', '#e30613', '#252921'], ['CD Olimpia', 'OLH', 57, 'HON', '#f4f2e8', '#0033a0']] },
+    asia: { id: 'ACL', name: 'AFC Champions League Elite', short: 'ACL Elite', phase: 'league', ko: [['Quarter-final', 1], ['Semi-final', 1], ['Final', 1]], slots: { JPN: 3 }, extra: [
+      ['Al-Hilal', 'HIL', 70, 'KSA', '#0047ab', '#f4f2e8'], ['Al-Nassr', 'NAS', 69, 'KSA', '#fde047', '#0033a0'], ['Al-Ittihad', 'ITT', 68, 'KSA', '#fde047', '#252921'], ['Al-Ahli', 'AHL', 68, 'KSA', '#00a650', '#f4f2e8'],
+      ['Ulsan HD', 'ULS', 62, 'KOR', '#003da5', '#f2c94c'], ['Jeonbuk Hyundai Motors', 'JEO', 61, 'KOR', '#00a650', '#f4f2e8'], ['Pohang Steelers', 'POH', 60, 'KOR', '#e30613', '#252921'],
+      ['Al-Sadd', 'SAD', 61, 'QAT', '#f4f2e8', '#252921'], ['Al-Duhail', 'DUH', 60, 'QAT', '#8a1538', '#f4f2e8'], ['Al-Ain', 'AIN', 61, 'UAE', '#5b2c83', '#f4f2e8'], ['Shabab Al-Ahli', 'SHA', 61, 'UAE', '#e30613', '#252921'],
+      ['Shanghai Port', 'SHP', 60, 'CHN', '#e30613', '#f4f2e8'], ['Shanghai Shenhua', 'SHE', 59, 'CHN', '#0033a0', '#f4f2e8'], ['Buriram United', 'BUR', 57, 'THA', '#0033a0', '#e07b39'], ['Central Coast Mariners', 'CCM', 56, 'AUS', '#fde047', '#0033a0']] }
+  };
 
   // Mentors are real legends and current stars. Their lines are invented coaching tips, never quotes.
   const P = (id, name, kind, country, at, drill, stats, unlock, look, intro, extra = {}) => ({ id, name, kind, country, at, drill, stats, unlock, look: { boots: 0, ...look }, intro, ...extra });
@@ -308,6 +328,7 @@ const StrikerLogic = (() => {
     career.league = youthLeague(country);
     career.club = career.league.teams[0].id;
     career.cup = newCup(career);
+    career.euro = null;
     message(career, 'Welcome to the academy', `${career.league.teams[0].name} have handed you a youth contract. Train with mentors, play well, and the scouts will come.`);
     return career;
   }
@@ -673,6 +694,232 @@ const StrikerLogic = (() => {
     return cup.won ? 'Winners' : cup.tied ? 'Cup-tied' : cup.out ? `Out in the ${cup.out.toLowerCase()}` : cupTie(career) ? `In the ${cupTie(career).roundName.toLowerCase()}` : null;
   }
 
+  // ---------- Champions League (and the other continents' champions cups) ----------
+  const continental = career => !career.youth && career.league && LEAGUES[career.league.id] ? CONTINENTAL[LEAGUES[career.league.id].region] : null;
+  // Last season's top clubs in your league qualify (and the holders); elsewhere, the strongest.
+  function euroEntrants(career, def, rng) {
+    const q = career.qualified && career.qualified.season === career.season ? career.qualified : null, teams = [];
+    for (const [lid, n] of Object.entries(def.slots)) {
+      let ids = q && q.league === lid ? q.clubs.slice(0, n) : LEAGUES[lid].clubs.map(c => ({ id: c.id, s: clubRating(c) + rng() * 6 })).sort((a, b) => b.s - a.s).slice(0, n).map(r => r.id);
+      if (q?.holder && CLUBS[q.holder]?.league === lid && !ids.includes(q.holder)) ids[n - 1] = q.holder;
+      for (const id of ids) { const c = CLUBS[id]; teams.push({ id, name: c.name, short: c.short, colors: c.colors, rating: clubRating(c), nat: lid }); }
+    }
+    def.extra.forEach(([name, short, rating, nat, c1, c2], i) => teams.push({ id: `${def.id}X${i}`, name, short, colors: [c1, c2], rating, nat }));
+    return teams;
+  }
+  // Matchdays fall in weeks free of cup ties and internationals, ending in the season's last free week.
+  function euroWeeks(career, count, avoid) {
+    const n = seasonLength(career), intl = intlWeeks(career), free = [];
+    for (let w = 1; w <= n; w++) if (!intl.includes(w) && !avoid.includes(w)) free.push(w);
+    return free.length >= count ? free.slice(-count) : null;
+  }
+  const byRating = teams => teams.map((_, i) => i).sort((a, b) => teams[b].rating - teams[a].rating || a - b);
+  const clashes = (teams, pairs) => pairs.filter(([a, b]) => teams[a].nat === teams[b].nat).length;
+  // League phase: three pots by rating; every club meets two from each pot, one at home and
+  // one away, never a club from its own country if the draw allows.
+  function leaguePhase(teams, rng) {
+    const order = byRating(teams), size = order.length / 3, pots = [0, 1, 2].map(p => order.slice(p * size, (p + 1) * size));
+    let best = null;
+    for (let tries = 0; tries < 600 && (!best || best.n); tries++) {
+      const P = pots.map(p => shuffled(p, rng));
+      const within = P.map(p => [0, 1].map(par => p.map((t, i) => [t, p[(i + 1) % size]]).filter((_, i) => i % 2 === par)));
+      const between = (X, Y) => [X.map((t, i) => [t, Y[i]]), Y.map((t, i) => [t, X[(i + 1) % size]])];
+      const AB = between(P[0], P[1]), AC = between(P[0], P[2]), BC = between(P[1], P[2]);
+      const days = [[...AB[0], ...within[2][0]], [...AB[1], ...within[2][1]], [...AC[0], ...within[1][0]], [...AC[1], ...within[1][1]], [...BC[0], ...within[0][0]], [...BC[1], ...within[0][1]]];
+      const n = clashes(teams, days.flat());
+      if (!best || n < best.n) best = { days, n };
+    }
+    return shuffled(best.days, rng);
+  }
+  // Group stage: four groups of four, one from each pot, playing each other home and away.
+  function groupStage(teams, rng) {
+    const order = byRating(teams), pots = [0, 1, 2, 3].map(p => order.slice(p * 4, p * 4 + 4));
+    let best = null;
+    for (let tries = 0; tries < 400 && (!best || best.n); tries++) {
+      const P = pots.map(p => shuffled(p, rng)), groups = [0, 1, 2, 3].map(g => P.map(p => p[g]));
+      const n = groups.reduce((sum, g) => sum + clashes(teams, g.flatMap((a, i) => g.slice(i + 1).map(b => [a, b]))), 0);
+      if (!best || n < best.n) best = { groups, n };
+    }
+    const rr = roundRobin(4);
+    return { groups: best.groups, days: rr.map(round => best.groups.flatMap(g => round.map(([a, b]) => [g[a], g[b]]))) };
+  }
+  const KO_CODE = { 'Round of 16': 'R16', 'Quarter-final': 'QF', 'Semi-final': 'SF', Final: 'Final' };
+  const euroDayLabel = (euro, day) => day.stage < 0 ? `${euro.phase === 'groups' ? 'Group stage' : 'League phase'}, matchday ${day.n}` : `${euro.ko[day.stage].name}${day.leg ? `, ${day.leg === 1 ? 'first' : 'second'} leg` : ''}`;
+  const euroDayCode = (euro, day) => day.stage < 0 ? `MD${day.n}` : `${KO_CODE[euro.ko[day.stage].name]}${day.leg ? day.leg : ''}`;
+  // Ties list the side at home first (in the first leg); the better seed hosts the second.
+  function setTies(euro, k, ties) {
+    euro.ko[k].ties = ties;
+    for (const day of euro.days) if (day.stage === k) day.fx = ties.map(([a, b]) => day.leg === 2 ? [b, a] : [a, b]);
+  }
+  const seeded2 = (euro, a, b) => euro.seed.indexOf(a) < euro.seed.indexOf(b) ? [b, a] : [a, b];
+  function phaseTable(euro, members) {
+    const rows = Object.fromEntries(members.map(i => [i, { i, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
+    for (const day of euro.days) if (day.stage < 0 && day.res) day.fx.forEach(([h, a], j) => {
+      if (!rows[h] || !rows[a]) return;
+      const [hg, ag] = day.res[j], H = rows[h], A = rows[a];
+      H.p++; A.p++; H.gf += hg; H.ga += ag; A.gf += ag; A.ga += hg;
+      if (hg > ag) { H.w++; A.l++; H.pts += 3; } else if (hg < ag) { A.w++; H.l++; A.pts += 3; } else { H.d++; A.d++; H.pts++; A.pts++; }
+    });
+    return Object.values(rows).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || euro.teams[y.i].rating - euro.teams[x.i].rating || x.i - y.i);
+  }
+  // After the league phase the top eight go through (1st v 8th, 4th v 5th on one side of
+  // the draw, 2nd v 7th and 3rd v 6th on the other); after groups, winners meet runners-up.
+  function phaseDone(euro) {
+    if (euro.phase === 'league') {
+      const top = phaseTable(euro, euro.teams.map((_, i) => i)).slice(0, 8).map(r => r.i);
+      euro.seed = top;
+      setTies(euro, 0, [[top[7], top[0]], [top[4], top[3]], [top[6], top[1]], [top[5], top[2]]]);
+    } else {
+      const g = euro.groups.map(m => phaseTable(euro, m).map(r => r.i));
+      euro.seed = [g[0][0], g[1][0], g[2][0], g[3][0], g[0][1], g[1][1], g[2][1], g[3][1]];
+      setTies(euro, 0, [[g[1][1], g[0][0]], [g[3][1], g[2][0]], [g[0][1], g[1][0]], [g[2][1], g[3][0]]]);
+    }
+  }
+  function newEuro(career, rng = Math.random, avoid = null, upTo = 0) {
+    const def = continental(career);
+    if (!def) return null;
+    const teams = euroEntrants(career, def, rng), phaseDays = def.phase ? 6 : 0;
+    if (!avoid) avoid = career.cup && career.cup.season === career.season ? career.cup.rounds.map(r => r.week) : cupWeeks(career, 4, 2) || [];
+    const weeks = euroWeeks(career, phaseDays + def.ko.reduce((n, [, legs]) => n + legs, 0), avoid);
+    if (!weeks) return null;
+    const euro = { id: def.id, name: def.name, short: def.short, season: career.season, phase: def.phase, teams, groups: null, seed: null, days: [], ko: def.ko.map(([name, legs]) => ({ name, legs, ties: null, agg: null, pens: null, win: null })), apps: 0, winner: null };
+    let w = 0;
+    const phase = def.phase === 'league' ? leaguePhase(teams, rng) : def.phase === 'groups' ? groupStage(teams, rng) : null;
+    if (phase?.groups) euro.groups = phase.groups;
+    (phase?.days || phase || []).forEach((fx, k) => euro.days.push({ week: weeks[w++], stage: -1, n: k + 1, leg: 0, fx, res: null }));
+    def.ko.forEach(([, legs], k) => { for (const leg of legs > 1 ? [1, 2] : [0]) euro.days.push({ week: weeks[w++], stage: k, leg, fx: null, res: null }); });
+    if (!def.phase) {
+      // A seeded draw: the eight strongest each meet one of the rest, at home in the second leg.
+      const order = byRating(teams), seeds = order.slice(0, 8), rest = order.slice(8);
+      let best = null;
+      for (let tries = 0; tries < 200 && (!best || best.n); tries++) { const r = shuffled(rest, rng), ties = shuffled(seeds, rng).map((s, i) => [r[i], s]); const n = clashes(teams, ties); if (!best || n < best.n) best = { ties, n }; }
+      euro.seed = order;
+      setTies(euro, 0, best.ties);
+    }
+    // Matchdays already gone (a save from before, or a move to another continent) are played.
+    euro.days.forEach((day, d) => { if (day.week <= upTo && !day.res) settleEuroDay(career, euro, d, null, rng); });
+    const me = euro.teams.findIndex(t => t.id === career.club), league = LEAGUES[career.league.id];
+    if (me >= 0) {
+      const fx = euroFixture(career, euro);
+      message(career, `${euro.name}!`, `${teams[me].name} are in it.${fx ? ` First up: ${fx.them.name} ${fx.isHome ? 'at home' : 'away'}, Tuesday or Wednesday of week ${fx.week}.` : ''}`);
+    } else message(career, `No ${euro.name} this season`, `Finish in the top ${def.slots[league.id]} of the ${league.name} to play in it next season.`);
+    return euro;
+  }
+  const myEuroIndex = (career, euro = career.euro) => euro ? euro.teams.findIndex(t => t.id === career.club) : -1;
+  // Your next continental match, if your club is still in it and it has been drawn.
+  function euroFixture(career, euro = career.euro) {
+    if (!euro || euro.season !== career.season) return null;
+    const me = myEuroIndex(career, euro), d = euro.days.findIndex(x => !x.res), day = euro.days[d];
+    if (me < 0 || !day || !day.fx) return null;
+    const pair = day.fx.find(p => p.includes(me));
+    if (!pair) return null;
+    const home = euro.teams[pair[0]], away = euro.teams[pair[1]], isHome = pair[0] === me;
+    let first = null;
+    if (day.leg === 2) {
+      const d1 = euro.days.find(x => x.stage === day.stage && x.leg === 1), i = d1.fx.findIndex(p => p.includes(me)), [hg, ag] = d1.res[i];
+      first = d1.fx[i][0] === me ? [hg, ag] : [ag, hg];
+    }
+    return { home, away, isHome, us: isHome ? home : away, them: isHome ? away : home, euro: true, day: d, week: day.week, stage: euroDayLabel(euro, day), code: euroDayCode(euro, day), leg: day.leg, first, final: day.stage === euro.ko.length - 1, compName: euro.name, short: euro.short };
+  }
+  // Does your club play in Europe (or its continent) this week? Then the league's midweek match moves to Thursday or Friday.
+  function euroWeek(career, week = career.week) {
+    const euro = career.euro, me = myEuroIndex(career);
+    return !!euro && euro.season === career.season && me >= 0 && euro.days.some(d => d.week === week && d.fx && d.fx.some(p => p.includes(me)));
+  }
+  // Plays one matchday: your match with the given score (or none), the rest simulated; then
+  // the table, the draw or the winners once a stage is complete.
+  function settleEuroDay(career, euro, d, mine, rng) {
+    const day = euro.days[d], me = myEuroIndex(career, euro);
+    day.res = day.fx.map(([h, a]) => mine && (h === me || a === me) ? [mine.hg, mine.ag] : simScore(euro.teams[h].rating, euro.teams[a].rating, rng));
+    if (euro.days.some(x => x.stage === day.stage && !x.res)) return;
+    if (day.stage < 0) { phaseDone(euro); return; }
+    const k = day.stage, round = euro.ko[k], legs = euro.days.filter(x => x.stage === k);
+    round.agg = round.ties.map((t, i) => legs.reduce(([a, b], x) => { const [hg, ag] = x.res[i]; return x.fx[i][0] === t[0] ? [a + hg, b + ag] : [a + ag, b + hg]; }, [0, 0]));
+    round.pens = round.ties.map((t, i) => round.agg[i][0] !== round.agg[i][1] ? null : shootout(rng, mine && t.includes(me) ? (t[0] === me ? [mine.edge || 0, 0] : [0, mine.edge || 0]) : [0, 0]));
+    round.win = round.ties.map((t, i) => { const [a, b] = round.pens[i] || round.agg[i]; return a > b ? t[0] : t[1]; });
+    const next = euro.ko[k + 1];
+    if (next) setTies(euro, k + 1, round.win.reduce((ties, w, i) => i % 2 ? [...ties.slice(0, -1), seeded2(euro, ties[ties.length - 1][0], w)] : [...ties, [w]], []));
+    else euro.winner = round.win[0];
+  }
+  // Your result: progress, the aggregate and penalties of a finished tie, and the news.
+  function playEuroDay(career, d, mine, rng) {
+    const euro = career.euro, day = euro.days[d], me = myEuroIndex(career);
+    settleEuroDay(career, euro, d, mine, rng);
+    if (euro.winner != null && day.stage === euro.ko.length - 1 && euro.winner !== me) message(career, `${euro.teams[euro.winner].name} win the ${euro.name}`, 'Champions of the continent.');
+    if (!mine) return null;
+    const out = { label: euroDayLabel(euro, day), leg: day.leg, progress: null, place: null, agg: null, pens: null, next: null, final: day.stage === euro.ko.length - 1 };
+    if (day.stage < 0) {
+      const members = euro.groups ? euro.groups.find(g => g.includes(me)) : euro.teams.map((_, i) => i);
+      out.place = phaseTable(euro, members).findIndex(r => r.i === me) + 1;
+      if (euro.ko[0].ties) {
+        const tie = euro.ko[0].ties.find(t => t.includes(me));
+        out.progress = tie ? 'qualified' : 'out';
+        if (tie) { out.next = euro.ko[0].name; const fx = euroFixture(career); message(career, `Through to the ${euro.ko[0].name.toLowerCase()}s!`, `${ord(out.place)} in the ${euro.groups ? 'group' : 'league phase'}. Next: ${fx.them.name}, ${fx.isHome ? 'at home' : 'away'} first, week ${fx.week}.`); }
+        else message(career, `Out of the ${euro.name}`, `Finished ${ord(out.place)} in the ${euro.groups ? 'group' : 'league phase'}.`);
+      }
+      return out;
+    }
+    const round = euro.ko[day.stage];
+    if (!round.win) return out;
+    const i = round.ties.findIndex(t => t.includes(me)), t = round.ties[i], flip = t[0] !== me;
+    out.agg = flip ? [round.agg[i][1], round.agg[i][0]] : round.agg[i];
+    out.pens = round.pens[i] && (flip ? [round.pens[i][1], round.pens[i][0]] : round.pens[i]);
+    const through = round.win[i] === me;
+    if (!through) {
+      out.progress = 'out';
+      message(career, `Out of the ${euro.name}`, `${out.pens ? `Beaten on penalties, ${out.pens[0]}–${out.pens[1]},` : round.legs > 1 ? `Beaten ${out.agg[0]}–${out.agg[1]} on aggregate` : 'Knocked out'} in the ${round.name.toLowerCase()}.`);
+    } else if (euro.ko[day.stage + 1]) {
+      out.progress = 'through'; out.next = euro.ko[day.stage + 1].name;
+      const fx = euroFixture(career);
+      message(career, `${euro.name}: into the ${out.next.toLowerCase()}`, `${fx.final ? `The final against ${fx.them.name}` : `${fx.them.name}, ${fx.isHome ? 'at home' : 'away'} first`}, week ${fx.week}.`);
+    } else {
+      out.progress = 'won'; career.sp += 3;
+      career.trophies.push(`${euro.name} ${seasonLabel(euro.season)}`);
+      message(career, `${euro.name} winners!`, `You lift the ${euro.name}. +3 skill points.`);
+    }
+    return out;
+  }
+  // The team plays your continental match without you.
+  function missEuro(career, rng = Math.random) {
+    const fx = euroFixture(career);
+    if (!fx) return null;
+    const r = t => t.id === career.club ? t.rating - 2 : t.rating;
+    const [hg, ag] = simScore(r(fx.home), r(fx.away), rng);
+    const out = playEuroDay(career, fx.day, { hg, ag, edge: 0 }, rng);
+    career.rep = Math.max(0, career.rep - 8);
+    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
+    message(career, `You missed the ${fx.compName} match`, `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
+    return { for: ours, against: theirs, ...out };
+  }
+  // Matchdays up to `through` are played: yours without you if you missed it.
+  function euroCatchUp(career, rng = Math.random, through = career.week - 1) {
+    const euro = career.euro;
+    if (!euro || euro.season !== career.season) return;
+    euro.days.forEach((day, d) => {
+      if (day.res || !day.fx || day.week > through) return;
+      if (euroFixture(career)?.day === d) missEuro(career, rng); else playEuroDay(career, d, null, rng);
+    });
+  }
+  // How far your club went, worked out from the results.
+  function euroStatus(career, euro = career.euro) {
+    if (!euro || euro.season !== career.season) return null;
+    const me = myEuroIndex(career, euro);
+    if (me < 0) return 'Not in it';
+    if (euro.winner === me) return 'Winners';
+    for (let k = euro.ko.length - 1; k >= 0; k--) {
+      const round = euro.ko[k];
+      if (!round.ties || !round.ties.some(t => t.includes(me))) continue;
+      if (!round.win) return `In the ${round.name.toLowerCase()}`;
+      return k === euro.ko.length - 1 ? 'Runners-up' : round.win.includes(me) ? `In the ${euro.ko[k + 1].name.toLowerCase()}` : `Out in the ${round.name.toLowerCase()}`;
+    }
+    const stage = euro.groups ? 'group stage' : 'league phase';
+    if (!euro.phase) return euro.ko[0].ties?.some(t => t.includes(me)) ? `In the ${euro.ko[0].name.toLowerCase()}` : 'Not in it';
+    if (euro.ko[0].ties) return `Out in the ${stage}`;
+    const members = euro.groups ? euro.groups.find(g => g.includes(me)) : euro.teams.map((_, i) => i), played = euro.days.some(d => d.stage < 0 && d.res);
+    return played ? `${ord(phaseTable(euro, members).findIndex(r => r.i === me) + 1)} in the ${euro.groups ? 'group' : 'league phase'}` : `In the ${stage}`;
+  }
+
   // Plays every round before `upTo` without you, e.g. after joining a club mid-season.
   function catchUp(league, upTo, rng) {
     for (let round = league.next || 0; round < Math.min(upTo, league.fixtures.length); round++) simulateOthers(league, round, null, rng);
@@ -714,7 +961,7 @@ const StrikerLogic = (() => {
     const span = (88 - first) / count;
     for (let i = 0; i < count; i++) events.push({ minute: Math.round(first + span * i + rng() * span * .8), side: 'me', type: 'moment', moment: pool[Math.floor(rng() * pool.length)] });
     events.sort((a, b) => a.minute - b.minute || (a.side === 'me' ? -1 : 1));
-    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, cup: !!fx.cup, round: fx.round, roundName: fx.roundName, cupName: fx.cupName, final: !!fx.final, difficulty: clamp((them - us + 8) / 24, 0, 1) };
+    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, cup: !!fx.cup, round: fx.round, roundName: fx.roundName, cupName: fx.cupName, final: !!fx.final, euro: !!fx.euro, day: fx.day, stage: fx.stage, code: fx.code, leg: fx.leg, first: fx.first, compName: fx.compName, short: fx.short, difficulty: clamp((them - us + 8) / 24, 0, 1) };
   }
   function rateMatch(career, outcome, plan) {
     const fx = effects(career);
@@ -730,10 +977,10 @@ const StrikerLogic = (() => {
     const rating = rateMatch(career, outcome, plan);
     const win = outcome.for > outcome.against, draw = outcome.for === outcome.against;
     const fxs = effects(career);
-    const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0)) * (1 + (fxs.repBoost || 0))));
+    const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0) + (plan.euro ? 6 : 0)) * (1 + (fxs.repBoost || 0))));
     career.rep = Math.min(1000, career.rep + repGain);
     const s = career.seasonStats, t = career.totals;
-    let cup = null;
+    let cup = null, euro = null;
     if (plan.intl) {
       career.intl.done[plan.key] = true;
       career.intl.caps++;
@@ -749,6 +996,12 @@ const StrikerLogic = (() => {
       const ours = outcome.for, theirs = outcome.against;
       cup = playCupRound(career, plan.round, { hg: plan.isHome ? ours : theirs, ag: plan.isHome ? theirs : ours, edge: plan.isHome ? [edge, 0] : [0, edge] }, rng);
       if (cup.through) cup.prize = Math.round(weeklyIncome(career).wage * (cup.won ? 2 : .3 * (plan.round + 1)));
+    } else if (plan.euro) {
+      // Prize money for every win or draw, and more for each round reached.
+      const edge = clamp((ovr(career) - 70) / 300, -.05, .05);
+      career.euro.apps++;
+      euro = playEuroDay(career, plan.day, { hg: plan.isHome ? outcome.for : outcome.against, ag: plan.isHome ? outcome.against : outcome.for, edge }, rng);
+      euro.prize = Math.round(weeklyIncome(career).wage * ((win ? .5 : draw ? .15 : 0) + ({ qualified: 1, through: 1.5, won: 4 }[euro.progress] || 0)));
     } else if (!plan.intl) {
       const fx = fixture(career);
       record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for);
@@ -756,17 +1009,18 @@ const StrikerLogic = (() => {
       simulateOthers(career.league, fx.round, career.club, rng);
       career.league.next++;
     }
-    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0) + (cup?.through ? 10 : 0) + (cup?.won ? 60 : 0));
+    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0) + (cup?.through ? 10 : 0) + (cup?.won ? 60 : 0) + (plan.euro ? 15 : 0) + (euro?.progress === 'qualified' || euro?.progress === 'through' ? 20 : 0) + (euro?.progress === 'won' ? 100 : 0));
     t.apps++; t.goals += outcome.goals; t.assists += outcome.assists; t.tackles += outcome.stops;
     if (rating >= 8.5) t.motm++;
-    const bonus = plan.cup ? cup.prize : win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
+    const bonus = plan.cup ? cup.prize : plan.euro ? euro.prize : win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
     career.money += bonus;
-    if (bonus) logMoney(career, plan.cup ? `${plan.cupName} prize` : `Win bonus vs ${plan.them.short}`, bonus);
+    if (bonus) logMoney(career, plan.cup ? `${plan.cupName} prize` : plan.euro ? `${plan.short} prize money` : `Win bonus vs ${plan.them.short}`, bonus);
     if (cup?.won) career.rep = Math.min(1000, career.rep + 25);
+    if (euro?.progress === 'won') career.rep = Math.min(1000, career.rep + 40);
     const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
     if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
-    return { rating, repGain, levels, win, draw, bonus, cup };
+    return { rating, repGain, levels, win, draw, bonus, cup, euro };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -793,15 +1047,28 @@ const StrikerLogic = (() => {
     const rent = career.life ? SH.weeklyRent(career) : 0;
     return { wage, sponsor, agentFee, interest, rent };
   }
+  function playWithout(career, fx, hg, ag, rng) {
+    record(career.league, fx.home.id, fx.away.id, hg, ag);
+    career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg, ag });
+    simulateOthers(career.league, fx.round, career.club, rng);
+    career.league.next++;
+  }
+  // A week with a continental match and a cup tie (after a move mid-season, or an older
+  // save): the squad plays the league's midweek match and you are rested, with no penalty.
+  function restIfBusy(career, rng = Math.random) {
+    const tie = cupTie(career);
+    if (matchSlot(career) !== 'mid' || !euroWeek(career) || !tie || tie.week !== career.week) return null;
+    const fx = fixture(career), [hg, ag] = simScore(fx.home.rating, fx.away.rating, rng);
+    playWithout(career, fx, hg, ag, rng);
+    message(career, 'Rested this midweek', `A busy week with the ${career.euro.name} and the ${career.cup.name}: the squad played the league match without you (${fx.home.short} ${hg}–${ag} ${fx.away.short}).`);
+    return { for: fx.isHome ? hg : ag, against: fx.isHome ? ag : hg };
+  }
   // Sleeping through match day: the team plays without you.
   function missMatch(career, rng = Math.random) {
     const fx = fixture(career);
     if (!fx) return null;
     const [hg, ag] = simScore(fx.home.id === career.club ? fx.home.rating - 2 : fx.home.rating, fx.away.id === career.club ? fx.away.rating - 2 : fx.away.rating, rng);
-    record(career.league, fx.home.id, fx.away.id, hg, ag);
-    career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg, ag });
-    simulateOthers(career.league, fx.round, career.club, rng);
-    career.league.next++;
+    playWithout(career, fx, hg, ag, rng);
     career.rep = Math.max(0, career.rep - 8);
     career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
@@ -812,6 +1079,8 @@ const StrikerLogic = (() => {
   function advanceWeek(career, rng = Math.random) {
     career.week++;
     cupCatchUp(career, rng);
+    euroCatchUp(career, rng);
+    if (career.week <= seasonLength(career)) restIfBusy(career, rng);
     career.sessions = 2;
     const pay = weeklyIncome(career), n = seasonLength(career);
     const net = pay.wage + pay.sponsor + pay.interest - pay.agentFee - pay.rent;
@@ -836,16 +1105,20 @@ const StrikerLogic = (() => {
     if (career.week > n) events.push('season');
     return events;
   }
+  const qualifySlots = career => continental(career)?.slots[career.league.id] || 0;
   function seasonSummary(career) {
     const table = standings(career.league);
     const place = table.findIndex(row => row.team.id === career.club) + 1;
     const s = career.seasonStats;
-    return { place, table, apps: s.apps, goals: s.goals, assists: s.assists, tackles: s.tackles, avg: s.apps ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0, champion: place === 1, clubName: team(career.league, career.club).name, cup: career.cup ? { name: career.cup.name, status: cupStatus(career) } : null };
+    return { place, table, apps: s.apps, goals: s.goals, assists: s.assists, tackles: s.tackles, avg: s.apps ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0, champion: place === 1, clubName: team(career.league, career.club).name, cup: career.cup ? { name: career.cup.name, status: cupStatus(career) } : null, euro: career.euro ? { name: career.euro.name, status: euroStatus(career) } : null, qualify: qualifySlots(career) >= place ? continental(career).name : null };
   }
   function endSeason(career, rng = Math.random) {
     const summary = seasonSummary(career);
-    career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos, cup: summary.cup?.status || null });
+    career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos, cup: summary.cup?.status || null, euro: summary.euro?.status || null });
     if (summary.champion) { career.trophies.push(`${career.league.name} ${seasonLabel(career.season)}`); career.sp += 3; }
+    // The top of the table, and the continent's champions, play in it next season.
+    const def = continental(career);
+    career.qualified = def ? { season: career.season + 1, league: career.league.id, clubs: summary.table.slice(0, def.slots[career.league.id]).map(r => r.team.id), holder: career.euro?.winner != null && career.euro.season === career.season ? career.euro.teams[career.euro.winner].id : null } : null;
     career.offers = transferOffers(career, rng, career.youth).map(offer => ({ ...offer, window: 'summer' }));
     return summary;
   }
@@ -892,11 +1165,16 @@ const StrikerLogic = (() => {
       career.week = Math.min(career.week, career.league.plan.length);
       const rounds = weekRounds(career);
       catchUp(career.league, rounds[Math.min(doneThisWeek, rounds.length - 1)], rng);
+      // Another continent: its competition, with the matchdays gone already played.
+      const def = continental(career), day = career.world?.day || 1, gone = !career.world?.played;
+      if (!career.euro || career.euro.season !== career.season || career.euro.id !== def.id) career.euro = newEuro(career, rng, null, career.week - (gone && day > MIDWEEK_DAY + 1 ? 0 : 1));
+      else if (myEuroIndex(career) >= 0) message(career, `${career.euro.name}`, `${club.name} are in the ${career.euro.name}: you can play for them in it.`);
       // Played in the cup already? Then you are cup-tied; otherwise the new club's cup.
       const played = career.cup && career.cup.season === career.season && career.cup.apps;
       if (played) { if (!career.cup.out && !career.cup.won) { career.cup.tied = true; message(career, 'Cup-tied', `You played in the ${career.cup.name} for your old club, so you cannot play in a cup again this season.`); } }
-      else career.cup = newCup(career, rng, career.week + ((career.world?.day || 1) > CUP_DAY + 1 && !career.world?.played ? 1 : 0));
-    } else if (career.week <= seasonLength(career)) career.cup = newCup(career, rng);
+      else career.cup = newCup(career, rng, career.week + (day > CUP_DAY + 1 && gone ? 1 : 0));
+      restIfBusy(career, rng);
+    } else if (career.week <= seasonLength(career)) { career.cup = newCup(career, rng); career.euro = newEuro(career, rng); }
     const owned = ownedAccessories(career);
     for (const key of Object.keys(career.acc)) if (!owned.has(key)) delete career.acc[key];
     career.equipped = career.equipped.filter(id => career.unlocked['move:' + id]).slice(0, moveSlots(career));
@@ -914,6 +1192,7 @@ const StrikerLogic = (() => {
     if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: maxEnergy(career), played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
     career.cup = newCup(career);
+    career.euro = newEuro(career);
   }
   function seeded(seed) {
     let s = seed >>> 0 || 1;
@@ -988,6 +1267,14 @@ const StrikerLogic = (() => {
         const late = !w.played && w.day > CUP_DAY + 1;
         career.cup = career.week > seasonLength(career) ? null : newCup(career, seeded(career.season * 131 + career.week), Math.max(2, career.week + (late ? 1 : 0)));
       }
+      // Saves from before the Champions League get this season's, with the matchdays gone
+      // already played (yours without penalty), if its weeks still fit around the cup.
+      if (career.euro && !Array.isArray(career.euro.days)) career.euro = null;
+      if (career.euro === undefined) {
+        const gone = !w.played && w.day > MIDWEEK_DAY + 1;
+        career.euro = career.week > seasonLength(career) ? null : newEuro(career, seeded(career.season * 173 + career.week), null, career.week - (gone ? 0 : 1));
+        if (career.euro && w.day <= MIDWEEK_DAY + 1) restIfBusy(career, seeded(career.season * 179 + career.week));
+      }
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       return career;
     } catch { return null; }
@@ -1001,7 +1288,7 @@ const StrikerLogic = (() => {
     mainStat, overall, ovr, norm, newCareer, message, xpNeeded, addXP, SIDE_GAMES, sideGame, repTitle, clubRating, maxEnergy,
     trees, allNodes, lockReason, unlock, effects, moveSlots, movePool, knownMoves, toggleEquip,
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
-    roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
+    roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate
   };
 })();

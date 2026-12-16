@@ -1046,6 +1046,76 @@ season has a knockout cup alongside the league.
   cup-tied rule, old saves), `game.js` (match window, cup screen, calendar,
   match screens), `phone.js` (Cup app and news).
 
+## D32 — Football Striker: the Champions League (added 2026-12-16)
+
+**Decision:** At the user's request ("add a Champions League too"), professional
+seasons have a continental competition alongside the league and the cup.
+
+- **One per continent.** Clubs in the European leagues play the Champions
+  League. Brazil's clubs play the Copa Libertadores, the MLS the CONCACAF
+  Champions Cup and the J1 League the AFC Champions League Elite, so every
+  professional league has one. Youth players do not play in them.
+- **Who qualifies.** The top of last season's table: three clubs from England,
+  Spain, Italy and Germany, two from France, Portugal and the Netherlands (18
+  in all, from the leagues already in the game). The holders come back if they
+  did not qualify. In a first season, or for leagues you are not in, the
+  strongest clubs go, with a little chance. The other continents add real
+  clubs from outside the leagues here (River Plate, Club América, Al-Hilal and
+  others). A club that is not in it sees a message saying where it has to
+  finish.
+- **Formats, scaled down from the real ones.**
+  - Champions League: a league phase like the real one since 2024: three pots
+    by rating, each club meets two from every pot, one at home and one away,
+    and clubs from the same country are kept apart where the draw allows. The
+    top eight go through: 1st v 8th and 4th v 5th on one side, 2nd v 7th and
+    3rd v 6th on the other. Quarter-finals and semi-finals over two legs, the
+    better seed at home second; a one-match final.
+  - AFC Champions League Elite: the same league phase, then one-off
+    quarter-finals, semi-finals and final, as in its finals week.
+  - Copa Libertadores: four groups of four, home and away; group winners meet
+    runners-up over two legs, then two-legged semi-finals and a one-match final.
+  - CONCACAF Champions Cup: knockout from the start, eight seeds against eight
+    others over two legs, then the same as above.
+  - Ties level on aggregate go straight to penalties (no away goals, as now;
+    no extra time, as in the cup). Your kicks get the same small edge as in the
+    cup.
+- **When.** Matches are on Tuesday or Wednesday, as in real life, in weeks free
+  of cup ties and internationals, ending with the final in week 17 (in
+  England: weeks 3, 4, 6, 7, 9, 10, then 11 and 14, 15 and 16, and 17). In a
+  week when your club plays in it, that week's midweek league match moves to
+  Thursday or Friday. Letting Wednesday end without playing means the team
+  plays without you, with the usual loss of reputation and form. Other clubs'
+  matches are played on Wednesday night.
+- **Rewards.** Prize money for each win (half a weekly wage) or draw, a weekly
+  wage for reaching the knockouts, one and a half for each round won, four for
+  winning the final; more reputation and XP than a league match. Winning the
+  final gives a trophy, +3 skill points, +40 reputation and +100 XP. No
+  cup-tied rule: as UEFA now allows, a player who moves mid-season can play
+  for the new club if it is still in.
+- **Moving mid-season and older saves.** Moving within a continent keeps the
+  same competition. Moving to another continent, or loading a save from before
+  this, starts that competition with the matchdays already gone played
+  (yours without any penalty), fitted around the cup's weeks; if they do not
+  fit, it starts next season. A new club's cup may then share a week with a
+  continental match: that week the squad plays the midweek league match and
+  you are rested, with no penalty.
+- **Screens.** A Champions app on the phone and a button on the league screen
+  open the competition: the league phase table (or the groups) with your
+  matches, and the knockout bracket with both legs and the aggregate. The
+  calendar marks continental matchdays (★) and the moved midweek match; the
+  match intro names the stage and the first-leg score; full time gives the
+  table position, the aggregate or the next round, and the prize money; the
+  news reports each matchday; the season review says how far you went and
+  whether you qualified for next season.
+- **Saved state.** `career.euro` holds the teams, matchdays (week, fixtures,
+  results), the knockout ties with aggregates and penalties, and the winner;
+  your club's progress is worked out from the results. `career.qualified`
+  carries last season's top clubs and the holders into the next draw.
+- **Files:** `logic.js` (competitions, clubs, qualification, draws,
+  schedule, results, rewards, old saves, resting in clash weeks), `game.js`
+  (match windows, competition screen, calendar, match screens, help),
+  `phone.js` (Champions app and news).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files
