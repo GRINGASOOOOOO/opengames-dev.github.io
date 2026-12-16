@@ -746,14 +746,14 @@ Docs: D33. Asset token `2026-12-16.2`. The claude.ai page was updated.
   their wage from €1,950 to €2,350 and cost a heart; accepting agreed a move
   for week 10. Playing on to the Saturday of week 9 and finishing the match
   moved the player to Seattle ("The window is open: you are a Seattle
-  Sounders player!") with the agreed wage. A renewal at West Ham raised the
-  wage from €2,250. At Nantes in week 10 with an agent, the talks screen
+  Sounders player!") with the agreed wage. A renewal at West Ham, in an earlier
+  run, raised the wage from €2,250 to €4,350. At Nantes in week 10 with an agent, the talks screen
   showed the agent's estimate and five hearts, and accepting moved the player
   to Nantes at once. A Real Sociedad player's summer deal showed on the
   clubs screen and the season review; Join moved them to Bilbao. A Brazilian
   academy player's season review showed three offers with wages and "All 4
   offers and talks", which opened the list with the offers first. Back from
-  the list returned to the agency or the inbox. The help page and agency were
+  a list opened at the agency returned to the agency. The help page and agency were
   checked by eye. No page errors.
 
 **Not verified:** a whole season of talks played by hand, on a phone, Safari,
