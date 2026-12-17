@@ -1171,6 +1171,54 @@ football, the move itself waits for a transfer window.
   cards, clubs list, talks, season review, the move at the window, help),
   `stores.js` (the agency's button).
 
+## D34 — Football Striker: skill moves as jointed clips with real ball physics (added 2026-12-17)
+
+**Decision:** At the user's request ("make the skill moves animations and
+physics more realistic"), every skill move (all 37 in the skill trees) is now a
+short clip of a jointed player and a real ball, made in a new file,
+`football-striker/skills.js`. The match and two drills play the clips instead
+of the old wiggle and nudge.
+
+- **How a clip is made.** Each move is written as a few keys: where the hips
+  are (mostly relative to the ball), where each foot is planted, and touches.
+  A touch names the foot, the part of the foot (inside, outside, laces, toe,
+  heel, sole, the top of the foot, the calf) and the ball's new velocity. The
+  file then:
+  - simulates the ball at 240 steps a second, with the match's gravity and
+    bounce, rolling friction and spin;
+  - places the foot against the ball at each touch, moving along the change in
+    the ball's velocity, with a wind-up before and a follow-through after;
+  - adds running steps into and out of the move;
+  - solves both legs with two-bone IK (hips drop when a planted foot needs it);
+  - keeps feet out of the ball between touches;
+  - adds the torso lean, shoulder twist, balancing arms and head.
+
+  Clips are built once, when first used, at 30 frames a second, so nothing
+  changes from one play to the next.
+- **Drawing.** `StrikerArt.athlete` paints the joints as shaded limbs, kit,
+  boots, head and hair, with the ball drawn in depth order (a leg in front of
+  the ball hides it). Each frame is painted once and cached. The shadow is the
+  limbs cast along the sun, or straight down under floodlights.
+- **In a match.** A skill button checks the chance as before, then:
+  - The clip plays at your position, facing one of 16 directions, mirrored to
+    go the way the stick points (or away from the nearest defender).
+  - You cannot be tackled during a move that lands. Defenders in front bite at
+    the fake (stunned, stepping the wrong way). A defender who closes in is
+    held off at arm's length.
+  - A failed move loses the ball with a heavy touch at its key moment.
+  - Flicks release the ball to the match physics. The Flick Up Volley shoots
+    if the goal is in range.
+  - At the end of the move you run on with a burst.
+- **In the drills.** The take-on drill plays the clip and the defender bites
+  on the sell; a failed move loses the ball at the key touch. A flicked ball
+  is free until it comes down. Joga Bonito plays your best move of the answer's
+  family (or a basic one: Sombrero, Feint and Exit, Nutmeg, Roulette), then
+  you run on.
+- **Files:** `skills.js` (new), `art.js` (`athlete`), `matchplay.js` (skill,
+  trick step, hold-off, drawing), `drills.js` (take-on and Joga Bonito),
+  `index.html` (the new script).
+- **Not changed:** chances, cooldowns, the skill trees and saves.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

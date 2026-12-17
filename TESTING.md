@@ -702,7 +702,50 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker contract talks (2026-12-16, latest)
+## Football Striker realistic skill moves (2026-12-17, latest)
+
+**Changes:** new `football-striker/skills.js`; `art.js`, `matchplay.js`,
+`drills.js` and `index.html`.
+- All 37 skill moves are clips of a jointed player (two-bone IK legs) and a
+  simulated ball (gravity, bounce, friction, spin), drawn with the new
+  `StrikerArt.athlete`.
+- They play in matches (16 directions, mirrored by the stick), in the
+  take-on drill and in Joga Bonito.
+
+Docs: D34. Asset token `2026-12-17.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 48 passed. Three tests are new:
+  - **Every clip.** There is one clip for each move. It lasts 0.5–1.2 s, with
+    no leg stretched past its length, planted feet still (under 1.6 px), hips
+    above 6, feet and ball never below the grass, and the ball under control at
+    the end (or sent on, for a flick). A rebuilt clip is identical, and a
+    mirrored elastico ends on the other side.
+  - **In a match.** A landed step over keeps the ball with him, the marker
+    bites and he keeps it. A rainbow lifts the ball over 20 px. A failed
+    elastico loses the ball with nobody biting. The marker never comes within
+    10.5 px during a move.
+  - **Take-on.** The step over clip plays, the defender bites and you are
+    through.
+
+  The older take-on test (moves without clips) still passes.
+- A lint script over every clip, with the frames at 30 fps, reports:
+  - leg overreach: at most 0.1 px;
+  - hips: no lower than 7.5 except brief feint dips;
+  - feet: never through the ball;
+  - shins: brushing the ball by under 1.9 px in a few spins and turns.
+- Contact sheets of 12 moves (frames at 4–5×) and in-match strips of 8 moves
+  against a marker (step over, elastico, Cruyff, nutmeg, rainbow, tornado,
+  flick up volley, failed elastico and roulette) were checked by eye. Both
+  drills were driven in Chromium with no page errors.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`: passed twice in a row. One run
+  straight after the local server started failed one equality check; it did
+  not repeat, and the suite also passed on the previous commit.
+  `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and
+  `node tests/input-browser.cjs`: passed.
+- Single-file build and smoke check: no errors.
+
+## Football Striker contract talks (2026-12-16)
 
 **Changes:** `football-striker/logic.js`, `game.js` and `stores.js`.
 - Contracts with a wage and an end season; talks with any club (or your own)

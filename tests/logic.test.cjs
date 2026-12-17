@@ -1218,3 +1218,102 @@ test('Contract talks: any club at any time, counter-offers, deals at the window,
   assert.equal(Striker.weeklyIncome(up).wage, Math.max(800, Math.round((Striker.clubRating(Striker.CLUBS.ENG0) - 50) ** 2 * 9)));
   assert(Number.isFinite(wage));
 });
+
+test('Skill move clips: every move has one, legs within reach, planted feet still, the ball on or above the grass', () => {
+  const Skills = require('../football-striker/skills.js');
+  const ids = Object.keys(Striker.MOVES);
+  assert.deepEqual(Skills.ids().slice().sort(), ids.slice().sort(), 'one clip for each skill move');
+  for (const id of ids) {
+    const c = Skills.clip(id);
+    assert.ok(c.dur >= .5 && c.dur <= 1.2, `${id} lasts ${c.dur}s`);
+    assert.equal(c.nf, Math.round(c.dur * Skills.FPS));
+    assert.ok(c.over < 1, `${id}: no leg stretched past its length (${c.over.toFixed(2)})`);
+    assert.ok(c.slide < 1.6, `${id}: planted feet stay put (${c.slide.toFixed(2)})`);
+    assert.ok(c.touches.length >= 1, `${id} touches the ball`);
+    for (const fr of c.frames) {
+      assert.ok(fr.ball[2] >= Skills.R - 1e-6, `${id}: the ball never sinks into the grass`);
+      assert.ok(fr.J.pelvis[2] > 6, `${id}: the hips stay up (${fr.J.pelvis[2].toFixed(1)} at ${fr.t.toFixed(2)})`);
+      for (const n of ['A', 'B']) {
+        assert.ok(fr.J['ank' + n][2] >= Skills.ANK - .2, `${id}: feet stay on or above the grass`);
+        const leg = Math.hypot(...[0, 1, 2].map(k => fr.J['ank' + n][k] - fr.J['hip' + n][k]));
+        assert.ok(leg <= Skills.LEG + 1e-6, `${id}: the knee keeps the leg together`);
+      }
+    }
+    if (c.rel != null) {
+      assert.ok(c.rel > 0 && c.rel <= c.dur, `${id} releases the ball during the move`);
+      assert.ok(c.relV && Math.hypot(c.relV[0], c.relV[1]) > 20, `${id} sends the ball on`);
+    } else {
+      // A move that keeps the ball ends with it at his feet, on the grass.
+      const fr = c.frames[c.nf], d = Math.hypot(fr.ball[0] - fr.root[0], fr.ball[1] - fr.root[1]);
+      assert.ok(d < 12 && fr.ball[2] < Skills.R + 1, `${id} ends with the ball under control (${d.toFixed(1)} away)`);
+    }
+  }
+  // The same move always plays the same way.
+  delete require.cache[require.resolve('../football-striker/skills.js')];
+  const Again = require('../football-striker/skills.js');
+  for (const id of ids) assert.deepEqual(Again.clip(id).frames.map(f => f.J.ankB), Skills.clip(id).frames.map(f => f.J.ankB), `${id} is the same every time`);
+  // Mirrored, a move goes the other way: the ball ends on the other side.
+  const c = Skills.clip('elastico'), a = Skills.place(c, c.dur, 0, 0, 0, 1), b = Skills.place(c, c.dur, 0, 0, 0, -1);
+  assert.ok(Math.sign(a.ball[1]) === -Math.sign(b.ball[1]) && Math.abs(a.ball[0] - b.ball[0]) < 1e-9);
+});
+
+test('Skill moves in a match: the clip moves you and the ball, the marker bites on the fake, a failed move loses it', () => {
+  global.StrikerSkills = require('../football-striker/skills.js');
+  try {
+    for (const [value, id, ok] of [[.01, 'stepover', true], [.01, 'rainbow', true], [.99, 'elastico', false]]) withRandom(value, () => {
+      const { Match } = strikerSandbox();
+      Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => ({ look: {} }) });
+      const career = Striker.newCareer({ name: 'Skill Test', country: 'BRA', position: 'ST' });
+      const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter';
+      const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+      m.phase = 'live';
+      const me = m.me, marker = m.players.find(p => p.team === 1 && !p.gk);
+      for (const p of m.players) if (p !== me && !p.gk) { p.x = p.team ? 1200 : 200; p.y = 100; }
+      me.x = 600; me.y = 400; me.fx = 1; me.fy = 0; me.vx = me.vy = 0; m.ball.owner = me; m.ball.x = 607; m.ball.y = 402;
+      marker.x = 650; marker.y = 402; marker.stun = 0;
+      assert.equal(Match.skill(m, id), ok);
+      assert.ok(m.trick && m.trick.c.id === id, 'the move plays as a clip');
+      let stunned = false, held = true, rose = 0;
+      for (let i = 0; i < 45 && m.trick; i++) {
+        Match.update(m, 1 / 30, { x: 0, y: 0 });
+        stunned = stunned || marker.stun > 0;
+        if (m.trick && !m.trick.released && m.ball.owner === me) held = held && Math.hypot(m.ball.x - me.x, m.ball.y - me.y) < 16;
+        rose = Math.max(rose, m.ball.z);
+        assert.ok(Math.hypot(marker.x - me.x, marker.y - me.y) > 10.5 || !m.trick, 'the marker cannot walk through him');
+      }
+      assert.equal(m.trick, null, 'the move ends');
+      if (ok) {
+        assert.ok(held, 'the ball stays with him through the move');
+        assert.ok(stunned, 'the marker bites on the fake');
+        assert.equal(m.out.misses, 0);
+        if (id === 'rainbow') assert.ok(rose > 20, `the rainbow goes up over his head (${rose.toFixed(0)})`);
+        else assert.equal(m.ball.owner, me, 'he keeps the ball and goes');
+      } else {
+        assert.notEqual(m.ball.owner, me, 'the heavy touch loses the ball');
+        assert.equal(m.out.misses, 1);
+        assert.ok(!stunned, 'nobody bites on a move that went wrong');
+      }
+    });
+  } finally { delete global.StrikerSkills; }
+});
+
+test('Take-on with a skill move clip: the move plays out, he bites on the fake, and you are through', () => {
+  global.StrikerSkills = require('../football-striker/skills.js');
+  try {
+    withRandom(.01, () => {
+      const { Drills } = strikerSandbox();
+      const d = Drills.create('takeon', { mode: 'moment', d: .3, s: stats(.6), fx: {}, moves: [{ id: 'stepover', ...Striker.MOVES.stepover }], look: {}, kit: ['#000', '#fff'] });
+      d.begin();
+      let played = false, bit = false;
+      for (let frame = 0; frame < 400 && d.phase === 'play'; frame++) {
+        if (!played && Math.hypot(d.def.x - d.me.x, d.def.y - d.me.y) < 60) { d.key(1); played = !!d.trick; }
+        bit = bit || d.def.stun > 0;
+        d.update(1 / 30, { held: played ? { up: true, run: true } : { up: true } });
+      }
+      assert.ok(played, 'the step over plays as a clip');
+      assert.ok(bit, 'the defender bites');
+      assert.equal(d.result.success, true);
+      assert.equal(d.result.move, 'Step Over');
+    });
+  } finally { delete global.StrikerSkills; }
+});
