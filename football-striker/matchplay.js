@@ -104,7 +104,6 @@ const StrikerMatch = (() => {
     for (const pp of m.popups) pp.t -= dt;
     m.popups = m.popups.filter(pp => pp.t > 0);
     for (const l of m.log) l.t -= dt;
-    if (m.trick && m.phase !== 'live') m.trick = null;
     if (m.phase === 'goal' || m.phase === 'restart') {
       m.wait -= dt;
       for (const p of m.players) {
@@ -122,7 +121,6 @@ const StrikerMatch = (() => {
     if (m.half === 2 && m.clock >= HALF) { m.phase = 'ft'; m.charging = false; return 'ft'; }
     human(m, dt, inp);
     ai(m, dt);
-    if (m.trick) holdOff(m);
     ballStep(m, dt);
     m.passPlan = m.ball.owner === m.me ? previewPass(m) : null;
     camera(m, dt);
@@ -173,7 +171,6 @@ const StrikerMatch = (() => {
   function human(m, dt, inp) {
     const p = m.me, b = m.ball, has = b.owner === p;
     m.callT -= dt; m.skillCd -= dt; m.tackleCd -= dt; m.inv -= dt; m.burst -= dt; m.skillT -= dt; p.stun -= dt;
-    if (m.trick) { trickStep(m, dt); if (m.trick) { m.charging = false; m.charge = 0; return; } }
     const len = Math.hypot(inp.x, inp.y);
     if (len > .2) m.aim = { x: inp.x / len, y: inp.y / len };
     const sprint = (inp.sprint || (!has && inp.shoot) || len > .95) && m.stamina > .04;
@@ -227,7 +224,6 @@ const StrikerMatch = (() => {
   function action(m) {
     if (m.phase !== 'live') return;
     const p = m.me, b = m.ball;
-    if (m.trick) return;
     if (b.owner === p) { humanPass(m); return; }
     if (b.owner && b.owner.team === 0) { m.callT = 1.8; popup(m, 'Calling for it!', '#cfe0ea'); return; }
     if (m.tackleCd > 0 || p.stun > 0) return;
@@ -404,118 +400,24 @@ const StrikerMatch = (() => {
     if (p.human) { m.myShot = true; popup(m, power > .9 ? 'Power shot!' : 'Shot!', '#f2c94c'); }
     else if (rnd() < .5) say(m, `${Math.floor(minute(m))}' ${p.team ? m.plan.them.name : p.name} shoots!`);
   }
-  // A skill move plays its motion-captured style clip: the body, both feet and the ball move as the clip
-  // says, defenders bite when it sells the fake, and a failed move ends in a heavy touch at its key moment.
-  const SKL = () => (typeof StrikerSkills !== 'undefined' ? StrikerSkills : null);
   function skill(m, id) {
-    const { L } = S, SK = SKL();
+    const { L } = S;
     const p = m.me, b = m.ball;
-    if (m.phase !== 'live' || b.owner !== p || m.skillCd > 0 || m.trick) return false;
-    const mv = L.MOVES[id], c = SK && SK.clip(id);
-    let chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05, .2, .96);
-    const th = SK ? SK.snap(Math.atan2(p.fy, p.fx)) : 0, fx = Math.cos(th), fy = Math.sin(th), rx = -fy, ry = fx;
-    // Which way to go: where the stick points across you, or else away from the nearest defender.
-    let opp = null, od = 70;
-    for (const o of m.players) if (o.team === 1 && !o.gk && dist(o, p) < od) { od = dist(o, p); opp = o; }
-    // Too tight (a defender already on the ball) is harder; space in front of you is easier.
-    if (opp && od < 16 && (opp.x - p.x) * fx + (opp.y - p.y) * fy > 0) chance -= .1;
-    if (!opp) chance += .05;
-    const ok = rnd() < clamp(chance, .15, .97);
-    if (!c) {
-      // No clip (it failed to load): the old quick version.
-      if (ok) { m.inv = .45 + .1 * mv.stars; m.burst = .5 + .08 * mv.stars; for (const o of m.players) if (o.team === 1 && dist(o, p) < 50) o.stun = .4 + .12 * mv.stars; popup(m, mv.name + '!', '#f2c94c', true); OGAudio.play('success'); return true; }
-      loseIt(m, p, (rnd() - .5) * 120, (rnd() - .5) * 120); return false;
+    if (m.phase !== 'live' || b.owner !== p || m.skillCd > 0) return false;
+    const mv = L.MOVES[id];
+    m.skillCd = .7;
+    const chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05, .2, .96);
+    if (rnd() < chance) {
+      m.inv = .45 + .1 * mv.stars; m.burst = .5 + .08 * mv.stars; m.skillT = .4; m.skillName = mv.name;
+      for (const o of m.players) if (o.team === 1 && dist(o, p) < 50) o.stun = .4 + .12 * mv.stars;
+      const side = m.aim.y >= 0 ? 1 : -1;
+      p.y = clamp(p.y + side * 8, 0, PWD); popup(m, mv.name + '!', '#f2c94c', true);
+      OGAudio.play('success');
+      return true;
     }
-    const lat = m.aim.x * rx + m.aim.y * ry;
-    const want = Math.abs(lat) > .3 ? Math.sign(lat) : opp ? ((opp.x - p.x) * rx + (opp.y - p.y) * ry > 0 ? -1 : 1) : (rnd() < .5 ? 1 : -1);
-    m.trick = { id, mv, c, t: 0, x0: p.x, y0: p.y, th, s: want * c.side, ok, released: false, sold: 0, called: false, aim: { x: m.aim.x, y: m.aim.y } };
-    m.skillCd = c.dur + .35; m.skillName = mv.name;
-    if (ok) m.inv = c.dur + .15;
-    if (!m.who) m.who = { look: p.look, kit: p.kit, acc: p.acc || {}, nation: m.nation, key: JSON.stringify([p.look, p.kit, p.acc || {}, m.nation]) };
-    return ok;
-  }
-  function loseIt(m, p, vx, vy) {
-    const b = m.ball;
-    b.owner = null; b.vx = vx; b.vy = vy; b.vz = 0; b.noPick = p; b.noPickT = .45; b.last = p; b.lastTeam = 0; b.intended = null; b.type = '';
+    b.owner = null; b.vx = (rnd() - .5) * 120; b.vy = (rnd() - .5) * 120; b.noPick = p; b.noPickT = .5; b.last = p; b.lastTeam = 0;
     m.out.misses++; popup(m, 'Lost it!', '#f3dcd6'); OGAudio.play('failure');
-  }
-  // Clip space (forward, to the player's right, up) to the pitch.
-  const tw = (T, v) => [Math.cos(T.th) * v[0] - Math.sin(T.th) * T.s * v[1], Math.sin(T.th) * v[0] + Math.cos(T.th) * T.s * v[1]];
-  function trickStep(m, dt) {
-    const T = m.trick, SK = SKL(), p = m.me, b = m.ball, c = T.c, stars = T.mv.stars;
-    if (m.phase !== 'live' || (b.owner && b.owner !== p)) { endTrick(m, true); return; }
-    if (T.released && b.owner === p) { endTrick(m); return; }
-    const t0 = T.t;
-    T.t = Math.min(c.dur, T.t + dt);
-    const q = SK.place(c, T.t, T.x0, T.y0, T.th, T.s);
-    const nx = clamp(q.x, -18, PL + 18), ny = clamp(q.y, -14, PWD + 14);
-    p.vx = (nx - p.x) / Math.max(dt, 1e-3); p.vy = (ny - p.y) / Math.max(dt, 1e-3);
-    p.x = nx; p.y = ny; p.fx = q.fx; p.fy = q.fy;
-    if (!T.released) { b.x = clamp(q.ball[0], 2, PL - 2); b.y = clamp(q.ball[1] - 2, 2, PWD - 2); b.z = Math.max(0, q.ball[2] - SK.R); }
-    // The fake sells: defenders in front lunge the wrong way (or, after a failed move, are not fooled).
-    for (const sl of c.sells) {
-      if (sl.t <= t0 || sl.t > T.t) continue;
-      T.sold++;
-      if (T.ok) {
-        const d = tw(T, sl.dir), dl = Math.hypot(d[0], d[1]);
-        for (const o of m.players) {
-          if (o.team !== 1 || o.gk || dist(o, p) > 60 || (o.x - p.x) * p.fx + (o.y - p.y) * p.fy < -12) continue;
-          o.stun = Math.max(o.stun, .35 + .1 * stars);
-          if (dl > .1) { o.vx = d[0] / dl * o.speed * .7; o.vy = d[1] / dl * o.speed * .7; }
-        }
-        if (T.sold === 1) { popup(m, T.mv.name + '!', '#f2c94c', true); OGAudio.play('success'); }
-      }
-    }
-    if (T.ok && !c.sells.length && !T.called) { T.called = true; popup(m, T.mv.name + '!', '#f2c94c', true); OGAudio.play('success'); }
-    // The key touch: a failed move pushes the ball too far, off at an angle.
-    if (!T.ok && c.key > t0 && c.key <= T.t) {
-      const v = c.keyV || c.velAt(c.key + .04), w = tw(T, v), sp = Math.max(70, Math.hypot(w[0], w[1])) * (1.6 + rnd() * .6);
-      const a = Math.atan2(w[1], w[0]) + (rnd() < .5 ? -1 : 1) * (.45 + rnd() * .45);
-      loseIt(m, p, Math.cos(a) * sp, Math.sin(a) * sp);
-      p.stun = .2; m.trick = null; return;
-    }
-    // Flicks and knocks on: the ball leaves the clip and the match's physics take it from here.
-    if (c.rel != null && !T.released && T.t >= c.rel) {
-      T.released = true;
-      const rv = c.relV || [60, 0, 0], w = tw(T, rv);
-      let shot = false;
-      if (c.shot) {
-        const gx = p.team ? 0 : PL, d = Math.hypot(gx - p.x, PWD / 2 - p.y);
-        if (d < 430) { b.owner = p; shoot(m, p, .85, T.aim); shot = true; }
-      }
-      if (!shot) {
-        const k = c.shot ? .4 : 1;
-        b.owner = null; b.vx = w[0] * k; b.vy = w[1] * k; b.vz = rv[2] * (c.shot ? .5 : 1);
-        b.last = p; b.lastTeam = 0; b.type = 'skill'; b.kickT = m.t; b.intended = p;
-        // He runs on under it; the beaten defenders are still turning.
-        b.noPick = p; b.noPickT = Math.max(.12, c.dur - c.rel - .05);
-        OGAudio.play('move');
-      }
-    }
-    if (T.t >= c.dur) endTrick(m);
-  }
-  // Bodies do not pass through each other: during a move, a defender who closes in is held off at arm's length.
-  function holdOff(m) {
-    const p = m.me;
-    for (const o of m.players) {
-      if (o.team !== 1 || o.gk) continue;
-      const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-      if (d < 11) { const ux = d > .5 ? dx / d : -p.fx, uy = d > .5 ? dy / d : -p.fy; o.x = p.x + ux * 11; o.y = p.y + uy * 11; }
-    }
-  }
-  function endTrick(m, cut) {
-    const T = m.trick, p = m.me, b = m.ball;
-    m.trick = null;
-    if (!T || !T.c) return;
-    const ev = T.c.endV, w = cut ? [0, 0] : tw(T, [ev[0], ev[1]]);
-    p.vx = w[0]; p.vy = w[1];
-    p.dir = Math.abs(p.fx) > Math.abs(p.fy) ? (p.fx > 0 ? 'right' : 'left') : (p.fy > 0 ? 'down' : 'up');
-    if (b.owner === p) {
-      const dx = b.x - p.x, dy = (b.y - 2 - p.y) / .7;
-      p.off = clamp(Math.hypot(dx, dy), 5, 10);
-      if (T.ok) { m.burst = .5 + .08 * T.mv.stars; m.inv = Math.max(m.inv, .3); }
-    }
-    if (T.ok && T.released) m.burst = .4 + .06 * T.mv.stars;
+    return false;
   }
   // Teammates, opponents and keepers.
   function ai(m, dt) {
@@ -992,12 +894,12 @@ const StrikerMatch = (() => {
         b.x = clamp(o.x + f * (h[0] + 1.8), 3, PL - 3); b.y = o.y + h[1] + .5; b.z = Math.max(1.5, h[2] * (1 - drop) + 2 * drop);
         return;
       }
-      if (m.trick && o === m.me) return;
       if (o.fx === undefined) { o.fx = o.team ? -1 : 1; o.fy = 0; o.off = 8; }
       const moving = Math.hypot(o.vx, o.vy) > 20;
       const want = !o.human ? 8 : !moving ? 6 : m.sprinting ? 10 + (1 - m.my.ctrl) * 7 : 7 + (1 - m.my.ctrl) * 3;
       o.off += (want - o.off) * Math.min(1, 8 * dt);
-      b.x = o.x + o.fx * o.off; b.y = o.y + o.fy * o.off * .7 + 2; b.z = 0;
+      const swirl = o.human && m.skillT > 0 ? Math.sin(m.skillT * 30) * 5 : 0;
+      b.x = o.x + o.fx * o.off + swirl; b.y = o.y + o.fy * o.off * .7 + 2; b.z = 0;
       // A keeper who claims the ball behind his line brings it back into play: his kick is never an own goal.
       if (o.gk) b.x = clamp(b.x, 3, PL - 3);
       return;
@@ -1278,7 +1180,6 @@ const StrikerMatch = (() => {
     items.sort((a, c) => a.y - c.y);
     for (const it of items) {
       if (it.ball) {
-        if (m.trick && !m.trick.released && b.owner === m.me) continue;
         g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(b.x + ox + 1 + b.z * .3, b.y + oy + 2, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
         // A hard-hit ball leaves a short streak.
         if (!still) m.trail.forEach((q, i) => { if (i && q.fast) { g.fillStyle = `rgba(255, 255, 255, ${.28 - i * .05})`; g.beginPath(); g.arc(q.x + ox, q.y + oy - 1, 3 - i * .4, 0, Math.PI * 2); g.fill(); } });
@@ -1287,22 +1188,18 @@ const StrikerMatch = (() => {
       }
       const p = it.p, sx = p.x + ox, sy = p.y + oy;
       if (sx < -20 || sx > 660 || sy < -10 || sy > 390) continue;
-      const T = p.human && m.trick && SKL();
-      if (T) {
-        SKL().draw(g, sx, sy, m.trick.c, m.trick.t, m.trick.th, m.trick.s, m.who, { ball: !m.trick.released && b.owner === p, night: m.night });
-      } else {
-        // Shadows: the sun's, or four faint ones under the floodlights.
-        if (m.night) { g.fillStyle = '#0000001a'; for (const [dx, dy] of [[-5, -2], [5, -2], [-5, 2], [5, 2]]) { g.beginPath(); g.ellipse(sx + dx, sy + dy, 6, 2, 0, 0, Math.PI * 2); g.fill(); } }
-        else { g.fillStyle = '#00000024'; g.beginPath(); g.ellipse(sx + 6, sy + 1, 8, 2.4, .25, 0, Math.PI * 2); g.fill(); }
-        if (b.owner === p) { g.strokeStyle = p.team ? '#f3dcd6aa' : '#f2c94caa'; g.lineWidth = 1; g.beginPath(); g.ellipse(sx, sy, 9, 4, 0, 0, Math.PI * 2); g.stroke(); }
-        const moving = Math.hypot(p.vx, p.vy) > 6 && !still;
-        if (p.gk && p.gs && !(p.gs === 'guard' && Math.hypot(p.vx, p.vy) > 70 && p.crouch < .35)) {
-          // The keeper's jointed body over its own shadow: lying, he sits on it; in the air, it falls away from him.
-          const f = p.team ? -1 : 1, q = gkPose(p);
-          gkShadow(g, sx, sy, q, f, m.night);
-          A.goalie(g, sx, sy - q.lift, q.key, q.J, p.look, p.kit, f);
-        } else A.walker(g, sx, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
-      }
+      // Shadows: the sun's, or four faint ones under the floodlights.
+      if (m.night) { g.fillStyle = '#0000001a'; for (const [dx, dy] of [[-5, -2], [5, -2], [-5, 2], [5, 2]]) { g.beginPath(); g.ellipse(sx + dx, sy + dy, 6, 2, 0, 0, Math.PI * 2); g.fill(); } }
+      else { g.fillStyle = '#00000024'; g.beginPath(); g.ellipse(sx + 6, sy + 1, 8, 2.4, .25, 0, Math.PI * 2); g.fill(); }
+      if (b.owner === p) { g.strokeStyle = p.team ? '#f3dcd6aa' : '#f2c94caa'; g.lineWidth = 1; g.beginPath(); g.ellipse(sx, sy, 9, 4, 0, 0, Math.PI * 2); g.stroke(); }
+      const moving = Math.hypot(p.vx, p.vy) > 6 && !still;
+      const shimmy = p.human && m.skillT > 0 ? Math.round(Math.sin(m.skillT * 40) * 3) : 0;
+      if (p.gk && p.gs && !(p.gs === 'guard' && Math.hypot(p.vx, p.vy) > 70 && p.crouch < .35)) {
+        // The keeper's jointed body over its own shadow: lying, he sits on it; in the air, it falls away from him.
+        const f = p.team ? -1 : 1, q = gkPose(p);
+        gkShadow(g, sx, sy, q, f, m.night);
+        A.goalie(g, sx, sy - q.lift, q.key, q.J, p.look, p.kit, f);
+      } else A.walker(g, sx + shimmy, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
       if (p.stun > 0 && !p.human && !p.gk) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 33, 2, 2); }
       if (p.human) {
         const bob = still ? 0 : Math.round(Math.sin(m.t * 6) * 1.5);

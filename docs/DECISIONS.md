@@ -1173,6 +1173,9 @@ football, the move itself waits for a transfer window.
 
 ## D34 — Football Striker: skill moves as jointed clips with real ball physics (added 2026-12-17)
 
+> **Withdrawn 2026-12-18 (see D35).** The clips were removed and skill moves
+> work as they did before this decision. The entry is kept for the record.
+
 **Decision:** At the user's request ("make the skill moves animations and
 physics more realistic"), every skill move (all 37 in the skill trees) is now a
 short clip of a jointed player and a real ball, made in a new file,
@@ -1218,6 +1221,22 @@ of the old wiggle and nudge.
   trick step, hold-off, drawing), `drills.js` (take-on and Joga Bonito),
   `index.html` (the new script).
 - **Not changed:** chances, cooldowns, the skill trees and saves.
+
+## D35 — Football Striker: skill move clips withdrawn (added 2026-12-18)
+
+**Decision:** At the user's request ("ditch the skill move animations, make
+thing back to normal"), D34 is undone. Skill moves are back to the version
+before it:
+- a successful move gives a short shimmy, a sidestep and a burst, and stuns
+  defenders within reach;
+- a failed move loses the ball at once;
+- the take-on and Joga Bonito drills use their earlier animations.
+
+- **Files:** `football-striker/skills.js` is deleted. `art.js`, `matchplay.js`,
+  `drills.js`, `index.html` and `tests/logic.test.cjs` are back to the
+  contract talks release (commit 18ffa8d).
+- **Not changed:** chances, cooldowns, the skill trees and saves. D34 saved
+  nothing, so saves need no migration.
 
 ## Maintaining this record
 

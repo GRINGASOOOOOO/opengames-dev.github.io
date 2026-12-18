@@ -702,7 +702,27 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker realistic skill moves (2026-12-17, latest)
+## Football Striker skill moves back to normal (2026-12-18, latest)
+
+**Changes:** the 2026-12-17 skill move clips are undone (D35).
+`football-striker/skills.js` is deleted. `art.js`, `matchplay.js`,
+`drills.js`, `index.html` and `tests/logic.test.cjs` match commit 18ffa8d
+(`git diff 18ffa8d -- football-striker tests` is empty).
+
+Docs: D35 (D34 is marked withdrawn). Asset token `2026-12-18.1`, so
+browsers do not keep the 2026-12-17 files. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 45 passed, the same set as the contract
+  talks release. The three clip tests went with the clips.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+- Single-file build and smoke check: no errors, and no `StrikerSkills` in the
+  page.
+- A Chromium match: step over, elastico and roulette were played from the
+  skill buttons' code path with no page errors.
+
+## Football Striker realistic skill moves (2026-12-17, withdrawn 2026-12-18)
 
 **Changes:** new `football-striker/skills.js`; `art.js`, `matchplay.js`,
 `drills.js` and `index.html`.

@@ -479,28 +479,6 @@ const StrikerDrills = (() => {
     return d;
   }
 
-  // ---------- Skill move clips ----------
-  // A skill move is a short clip of a jointed player and a real ball (skills.js); the drills play it at
-  // the player's spot, facing th, mirrored by s.
-  const SKC = () => (typeof StrikerSkills !== 'undefined' ? StrikerSkills : null);
-  const whoOf = cfg => cfg._who || (cfg._who = { look: cfg.look, kit: cfg.kit, acc: cfg.acc || {}, nation: cfg.nation, key: JSON.stringify([cfg.look, cfg.kit, cfg.acc || {}, cfg.nation]) });
-  // Clip space (forward, to his right) to the screen.
-  const clipDir = (T, v) => [Math.cos(T.th) * v[0] - Math.sin(T.th) * T.s * v[1], Math.sin(T.th) * v[0] + Math.cos(T.th) * T.s * v[1]];
-  // The ball as the drills draw it (its centre on screen) at clip time t.
-  function clipBall(T, t) { const q = SKC().place(T.c, t, T.x0, T.y0, T.th, T.s); return { x: q.ball[0], y: q.ball[1] - q.ball[2], z: q.ball[2] - SKC().R, gy: q.ball[1] }; }
-  function drawClip(ctx, cfg, T, t) {
-    const SK = SKC(), c = T.c, held = c.rel == null || t < c.rel, q = SK.place(c, t, T.x0, T.y0, T.th, T.s);
-    const ball = () => {
-      const bz = q.ball[2] - SK.R;
-      ctx.fillStyle = '#00000038'; ctx.beginPath(); ctx.ellipse(Math.round(q.ball[0] + 1 + bz * .3), Math.round(q.ball[1] + 1), 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
-      A.ball(ctx, q.ball[0], q.ball[1] - q.ball[2], 3);
-    };
-    if (!held && q.ball[1] < q.y) ball();
-    SK.draw(ctx, q.x, q.y, c, Math.min(t, c.dur), T.th, T.s, whoOf(cfg), { ball: held });
-    if (!held && q.ball[1] >= q.y) ball();
-    return q;
-  }
-
   // ---------- Skill moves (lesson): Joga Bonito ----------
   // Defenders run at you one after another. Each shows how he will try to win the ball (a tell),
   // and always does exactly that; answer with the trick that beats it, as he reaches the gold ring.
@@ -511,10 +489,10 @@ const StrikerDrills = (() => {
     charge: { word: 'CHARGE', counter: 'spin', color: '#e0483a' }
   };
   const TRICKS = {
-    flick: { label: 'FLICK', beats: 'slide', ids: ['juggle', 'heelflick', 'ballhop', 'rainbow', 'sombrero', 'aroundworld', 'seal', 'flickvolley'], basic: 'Flick Over', basicId: 'sombrero' },
-    cut: { label: 'CUT', beats: 'lunge', ids: ['bodyfeint', 'stepover', 'revstep', 'doublestep', 'elastico', 'revelastico', 'tripleelastico', 'lanechange', 'croqueta', 'feintexit', 'chop', 'hocus', 'fakeshot', 'fakepass', 'rabona'], basic: 'Quick Cut', basicId: 'feintexit' },
-    nutmeg: { label: 'NUTMEG', beats: 'block', ids: ['nutmeg', 'stopgo', 'ballroll', 'heelroll', 'dragheel'], basic: 'Nutmeg', basicId: 'nutmeg' },
-    spin: { label: 'SPIN', beats: 'charge', ids: ['roulette', 'spin', 'berba', 'tornado', 'cruyff', 'shield', 'heelchop', 'scoop', 'dragback'], basic: 'Quick Spin', basicId: 'roulette' }
+    flick: { label: 'FLICK', beats: 'slide', ids: ['juggle', 'heelflick', 'ballhop', 'rainbow', 'sombrero', 'aroundworld', 'seal', 'flickvolley'], basic: 'Flick Over' },
+    cut: { label: 'CUT', beats: 'lunge', ids: ['bodyfeint', 'stepover', 'revstep', 'doublestep', 'elastico', 'revelastico', 'tripleelastico', 'lanechange', 'croqueta', 'feintexit', 'chop', 'hocus', 'fakeshot', 'fakepass', 'rabona'], basic: 'Quick Cut' },
+    nutmeg: { label: 'NUTMEG', beats: 'block', ids: ['nutmeg', 'stopgo', 'ballroll', 'heelroll', 'dragheel'], basic: 'Nutmeg' },
+    spin: { label: 'SPIN', beats: 'charge', ids: ['roulette', 'spin', 'berba', 'tornado', 'cruyff', 'shield', 'heelchop', 'scoop', 'dragback'], basic: 'Quick Spin' }
   };
   const TRICK_ORDER = ['flick', 'cut', 'nutmeg', 'spin'];
   // A tell's symbol: low chevrons for a slide, a side arrow for a lunge, a wall for a block, a burst for a charge.
@@ -531,7 +509,7 @@ const StrikerDrills = (() => {
     // The move you use for each answer: your best known move of that kind, or a basic one.
     const pick = family => {
       const T = TRICKS[family], mine = (cfg.moves || []).filter(m => T.ids.includes(m.id)).sort((a, b) => b.stars - a.stars)[0];
-      return mine ? { name: mine.name, stars: mine.stars, id: mine.id } : { name: T.basic, stars: 1, id: T.basicId };
+      return mine ? { name: mine.name, stars: mine.stars } : { name: T.basic, stars: 1 };
     };
     const tricks = Object.fromEntries(TRICK_ORDER.map(f => [f, pick(f)]));
     const kinds = Object.keys(TELLS);
@@ -561,7 +539,7 @@ const StrikerDrills = (() => {
           v: (64 + 46 * dd) * (1 + .05 * this.index) * rand(.92, 1.08), delay: rand(.5, .9),
           kind
         };
-        this.state = 'wait'; this.anim = 0; this.answer = null; this.clip = null; this.ball = { x: ME.x, y: ME.y - 6, z: 0 };
+        this.state = 'wait'; this.anim = 0; this.answer = null; this.ball = { x: ME.x, y: ME.y - 6, z: 0 };
       },
       gap() { return Math.hypot(this.def.x - ME.x, this.def.y - (ME.y - 10)); },
       key(n) { const f = TRICK_ORDER[n - 1]; if (f) this.trick(f); },
@@ -578,9 +556,6 @@ const StrikerDrills = (() => {
         const pts = 100 + 20 * T.stars + (sweet ? 50 : Math.round(25 * (1 - Math.min(1, Math.abs(gap - (PERFECT[0] + PERFECT[1]) / 2) / FAR)))) + 10 * (this.streak - 1);
         this.points += pts; this.log.push(sweet ? 'perfect' : 'good');
         this.state = 'success'; this.anim = 0; this.answer = family;
-        // Play the move itself: cut away from his lunge, otherwise to either side.
-        const c = SKC() && T.id && SKC().clip(T.id);
-        this.clip = c ? { c, th: -Math.PI / 2, s: (family === 'cut' ? -df.side : Math.random() < .5 ? 1 : -1) * c.side, x0: ME.x, y0: ME.y } : null;
         say(this, `${T.name}!${sweet ? ' Perfect' : ''}${this.streak > 1 ? ` · streak ${this.streak}` : ''}`, C.gold, .9);
         OGAudio.play(sweet ? 'success' : 'hit');
       },
@@ -604,23 +579,14 @@ const StrikerDrills = (() => {
         } else {
           this.anim += dt;
           const u = Math.min(1, this.anim / .9), b = this.ball;
-          const K = this.state === 'success' && this.clip;
-          if (K) {
-            // The clip has the ball; after it he runs on (and a flicked ball comes down ahead of him).
-            const c = K.c, end = SKC().place(c, c.dur, K.x0, K.y0, K.th, K.s), run = Math.max(0, this.anim - c.dur) * 110;
-            K.rx = end.x; K.ry = end.y - run;
-            if (c.rel != null || this.anim <= c.dur) { const q = clipBall(K, this.anim); b.x = q.x; b.y = q.y + q.z; b.z = q.z; }
-            else { const q = clipBall(K, c.dur), k = Math.min(1, (this.anim - c.dur) / .12); b.x = q.x + (K.rx - q.x) * k; b.y = q.y + (K.ry - 8 - q.y) * k; b.z = 0; }
-            const f = this.answer;
-            if (f === 'flick') df.y += 20 * dt; else if (f === 'cut') df.x += df.side * 30 * dt; else if (f === 'spin') df.x += (df.x < 320 ? -1 : 1) * 30 * dt;
-          } else if (this.state === 'success') {
+          if (this.state === 'success') {
             const f = this.answer;
             if (f === 'flick') { b.z = Math.sin(u * Math.PI) * 34; b.y = ME.y - 6 - u * 120; df.y += 20 * dt; }
             else if (f === 'nutmeg') { b.y = ME.y - 6 - u * 130; b.x = df.x; }
             else if (f === 'cut') { b.x = ME.x - df.side * 26 * Math.sin(u * Math.PI / 2); b.y = ME.y - 6 - u * 110; df.x += df.side * 30 * dt; }
             else { b.x = ME.x + Math.sin(u * Math.PI * 2) * 12; b.y = ME.y - 6 - u * 110; df.x += (df.x < 320 ? -1 : 1) * 30 * dt; }
           } else if (this.state === 'fail') { b.x += (df.x - b.x) * Math.min(1, 6 * dt); b.y += (df.y + 4 - b.y) * Math.min(1, 6 * dt); }
-          if (this.anim > (this.state === 'success' && this.clip ? Math.max(1.15, this.clip.c.dur + .35) : 1.15)) {
+          if (this.anim > 1.15) {
             this.index++;
             if (this.index >= ROUNDS) {
               const f = this.points / max;
@@ -661,17 +627,10 @@ const StrikerDrills = (() => {
         const spinDirs = ['up', 'right', 'down', 'left'];
         const meDir = this.state === 'success' && this.answer === 'spin' && this.anim < .5 ? spinDirs[Math.floor(this.anim * 16) % 4] : 'up';
         const meX = ME.x + (this.state === 'success' && this.answer === 'cut' ? -df.side * 26 * Math.sin(run * Math.PI / 2) : 0);
-        const K = this.state === 'success' && this.clip, b = this.ball;
-        if (K && this.anim <= K.c.dur) drawClip(ctx, cfg, K, this.anim);
-        else if (K) {
-          A.walker(ctx, K.rx, K.ry, cfg.look, cfg.kit, cfg.acc, 'up', Math.floor(this.t * 10) % 4, cfg.nation);
-          if (b.z > 1) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
-          A.ball(ctx, b.x, b.y - b.z, 3);
-        } else {
-          A.walker(ctx, meX, ME.y - run * 110, cfg.look, cfg.kit, cfg.acc, meDir, this.state === 'success' ? Math.floor(this.t * 10) % 4 : 0, cfg.nation);
-          if (b.z > 1) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
-          A.ball(ctx, b.x, b.y - b.z, 4);
-        }
+        A.walker(ctx, meX, ME.y - run * 110, cfg.look, cfg.kit, cfg.acc, meDir, this.state === 'success' ? Math.floor(this.t * 10) % 4 : 0, cfg.nation);
+        const b = this.ball;
+        if (b.z > 1) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+        A.ball(ctx, b.x, b.y - b.z, 4);
         hud(ctx, G, `${this.title} · ${cfg.mentor.nick}`, `Defender ${Math.min(this.index + 1, ROUNDS)} / ${ROUNDS} · ${this.points} pts`);
         this.log.forEach((k, i) => { ctx.fillStyle = k === 'perfect' ? C.gold : k === 'good' ? '#cfe0ea' : '#ffffff40'; ctx.beginPath(); ctx.arc(24 + i * 18, 44, 6, 0, Math.PI * 2); ctx.fill(); });
         if (this.streak > 1 && playing) G.text(`Streak ×${this.streak}`, 616, 48, { size: 11, color: C.gold, align: 'right', weight: 700 });
@@ -735,7 +694,7 @@ const StrikerDrills = (() => {
       phase: 'intro', t: 0, state: 'play', stick: null,
       me: { x: 320, y: 318, vx: 0, vy: 0, fx: 0, fy: -1, off: 6, burst: 0, protect: 0, anim: 0 },
       def: { x: 320, y: 190, vx: 0, vy: 0, stun: 0, lunge: 0, cd: .8, anim: 0, dir: 'down' },
-      hist: [], lastIn: { x: 0, y: 0 }, trick: null, lastDir: { x: 0, y: -1 }, dirAge: 0, cutCd: 0, moveCd: 0, stars: 0, moveName: null, beatT: 0,
+      hist: [], lastDir: { x: 0, y: -1 }, dirAge: 0, cutCd: 0, moveCd: 0, stars: 0, moveName: null, beatT: 0,
       begin() { this.phase = 'play'; },
       act() {},
       dir() {},
@@ -745,46 +704,7 @@ const StrikerDrills = (() => {
         else if (kind === 'move' && this.stick) { this.stick.x = x; this.stick.y = y; }
         else if (kind === 'up') this.stick = null;
       },
-      ballPos() {
-        if (this.trick) { const q = clipBall(this.trick, this.trick.t); return { x: q.x, y: q.y, z: q.z }; }
-        const m = this.me; return { x: m.x + m.fx * m.off, y: m.y + m.fy * m.off + 2, z: 0 };
-      },
-      // The clip moves him and the ball; defenders bite on the sell; a failed move goes wrong at its key touch.
-      trickStep(dt) {
-        const T = this.trick, c = T.c, m = this.me, df = this.def, t0 = T.t;
-        T.t += dt;
-        if (!T.loose) {
-          const q = SKC().place(c, Math.min(T.t, c.dur), T.x0, T.y0, T.th, T.s);
-          const nx = clamp(q.x, 132, 508), ny = clamp(q.y, 60, 330);
-          m.vx = (nx - m.x) / Math.max(dt, 1e-3); m.vy = (ny - m.y) / Math.max(dt, 1e-3); m.x = nx; m.y = ny; m.fx = q.fx; m.fy = q.fy;
-          m.anim += Math.hypot(m.vx, m.vy) * dt / 7;
-        }
-        for (const sl of c.sells) {
-          if (sl.t <= t0 || sl.t > T.t || !T.ok) continue;
-          T.sold++;
-          if (T.sold === 1) { say(this, T.mv.name + '!', C.gold, .8); OGAudio.play('success'); }
-          if (Math.hypot(df.x - m.x, df.y - m.y) < 70) {
-            const d = clipDir(T, sl.dir), dl = Math.hypot(d[0], d[1]);
-            df.stun = Math.max(df.stun, .55 + .12 * T.mv.stars); df.lunge = 0;
-            df.vx = dl > .1 ? d[0] / dl * 70 : 0; df.vy = dl > .1 ? d[1] / dl * 40 : 0;
-          }
-        }
-        if (!T.ok && c.key > t0 && c.key <= T.t) { this.trick = null; this.finish(false, `Lost it on the ${T.mv.name}`); return; }
-        if (T.t < c.dur) return;
-        const q = clipBall(T, T.t), gap = Math.hypot(q.x - m.x, q.y + q.z - m.y);
-        if (c.rel != null && T.t < c.dur + .5 && (q.z > 2 || gap > 11)) {
-          // A flicked ball is still on its way down: he is free to run on to it.
-          if (!T.loose) { T.loose = true; const w = clipDir(T, c.endV); m.vx = w[0]; m.vy = w[1]; }
-          return;
-        }
-        // Back under control: the ball is where the move left it, and he goes.
-        const dx = q.x - m.x, dy = q.y + q.z - 2 - m.y, d = Math.hypot(dx, dy);
-        if (d > 1) { m.fx = dx / d; m.fy = dy / d; }
-        m.off = clamp(d, 4, 14);
-        if (!T.loose) { const w = clipDir(T, c.endV); m.vx = w[0]; m.vy = w[1]; }
-        if (T.ok) { m.burst = .6; m.protect = Math.max(m.protect, .4); }
-        this.trick = null;
-      },
+      ballPos() { const m = this.me; return { x: m.x + m.fx * m.off, y: m.y + m.fy * m.off + 2 }; },
       finish(ok, text, color) {
         if (this.state !== 'play') return;
         this.state = ok ? 'won' : 'lost';
@@ -796,19 +716,9 @@ const StrikerDrills = (() => {
           : { success: false, summary: 'Lost the ball' }, 1);
       },
       skill(mv) {
-        if (this.phase !== 'play' || this.state !== 'play' || this.moveCd > 0 || this.trick) return;
-        const me = this.me, df = this.def, dist = Math.hypot(df.x - me.x, df.y - me.y), c = SKC() && mv.id && SKC().clip(mv.id);
-        if (c) {
-          // The move plays out: which way he goes is where the stick points across him, or away from the defender.
-          const th = SKC().snap(Math.atan2(me.fy, me.fx)), rx = -Math.sin(th), ry = Math.cos(th);
-          const lat = this.lastIn.x * rx + this.lastIn.y * ry, dl = (df.x - me.x) * rx + (df.y - me.y) * ry;
-          const want = Math.abs(lat) > .3 ? Math.sign(lat) : dl > 0 ? -1 : 1, ok = Math.random() < moveChance(mv);
-          this.trick = { c, mv, ok, t: 0, x0: me.x, y0: me.y, th, s: want * c.side, sold: 0 };
-          this.moveCd = c.dur + .3;
-          if (ok) { me.protect = c.dur + .2; this.stars = Math.max(this.stars, mv.stars); this.moveName = mv.name; if (!c.sells.length) { say(this, mv.name + '!', C.gold, .8); OGAudio.play('success'); } }
-          return;
-        }
+        if (this.phase !== 'play' || this.state !== 'play' || this.moveCd > 0) return;
         this.moveCd = .8;
+        const df = this.def, dist = Math.hypot(df.x - this.me.x, df.y - this.me.y);
         if (Math.random() < moveChance(mv)) {
           if (dist < 64 && df.stun <= 0) { df.stun = .55 + .12 * mv.stars; df.lunge = 0; df.vx = -this.me.fx * 40; df.vy = -this.me.fy * 20; }
           this.me.burst = .6; this.me.protect = .5; this.stars = Math.max(this.stars, mv.stars); this.moveName = mv.name;
@@ -823,13 +733,10 @@ const StrikerDrills = (() => {
         let ix = (held.right ? 1 : 0) - (held.left ? 1 : 0), iy = (held.down ? 1 : 0) - (held.up ? 1 : 0);
         if (this.stick) { const sx = (this.stick.x - this.stick.ox) / 30, sy = (this.stick.y - this.stick.oy) / 30, sl = Math.hypot(sx, sy); if (sl > .2) { ix = sx / Math.max(1, sl); iy = sy / Math.max(1, sl); } }
         const il = Math.hypot(ix, iy);
-        this.lastIn = il > .2 ? { x: ix / il, y: iy / il } : this.lastIn;
-        if (this.state !== 'play') { if (this.trick) { this.trick.t = Math.min(this.trick.c.dur, this.trick.t + dt); return; } m.vx *= .9; m.vy *= .9; df.vx *= .9; df.vy *= .9; m.x += m.vx * dt; m.y += m.vy * dt; df.x += df.vx * dt; df.y += df.vy * dt; return; }
+        if (this.state !== 'play') { m.vx *= .9; m.vy *= .9; df.vx *= .9; df.vy *= .9; m.x += m.vx * dt; m.y += m.vy * dt; df.x += df.vx * dt; df.y += df.vy * dt; return; }
         m.burst -= dt; m.protect -= dt; this.cutCd -= dt; this.moveCd -= dt;
         const sprint = !!held.run || !!held.sprint;
-        if (this.trick) { this.trickStep(dt); if (this.state !== 'play') return; }
-        if (this.trick && !this.trick.loose) { /* the clip has him */ }
-        else if (il > .2) {
+        if (il > .2) {
           const ux = ix / il, uy = iy / il;
           // A sharp change of direction near him can wrong-foot the defender.
           const dot = ux * this.lastDir.x + uy * this.lastDir.y;
@@ -847,20 +754,18 @@ const StrikerDrills = (() => {
           const a = now + clamp(diff, -turnRate * dt, turnRate * dt);
           m.fx = Math.cos(a); m.fy = Math.sin(a);
         } else { m.vx *= Math.exp(-10 * dt); m.vy *= Math.exp(-10 * dt); }
-        if (!this.trick || this.trick.loose) {
-          m.x = clamp(m.x + m.vx * dt, 132, 508); m.y = clamp(m.y + m.vy * dt, 60, 330);
-          m.anim += Math.hypot(m.vx, m.vy) * dt / 7;
-        }
+        m.x = clamp(m.x + m.vx * dt, 132, 508); m.y = clamp(m.y + m.vy * dt, 60, 330);
+        m.anim += Math.hypot(m.vx, m.vy) * dt / 7;
         // Close control while jogging; sprinting knocks it further ahead.
         const want = Math.hypot(m.vx, m.vy) < 20 ? close * .8 : sprint ? knock : close;
-        if (!this.trick) m.off += (want - m.off) * Math.min(1, 7 * dt);
-        const ball = this.ballPos(), exposed = this.trick ? (this.trick.loose ? 6 : 0) : Math.max(0, m.off - close - 3);
+        m.off += (want - m.off) * Math.min(1, 7 * dt);
+        const ball = this.ballPos(), exposed = Math.max(0, m.off - close - 3);
         // The defender reacts to where you were a moment ago and stays goal-side.
         this.hist.push({ t: this.t, x: m.x, y: m.y });
         while (this.hist.length > 2 && this.hist[1].t <= this.t - react) this.hist.shift();
         const seen = this.hist[0];
         if (df.stun > 0) { df.stun -= dt; df.vx *= Math.exp(-3 * dt); df.vy *= Math.exp(-3 * dt); }
-        else if (ball.z < 6 && (df.lunge > 0 || Math.hypot(ball.x - df.x, ball.y - df.y) < 10)) {
+        else if (df.lunge > 0 || Math.hypot(ball.x - df.x, ball.y - df.y) < 10) {
           // A lunge, or you ran the ball into him: he wins it more often when it is loose, and far more
           // often when you run straight into a defender who is set and waiting.
           const set = df.lunge <= 0;
@@ -870,7 +775,7 @@ const StrikerDrills = (() => {
           if (len < 10) {
             df.lunge = 0; df.cd = 1.1;
             const win = m.protect > 0 ? 0 : clamp(.42 + .25 * dd + exposed * .035 - .2 * s.ballControl - .1 * s.strength - (fx.strengthBoost || 0) * .5 + (set ? .3 : 0), .05, .92);
-            if (Math.random() < win) { this.trick = null; this.finish(false, exposed > 4 ? 'Poked away. Too heavy a touch!' : 'Tackled!'); return; }
+            if (Math.random() < win) { this.finish(false, exposed > 4 ? 'Poked away. Too heavy a touch!' : 'Tackled!'); return; }
             df.stun = .6; df.vx *= .3; df.vy *= .3; say(this, 'He missed. Go!', C.gold, .7);
           } else if (df.lunge <= 0) df.stun = .4;
         } else {
@@ -905,16 +810,13 @@ const StrikerDrills = (() => {
         const left = clamp(1 - this.t / limit, 0, 1);
         if (playing && left < .4) A.walker(ctx, 540 - (1 - left / .4) * 120, m.y - 30, defLook, opp, {}, 'left', Math.floor(this.t * 9) % 4);
         const md = Math.abs(m.vx) > Math.abs(m.vy) ? (m.vx > 0 ? 'right' : 'left') : m.vy > 0 ? 'down' : 'up';
-        const ball = this.ballPos(), lost = this.state === 'lost', K = this.trick && !this.trick.loose && !lost ? this.trick : null;
+        const ball = this.ballPos(), lost = this.state === 'lost';
         const people = [
-          { y: m.y, f: () => K ? drawClip(ctx, cfg, K, K.t) : A.walker(ctx, m.x, m.y, cfg.look, cfg.kit, cfg.acc, Math.hypot(m.vx, m.vy) > 5 ? md : 'up', Math.hypot(m.vx, m.vy) > 5 ? Math.floor(m.anim) % 4 : 0, cfg.nation) },
+          { y: m.y, f: () => A.walker(ctx, m.x, m.y, cfg.look, cfg.kit, cfg.acc, Math.hypot(m.vx, m.vy) > 5 ? md : 'up', Math.hypot(m.vx, m.vy) > 5 ? Math.floor(m.anim) % 4 : 0, cfg.nation) },
           { y: df.y, f: () => { A.walker(ctx, df.x, df.y, defLook, opp, {}, df.dir, Math.hypot(df.vx, df.vy) > 5 ? Math.floor(df.anim) % 4 : 0); if (df.stun > 0) { ctx.fillStyle = C.gold; ctx.fillRect(Math.round(df.x) - 6, Math.round(df.y) - 30, 2, 2); ctx.fillRect(Math.round(df.x) + 4, Math.round(df.y) - 32, 2, 2); } } }
         ].sort((a, b) => a.y - b.y);
         for (const p of people) p.f();
-        if (!K) {
-          if (ball.z > 1 && !lost) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(ball.x + 1, ball.y + ball.z + 2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
-          A.ball(ctx, lost ? df.x : ball.x, lost ? df.y + 3 : ball.y, this.trick ? 3 : 4);
-        }
+        A.ball(ctx, lost ? df.x : ball.x, lost ? df.y + 3 : ball.y, 4);
         if (playing && this.state === 'play' && m.off > close + 7) G.text('loose!', ball.x, ball.y + 14, { size: 9, align: 'center', color: C.gold, weight: 700 });
         hud(ctx, G, this.title, '');
         if (playing) {

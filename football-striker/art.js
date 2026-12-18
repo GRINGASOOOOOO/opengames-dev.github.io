@@ -642,96 +642,6 @@ const StrikerArt = (() => {
     return pt.finish();
   }
 
-  // An outfield player doing a skill move: a jointed body posed in 3D and seen from the match camera, with
-  // the ball among his parts so a foot can pass in front of it or behind it. J holds joints as [x, y, height]
-  // from the point on the grass under his hips (x across the screen, y down it), J.face the way he looks,
-  // J.ball the ball's centre and J.patch its panels. key names the frame for the cache.
-  const athleteCache = new Map();
-  const BALL_T = ['#a9a89e', '#dcdad0', '#fbfaf4', '#ffffff'];
-  function athlete(ctx, x, y, key, J, look, kit, acc = {}, nation) {
-    x = Math.round(x); y = Math.round(y);
-    if (typeof document === 'undefined') return;
-    let img = athleteCache.get(key);
-    if (!img) {
-      if (athleteCache.size > 1500) athleteCache.clear();
-      img = paintAthlete(J, look, kit, acc || {}, nation || ['#f4f2e8', '#b8483a']);
-      athleteCache.set(key, img);
-    }
-    ctx.drawImage(img, x - img.ox, y - img.oy);
-  }
-  function paintAthlete(J, look, kit, acc, nation) {
-    const W = 88, HT = 92, ox = 44, oy = 64;
-    const pt = painter(W, HT, ox, oy, 1), { cap, ell } = pt;
-    const t = tones(look, kit, acc, nation, undefined, null);
-    const P = j => [j[0], j[1] - j[2]];
-    const sh = (R, back = 0) => (nx, ny) => pickTone(R, lightAt(nx, ny) - back);
-    const SK = [t.skinDD, t.skinD, t.skin, t.skinL], SHR = ramp(t.shirt), SHO = ramp(t.shorts), SO = ramp(t.sock), BAND = ramp(t.sockBand);
-    const BO = [darker(t.boot, .5), t.bootD, t.boot, mix(t.boot, '#ffffff', .3)];
-    const HR = [darker(t.hair, .55), t.hairD, t.hair, t.hairL], style = look.hair | 0;
-    const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-    const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    // The camera looks a little down at the pitch: V points at it, SX and SY run across and down the screen.
-    const V = [0, .944, .33], SX = [1, 0, 0], SY = [0, .33, -.944];
-    const cy = J.pelvis[1];
-    const depth = (a, b) => (a[1] + b[1]) / 2 + .12 * (a[2] + b[2]) / 2;
-    const parts = [];
-    for (const s of ['A', 'B']) {
-      const hp = J['hip' + s], kn = J['knee' + s], an = J['ank' + s], toe = J['toe' + s];
-      const back = (hp[1] + an[1]) / 2 < cy - .4 ? .14 : 0;
-      parts.push({ d: depth(hp, kn), paint: () => cap(P(hp), P(kn), 1.3, 1.02, (nx, ny, k) => k < .5 ? sh(SHO, back)(nx, ny) : sh(SK, back)(nx, ny)) });
-      parts.push({ d: depth(kn, an) + .01, paint: () => {
-        cap(P(kn), P(an), 1.04, .8, (nx, ny, k) => k < .16 ? sh(SK, back)(nx, ny) : k < .3 ? sh(BAND, back)(nx, ny) : sh(SO, back)(nx, ny));
-        cap(P(an), P(toe), 1, .82, (nx, ny) => ny > .45 ? t.sole : sh(BO, back)(nx, ny));
-      } });
-    }
-    for (const s of ['A', 'B']) {
-      const s0 = J['sh' + s], el = J['el' + s], ha = J['ha' + s];
-      const back = (s0[1] + ha[1]) / 2 < cy - .6 ? .14 : 0, long = t.sleeves;
-      parts.push({ d: depth(s0, ha) + .02, paint: () => {
-        cap(P(s0), P(el), 1, .78, (nx, ny, k) => long || k < .46 ? sh(SHR, back)(nx, ny) : sh(SK, back)(nx, ny));
-        cap(P(el), P(ha), .78, .6, long ? sh(SHR, back) : sh(SK, back));
-        ell(P(ha), .75, .75, sh(SK, back));
-      } });
-    }
-    const hip = lerp(J.hipA, J.hipB, .5), sho = lerp(J.shA, J.shB, .5);
-    parts.push({ d: cy + 1.6, paint: () => {
-      cap(P(hip), P(lerp(hip, sho, .3)), 2.15, 2.15, sh(SHO));
-      cap(P(lerp(hip, sho, .24)), P(sho), 2.15, 2.4, sh(SHR));
-      cap(P(J.shA), P(J.shB), 1.25, 1.25, sh(SHR));
-      // Collar
-      const nk = P(lerp(sho, J.neck, .35));
-      cap([nk[0] - .7, nk[1]], [nk[0] + .7, nk[1]], .45, .45, () => t.trim);
-      cap(P(sho), P(J.neck), .9, .85, sh(SK));
-      // The head: hair on top and at the back, the face on the side he looks to.
-      const hc = P(J.head), fd = J.face, lat = [-fd[1], fd[0], 0];
-      ell(hc, 2.45, 2.75, (nx, ny, X, Y) => {
-        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-        const n = [nx * SX[0] + ny * SY[0] + nz * V[0], nx * SX[1] + ny * SY[1] + nz * V[1], nx * SX[2] + ny * SY[2] + nz * V[2]];
-        const upness = n[2], front = n[0] * fd[0] + n[1] * fd[1];
-        const longHair = style === 3 || style === 8;
-        const hair = style === 5 ? false : style === 0 ? upness > .58 && (X + Y) % 2 : upness > (style === 2 ? .3 : .5) || (front < (longHair ? .05 : -.28) && upness > (longHair ? -.9 : -.45));
-        return hair ? pickTone(HR, lightAt(nx, ny) - (noise(X, Y) < .2 ? .3 : 0)) : pickTone(SK, lightAt(nx, ny));
-      });
-      const feat = (v, r) => { const l = Math.hypot(v[0], v[1], v[2]) || 1, e = [v[0] / l, v[1] / l, v[2] / l]; return dot3(e, V) > .12 ? [hc[0] + dot3(e, SX) * 2.45 * r, hc[1] + dot3(e, SY) * 2.75 * r] : null; };
-      for (const sg of [-1, 1]) { const e = feat([fd[0] * .8 + lat[0] * sg * .44, fd[1] * .8 + lat[1] * sg * .44, .3], .95); if (e) pt.dot(e, t.eye); }
-      const no = feat([fd[0], fd[1], .02], 1.04); if (no) pt.dot(no, t.skinD);
-    } });
-    if (J.ball) {
-      const b = J.ball;
-      parts.push({ d: b[1] + .12 * b[2], paint: () => {
-        const c = P(b);
-        ell(c, 3, 3, (nx, ny) => pickTone(BALL_T, lightAt(nx, ny) + .1));
-        for (const q of J.patch || []) {
-          if (dot3(q, V) < .2) continue;
-          const px = Math.round(c[0] + dot3(q, SX) * 2 - .5), py = Math.round(c[1] + dot3(q, SY) * 2 - .5);
-          pt.put(px, py, INK); pt.put(px + 1, py, INK); pt.put(px, py + 1, INK); pt.put(px + 1, py + 1, INK);
-        }
-      } });
-    }
-    parts.sort((a, b) => a.d - b.d).forEach(p => p.paint());
-    return pt.finish();
-  }
-
   // Top-down walker, about 13×25 pixels with feet at (x, y): a five-heads-tall person, lit from the upper left.
   // dir is down, up, left or right; frame 0 stands, 1–3 walk (1 and 3 are the long strides).
   // look.kid draws a child. Each look is drawn once with a soft outline (so people read against any ground) and reused.
@@ -1212,5 +1122,5 @@ const StrikerArt = (() => {
     r(2, 3, 12, 11, tint); r(2, 3, 12, 2, darker(tint, .7)); r(4, 7, 8, 4, '#f4f2e8'); r(5, 8, 6, 2, darker(tint, .9));
     if (item.style >= 4) { r(12, 1, 2, 2, '#f2c94c'); r(13, 0, 1, 1, '#f2c94c'); }
   }
-  return { walker, car, dog, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, athlete, flag, badge, turf, hturf, icon };
+  return { walker, car, dog, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon };
 })();
