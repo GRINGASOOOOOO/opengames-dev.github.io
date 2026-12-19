@@ -57,7 +57,7 @@ const StrikerMatch = (() => {
       my: { pass: (s('shortPass') * .6 + s('vision') * .4), shoot: s('finishing'), power: s('shotPower'), long: s('longShots'), drib: (s('ballControl') + s('flair') + s('agility')) / 3, ctrl: s('ballControl'), agility: s('agility'), flair: s('flair'), tackle: (s('tackling') + s('footballIQ')) / 2, strength: s('strength'), stamina: s('stamina'), cross: s('crossing') },
       ball: { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, lastTeam: -1, noPick: null, noPickT: 0, intended: null, type: '' },
       phase: 'pre', half: entry >= 45 ? 2 : 1, clock: entry ? (entry - (entry >= 45 ? 45 : 0)) / 45 * HALF : 0, t: 0,
-      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0 },
+      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0 }, baseFx: fx, liveOn: [], psT: 0,
       stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
     };
@@ -71,6 +71,20 @@ const StrikerMatch = (() => {
     return m;
   }
   function minute(m) { return Math.min(90, (m.half - 1) * 45 + m.clock / HALF * 45); }
+  // Playstyles that switch on and off with the score and the clock (rules in persona.js).
+  function playstyles(m) {
+    const { L } = S, p = S.career && S.career()?.persona;
+    if (!p || !L.PE) return;
+    const plan = m.plan;
+    const live = L.PE.live(p, { minute: minute(m), diff: m.score[0] - m.score[1], home: !!plan.isHome, stronger: m.themR > m.usR + 1, big: L.PE.isBig(plan), passDone: m.out.passDone, talk: m.talk });
+    const fx = { ...m.baseFx };
+    for (const k in live.fx) fx[k] = (fx[k] || 0) + live.fx[k];
+    m.fx = fx;
+    const was = new Set(m.liveOn.map(o => o.id));
+    const fresh = live.on.filter(o => !was.has(o.id)).map(o => o.name);
+    if (fresh.length) { popup(m, `★ ${fresh.join(' · ')}`, '#f2e3a0'); say(m, `${Math.floor(minute(m))}' ${fresh.join(' and ')} kick${fresh.length > 1 ? '' : 's'} in.`); }
+    m.liveOn = live.on;
+  }
   function say(m, line) { m.log.unshift({ text: line, t: 4.5 }); m.log.length = Math.min(m.log.length, 3); if (S) S.announce(line); }
   function popup(m, text, color, big) { m.popups.push({ text, color: color || '#f4f2e8', t: big ? 2 : 1.1, big }); }
   // Formation spots in the kick-off shape: everyone in their own half.
@@ -116,6 +130,8 @@ const StrikerMatch = (() => {
     }
     if (m.phase !== 'live') { camera(m, dt); return null; }
     m.clock += dt;
+    m.psT -= dt;
+    if (m.psT <= 0) { m.psT = .25; playstyles(m); }
     if (m.ball.owner) m.poss[m.ball.owner.team] += dt;
     if (m.half === 1 && m.clock >= HALF) { m.phase = 'ht'; m.charging = false; say(m, `Half time. ${m.score[0]}–${m.score[1]}.`); return 'ht'; }
     if (m.half === 2 && m.clock >= HALF) { m.phase = 'ft'; m.charging = false; return 'ft'; }
@@ -412,6 +428,7 @@ const StrikerMatch = (() => {
       for (const o of m.players) if (o.team === 1 && dist(o, p) < 50) o.stun = .4 + .12 * mv.stars;
       const side = m.aim.y >= 0 ? 1 : -1;
       p.y = clamp(p.y + side * 8, 0, PWD); popup(m, mv.name + '!', '#f2c94c', true);
+      m.out.skills++;
       OGAudio.play('success');
       return true;
     }
@@ -1001,7 +1018,8 @@ const StrikerMatch = (() => {
   function teamTalk(m, choice) {
     m.talk = choice; m.half = 2; m.clock = 0; m.phase = 'live';
     kickoff(m, 1);
-    say(m, `46' Second half. ${choice === 'attack' ? 'You urged the team to go for it.' : choice === 'tight' ? 'You told the team to stay compact.' : 'You kept everyone calm.'}`);
+    say(m, `46' Second half. ${choice === 'attack' ? 'You urged the team to go for it.' : choice === 'tight' ? 'You told the team to stay compact.' : choice === 'lift' ? 'Your speech lifted the whole dressing room.' : 'You kept everyone calm.'}`);
+    m.psT = 0;
   }
 
   // ---------- Effects (look only; the match never reads them) ----------
@@ -1273,6 +1291,12 @@ const StrikerMatch = (() => {
     g.fillStyle = '#ffffff'; g.fillRect(Math.round(rx + m.ball.x / PL * rw), Math.round(ry + m.ball.y / PWD * rh), 2, 2);
     // Popups
     m.popups.forEach((pp, i) => { const a = Math.min(1, pp.t * 2); g.globalAlpha = a; S.text(pp.text, 320, pp.big ? 128 - i * 4 : 96 + i * 12, { size: pp.big ? 30 : 13, color: pp.color, align: 'center', shadow: '#23352d' }); g.globalAlpha = 1; });
+    // Playstyles working right now, in their trait colours.
+    if (m.phase !== 'pre' && m.phase !== 'ft') (m.liveOn || []).slice(0, 4).forEach((o, i) => {
+      const w = S.measure(o.name, 8) + 14, x = 634 - w, y = 28 + i * 15;
+      S.panel(x, y, w, 13, { fill: o.color + 'e6', stroke: 'transparent', radius: 6 });
+      S.text(o.name, x + w / 2, y + 10, { size: 8, color: '#f8f7f2', align: 'center' });
+    });
     if (m.phase === 'live' || m.phase === 'restart' || m.phase === 'goal') controls(m, o);
     if (o.overlay) o.overlay(m);
   }

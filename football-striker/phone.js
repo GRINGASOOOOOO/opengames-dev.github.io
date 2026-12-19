@@ -8,7 +8,7 @@ const StrikerPhone = S => {
   // [id, label, colour, tier, opens]
   const APPS = [
     ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['jobs', 'Activities', '#e07b39', 0, 'in'], ['map', 'Map', '#2f5f8a', 0, 'map'],
-    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['europe', 'Champions', '#1f3b73', 0, 'europe'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
+    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['persona', 'Persona', '#7a3b6e', 0, 'persona'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['europe', 'Champions', '#1f3b73', 0, 'europe'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
     ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'],
     ['social', 'Pitchgram', '#d94f8a', 1, 'in'], ['news', 'News', '#b8483a', 1, 'in'], ['camera', 'Camera', '#252921', 1, 'in'], ['gallery', 'Gallery', '#e8a0b8', 1, 'in'],
     ['flights', 'Flights', '#4a8bc2', 1, 'in'], ['fitness', 'Fitness', '#2fb38a', 2, 'in'], ['weather', 'Weather', '#8fc1e3', 2, 'in'], ['scout', 'Scout', '#7a6a4a', 3, 'in'],
@@ -49,6 +49,8 @@ const StrikerPhone = S => {
     if (fx.form) c.form = L.clamp(c.form + fx.form, 0, 100);
     if (fx.followers) life().followers = Math.max(0, life().followers + fx.followers);
     if (fx.energy) c.world.energy = L.clamp(c.world.energy + fx.energy, 0, L.maxEnergy(c));
+    // Every reply says something about who you are.
+    if (ch.trait && L.instinct(c, ch.trait[0], ch.trait[1])) S.toast(`Your ${L.PE.TRAIT[ch.trait[0]].name} instinct boils over: open Persona`);
     if (ch.answer) thread(id).push({ from: 'them', text: ch.answer, when: `${S.dayName()} ${S.clock(c.world.hour)}`, read: true });
     if (ch.open) S.go(ch.open, { back: 'phone' });
     S.save();
@@ -64,20 +66,24 @@ const StrikerPhone = S => {
     } else if (kind === 'match') {
       const r = data.rating;
       if (r >= 8) send('manager', [`Outstanding today. ${r} rating. Keep that level.`, `That is why we picked you. Superb.`][Math.floor(roll * 2)]);
-      else if (r < 6) send('manager', `Not your day. Rest, then show me something in training.`, [{ label: 'I will work harder', fx: { form: 2 }, answer: 'Good. Actions, not words.' }, { label: 'The pitch was terrible', fx: { form: -1 }, answer: 'No excuses in this club.' }]);
-      if (data.goals) send('fan', `What a goal! The whole stand was singing your name. Can you post a celebration pic?`, [{ label: 'Post a selfie', fx: { followers: 80 + data.goals * 60 }, answer: 'Legend!' }, { label: 'Maybe later', answer: 'No worries!' }]);
+      else if (r < 6) send('manager', `Not your day. Rest, then show me something in training.`, [{ label: 'I will work harder', fx: { form: 2 }, trait: ['grinder', 10], answer: 'Good. Actions, not words.' }, { label: 'The pitch was terrible', fx: { form: -1 }, trait: ['rebel', 10], answer: 'No excuses in this club.' }]);
+      if (data.goals) send('fan', `What a goal! The whole stand was singing your name. Can you post a celebration pic?`, [{ label: 'Post a selfie', fx: { followers: 80 + data.goals * 60 }, trait: ['showman', 8], answer: 'Legend!' }, { label: 'Maybe later', answer: 'No worries!' }]);
+      // The people around you react to the persona you show.
+      // (Its own hashed roll: the day roll above barely moves from one match to the next.)
+      const who = L.PE.persona(c.persona), react = L.seeded(Math.imul(seed + 7, 2654435761) >>> 0)();
+      if (who.core && react < .35) { const r = L.PE.REACTIONS[who.core]; send(r.from, r.text, r.choices.map(ch => ({ ...ch }))); }
       if (roll < .35) send('captain', ['Team dinner on Thursday. You are paying, new boy!', 'Recovery session tomorrow. Don\'t be late.', 'Good shift today. We go again next week.'][Math.floor(roll * 9) % 3]);
     } else if (kind === 'payday') {
       send('bank', `Payment received: ${SH.money(data.net)}. Balance ${SH.money(c.money)}.`);
       if (c.form < 45 && roll < .5) send('physio', 'Your numbers look tired. Book a massage or an ice bath before Saturday.');
       if (c.week === 2) send('mum', 'Did you get paid? Put some in savings, darling!', [{ label: 'Already done', answer: 'That\'s my child!' }, { label: 'I bought trainers…', answer: 'Of course you did.' }]);
     } else if (kind === 'offers') {
-      send('agent', `${data.count} club${data.count > 1 ? 's are' : ' is'} interested. Want to see the offers?`, [{ label: 'Show me', open: 'inbox' }, { label: 'I am happy here', fx: { rep: 1 }, answer: 'Loyal. The fans will like that.' }]);
+      send('agent', `${data.count} club${data.count > 1 ? 's are' : ' is'} interested. Want to see the offers?`, [{ label: 'Show me', open: 'inbox' }, { label: 'I am happy here', fx: { rep: 1 }, trait: ['team', 8], answer: 'Loyal. The fans will like that.' }]);
     } else if (kind === 'sponsor') {
       const amount = Math.round((300 + c.rep * 8 + life().followers / 20) / 50) * 50;
       send('sponsor', `A sportswear brand wants you for a photo shoot. They offer ${SH.money(amount)}.`, [
         { label: 'Accept', fx: { money: amount, followers: 150 }, memo: 'Photo shoot', answer: 'Great! The shoot is booked.' },
-        { label: 'Ask for more', fx: roll < .5 ? { money: Math.round(amount * 1.6), followers: 150 } : {}, memo: 'Photo shoot', answer: roll < .5 ? 'They agreed to 60% more!' : 'They walked away. Maybe next time.' },
+        { label: 'Ask for more', trait: ['rebel', 8], fx: roll < .5 ? { money: Math.round(amount * 1.6), followers: 150 } : {}, memo: 'Photo shoot', answer: roll < .5 ? 'They agreed to 60% more!' : 'They walked away. Maybe next time.' },
         { label: 'Decline', answer: 'Understood.' }]);
     } else if (kind === 'morning') {
       if (roll < .12) send('mum', ['Good morning! Wrap up warm today.', 'Your grandad watched your highlights five times.', 'Are you eating vegetables?'][Math.floor(roll * 25) % 3]);
@@ -117,6 +123,7 @@ const StrikerPhone = S => {
     S.rr(x, y, s, s, 8 * k); g.fillStyle = tier() === 0 ? '#5f6b4a' : a[2]; g.fill();
     const r = A.grid(g, x + 8 * k, y + 8 * k, k), w = '#f8f7f2';
     const p = { europe: () => { r(7, 1, 2, 2, w); r(5, 3, 6, 2, w); r(1, 5, 14, 2, w); r(3, 7, 10, 2, w); r(4, 9, 8, 2, w); r(3, 11, 4, 2, w); r(9, 11, 4, 2, w); r(2, 13, 3, 2, w); r(11, 13, 3, 2, w); }, cup: () => { r(3, 1, 10, 7, w); r(1, 2, 2, 4, w); r(13, 2, 2, 4, w); r(5, 3, 2, 3, a[2]); r(7, 8, 2, 3, w); r(4, 11, 8, 2, w); r(3, 13, 10, 2, w); }, jobs: () => { r(2, 1, 12, 14, w); for (const y of [4, 8, 12]) { r(4, y - 1, 2, 2, a[2]); r(7, y - 1, 5, 1, a[2]); } }, messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
+      persona: () => { r(2, 2, 12, 8, w); r(4, 4, 3, 2, a[2]); r(9, 4, 3, 2, a[2]); r(5, 7, 6, 1, a[2]); r(3, 10, 10, 2, w); r(5, 12, 6, 2, w); r(7, 14, 2, 1, w); },
       player: () => { r(5, 1, 6, 6, w); r(3, 8, 10, 7, w); r(7, 9, 2, 4, a[2]); }, skills: () => { r(7, 1, 2, 2, w); r(2, 12, 3, 3, w); r(11, 12, 3, 3, w); r(7, 3, 2, 5, w); r(3, 8, 10, 2, w); r(3, 10, 2, 2, w); r(11, 10, 2, 2, w); }, league: () => { r(1, 8, 4, 7, w); r(6, 2, 4, 13, w); r(11, 5, 4, 10, w); }, transfers: () => { r(1, 4, 11, 2, w); r(9, 2, 2, 6, w); r(4, 10, 11, 2, w); r(5, 8, 2, 6, w); },
       mentors: () => { r(7, 1, 2, 3, w); r(2, 5, 12, 3, w); r(4, 8, 8, 3, w); r(3, 11, 3, 4, w); r(10, 11, 3, 4, w); }, bank: () => { r(1, 5, 14, 2, w); r(7, 1, 2, 4, w); r(2, 8, 2, 5, w); r(7, 8, 2, 5, w); r(12, 8, 2, 5, w); r(1, 13, 14, 2, w); }, wardrobe: () => { r(3, 2, 10, 2, w); r(1, 4, 14, 3, w); r(3, 7, 10, 8, w); }, garage: () => { r(1, 7, 14, 5, w); r(3, 4, 10, 3, w); r(2, 12, 3, 2, '#252921'); r(11, 12, 3, 2, '#252921'); },
       social: () => { r(2, 2, 12, 12, w); r(4, 4, 8, 8, a[2]); r(6, 6, 4, 4, w); r(11, 3, 2, 2, a[2]); }, news: () => { r(1, 2, 14, 12, w); r(3, 4, 6, 4, a[2]); r(10, 4, 3, 1, a[2]); r(10, 6, 3, 1, a[2]); r(3, 10, 10, 1, a[2]); }, camera: () => { r(1, 4, 14, 10, w); r(5, 2, 6, 2, w); r(5, 6, 6, 6, a[2]); r(6, 7, 4, 4, w); }, gallery: () => { r(1, 2, 14, 12, w); r(2, 9, 5, 4, '#3c7a4a'); r(6, 7, 5, 6, '#2f6b5e'); r(10, 4, 3, 3, '#d9a441'); },
@@ -128,6 +135,7 @@ const StrikerPhone = S => {
     const c = career();
     if (id === 'messages') return unread();
     if (id === 'skills') return c.sp;
+    if (id === 'persona') return (c.persona?.urges.length || 0) + (c.persona?.pp || 0);
     if (id === 'transfers') return c.offers.length;
     return 0;
   }

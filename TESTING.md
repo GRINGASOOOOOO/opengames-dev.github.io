@@ -702,7 +702,73 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker skill moves back to normal (2026-12-18, latest)
+## Football Striker personality traits and playstyles (2026-12-19, latest)
+
+**Changes:**
+- New `football-striker/persona.js` (D36).
+- Wired into `logic.js` (effects, ratings, PP at level-ups, instinct from
+  matches, lessons and side games, urges, fresh start, save repair).
+- `matchplay.js`: live playstyles, chips, the "Lift them" talk and a
+  skill-move count.
+- `game.js`: Persona screen, half-time and full-time cards, lesson result,
+  side-game dialog, Help.
+- `phone.js`: Persona app and badge, tagged replies, persona reactions.
+- `index.html` and `source.html`.
+
+Docs: D36, development guide save note and file link. Asset token
+`2026-12-19.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 47 passed (45 before plus 2 new), covering:
+  - Core level 3 and Side level 1 caps, and ties going to the first to reach;
+  - the 4/7-point needs, and dormant levels after rank changes;
+  - live effects following the score;
+  - signatures (Gunslinger), clashes and volatile ratings;
+  - Poacher +0.35 per goal;
+  - instinct amounts, urges (at most 3, with a full meter waiting), embrace
+    and let go;
+  - Workhorse from lessons and side-game traits;
+  - PP per level, urges in a real `finishMatch`;
+  - fresh start refund and fee;
+  - older saves (2 + 1 PP per level) and repair of odd persona values;
+  - text for every playstyle and pair.
+- Simulated 60 matches with typical stats: 10 urges (Team Player 3, Showman 2,
+  Rebel 2, others 1). An earlier tuning gave 40, which was cut to about a third.
+- Chromium, debug copy (rerun on the final code):
+  - **Persona screen:** empty, Rebel Core with Showman Side, Side cap message,
+    an urge embraced, Ice Cold overtaking Showman (Silk shown asleep), and a
+    Showman–Workhorse clash. All of it was driven by canvas clicks.
+  - **Keyboard:** Down, Right, Enter put a point into Rebel and announced the
+    new Core.
+  - **Match:**
+    - Against the World switched on when a goal down (shot steadiness
+      +0.04 at Side level 1).
+    - The half-time card showed four talks; "Lift them" switched on Half-Time
+      Speech.
+    - At 85' Rallying Cry and the Mutiny signature joined, shown as top-right
+      chips with one combined popup.
+    - The full-time card showed "+1 PP". Its urge line was seen with the
+      earlier tuning. In the final run, 11 Team Player instinct left the
+      primed meter at 91, so no urge.
+  - **Phone:**
+    - The Persona app and badge appear.
+    - The manager's "You ignored my instructions again today." arrived.
+    - Replying "I won us the game" gave Rebel instinct +12 and +1 form.
+  - No page errors.
+- Found and fixed during these checks:
+  - **Reactions never fired:** the phone's day roll barely moves between
+    matches (about 0.34–0.48 all season), so persona reactions now use their
+    own hashed roll (35.5% over three simulated seasons).
+  - **Popups overlapped:** popups for playstyles switching on together
+    overlapped, so they are merged into one.
+  - **Clipped text:** blurbs, the instinct line and lock messages were cut off
+    and have been shortened.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+- Single-file build (1038 KB) and smoke check: no errors.
+  `StrikerLogic.PE` in the built page has 6 traits and 24 playstyles.
+
+## Football Striker skill moves back to normal (2026-12-18)
 
 **Changes:** the 2026-12-17 skill move clips are undone (D35).
 `football-striker/skills.js` is deleted. `art.js`, `matchplay.js`,

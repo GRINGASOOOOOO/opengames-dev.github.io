@@ -1218,3 +1218,142 @@ test('Contract talks: any club at any time, counter-offers, deals at the window,
   assert.equal(Striker.weeklyIncome(up).wage, Math.max(800, Math.round((Striker.clubRating(Striker.CLUBS.ENG0) - 50) ** 2 * 9)));
   assert(Number.isFinite(wage));
 });
+
+test('Personality: Core up to level 3, Side up to level 1, ties to the first to reach, dormant levels, signatures and clashes', () => {
+  const PE = Striker.PE;
+  const career = newPlayer('ENG', 'ST'), p = career.persona;
+  assert.equal(p.pp, PE.START_PP);
+  assert.deepEqual(PE.ranking(p), [], 'no persona before any point');
+  assert.equal(PE.upgradeInfo(p, 'against').ok, false);
+  p.pp = 100;
+  // Rebel reaches 2 first; Showman reaches 2 later: the tie goes to Rebel.
+  Striker.investTrait(career, 'rebel'); Striker.investTrait(career, 'showman'); Striker.investTrait(career, 'rebel'); Striker.investTrait(career, 'showman');
+  assert.deepEqual(PE.ranking(p).slice(0, 2), ['rebel', 'showman']);
+  assert.equal(PE.cap(p, 'rebel'), 3); assert.equal(PE.cap(p, 'showman'), 1); assert.equal(PE.cap(p, 'cold'), 0);
+  assert.equal(PE.persona(p).title, 'The Flashy Renegade');
+  // Level 1 for both; Side stops at 1; level 2 needs 4 points in the Core trait.
+  assert(Striker.upgradePlaystyle(career, 'against'));
+  assert(Striker.upgradePlaystyle(career, 'silk'));
+  assert.equal(PE.upgradeInfo(p, 'silk').why, 'Side traits stop at Lv1');
+  assert.equal(PE.upgradeInfo(p, 'cannon').ok, true, 'any Core playstyle can start');
+  assert.match(PE.upgradeInfo(p, 'against').why, /Needs 4 Rebel points/);
+  assert.equal(PE.upgradeInfo(p, 'assassin').why, 'Needs Ice Cold as Core or Side');
+  Striker.investTrait(career, 'rebel'); Striker.investTrait(career, 'rebel');
+  const before = p.pp;
+  assert(Striker.upgradePlaystyle(career, 'against'));
+  assert.equal(p.pp, before - 2, 'level 2 costs 2 PP');
+  assert.match(PE.upgradeInfo(p, 'against').why, /Needs 7 Rebel points/);
+  for (let i = 0; i < 3; i++) Striker.investTrait(career, 'rebel');
+  assert(Striker.upgradePlaystyle(career, 'against'));
+  assert.equal(PE.level(p, 'against'), 3);
+  assert.equal(PE.upgradeInfo(p, 'against').why, 'Maxed');
+  // Live effects follow the score.
+  const losing = PE.live(p, { minute: 30, diff: -1, home: true, stronger: false, big: false, passDone: 0, talk: 'calm' });
+  assert(losing.on.some(o => o.id === 'against') && losing.fx.aimSteady >= .1);
+  const level = PE.live(p, { minute: 30, diff: 0, home: true, stronger: false, big: false, passDone: 0, talk: 'calm' });
+  assert(!level.on.some(o => o.id === 'against') && !level.fx.aimSteady);
+  // Static effects reach the career effects; Showman at Side gives Silk level 1.
+  assert.equal(Striker.effects(career).comboWindow >= .04, true);
+  // Ice Cold overtakes Showman for the Side: Silk sleeps; Showman back on top wakes it.
+  for (let i = 0; i < 3; i++) Striker.investTrait(career, 'cold');
+  assert.deepEqual(PE.ranking(p).slice(0, 2), ['rebel', 'cold']);
+  assert.equal(PE.owned(p, 'silk'), 1); assert.equal(PE.level(p, 'silk'), 0, 'dormant, not lost');
+  // Ice Cold passes Rebel: Against the World drops to 1 while Rebel is the Side.
+  while (p.pts.cold <= p.pts.rebel) Striker.investTrait(career, 'cold');
+  assert.deepEqual(PE.ranking(p).slice(0, 2), ['cold', 'rebel']);
+  assert.equal(PE.owned(p, 'against'), 3); assert.equal(PE.level(p, 'against'), 1);
+  // Signature and clash: Ice Cold + Rebel is Gunslinger once Core 5 and Side 3.
+  const who = PE.persona(p);
+  assert.equal(who.signature, 'Gunslinger'); assert.equal(who.ready, true); assert.equal(who.clash, false);
+  assert(Striker.effects(career).keeperSlow >= .05);
+  const clash = PE.fresh(); clash.pts.showman = 6; clash.at.showman = 1; clash.pts.grinder = 3; clash.at.grinder = 2;
+  assert.equal(PE.persona(clash).clash, true);
+  assert.equal(PE.effects(clash).volatile, PE.CLASH_FX.volatile);
+  // Ratings: per-goal, per-assist and per-skill playstyles, and a volatile swing.
+  const plain = newPlayer('ENG', 'ST');
+  const plan = { them: { rating: 70 }, us: { rating: 70 } };
+  const out = { goals: 2, assists: 1, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 3, for: 2, against: 1 };
+  const base = Striker.rateMatch(plain, out, plan);
+  plain.persona.pp = 50;
+  for (let i = 0; i < 7; i++) Striker.investTrait(plain, 'cold');
+  for (let i = 0; i < 3; i++) Striker.upgradePlaystyle(plain, 'poacher');
+  assert.equal(PE.level(plain.persona, 'poacher'), 3);
+  assert(Math.abs(Striker.rateMatch(plain, out, plan) - Math.min(10, base + .7)) < .11, 'Poacher 3 adds .35 per goal');
+  const wild = newPlayer('ENG', 'ST');
+  wild.persona = clash;
+  const low = { goals: 0, assists: 0, stops: 0, misses: 3, passes: 4, passDone: 1, skills: 0, for: 0, against: 2 };
+  assert(Striker.rateMatch(wild, low, plan) < Striker.rateMatch(newPlayer('ENG', 'ST'), low, plan), 'a clash makes bad days worse');
+});
+
+test('Personality: instinct from matches, lessons and side games, urges to embrace or let go, level-ups, reset and older saves', () => {
+  const PE = Striker.PE;
+  const career = newPlayer('ENG', 'ST'), p = career.persona;
+  // How a match reads: tricks and home goals are Showman, passes and assists Team Player.
+  const plan = { them: { rating: 80 }, us: { rating: 70 }, isHome: true, final: true };
+  const amounts = PE.readMatch(plan, { goals: 2, assists: 1, stops: 2, misses: 1, passes: 9, passDone: 8, skills: 3, talk: 'attack', for: 3, against: 1 }, 8.6);
+  assert.equal(amounts.showman, 3 * 1.5 + 2 * 3);
+  assert.equal(amounts.team, 8 * .5 + 5);
+  assert.equal(amounts.grinder, 4);
+  assert.equal(amounts.cold, 2 * 6 + 5, 'big games count more for Ice Cold');
+  assert.equal(amounts.leader, 3 + 3 + 6);
+  // Meters become urges at 100; at most three wait, and a full meter holds until there is room.
+  assert.equal(Striker.instinct(career, 'showman', 250), 2);
+  assert.deepEqual(p.urges, ['showman', 'showman']);
+  assert.equal(p.inst.showman, 50);
+  assert.equal(Striker.instinct(career, 'cold', 100), 1);
+  assert.equal(Striker.instinct(career, 'team', 100), 0, 'the list is full');
+  assert.equal(p.inst.team, 100);
+  // Embrace: a free point. Let go: XP. Room frees up the waiting meter.
+  const pp = p.pp;
+  const yes = Striker.resolveUrge(career, 0, true);
+  assert.equal(yes.trait, 'showman'); assert.equal(p.pts.showman, 1); assert.equal(p.pp, pp, 'embracing costs nothing');
+  assert(p.urges.includes('team'), 'the waiting meter became an urge');
+  const xp = career.xp, lv = career.level;
+  const no = Striker.resolveUrge(career, 0, false);
+  assert.equal(no.embrace, false);
+  assert(career.level > lv || career.xp > xp, 'letting go gives XP');
+  assert.equal(p.pts.showman, 1);
+  // Lessons feed Workhorse; side games feed their own traits.
+  const g0 = p.inst.grinder;
+  Striker.applyLesson(career, Striker.MENTORS[0].id, 1, 2);
+  assert.equal(p.inst.grinder, g0 + 6, 'an improved medal');
+  Striker.applyLesson(career, Striker.MENTORS[0].id, 1, 2);
+  assert.equal(p.inst.grinder, g0 + 7, 'a repeat counts for little');
+  const r = Striker.sideGame(career, 'keepy', { medal: 1, best: 20 }, true);
+  assert.equal(r.trait, 'showman');
+  // Level-ups add persona points: 1, or 2 on every fifth level.
+  const before = p.pp, gained = Striker.addXP(career, 5000);
+  assert.equal(p.pp - before, gained.reduce((n, g) => n + g.pp, 0));
+  assert(gained.every(g => g.pp === (g.level % 5 === 0 ? 2 : 1)));
+  // A full match result carries the urges it made.
+  const fresh = newPlayer('ENG', 'ST');
+  fresh.persona.inst.cold = 99;
+  const fx = Striker.fixture(fresh), mplan = Striker.planMatch(fresh, fx, seeded(2));
+  const res = Striker.finishMatch(fresh, mplan, { goals: 1, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0, for: 1, against: 0 }, seeded(3));
+  assert.deepEqual(res.persona.urges, ['cold']);
+  // Reset: PP spent comes back for a fee; embraced points do not.
+  career.money = 100000;
+  const spent = p.paid;
+  Striker.investTrait(career, 'leader');
+  const back = Striker.resetPersona(career);
+  assert.equal(back.refund, spent + 1);
+  assert.equal(career.money, 100000 - PE.resetCost(career.level));
+  assert.deepEqual(PE.ranking(p), []);
+  assert.equal(Striker.resetPersona(career), null, 'nothing to refund');
+  // Older saves gain a persona with a point for each level reached; odd values are repaired.
+  const old = JSON.parse(JSON.stringify(newPlayer('ENG', 'ST')));
+  delete old.persona; old.level = 9;
+  const up = Striker.validate(JSON.stringify(old));
+  assert.equal(up.persona.pp, PE.START_PP + 8);
+  const odd = JSON.parse(JSON.stringify(newPlayer('ENG', 'ST')));
+  odd.persona.pts.rebel = 99; odd.persona.lv = { against: 7, nope: 2 }; odd.persona.urges = ['rebel', 'x', 'cold', 'team', 'leader'];
+  const fixed = Striker.validate(JSON.stringify(odd));
+  assert.equal(fixed.persona.pts.rebel, PE.MAX_POINTS);
+  assert.deepEqual(fixed.persona.lv, { against: 3 });
+  assert.deepEqual(fixed.persona.urges, ['rebel', 'cold', 'team']);
+  // Every playstyle and pair has words for the screen.
+  for (const ps of PE.PLAYSTYLES) for (const n of [1, 2, 3]) assert(PE.describe(ps.id, n).length > 8 && !/undefined|NaN/.test(PE.describe(ps.id, n)), ps.id);
+  for (const key of Object.keys(PE.PAIRS)) assert(!/undefined|NaN/.test(PE.describePair(PE.PAIRS[key])), key);
+  assert.equal(Object.keys(PE.PAIRS).length, 15);
+  for (const t of PE.TRAITS) assert.equal(PE.of(t.id).length, 4);
+});

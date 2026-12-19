@@ -670,8 +670,9 @@
       y += 22;
     });
     else { text(level ? 'You matched your best medal. No new stat gains this time.' : 'No medal, no stat gains. Try again when you have the energy.', 130, y + 9, { size: 10, color: C.muted, max: 380 }); y += 22; }
-    text(`+${outcome.xp} XP · Level ${career.level}${outcome.bonusSp ? ' · +1 skill point for gold' : ''}`, 130, y + 16, { size: 11, color: C.accent });
-    outcome.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 130, y + 34 + i * 14, { size: 11, color: C.orange }));
+    text(`+${outcome.xp} XP · Level ${career.level}${outcome.bonusSp ? ' · +1 skill point for gold' : ''} · Workhorse instinct +${outcome.improved ? 4 + level : 1}`, 130, y + 16, { size: 11, color: C.accent, max: 380 });
+    outcome.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points · +${lv.pp} PP`, 130, y + 34 + i * 14, { size: 11, color: C.orange }));
+    if (outcome.urges) text('Your Workhorse instinct boils over: open Persona on your phone', 130, y + 34 + outcome.levels.length * 14, { size: 10, color: C.orange, max: 380 });
     const reason = blockReason(...COST.lesson);
     button('again', 130, 300, 160, 38, 'Train again', { sub: reason || costText(...COST.lesson), disabled: !!reason || !L.lessonState(career, m, lesson.tier).open, onPress: () => openLesson(m, lesson.tier) });
     button('done', 350, 300, 160, 38, 'Done', { primary: true, onPress: () => go('mentor', { id: m.id, focus: 'lesson-' + lesson.tier }) });
@@ -742,6 +743,119 @@
         [h.apps, h.goals, h.assists, h.avg || '–', h.pos || '', ord(h.place)].forEach((v, k) => text(v, cols[k + 2][1], y, { size: 9, align: 'right', color: k === 5 && h.place === 1 ? '#8a6416' : C.ink }));
       });
       if (!career.history.length) text('Your first season is still being written.', 24, 144, { size: 10, color: C.muted });
+    }
+  }
+
+  // Persona: traits and playstyles
+  function rankText(p, id) {
+    const r = L.PE.rankOf(p, id);
+    return r === 0 ? '★ CORE · playstyles to Lv3' : r === 1 ? 'SIDE · playstyles to Lv1' : p.pts[id] ? 'Locked · rank ' + (r + 1) : 'Locked';
+  }
+  // What one more point in a trait would do to your Core and Side.
+  function rankShift(p, id) {
+    const PE = L.PE, before = PE.ranking(p).slice(0, 2), q = { ...p, pts: { ...p.pts }, at: { ...p.at } };
+    PE.raise(q, id);
+    const after = PE.ranking(q).slice(0, 2), name = PE.TRAIT[id].name;
+    if (after[0] === id && before[0] !== id) return `${name} becomes your Core`;
+    if (after[1] === id && before[1] !== id) return `${name} becomes your Side`;
+    if (before[1] && !after.includes(before[1])) return `${PE.TRAIT[before[1]].name} drops out`;
+    return '';
+  }
+  function afterRankChange(before) {
+    const PE = L.PE, p = career.persona, now = PE.ranking(p).slice(0, 2), who = PE.persona(p);
+    if (now[0] !== before[0]) toast(`${PE.TRAIT[now[0]].name} is your Core: its playstyles go to level 3. You are ${who.title}`);
+    else if (now[1] !== before[1]) toast(`${PE.TRAIT[now[1]].name} is your Side: its playstyles go to level 1. You are ${who.title}`);
+    else return false;
+    return true;
+  }
+  function drawPersona() {
+    const PE = L.PE, p = career.persona, who = PE.persona(p);
+    menuBg();
+    header('Persona', () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-persona' }), `${p.pp} PP to spend`);
+    const sel = PE.TRAIT[scr.trait] ? scr.trait : who.core || 'rebel', T = PE.TRAIT[sel];
+    // Traits
+    PE.TRAITS.forEach((t, i) => {
+      const y = 48 + i * 44, rank = PE.rankOf(p, t.id), inv = PE.investInfo(p, t.id);
+      button('trait-' + t.id, 12, y, 196, 40, '', { selected: sel === t.id, onPress: () => { scr.trait = t.id; } });
+      rr(17, y + 6, 4, 28, 2); ctx.fillStyle = t.color; ctx.fill();
+      text(t.name, 28, y + 15, { size: 11, max: 120 });
+      text(rankText(p, t.id), 28, y + 27, { size: 8, color: rank === 0 ? '#8a6416' : rank === 1 ? C.accent : C.muted, max: 140 });
+      text(p.pts[t.id], 200, y + 20, { size: 14, align: 'right', color: rank >= 0 && rank < 2 ? t.color : C.muted });
+      text('pts', 200, y + 30, { size: 8, align: 'right', color: C.muted });
+      bar(28, y + 32, 140, 3, p.inst[t.id] / 100, t.color, '#e6e7dc');
+      button('invest-' + t.id, 212, y + 4, 32, 32, '+1', { size: 11, disabled: !inv.ok, onPress: () => {
+        const before = PE.ranking(p).slice(0, 2);
+        if (!L.investTrait(career, t.id)) { toast(inv.why); return; }
+        scr.trait = t.id; save();
+        if (!afterRankChange(before)) toast(`+1 ${t.name} · ${p.pts[t.id]} points`);
+      } });
+    });
+    // Fresh start
+    const cost = PE.resetCost(career.level), canReset = p.paid > 0 && career.money >= cost;
+    button('persona-reset', 12, 316, 232, 36, scr.confirmReset ? 'Tap again to confirm' : 'Fresh start (sports psychologist)', { size: 10, state: scr.confirmReset ? 'bad' : undefined, sub: p.paid ? `${money(cost)} · refunds ${p.paid} PP · urge points are lost` : 'Nothing spent yet', disabled: !canReset, onPress: () => {
+      if (!scr.confirmReset) { scr.confirmReset = true; return; }
+      scr.confirmReset = false;
+      const r = L.resetPersona(career);
+      if (r) { save(); toast(`Fresh start: ${r.refund} PP back for ${money(r.cost)}`); }
+    } });
+    // Selected trait, or an urge waiting for an answer
+    if (p.urges.length) {
+      const u = p.urges[0], t = PE.TRAIT[u], shift = rankShift(p, u);
+      panel(252, 48, 376, 48, { fill: t.color, stroke: 'transparent' });
+      text(`${t.name} urge${p.urges.length > 1 ? ` · ${p.urges.length} waiting` : ''}`, 262, 64, { size: 11, color: C.chalk, max: 222 });
+      wrap(`Your play has been pure ${t.name}. Embrace it: +1 ${t.name} point, free${shift ? ` (${shift})` : ''}. Let it go: +${PE.LET_GO_XP} XP.`, 262, 77, 226, 9, { size: 8, color: C.chalk });
+      const answer = yes => {
+        const before = PE.ranking(p).slice(0, 2), r = L.resolveUrge(career, 0, yes);
+        save();
+        if (!r) return;
+        scr.trait = r.trait;
+        if (yes) { toast(r.pp ? `${t.name} is maxed: +1 PP instead` : `Embraced: +1 ${t.name}`); afterRankChange(before); }
+        else toast(`Let go: +${PE.LET_GO_XP} XP${r.levels.length ? ` · Level ${career.level}!` : ''}`);
+      };
+      button('urge-yes', 494, 54, 64, 36, 'Embrace', { size: 10, dark: true, onPress: () => answer(true) });
+      button('urge-no', 562, 54, 60, 36, 'Let go', { size: 10, dark: true, onPress: () => answer(false) });
+    } else {
+      panel(252, 48, 376, 48);
+      text(T.name, 262, 65, { size: 13, color: T.color, max: 150 });
+      text(rankText(p, sel), 618, 65, { size: 9, align: 'right', color: PE.rankOf(p, sel) === 0 ? '#8a6416' : C.muted, max: 200 });
+      text(T.blurb, 262, 79, { size: 8, max: 356 });
+      text(`Instinct ${Math.floor(p.inst[sel])}/100: ${T.feeds}`, 262, 90, { size: 8, color: C.muted, max: 356 });
+    }
+    // Playstyles of the selected trait
+    PE.of(sel).forEach((ps, i) => {
+      const x = 252 + (i % 2) * 192, y = 102 + Math.floor(i / 2) * 86, w = 184, h = 82;
+      const own = PE.owned(p, ps.id), act = PE.level(p, ps.id), top = PE.cap(p, sel), info = PE.upgradeInfo(p, ps.id);
+      panel(x, y, w, h, { stroke: act ? T.color : C.line });
+      text(ps.name, x + 8, y + 14, { size: 10, max: w - 52, color: act ? C.ink : C.muted });
+      for (let k = 0; k < 3; k++) {
+        const px = x + w - 38 + k * 11;
+        rr(px, y + 6, 9, 9, 2);
+        ctx.fillStyle = k < act ? T.color : k < own ? '#b9bcb0' : k < top ? '#f8f7f2' : '#e6e7dc'; ctx.fill();
+        ctx.strokeStyle = k < top ? T.color : C.line; ctx.lineWidth = 1; ctx.stroke();
+      }
+      const show = act || own || 1;
+      text(`${ps.live ? PE.WHEN[ps.when].label : 'Always on'}${own > act ? (act ? ` · Lv${own} owned, Lv${act} works` : ` · Lv${own} asleep`) : act ? ` · Lv${act}` : ' · not learned'}`, x + 8, y + 26, { size: 8, color: own > act ? C.bad : C.orange, max: w - 16 });
+      const desc = lines(`Lv${show}: ${PE.describe(ps.id, show)}${info.ok && own ? ` → Lv${info.next}: ${PE.describe(ps.id, info.next)}` : ''}`, w - 16, 8);
+      const body = desc.length < 3 ? [...desc, ...lines(ps.about, w - 16, 8)] : desc;
+      body.slice(0, 3).forEach((l, k) => text(k === 2 && body.length > 3 ? fit(l + '…', 8, w - 16) : l, x + 8, y + 37 + k * 9, { size: 8, color: k < desc.length ? C.ink : C.muted }));
+      button('ps-' + ps.id, x + 6, y + h - 22, w - 12, 17, info.ok ? `${own ? 'Upgrade to' : 'Learn'} Lv${info.next} · ${info.cost} PP` : info.why, { size: 8, radius: 5, primary: info.ok, disabled: !info.ok, onPress: () => {
+        if (!L.upgradePlaystyle(career, ps.id)) return;
+        save(); toast(`${ps.name} level ${PE.owned(p, ps.id)}`);
+      } });
+    });
+    // Who you are: the title, the signature of your two traits, and any clash
+    panel(252, 276, 376, 76, { fill: who.core ? C.tint : C.card });
+    if (!who.core) {
+      text('No persona yet', 262, 294, { size: 13 });
+      wrap(`Put PP into traits. Your top trait is your Core (playstyles up to level 3), the second your Side (level 1); a tie goes to the trait that got there first. Level 2 needs ${PE.NEED[1]} points in the trait, level 3 needs ${PE.NEED[2]}. You earn 1 PP each level (2 every fifth).`, 262, 308, 356, 10, { size: 8, color: C.muted });
+    } else {
+      text(who.title, 262, 294, { size: 13, max: 200 });
+      text(`★ ${PE.TRAIT[who.core].name} ${p.pts[who.core]}${who.side ? ` · ${PE.TRAIT[who.side].name} ${p.pts[who.side]}` : ''}`, 618, 294, { size: 9, color: C.muted, align: 'right', max: 160 });
+      if (who.pair) {
+        const head = `Signature · ${who.pair.name}${who.ready ? '' : ` (needs Core ${PE.SIGNATURE[0]} and Side ${PE.SIGNATURE[1]})`}: `;
+        const y2 = wrap(head + PE.describePair(who.pair) + '. ' + who.pair.about, 262, 309, 356, 10, { size: 8, color: who.ready ? C.ink : C.muted, maxLines: who.clash ? 2 : 4 });
+        if (who.clash) wrap(PE.CLASH_TEXT, 262, y2, 356, 10, { size: 8, color: C.bad, maxLines: 2 });
+      } else wrap('Put points into a second trait to pick your Side: every pair of traits has its own signature, and some pairs clash.', 262, 309, 356, 10, { size: 8, color: C.muted });
     }
   }
 
@@ -1445,7 +1559,7 @@
     if (first && out.medal) career.form = clamp(career.form + 1, 0, 100);
     save();
     go('world');
-    const bits = [`${['No medal', 'Bronze', 'Silver', 'Gold'][out.medal]}`, `+${out.xp} XP`, cash ? `${money(cash)} prize` : '', first && out.medal ? '+1 form' : '', out.stat ? `${out.statName} +${out.stat}` : '', out.newBest ? 'New best!' : '', out.levels.length ? `Level ${career.level}!` : ''].filter(Boolean);
+    const bits = [`${['No medal', 'Bronze', 'Silver', 'Gold'][out.medal]}`, `+${out.xp} XP`, cash ? `${money(cash)} prize` : '', first && out.medal ? '+1 form' : '', out.stat ? `${out.statName} +${out.stat}` : '', out.newBest ? 'New best!' : '', out.levels.length ? `Level ${career.level}!` : '', out.urges ? `${L.PE.TRAIT[out.trait].name} urge: open Persona` : ''].filter(Boolean);
     const reason = blockReason(...COST[kind]), canAgain = kind !== 'quiz' || quizNight();
     openDialog({ title: L.SIDE_GAMES[kind].name, text: `${result.summary}. ${bits.join(' · ')}`, options: [...(canAgain ? [{ label: 'Play again', sub: reason || costText(...COST[kind]), disabled: !!reason, onPress: () => startGame(kind) }] : []), leave('Back to the city')] });
   }
@@ -2163,7 +2277,7 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats. Mentors are real legends and stars living in their cities. Levels give skill points for eight skill trees.'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
     ];
@@ -2207,7 +2321,7 @@
   function finishMatch() {
     const m = match;
     const formBefore = career.form;
-    m.result = L.finishMatch(career, m.plan, { ...m.out, for: m.score[0], against: m.score[1] });
+    m.result = L.finishMatch(career, m.plan, { ...m.out, talk: m.talk, for: m.score[0], against: m.score[1] });
     m.result.formChange = career.form - formBefore;
     PH.onEvent('match', { rating: m.result.rating, goals: m.out.goals });
     save();
@@ -2281,7 +2395,10 @@
       const total = m.poss[0] + m.poss[1];
       text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name} · possession ${Math.round(m.poss[0] / total * 100)}% · shots ${m.shots[0]}–${m.shots[1]}`, 140, 132, { size: 9, color: C.muted, max: 360 });
       wrap('The manager asks you to speak. How should the team play the second half?', 140, 156, 360, 14, { size: 11 });
-      [['tight', 'Stay compact', 'Defend deeper'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'Push higher']].forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * 124, 214, 120, 50, label, { sub, size: 12, primary: id === 'calm', onPress: () => { MT.teamTalk(m, id); focusId = null; } }));
+      // Leaders with Half-Time Speech get a fourth talk that lifts them too.
+      const talks = [['tight', 'Stay compact', 'Defend deeper'], ['calm', 'Keep calm', 'No change'], ['attack', 'Go for it', 'Push higher'], ...(L.PE.hasSpeech(career.persona) ? [['lift', 'Lift them', 'Your speech']] : [])];
+      const tw = talks.length > 3 ? 90 : 120;
+      talks.forEach(([id, label, sub], i) => button('talk-' + id, 138 + i * (tw + 4), 214, tw, 50, label, { sub, size: talks.length > 3 ? 11 : 12, primary: id === 'calm', onPress: () => { MT.teamTalk(m, id); focusId = null; } }));
     } else if (m.phase === 'ft' && m.result) {
       const r = m.result, total = m.poss[0] + m.poss[1];
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
@@ -2298,12 +2415,14 @@
       [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Your passes', m.out.passes ? `${m.out.passDone}/${m.out.passes}` : '–'], ['Reputation', '+' + r.repGain], [cup ? 'Cup prize' : eu ? 'Prize money' : 'Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
         text(label, 160, 140 + i * 17, { size: 10, color: C.muted }); text(value, 380, 140 + i * 17, { size: 10, align: 'right' });
       });
-      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} skill points`, 160, 286 + i * 14, { size: 10, color: C.orange }));
+      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} SP · +${lv.pp} PP`, 160, 286 + i * 14, { size: 10, color: C.orange, max: 190 }));
+      const urges = r.persona?.urges || [];
+      if (urges.length) text(`${[...new Set(urges)].map(id => L.PE.TRAIT[id].name).join(' and ')} urge${urges.length > 1 ? 's' : ''}: open Persona`, 160, 286 + r.levels.length * 14, { size: 9, color: C.accent, max: 190 });
       button('ft-continue', 356, 302, 130, 36, 'Continue', { primary: true, onPress: leaveMatch });
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), persona: drawPersona, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {

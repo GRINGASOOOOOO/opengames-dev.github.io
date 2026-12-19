@@ -1238,6 +1238,80 @@ before it:
 - **Not changed:** chances, cooldowns, the skill trees and saves. D34 saved
   nothing, so saves need no migration.
 
+## D36 — Football Striker: personality traits and playstyles (added 2026-12-19)
+
+**Decision:** At the user's request ("invest points into personality traits like
+rebel, team player… depending on which personality trait I have most invested I
+can unlock playstyles up to level 3… the trait I have the 2nd most points
+invested … only … up to level 1… make it a very dynamic and unique system"), the
+career gains a persona. The rules live in a new pure module,
+`football-striker/persona.js` (`StrikerPersona`, also `StrikerLogic.PE`).
+- **Traits:** six: Rebel, Team Player, Leader, Showman, Workhorse and Ice Cold.
+  Persona points (PP) go into them, up to 15 points each.
+- **PP:** a new career starts with 2. Each level-up gives 1 PP (2 on every fifth
+  level), alongside the skill points it already gave.
+- **Ranks:**
+  - The trait with the most points is the **Core**: its playstyles go up to level 3.
+  - The second is the **Side**: its playstyles go up to level 1.
+  - The rest are locked.
+  - A tie goes to the trait that reached that total first (each point stamps a
+    sequence number).
+- **Playstyles:** four per trait, 24 in all, each with three levels.
+  - Level n costs n PP. Levels 2 and 3 also need 4 and 7 points in the trait.
+  - Some are always on (existing effect keys, plus three new rating keys:
+    `goalRating`, `assistRating` and `skillRating`).
+  - Others are **live**: in a match they switch on and off with the score, the
+    clock, home or away, a stronger opponent, a big game, completed passes or
+    the half-time talk. Big games are a 78+ side, a final, a cup tie from round
+    3, or a two-legged continental tie.
+  - When a trait drops in rank, levels above its new cap stay owned but rest
+    **dormant**, and come back when it climbs again.
+- **Persona:** your Core and Side make a title, "The <Side adjective> <Core
+  noun>", e.g. "The Flashy Renegade". Each of the 15 pairs has a **signature**
+  effect, switched on at Core 5 and Side 3.
+- **Clashes:** three pairs clash (Rebel–Leader, Team Player–Ice Cold,
+  Showman–Workhorse). A clash makes ratings swing 25% harder around 6.5 and
+  gives +15% XP.
+- **Instinct:** how you play fills a 0–100 meter for each trait:
+  - match stats, at about a dozen urges per 60 matches in a simulated season;
+  - mentor lessons (mostly when a medal improves) feed Workhorse;
+  - the first side game of the day feeds the trait it matches;
+  - tagged phone replies, including new persona reactions from the manager,
+    captain, fan, physio or agent.
+- **Urges:** a full meter becomes an urge (at most 3 wait at once). You can:
+  - **embrace** it: +1 point in that trait, free, or 1 PP if it is maxed;
+  - **let it go**: +40 XP.
+
+  So your play can reshape your Core and Side, but only with your say-so.
+- **Fresh start:** a sports psychologist (£1,500 + £250 per level) refunds every
+  PP spent. Points from embraced urges are lost.
+- **Screens:**
+  - a Persona app on the phone, with a badge counting PP plus waiting urges;
+  - the Persona screen: trait list with +1 buttons, the selected trait's
+    playstyle cards, the persona and signature panel, and urge prompts;
+  - live playstyle chips and kick-in popups in matches;
+  - a fourth half-time talk, "Lift them", with Half-Time Speech;
+  - urges on the full-time card, the lesson result and side-game dialogs;
+  - one line on the Help screen.
+- **Why:**
+  - Ranking by points with hard caps does exactly what was asked.
+  - Live conditions, signatures, clashes and instinct urges make it dynamic, and
+    each Core and Side pair different.
+  - Urges ask rather than apply on their own, so the points you choose stay in
+    charge.
+- **Saves:** still version 3. `validate` fills in `career.persona` for older
+  saves with 1 PP per level already reached plus the starting 2. It repairs odd
+  values (caps points at 15 and levels at 3, drops unknown playstyles and
+  traits, keeps at most 3 urges).
+- **Phone roll:** the phone's day roll changes very little between matches
+  (it is the first output of a seeded generator). Persona reactions therefore
+  use their own hashed roll, about 35% of matches.
+- **Files:**
+  - new: `persona.js`;
+  - changed: `logic.js`, `matchplay.js`, `game.js`, `phone.js`, `index.html`
+    (script order: `persona.js` before `logic.js`), `source.html` and
+    `tests/logic.test.cjs` (two new tests).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

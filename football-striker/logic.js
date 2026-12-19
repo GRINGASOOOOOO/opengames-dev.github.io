@@ -2,7 +2,7 @@
    Player, club and league names are real; this is an unofficial fan game. */
 const StrikerLogic = (() => {
   const node = typeof module !== 'undefined' && typeof require !== 'undefined';
-  const TR = node ? require('./trees.js') : StrikerTrees, SH = node ? require('./shop.js') : StrikerShop;
+  const TR = node ? require('./trees.js') : StrikerTrees, SH = node ? require('./shop.js') : StrikerShop, PE = node ? require('./persona.js') : StrikerPersona;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DISCLAIMER = 'Unofficial fan game. Real player, club and league names are used for fun; dialogue is invented. Not affiliated with or endorsed by any player, club or league.';
   const MAINS = ['pace', 'shot', 'dribble', 'pass', 'defense'];
@@ -321,7 +321,7 @@ const StrikerLogic = (() => {
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
       history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} },
-      contract: null, talks: null, deal: null, talkOff: {}
+      contract: null, talks: null, deal: null, talkOff: {}, persona: PE.fresh()
     };
     const first = p.moves.find(id => MOVES[id].stars === 1);
     career.unlocked['move:' + first] = true;
@@ -362,9 +362,10 @@ const StrikerLogic = (() => {
     while (career.level < 60 && career.xp >= xpNeeded(career.level)) {
       career.xp -= xpNeeded(career.level);
       career.level++;
-      const points = career.level % 5 === 0 ? 3 : 2;
+      const points = career.level % 5 === 0 ? 3 : 2, pp = career.level % 5 === 0 ? 2 : 1;
       career.sp += points;
-      gained.push({ level: career.level, points });
+      if (career.persona) career.persona.pp += pp;
+      gained.push({ level: career.level, points, pp });
     }
     if (career.level >= 60) career.xp = 0;
     return gained;
@@ -377,6 +378,7 @@ const StrikerLogic = (() => {
     volley: { name: 'Football tennis', stat: 'agility' },
     quiz: { name: 'Quiz night', stat: 'footballIQ' }
   };
+  const SIDE_INSTINCT = { keepy: ['showman', 3], crossbar: ['cold', 3], volley: ['team', 3], quiz: ['leader', 3] };
   function sideGame(career, kind, result, firstToday) {
     const game = SIDE_GAMES[kind], games = (career.life.games ||= {});
     const rec = (games[kind] ||= { plays: 0, best: null, medal: 0 });
@@ -390,7 +392,9 @@ const StrikerLogic = (() => {
     if (steps) career.stats[game.stat] = Math.min(99, before + steps);
     const xp = Math.round([4, 10, 16, 24][medal] * (firstToday ? 1 : .5));
     const levels = addXP(career, xp);
-    return { medal, xp, levels, stat: career.stats[game.stat] - before, statName: LABEL[game.stat], newBest, best: rec.best };
+    const [trait, amount] = SIDE_INSTINCT[kind] || [];
+    const urges = trait ? PE.gain(career.persona, trait, firstToday ? amount + medal : 1) : 0;
+    return { medal, xp, levels, stat: career.stats[game.stat] - before, statName: LABEL[game.stat], newBest, best: rec.best, urges, trait };
   }
   const REP_TITLES = [[0, 'Unknown'], [50, 'Prospect'], [150, 'Rising Star'], [300, 'Established'], [500, 'Star'], [750, 'World Class'], [900, 'Icon']];
   const repTitle = rep => (REP_TITLES.filter(([min]) => rep >= min).pop() || REP_TITLES[0])[1];
@@ -440,7 +444,32 @@ const StrikerLogic = (() => {
     for (const node of allNodes(career)) if (career.unlocked[node.id] && node.fx) add(node.fx);
     if (career.life) for (const id of Object.keys(career.life.owned)) { const item = SH.ITEM[id]; if (item && item.fx && SH.isActive(career, item)) add(item.fx); }
     if (career.life?.agent) add(SH.AGENTS[career.life.agent]?.fx || {});
+    if (career.persona) add(PE.effects(career.persona));
     return fx;
+  }
+  // ---------- Persona: traits and playstyles (rules in persona.js) ----------
+  const investTrait = (career, trait) => PE.invest(career.persona, trait);
+  const upgradePlaystyle = (career, id) => PE.upgrade(career.persona, id);
+  const instinct = (career, trait, amount) => PE.gain(career.persona, trait, amount);
+  // An urge: embrace it for a free point in that trait (a PP if the trait is maxed), or let it go for XP.
+  function resolveUrge(career, index, embrace) {
+    const p = career.persona, trait = p?.urges[index];
+    if (!trait) return null;
+    p.urges.splice(index, 1);
+    let levels = [], pp = false;
+    if (embrace && p.pts[trait] < PE.MAX_POINTS) PE.raise(p, trait);
+    else if (embrace) { p.pp++; pp = true; }
+    else levels = addXP(career, PE.LET_GO_XP);
+    PE.settle(p);
+    return { trait, embrace: !!embrace, pp, levels };
+  }
+  // A sports psychologist: every PP spent comes back, for a fee.
+  function resetPersona(career) {
+    const cost = PE.resetCost(career.level), p = career.persona;
+    if (!p || !p.paid || career.money < cost) return null;
+    career.money -= cost;
+    logMoney(career, 'Sports psychologist', -cost);
+    return { refund: PE.reset(p), cost };
   }
   const moveSlots = career => POSITIONS[career.position].slots + career.learned.length + (effects(career).moveSlots || 0);
   function movePool(career) {
@@ -497,7 +526,9 @@ const StrikerLogic = (() => {
     if (improved && best === 3) { career.sp += 1; bonusSp = 1; }
     const xp = improved ? 30 + 15 * tier + medal * 10 : 10;
     const levels = addXP(career, xp);
-    return { gains, levels, medal, improved, xp, bonusSp };
+    // Putting the hours in with a mentor is what a Workhorse does (most when you improve).
+    const urges = PE.gain(career.persona, 'grinder', improved ? 4 + medal : 1);
+    return { gains, levels, medal, improved, xp, bonusSp, urges };
   }
 
   // ---------- Leagues ----------
@@ -972,6 +1003,10 @@ const StrikerLogic = (() => {
     rating += outcome.for > outcome.against ? .3 : outcome.for < outcome.against ? -.3 : 0;
     rating += fx.ratingBoost || 0;
     if (plan && plan.them.rating >= 78) rating += fx.bigGame || 0;
+    // Playstyles that reward what you did: goals, assists and the tricks that came off.
+    rating += (fx.goalRating || 0) * outcome.goals + (fx.assistRating || 0) * outcome.assists + (fx.skillRating || 0) * Math.min(outcome.skills || 0, 6);
+    // A clashing persona swings both ways.
+    if (fx.volatile) rating = 6.5 + (rating - 6.5) * (1 + fx.volatile);
     return Math.round(clamp(rating, 3, 10) * 10) / 10;
   }
   function finishMatch(career, plan, outcome, rng = Math.random) {
@@ -1021,7 +1056,8 @@ const StrikerLogic = (() => {
     const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
     if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
-    return { rating, repGain, levels, win, draw, bonus, cup, euro };
+    const persona = career.persona ? PE.afterMatch(career.persona, plan, outcome, rating) : { amounts: {}, urges: [] };
+    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -1446,6 +1482,8 @@ const StrikerLogic = (() => {
       if (career.talks && !(CLUBS[career.talks.club] && career.talks.offer && career.talks.max)) career.talks = null;
       if (career.deal && !(CLUBS[career.deal.club] && Number.isFinite(career.deal.wage))) career.deal = null;
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
+      // Saves from before personalities get a persona point for every level already reached.
+      career.persona = PE.normalize(career.persona, career.level);
       return career;
     } catch { return null; }
   }
@@ -1460,7 +1498,8 @@ const StrikerLogic = (() => {
     ownedAccessories, playablePositions, mentorUnlockLevel, lessonState, lessonGain, applyLesson,
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
-    marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal
+    marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
+    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona
   };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerLogic;
