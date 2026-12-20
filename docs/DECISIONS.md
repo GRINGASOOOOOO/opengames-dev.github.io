@@ -1409,6 +1409,8 @@ with a real match mechanic.
   play.
 - **Files:** changed `persona.js`, `matchplay.js`, `game.js` and
   `tests/logic.test.cjs` (updated persona tests and one new match test).
+- **Later change:** D39 adds two skill-move specials to every trait, so each
+  trait now has eight playstyles and the Persona list has eight compact rows.
 
 ## D38 — Football Striker: an icon for every playstyle (added 2026-12-20)
 
@@ -1461,6 +1463,80 @@ The icons are in a new data module, `football-striker/psicons.js`
   - new: `psicons.js`, loaded after `art.js` in `index.html`;
   - changed: `game.js`, `matchplay.js`, `source.html` and
     `tests/logic.test.cjs` (one new test).
+- **Later change:** D39 adds 12 icons for the new skill-move specials (48 in
+  all).
+
+## D39 — Football Striker: skill-move specials for every trait (added 2026-12-20)
+
+**Decision:** At the user's request ("Add more skill move playstyles for each
+trait"), every trait gains two skill-move specials: playstyles that, like the
+special shots of D37, add their own button to the match skill-move column with
+a recharge. Each trait now has eight playstyles (48 in all), and every trait
+has at least two match buttons.
+- **The twelve** (names are generic football terms or original; the tree skill
+  moves' names, such as Nutmeg or Rainbow Flick, are not reused):
+  - Rebel: **Panna** (through the legs of the defender in front; he is beaten
+    for 1–1.6 s and the ball rolls on behind him for you) and **Knock and Run**
+    (knock it 10–13 m ahead and sprint 25–45% faster after it).
+  - Team Player: **Wall Pass** (to the nearest team-mate who is not behind you;
+    he plays it straight back into space ahead of you) and **No-Look Pass**
+    (your normal pass target; defenders near you are fooled for 0.5–0.9 s).
+  - Leader: **Hold-Up Play** (untackleable for 1.5–2.5 s while team-mates push
+    up; your next pass is 10–20% truer) and **Draw the Foul** (for 2–3 s a
+    tackle on you is a foul 70–100% of the time: a free kick where you went
+    down, with their players pushed 70 px back).
+  - Showman: **Up and Over** (flick it over every defender close in front, who
+    are beaten for 0.7–1.1 s) and **Samba Feet** (for 3–4 s every sharp turn
+    wrong-foots the man near you, and tackles on you are harder).
+  - Workhorse: **Shoulder Barge** (played without the ball: knock the man on it
+    off it from 3–4 m, 75–95% of the time) and **Bulldozer** (for 1–1.4 s no
+    outfield player can tackle you, and anyone you run into goes down).
+  - Ice Cold: **Round the Keeper** (with the keeper within 10–13 m, he goes down
+    the wrong way for 0.9–1.3 s while you go round him) and **In the Zone**
+    (everyone else, and the loose ball, runs at 50–60% speed for 2–3 s, until
+    the ball leaves your feet).
+- **How they work** (all in `matchplay.js`):
+  - `special(m, key)` sends the shot kinds down the D37 path and the rest to a
+    new `trick()`. A trick that cannot be played now (no defender in front, no
+    team-mate near, the keeper too far, too far from the man on the ball) says
+    why in a small popup and costs no recharge.
+  - A ball a trick knocks on for you (Panna, Knock and Run, Up and Over), and
+    both passes of the Wall Pass and the No-Look Pass, carry a short "only for"
+    window (`ball.safeT`, `ball.safeFor`): no other outfield player can take
+    it, though keepers still can. Collecting your own knock-on gives half a
+    second clear of tackles.
+  - Timed specials (Hold-Up Play, Draw the Foul, Samba Feet, Bulldozer, Knock
+    and Run, In the Zone) draw a pulsing ring in the trait colour round your
+    player; In the Zone also washes the pitch blue.
+  - Shoulder Barge is the one special played without the ball: its button
+    lights up when an opponent outfield player has it.
+  - Only existing feedback is used: popups, stuns, bursts, the ring and the
+    keeper's own falling pose. No new animation clips (D35 stands).
+- **Descriptions:** each kind has its own wording in `persona.js`, with match
+  distances in metres (12.6 px each), for example "Through the legs of a
+  defender within 4m, who is beaten for 1.3s, every 7s".
+- **Balance:** headless trials (40 each) confirm every trick does its job:
+  Panna, Knock and Run, Up and Over and the passes keep the ball; Draw the Foul
+  wins a free kick; Round the Keeper scores 40 of 40 against 21 of 40 for the
+  same run without it. In full bot matches the first Bulldozer (2 s
+  untackleable, and keepers unable to smother) took Workhorse to 24 goals a
+  match, so it was cut to 1–1.4 s, a 10–12 s recharge, a 0.7 s knock-down, and
+  keepers can still smother it. Workhorse alone with its specials is now about
+  11 goals against 10.75 without them. The bot's Workhorse + Rebel stack
+  still runs high (about 21 goals) but does the same with the plain Fake
+  Shot tree move and no specials, so Panna adds nothing beyond what skill
+  moves already give.
+- **Screens:** the Persona list rows shrink from 28 to 21 px to fit eight; each
+  still shows the icon, name, kind and level pips. The help text says special
+  playstyles add buttons for shots and skill moves.
+- **Saves:** no change; the new ids are simply not owned yet.
+- **Why:** the user wanted more skill-move playstyles for each trait. Two per
+  trait gives every personality its own match buttons, each with one clear
+  football idea that plays differently from the tree's skill moves.
+- **Files:**
+  - changed: `persona.js`, `matchplay.js`, `game.js`, `psicons.js` (12 new
+    icons);
+  - `tests/logic.test.cjs`: updated persona counts and one new match test.
 
 ## Maintaining this record
 

@@ -831,14 +831,15 @@
         ctx.strokeStyle = k < top ? T.color : C.line; ctx.lineWidth = 1; ctx.stroke();
       }
     };
+    // Eight a trait: compact rows of icon, name, kind and level pips.
     list.forEach((ps, i) => {
-      const x = 252, y = 102 + i * 28, w = 164, own = PE.owned(p, ps.id), act = PE.level(p, ps.id);
-      button('ps-' + ps.id, x, y, w, 26, '', { selected: cur === ps, onPress: () => { scr.ps = ps.id; } });
-      PSI.draw(ctx, ps.id, x + 5, y + 5, 1, T.color, { dim: !act });
-      text(ps.name, x + 25, y + 11, { size: 9, max: w - 67, color: act ? C.ink : C.muted });
+      const x = 252, y = 102 + i * 21, w = 164, own = PE.owned(p, ps.id), act = PE.level(p, ps.id);
+      button('ps-' + ps.id, x, y, w, 20, '', { selected: cur === ps, radius: 5, onPress: () => { scr.ps = ps.id; } });
+      PSI.draw(ctx, ps.id, x + 3, y + 2, 1, T.color, { dim: !act });
+      text(ps.name, x + 23, y + 9, { size: 9, max: w - 65, color: act ? C.ink : C.muted });
       const state = own > act ? (act ? `Lv${act} of ${own} works` : `Lv${own} asleep`) : PE.KIND(ps);
-      text(state, x + 25, y + 21, { size: 8, max: w - 67, color: own > act ? C.bad : ps.special ? C.orange : C.muted });
-      pips(ps.id, x + w - 40, y + 8);
+      text(state, x + 23, y + 18, { size: 8, max: w - 65, color: own > act ? C.bad : ps.special ? C.orange : C.muted });
+      pips(ps.id, x + w - 38, y + 6);
     });
     {
       const x = 422, y = 102, w = 206, own = PE.owned(p, cur.id), act = PE.level(p, cur.id), info = PE.upgradeInfo(p, cur.id);
@@ -2293,7 +2294,7 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Shot playstyles add special-shot buttons in matches.'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Special playstyles (shots and skill moves) add their own buttons beside your skill moves in matches.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
     ];

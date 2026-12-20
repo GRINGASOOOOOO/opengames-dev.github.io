@@ -702,7 +702,72 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker playstyle icons (2026-12-20, latest)
+## Football Striker skill-move playstyles (2026-12-20, latest)
+
+**Changes:**
+- `persona.js` (D39): 12 new skill-move specials, two per trait (Panna, Knock
+  and Run, Wall Pass, No-Look Pass, Hold-Up Play, Draw the Foul, Up and Over,
+  Samba Feet, Shoulder Barge, Bulldozer, Round the Keeper, In the Zone), so
+  each trait has eight playstyles. Each kind has its own level wording.
+- `matchplay.js`: `special()` sends non-shot kinds to a new `trick()`. Added:
+  a ball "only for" window (`safeT`, `safeFor`), timed effects with a ring
+  round your player, the In the Zone slow-down and blue wash, a free kick from
+  Draw the Foul, and the off-ball Shoulder Barge button rule.
+- `psicons.js`: 12 new icons (48 in all). `game.js`: Persona list rows of
+  21 px to fit eight, and new help text.
+
+Docs: D39, plus "later change" notes on D37 and D38. Asset token
+`2026-12-20.3`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 50 passed (49 before plus 1 new).
+  - Updated: eight playstyles a trait, 16 specials with two skill-move
+    specials a trait, and an icon for each of the 48.
+  - New test: matchplay loaded with a fixed random number, so every roll is
+    certain. It covers all twelve specials: refusals cost no recharge (no
+    defender, no team-mate, keeper too far, barge too far or with the ball,
+    Bulldozer without it); Panna's ball cannot be taken by a defender on its
+    path; the Wall Pass returns to you; Draw the Foul gives a free kick with
+    the tackler 70 px back; Up and Over beats the two men in front but not
+    the one beside you; Round the Keeper puts him down for 1.3 s; In the Zone
+    runs their clock at half speed and a shot ends it.
+  - Passed 5 times in a row.
+- Headless trials (40 each, real random numbers): Panna, Knock and Run, Hold-Up
+  Play, Up and Over, Bulldozer and In the Zone 40/40. Draw the Foul won a free
+  kick 40/40, Shoulder Barge 39/40. The Wall Pass return and the No-Look pass
+  reached their player 40/40. Round the Keeper scored 40/40, against 21/40 for
+  the same run without it.
+- Bot matches (4–6 per row, 70-rated sides):
+  - no playstyles about 7.5–8 goals;
+  - the first Bulldozer took Workhorse to 16–24 goals, so it was cut (see
+    D39); Workhorse with its specials is now 11.3 against 10.75 without;
+  - Workhorse + Rebel still about 21–22, but the same bot with only the Fake
+    Shot tree move and no specials also scored 21, so that is an existing
+    stacking issue, not the new specials;
+  - the other pairs ran 2.5–10.75. The bot plays its pass specials near
+    goal, which lowers the Team Player numbers.
+- Chromium, debug copy:
+  - Persona screen for all six traits with a new special selected: eight rows
+    fit above the persona panel; detail panel text fits in three lines per
+    level.
+  - Match: five special buttons (Flick, Samba, Power, Round, Zone) with icons;
+    Up and Over flicked the ball over two defenders ("Over 2 of them"); In the
+    Zone showed its wash and a "10s" recharge; Round the Keeper put the keeper
+    down; the Shoulder Barge button lit up without the ball while an opponent
+    had it, and the barge won the ball; Draw the Foul gave "Free kick!" with
+    the ball at your feet. No page errors.
+  - The small note popup now sits above the special's big name, not over it.
+- Built single file: 1091 KB. Smoke test: no errors; 48 playstyles load in the
+  wrapped page.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` all passed on the
+  first run, with no console errors.
+
+**Limits:** the twelve were tuned with headless trials and a simple bot, not
+with real players. Big popups from specials used within two seconds of each
+other still overlap, as other popups already do. No physical-device test.
+
+## Football Striker playstyle icons (2026-12-20)
 
 **Changes:**
 - New `football-striker/psicons.js` (D38): 36 original 16×16 pixel icons, one

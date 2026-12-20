@@ -1358,9 +1358,10 @@ test('Personality: instinct from matches, lessons and side games, urges to embra
   for (const ps of PE.PLAYSTYLES) for (const n of [1, 2, 3]) assert(PE.describe(ps.id, n).length > 8 && !/undefined|NaN/.test(PE.describe(ps.id, n)), ps.id);
   for (const key of Object.keys(PE.PAIRS)) assert(!/undefined|NaN/.test(PE.describePair(PE.PAIRS[key])), key);
   assert.equal(Object.keys(PE.PAIRS).length, 15);
-  for (const t of PE.TRAITS) assert.equal(PE.of(t.id).length, 6);
-  // Special moves: Power Shot, Curve Shot, Chip Shot and Knuckleball, only while active.
-  assert.deepEqual(PE.PLAYSTYLES.filter(ps => ps.special).map(ps => ps.id).sort(), ['chip', 'curve', 'knuckle', 'power']);
+  for (const t of PE.TRAITS) assert.equal(PE.of(t.id).length, 8);
+  // Special moves: four special shots and two skill-move specials a trait, only while active.
+  assert.deepEqual(PE.PLAYSTYLES.filter(ps => ps.special).map(ps => ps.id).sort(), ['barge', 'bulldozer', 'chip', 'curve', 'drawfoul', 'holdup', 'knockrun', 'knuckle', 'nolook', 'panna', 'power', 'roundgk', 'samba', 'upover', 'wallpass', 'zone']);
+  for (const t of PE.TRAITS) assert(PE.of(t.id).filter(ps => ps.special && !['power', 'curve', 'chip', 'knuckle'].includes(ps.special.kind)).length === 2, t.id);
   const sp = PE.fresh(); sp.pts.cold = 4; sp.at.cold = 1; sp.pts.showman = 1; sp.at.showman = 2; sp.lv = { power: 2, curve: 1, chip: 1 };
   assert.deepEqual(PE.specials(sp), ['curve', 'chip', 'power']);
   sp.pts.rebel = 9; sp.at.rebel = 3;
@@ -1438,4 +1439,115 @@ test('Playstyles in matches: special shots, Speedster pace and Shot Blocker', ()
   wall.persona.pts.grinder = 7; wall.persona.at.grinder = 1; wall.persona.lv = { block: 3, bruiser: 2 };
   const w = make(wall);
   assert.equal(w.fx.blockChance, .35); assert.equal(w.fx.strengthBoost, .1 + (Striker.effects(Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'CB' })).strengthBoost || 0));
+});
+
+test('Skill-move playstyles: each special does its own thing, and only when it can', () => {
+  // Matchplay keeps the Math.random it finds when it loads: load it with a fixed one, so every roll here is a sure thing.
+  const { Match } = withRandom(.1, () => strikerSandbox());
+  let career;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const make = (trait, lv, pos = 'ST') => {
+    const c = Striker.newCareer({ name: 'Skill Test', country: 'ENG', position: pos });
+    c.persona.pts[trait] = 7; c.persona.at[trait] = 1; c.persona.lv = lv; career = c;
+    const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter';
+    const m = Match.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+    m.phase = 'live';
+    // Everyone else out of the way unless a check brings them back.
+    for (const o of m.players) if (!o.gk && !o.human) { o.x = 30; o.y = 30; o.stun = 99; }
+    m.me.x = 600; m.me.y = 420; m.ball.owner = m.me; m.ball.x = 606; m.ball.y = 420; m.aim = { x: 1, y: 0 };
+    return m;
+  };
+  const them = (m, x, y) => { const o = m.players.find(q => q.team === 1 && !q.gk && q.stun === 99); o.x = x; o.y = y; o.stun = 0; o.cd = 9; o.think = 9; return o; };
+  const run = (m, n, inp = { x: 1, y: 0 }) => { let mine = false; for (let i = 0; i < n; i++) { Match.update(m, 1 / 60, inp); if (m.ball.owner === m.me) mine = true; } return mine; };
+  const away = m => { m.ball.owner = null; m.ball.x = m.me.x + 6; return m; };
+
+  // Panna: through the legs of the man in front; he is beaten, the ball is yours alone.
+  let m = make('rebel', { panna: 3 });
+  assert.equal(Match.special(m, 'panna'), false, 'nobody to beat');
+  assert.equal(m.specCd.panna, undefined, 'a refused special costs no recharge');
+  let o = them(m, 632, 420);
+  assert.equal(Match.special(m, 'panna'), true);
+  assert.equal(o.stun, 1.6); assert.equal(m.ball.type, 'knock'); assert.equal(m.ball.safeFor, m.me); assert.equal(m.specCd.panna, 6);
+  const helper = them(m, 680, 420); helper.cd = 0; // on the ball's path, but it is not his
+  for (let i = 0; i < 20; i++) { Match.update(m, 1 / 60, { x: 1, y: 0 }); assert.notEqual(m.ball.owner, helper); }
+  assert(run(m, 60), 'you run on to it');
+  // Knock and Run: the ball goes well ahead and you chase it down, quicker than a sprint.
+  m = make('rebel', { knockrun: 3 });
+  assert.equal(Match.special(m, 'knockrun'), true);
+  assert(m.ball.vx > 300 && m.dashT > 0 && m.dashK === 1.45);
+  assert(run(m, 80), 'you win the race');
+  // Wall Pass: to a team-mate and straight back into your run; nobody can cut out either pass.
+  m = make('team', { wallpass: 3 });
+  const mate = m.players.find(p => p.team === 0 && !p.human && !p.gk && p.slot === 8);
+  assert.equal(Match.special(m, 'wallpass'), false, 'no team-mate near');
+  mate.x = 720; mate.y = 380; mate.stun = 0;
+  assert.equal(Match.special(m, 'wallpass'), true);
+  assert.equal(m.ball.intended, mate); assert.equal(m.ball.safeFor, mate);
+  let returned = false;
+  for (let i = 0; i < 150 && !returned; i++) { Match.update(m, 1 / 60, { x: 1, y: 0 }); if (m.ball.owner === m.me) returned = true; }
+  assert(returned, 'the return comes back to you');
+  // No-Look Pass: the pass is the receiver's alone, and defenders close to you are fooled.
+  m = make('team', { nolook: 2 });
+  mate.x = 0; const t = m.players.find(p => p.team === 0 && !p.human && !p.gk && p.slot === 8); t.x = 760; t.y = 420; t.stun = 0;
+  o = them(m, 640, 440);
+  assert.equal(Match.special(m, 'nolook'), true);
+  assert.equal(m.ball.safeFor, t); assert.equal(o.stun, .7);
+  // Hold-Up Play: untackleable while you shield it.
+  m = make('leader', { holdup: 3 });
+  o = them(m, 612, 420); o.cd = 0;
+  assert.equal(Match.special(m, 'holdup'), true);
+  assert(m.inv >= 2.5 && m.holdT > 2.5 && m.holdPass === .2);
+  run(m, 120, { x: 0, y: 0 });
+  assert.equal(m.ball.owner, m.me, 'nobody gets it off you');
+  // Draw the Foul: his tackle is a foul, a free kick where you went down, his team ten yards back.
+  m = make('leader', { drawfoul: 3 });
+  o = them(m, 612, 420); o.cd = 0;
+  assert.equal(Match.special(m, 'drawfoul'), true);
+  for (let i = 0; i < 90 && m.phase === 'live'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(m.phase, 'restart'); assert.equal(m.ball.owner, m.me);
+  assert(o.stun > 1); assert(Math.hypot(o.x - m.me.x, o.y - m.me.y) >= 69);
+  // Up and Over: over everyone close in front, in the air, landing beyond the last of them.
+  m = make('showman', { upover: 2 });
+  const d1 = them(m, 640, 420), d2 = them(m, 660, 428), side = them(m, 600, 470);
+  const flick = Match.special(m, 'upover');
+  assert.equal(flick, true);
+  assert(m.ball.vz > 100); assert.equal(d1.stun, .9); assert.equal(d2.stun, .9); assert.equal(side.stun, 0, 'not the man beside you');
+  assert(run(m, 90), 'you collect it beyond them');
+  // Samba Feet: every sharp turn wrong-foots the man near you.
+  m = make('showman', { samba: 1 });
+  assert.equal(Match.special(m, 'samba'), true);
+  o = them(m, 625, 420);
+  run(m, 20, { x: 1, y: 0 }); run(m, 3, { x: 0, y: 1 });
+  assert(o.stun >= .9, 'he is left behind');
+  // Shoulder Barge: only without the ball, from close to the man who has it.
+  m = make('grinder', { barge: 3 }, 'CB');
+  assert.equal(Match.special(m, 'barge'), false, 'not with the ball');
+  o = them(m, 700, 420); m.ball.owner = o;
+  assert.equal(Match.special(m, 'barge'), false, 'too far');
+  m.me.x = 670;
+  assert.equal(Match.special(m, 'barge'), true);
+  assert.equal(m.ball.owner, m.me); assert(o.stun > 1);
+  // Bulldozer: with the ball only; nobody can tackle you, and anyone you run into goes down.
+  m = make('grinder', { bulldozer: 1 });
+  assert.equal(Match.special(away(m), 'bulldozer'), false, 'not without the ball');
+  m.ball.owner = m.me;
+  assert.equal(Match.special(m, 'bulldozer'), true);
+  o = them(m, 625, 420); o.cd = 0;
+  assert(run(m, 12)); assert(o.stun > .4, 'flattened'); assert.equal(m.ball.owner, m.me);
+  // Round the Keeper: near him he goes down the wrong way; far off it does nothing.
+  m = make('cold', { roundgk: 3 });
+  assert.equal(Match.special(m, 'roundgk'), false, 'the keeper is far away');
+  m.me.x = Match.PL - 170; m.ball.x = m.me.x + 6;
+  const k = m.players.find(p => p.gk && p.team === 1);
+  assert.equal(Match.special(m, 'roundgk'), true);
+  assert.equal(k.gs, 'down'); assert.equal(k.downT, 1.3);
+  // In the Zone: everyone else runs slow until the ball leaves your feet.
+  m = make('cold', { zone: 3 });
+  o = them(m, 900, 420); o.stun = 5;
+  assert.equal(Match.special(m, 'zone'), true);
+  run(m, 30, { x: 0, y: 0 });
+  assert(Math.abs(o.stun - (5 - .5 * .5)) < .02, `their clock runs at half speed (${o.stun.toFixed(3)})`);
+  m.ball.owner = m.me; m.ball.x = m.me.x + 6;
+  Match.update(m, 1 / 60, { x: 1, y: 0, shoot: true }); Match.update(m, 1 / 60, { x: 1, y: 0 });
+  assert.equal(m.zoneT, 0, 'a shot ends it');
 });

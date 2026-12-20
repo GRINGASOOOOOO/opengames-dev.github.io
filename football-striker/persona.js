@@ -50,6 +50,8 @@ const StrikerPersona = (() => {
     { id: 'against', trait: 'rebel', name: 'Against the World', about: 'A goal down is when you come alive.', when: 'losing', live: { aimSteady: [.04, .07, .1], strengthBoost: [.04, .07, .1] } },
     { id: 'giant', trait: 'rebel', name: 'Giant Killer', about: 'Bigger names only make you hungrier.', when: 'underdog', live: { tapPower: [.03, .05, .08], comboWindow: [.03, .06, .09] } },
     { id: 'snapback', trait: 'rebel', name: 'Snapback', about: 'Lose the ball and you want it back at once.', fx: { counterTackle: [.15, .22, .3] } },
+    { id: 'panna', trait: 'rebel', name: 'Panna', about: 'Through his legs and gone before he turns.', special: { name: 'Panna', short: 'Panna', kind: 'panna', cd: [9, 7, 6], range: [44, 52, 60], stun: [1, 1.3, 1.6] } },
+    { id: 'knockrun', trait: 'rebel', name: 'Knock and Run', about: 'Knock it past them and win the race.', special: { name: 'Knock and Run', short: 'Knock', kind: 'knock', cd: [9, 7, 6], dist: [120, 140, 160], dash: [1.25, 1.35, 1.45] } },
     // Team Player: passing
     { id: 'incisive', trait: 'team', name: 'Incisive Pass', about: 'Pinpoint passes that team-mates score from.', fx: { passWindow: [.06, .1, .15], assistBoost: [.12, .2, .3], assistRating: [.1, .15, .2] } },
     { id: 'laser', trait: 'team', name: 'Laser Pass', about: 'Firm passes that fly past defenders.', fx: { passSpeed: [.1, .17, .25] } },
@@ -57,6 +59,8 @@ const StrikerPersona = (() => {
     { id: 'givego', trait: 'team', name: 'Give and Go', about: 'Pass and sprint: the one-two comes back.', fx: { giveGo: [.12, .2, .28] } },
     { id: 'linkup', trait: 'team', name: 'Link-Up Play', about: 'Once the ball has been moving, you find the gaps.', when: 'passing', live: { aimSteady: [.03, .06, .09], comboWindow: [.02, .04, .06] } },
     { id: 'tempo', trait: 'team', name: 'Tempo Setter', about: 'The whole team passes better when you play.', fx: { matePass: [.05, .08, .12], teamBoost: [.3, .6, 1] } },
+    { id: 'wallpass', trait: 'team', name: 'Wall Pass', about: 'Bounce it off a team-mate and run on to the return.', special: { name: 'Wall Pass', short: 'Wall', kind: 'wall', cd: [8, 7, 6], range: [220, 260, 300], burst: [.6, .8, 1] } },
+    { id: 'nolook', trait: 'team', name: 'No-Look Pass', about: 'Look one way, pass the other.', special: { name: 'No-Look Pass', short: 'No-Look', kind: 'nolook', cd: [8, 7, 6], stun: [.5, .7, .9] } },
     // Leader: the team around you
     { id: 'armband', trait: 'leader', name: 'Armband', about: 'Team-mates raise their game around you.', fx: { mateRating: [1, 2, 3], teamBoost: [.5, 1, 1.5] } },
     { id: 'rally', trait: 'leader', name: 'Rallying Cry', about: 'Late on and not winning, you drag them forward.', when: 'rally', live: { tackleWindow: [.04, .07, .1], staminaDrain: [-.1, -.15, -.2] } },
@@ -64,6 +68,8 @@ const StrikerPersona = (() => {
     { id: 'organiser', trait: 'leader', name: 'Organiser', about: 'You set the press: team-mates win the ball back more.', fx: { mateTackle: [.05, .08, .12] } },
     { id: 'composure', trait: 'leader', name: 'Composure', about: 'A defender in your face changes nothing.', fx: { pressureAim: [.08, .13, .18] } },
     { id: 'talisman', trait: 'leader', name: 'Talisman', about: 'Score or assist and you are unstoppable for a while.', when: 'contrib', live: { aimSteady: [.03, .05, .08], passWindow: [.03, .05, .08], tapPower: [.02, .03, .05] } },
+    { id: 'holdup', trait: 'leader', name: 'Hold-Up Play', about: 'Back to goal, nobody gets near it while the team pushes up.', special: { name: 'Hold-Up Play', short: 'Hold-Up', kind: 'holdup', cd: [10, 9, 8], dur: [1.5, 2, 2.5], pass: [.1, .15, .2] } },
+    { id: 'drawfoul', trait: 'leader', name: 'Draw the Foul', about: 'Invite the tackle and win the free kick.', special: { name: 'Draw the Foul', short: 'Foul', kind: 'foul', cd: [12, 10, 8], dur: [2, 2.5, 3], chance: [.7, .85, 1] } },
     // Showman: dribbling and flair
     { id: 'trickster', trait: 'showman', name: 'Trickster', about: 'Better dribbling: tricks come off and recharge faster.', fx: { comboWindow: [.06, .1, .15], skillCdCut: [.15, .25, .35], touchTight: [.2, .35, .5] } },
     { id: 'curve', trait: 'showman', name: 'Curve Shot', about: 'Bend it round the keeper into the far corner.', special: { name: 'Curve Shot', short: 'Curler', kind: 'curve', cd: [10, 8, 6], speed: [1, 1.03, 1.06], slow: [.1, .15, .2], err: [.8, .6, .45] } },
@@ -71,6 +77,8 @@ const StrikerPersona = (() => {
     { id: 'wrongfoot', trait: 'showman', name: 'Wrong-Foot', about: 'Sharp turns leave defenders on the floor.', fx: { cutChance: [.1, .16, .22] } },
     { id: 'showboat', trait: 'showman', name: 'Showboat', about: 'Beaten defenders stay beaten; pundits love it.', fx: { skillStun: [.2, .35, .5], skillRating: [.05, .08, .12] } },
     { id: 'showtime', trait: 'showman', name: 'Showtime', about: 'Your own crowd, your own stage.', when: 'home', live: { comboWindow: [.03, .05, .08], aimSteady: [.02, .04, .06] } },
+    { id: 'upover', trait: 'showman', name: 'Up and Over', about: 'Flick it over everyone in front and run round them.', special: { name: 'Up and Over', short: 'Flick', kind: 'lift', cd: [9, 7, 6], range: [60, 70, 80], stun: [.7, .9, 1.1] } },
+    { id: 'samba', trait: 'showman', name: 'Samba Feet', about: 'For a few seconds every turn leaves a man behind.', special: { name: 'Samba Feet', short: 'Samba', kind: 'samba', cd: [11, 10, 9], dur: [3, 3.5, 4] } },
     // Workhorse: physical and defending
     { id: 'bruiser', trait: 'grinder', name: 'Bruiser', about: 'More physical: win it back, and nobody knocks you off it.', fx: { strengthBoost: [.06, .1, .15], tackleWindow: [.05, .08, .12], tackleStun: [.2, .35, .5] } },
     { id: 'engine', trait: 'grinder', name: 'Engine', about: 'Ninety minutes at full speed.', fx: { staminaDrain: [-.12, -.2, -.3], staminaRegen: [.2, .35, .5] } },
@@ -78,13 +86,17 @@ const StrikerPersona = (() => {
     { id: 'reach', trait: 'grinder', name: 'Long Legs', about: 'Tackles from further away than anyone expects.', fx: { tackleReach: [4, 7, 10] } },
     { id: 'neversay', trait: 'grinder', name: 'Never Say Die', about: 'Legs others lost at 70 minutes, you still have.', when: 'late75', live: { tapPower: [.03, .05, .08], strengthBoost: [.04, .07, .1] } },
     { id: 'block', trait: 'grinder', name: 'Shot Blocker', about: 'Throw yourself in front of their shots.', fx: { blockChance: [.15, .25, .35] } },
+    { id: 'barge', trait: 'grinder', name: 'Shoulder Barge', about: 'Without the ball: shoulder the man on it off it.', special: { name: 'Shoulder Barge', short: 'Barge', kind: 'barge', offBall: true, cd: [8, 7, 6], range: [34, 40, 46], win: [.75, .85, .95] } },
+    { id: 'bulldozer', trait: 'grinder', name: 'Bulldozer', about: 'Run straight through them.', special: { name: 'Bulldozer', short: 'Dozer', kind: 'bulldoze', cd: [12, 11, 10], dur: [1, 1.2, 1.4] } },
     // Ice Cold: finishing
     { id: 'power', trait: 'cold', name: 'Power Shot', about: 'A rocket the keeper barely sees.', special: { name: 'Power Shot', short: 'Power', kind: 'power', cd: [10, 8, 6], speed: [1.3, 1.4, 1.5], slow: [.3, .4, .5], err: [1, .9, .8] } },
     { id: 'clinical', trait: 'cold', name: 'Clinical', about: 'Calm, precise finishing.', fx: { aimSteady: [.05, .09, .13] } },
     { id: 'poacher', trait: 'cold', name: 'Poacher', about: 'Deadly inside the box.', fx: { boxAim: [.1, .16, .22], goalRating: [.1, .15, .2] } },
     { id: 'longshot', trait: 'cold', name: 'Long Ranger', about: 'Distance does not bother you.', fx: { longShot: [.3, .45, .6] } },
     { id: 'biggame', trait: 'cold', name: 'Big Game Player', about: 'Finals, giants and knockouts bring out your best.', when: 'big', live: { keeperSlow: [.04, .07, .1], aimSteady: [.03, .05, .07] }, fx: { bigGame: [.1, .2, .3] } },
-    { id: 'late', trait: 'cold', name: 'Late Show', about: 'The last ten minutes belong to you.', when: 'late80', live: { aimSteady: [.04, .07, .1], keeperSlow: [.03, .05, .08] } }
+    { id: 'late', trait: 'cold', name: 'Late Show', about: 'The last ten minutes belong to you.', when: 'late80', live: { aimSteady: [.04, .07, .1], keeperSlow: [.03, .05, .08] } },
+    { id: 'roundgk', trait: 'cold', name: 'Round the Keeper', about: 'Send the keeper the wrong way and walk it in.', special: { name: 'Round the Keeper', short: 'Round', kind: 'round', cd: [10, 8, 7], range: [130, 150, 170], down: [.9, 1.1, 1.3] } },
+    { id: 'zone', trait: 'cold', name: 'In the Zone', about: 'The game slows down for everyone but you.', special: { name: 'In the Zone', short: 'Zone', kind: 'zone', cd: [14, 12, 10], dur: [2, 2.5, 3], slow: [.6, .55, .5] } }
   ];
   const PLAYSTYLE = Object.fromEntries(PLAYSTYLES.map(p => [p.id, p]));
   const of = trait => PLAYSTYLES.filter(p => p.trait === trait);
@@ -295,8 +307,25 @@ const StrikerPersona = (() => {
     longShot: v => `distance costs ${pct(v)} less accuracy`
   };
   const SPECIAL_WORDS = { power: 'a rising rocket', curve: 'bends in round the keeper', chip: 'lofted over a keeper off his line', knuckle: 'wobbles and dips' };
+  // Skill-move specials: what each does at a level (match distances in metres, about 12.6 px each).
+  const metres = px => Math.round(px / 12.6) + 'm', secs = v => `${v}s`;
+  const MOVE_WORDS = {
+    panna: (sp, lv) => `through the legs of a defender within ${metres(at(sp.range, lv))}, who is beaten for ${secs(at(sp.stun, lv))}`,
+    knock: (sp, lv) => `knock it ${metres(at(sp.dist, lv))} ahead and sprint ${pct(at(sp.dash, lv) - 1)} faster after it; nobody else can touch it at first`,
+    wall: (sp, lv) => `a one-two off a team-mate within ${metres(at(sp.range, lv))}; nobody can cut out either pass`,
+    nolook: (sp, lv) => `a pass nobody can read or cut out; defenders near you fooled for ${secs(at(sp.stun, lv))}`,
+    holdup: (sp, lv) => `shield it for ${secs(at(sp.dur, lv))}, untackleable, while team-mates push up; your next pass ${pct(at(sp.pass, lv))} truer`,
+    foul: (sp, lv) => `for ${secs(at(sp.dur, lv))} a tackle on you is ${at(sp.chance, lv) >= 1 ? 'always a foul' : `a foul ${pct(at(sp.chance, lv))} of the time`}: free kick`,
+    lift: (sp, lv) => `flick it over every defender within ${metres(at(sp.range, lv))} in front; they are beaten for ${secs(at(sp.stun, lv))}`,
+    samba: (sp, lv) => `for ${secs(at(sp.dur, lv))} every sharp turn leaves a defender on the floor, and tackles on you are harder`,
+    barge: (sp, lv) => `without the ball: knock the man on it off it from ${metres(at(sp.range, lv))}, about ${pct(at(sp.win, lv))} of the time`,
+    bulldoze: (sp, lv) => `no defender can tackle you for ${secs(at(sp.dur, lv))}; you are 10% quicker and anyone you run into goes down`,
+    round: (sp, lv) => `with the keeper within ${metres(at(sp.range, lv))}: send him the wrong way, down for ${secs(at(sp.down, lv))}`,
+    zone: (sp, lv) => `everyone else slows to ${pct(at(sp.slow, lv))} for ${secs(at(sp.dur, lv))}, until the ball leaves your feet`
+  };
   // "Bends in round the keeper, keeper 0.05s late, aim 20% truer, every 10s"
   function specialWords(sp, lv) {
+    if (MOVE_WORDS[sp.kind]) return `${cap1(MOVE_WORDS[sp.kind](sp, lv))}, every ${at(sp.cd, lv)}s`;
     const bits = [SPECIAL_WORDS[sp.kind]], speed = at(sp.speed, lv), slow = at(sp.slow, lv), err = at(sp.err, lv);
     if (speed > 1) bits.push(`${pct(speed - 1)} faster`);
     if (slow) bits.push(`keeper ${(slow / 2).toFixed(2)}s late`);
