@@ -702,7 +702,56 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker football playstyles and special shots (2026-12-20, latest)
+## Football Striker playstyle icons (2026-12-20, latest)
+
+**Changes:**
+- New `football-striker/psicons.js` (D38): 36 original 16×16 pixel icons, one
+  per playstyle, in trait colours, with a greyed state.
+- `game.js`: icons in the Persona list and at 2× in the detail panel.
+- `matchplay.js`: icons on the special-shot buttons (greyed with the seconds
+  left while recharging) and on the live playstyle chips.
+- `index.html` (script after `art.js`) and `source.html`.
+
+Docs: D38, development guide file link. Asset token `2026-12-20.2`. The
+claude.ai page was updated.
+
+**Checks:**
+- Icon review: an authoring script rendered all 36 on one sheet at 8×, 2× and
+  1×, on light and dark backgrounds. Seven were redrawn after review: Quick
+  Step's boot, Long Legs, Chip Shot, Curve Shot, Long Ball, Long Ranger and
+  Late Show.
+- `node --test tests/logic.test.cjs`: 49 passed (48 before plus 1 new). The new
+  test checks:
+  - every playstyle has exactly one icon of 16 × 16 palette letters, with at
+    least 40 painted pixels, and no two icons are the same;
+  - drawing uses the trait colour, greyed icons are colourless, and an unknown
+    id draws nothing.
+- Chromium, debug copy:
+  - Persona screen for all six traits, with Ice Cold Core and Showman Side and
+    some playstyles learned: icons beside every name, greyed where not learned,
+    and the 2× icon on a tinted tile in the detail panel (Power Shot, Curve
+    Shot).
+  - Match: the Knuckleball and Power Shot buttons show their icons. After
+    firing Power Shot its button showed a greyed icon with "6s". The
+    "Against the World" and "Giant Killer" chips showed their fist and
+    slingshot icons. No page errors.
+- Built single file: 1071 KB. Smoke test: no errors. `StrikerPsIcons` loads
+  with 36 icons in the wrapped page.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`:
+  - the first run failed once at "holding and releasing K shoots" (0 shots, so
+    the player seems to have lost the ball while charging);
+  - the next two runs passed with no console errors;
+  - this round changed only drawing code, so it looks like an existing random
+    tackle in that step.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and `node tests/input-browser.cjs`:
+  passed.
+
+**Limitations:**
+- How readable the icons are at 1× was judged on screenshots, not on a phone.
+- The flaky shooting step in `tests/browser.cjs` is noted but not fixed.
+- Firefox was skipped.
+
+## Football Striker football playstyles and special shots (2026-12-20)
 
 **Changes:**
 - `persona.js`: 36 football-ability playstyles replace D36's 24 (six per trait).

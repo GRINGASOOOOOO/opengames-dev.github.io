@@ -1367,6 +1367,27 @@ test('Personality: instinct from matches, lessons and side games, urges to embra
   assert.deepEqual(PE.specials(sp), ['power'], 'Showman out of the top two: its specials sleep');
 });
 
+test('Playstyle icons: one original 16×16 icon for every playstyle, drawn in its trait colour', () => {
+  const PSI = require('../football-striker/psicons.js'), PE = Striker.PE;
+  assert.deepEqual(Object.keys(PSI.ICONS).sort(), PE.PLAYSTYLES.map(ps => ps.id).sort());
+  const seen = new Set();
+  for (const ps of PE.PLAYSTYLES) {
+    const rows = PSI.ICONS[ps.id];
+    assert.equal(rows.length, 16, ps.id);
+    for (const row of rows) { assert.equal(row.length, 16, ps.id); for (const ch of row) assert(ch === '.' || ch in PSI.PAL || 'cdl'.includes(ch), `${ps.id}: ${ch}`); }
+    assert(rows.join('').replace(/\./g, '').length >= 40, `${ps.id} has a picture`);
+    assert(!seen.has(rows.join('')), `${ps.id} is its own icon`); seen.add(rows.join(''));
+  }
+  // Drawing paints the trait colour; greyed icons use no colour at all.
+  const fills = [];
+  const ctx = { set fillStyle(v) { fills.push(v); }, fillRect() {}, save() {}, restore() {}, translate() {} };
+  assert.equal(PSI.draw(ctx, 'speedster', 0, 0, 2, '#b8483a'), true);
+  assert(fills.includes('#b8483a'));
+  fills.length = 0; PSI.draw(ctx, 'speedster', 0, 0, 1, '#b8483a', { dim: true });
+  assert(fills.every(f => { const [r, g, b] = [1, 3, 5].map(i => parseInt(f.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) <= 2; }));
+  assert.equal(PSI.draw(ctx, 'nope', 0, 0), false);
+});
+
 test('Playstyles in matches: special shots, Speedster pace and Shot Blocker', () => {
   const { Match } = strikerSandbox();
   const PE = Striker.PE;

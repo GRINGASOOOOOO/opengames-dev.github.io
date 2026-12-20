@@ -1410,6 +1410,58 @@ with a real match mechanic.
 - **Files:** changed `persona.js`, `matchplay.js`, `game.js` and
   `tests/logic.test.cjs` (updated persona tests and one new match test).
 
+## D38 — Football Striker: an icon for every playstyle (added 2026-12-20)
+
+**Decision:** At the user's request ("Make a special little icon for each
+playstyles"), each of the 36 playstyles gets its own original 16×16 pixel icon.
+The icons are in a new data module, `football-striker/psicons.js`
+(`StrikerPsIcons`).
+- **Format:** one string per row, one palette letter per pixel. `c`, `d` and
+  `l` are the playstyle's trait colour, a darker and a lighter shade of it, so
+  each trait's six icons share a colour. Outlines use the game's ink, as the
+  shop icons in `art.js` do.
+- **Drawing:** `draw(ctx, id, x, y, scale, color, { dim })` paints each icon
+  once per colour, size and state into a small canvas and copies it. Greyed
+  icons (`dim`) are for playstyles you have not learned or that are asleep.
+- **The pictures:** each shows what the playstyle does:
+  - Rebel: a lightning bolt (Speedster), a boot with a spark (Quick Step), a
+    wobbling ball (Knuckleball), a raised fist (Against the World), a slingshot
+    (Giant Killer), a ball inside a turning arrow (Snapback).
+  - Team Player: an arrow in a target (Incisive Pass), a ball on a beam (Laser
+    Pass), a high dotted arc (Long Ball), two arrows passing each other (Give
+    and Go), chain links (Link-Up Play), a metronome (Tempo Setter).
+  - Leader: a captain's armband (Armband), a megaphone (Rallying Cry), a speech
+    bubble (Half-Time Speech), a tactics clipboard (Organiser), balanced stones
+    (Composure), a star medallion (Talisman).
+  - Showman: a top hat with sparkles (Trickster), a curling dotted path
+    (Curve Shot), a ball lifted over a keeper (Chip Shot), a zigzag arrow
+    (Wrong-Foot), sunglasses (Showboat), a spotlight (Showtime).
+  - Workhorse: a flexed arm (Bruiser), a gear (Engine), a hawk's head (Ball
+    Hawk), a sliding leg with a reach arrow (Long Legs), an hourglass (Never Say
+    Die), a shield and a ball bouncing off it (Shot Blocker).
+  - Ice Cold: a flaming ball (Power Shot), crosshairs (Clinical), a fox, for
+    the fox in the box (Poacher), a far goal and a long dotted shot (Long
+    Ranger), a trophy (Big Game Player), a clock with its last stretch
+    coloured in (Late Show).
+- **Where they show:**
+  - Persona screen: beside each name in the playstyle list, and at twice size
+    on a trait-tinted tile in the detail panel;
+  - matches: on the special-shot buttons (greyed, with the seconds left, while
+    recharging) and on the live playstyle chips, which grew from 13 to 17 px to
+    fit them.
+- **Making them:** the pictures were drawn with a small authoring script
+  (shapes, an automatic ink outline, then hand touches) and checked on an
+  enlarged sheet at 1× and 2×, on light and dark backgrounds. Several were
+  redrawn after review: the boot, the sliding leg, the chip and the curve and
+  long-ball trails. Only the finished row strings are committed. They are
+  generic football and sporting symbols, not copied from any other game.
+- **Why:** an icon makes each playstyle easy to tell apart at a glance in the
+  list and mid-match, and the trait colour ties each one to its trait.
+- **Files:**
+  - new: `psicons.js`, loaded after `art.js` in `index.html`;
+  - changed: `game.js`, `matchplay.js`, `source.html` and
+    `tests/logic.test.cjs` (one new test).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

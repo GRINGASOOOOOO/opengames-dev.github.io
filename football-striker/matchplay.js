@@ -1389,9 +1389,11 @@ const StrikerMatch = (() => {
     m.popups.forEach((pp, i) => { const a = Math.min(1, pp.t * 2); g.globalAlpha = a; S.text(pp.text, 320, pp.big ? 128 - i * 4 : 96 + i * 12, { size: pp.big ? 30 : 13, color: pp.color, align: 'center', shadow: '#23352d' }); g.globalAlpha = 1; });
     // Playstyles working right now, in their trait colours.
     if (m.phase !== 'pre' && m.phase !== 'ft') (m.liveOn || []).slice(0, 4).forEach((o, i) => {
-      const w = S.measure(o.name, 8) + 14, x = 634 - w, y = 28 + i * 15;
-      S.panel(x, y, w, 13, { fill: o.color + 'e6', stroke: 'transparent', radius: 6 });
-      S.text(o.name, x + w / 2, y + 10, { size: 8, color: '#f8f7f2', align: 'center' });
+      const icon = typeof StrikerPsIcons !== 'undefined' && StrikerPsIcons.ICONS[o.id];
+      const w = S.measure(o.name, 8) + (icon ? 26 : 14), x = 634 - w, y = 27 + i * 19;
+      S.panel(x, y, w, 17, { fill: o.color + 'e6', stroke: 'transparent', radius: 6 });
+      if (icon) StrikerPsIcons.draw(g, o.id, x + 3, y + 1, 1, o.color);
+      S.text(o.name, icon ? x + 21 : x + w / 2, y + 12, { size: 8, color: '#f8f7f2', align: icon ? 'left' : 'center' });
     });
     if (m.phase === 'live' || m.phase === 'restart' || m.phase === 'goal') controls(m, o);
     if (o.overlay) o.overlay(m);
@@ -1427,10 +1429,12 @@ const StrikerMatch = (() => {
       if (!id) { S.rr(590, y, 40, 36, 5); g.strokeStyle = '#f8f7f255'; g.lineWidth = 1; g.stroke(); continue; }
       if (id.startsWith('sp:')) {
         // A special move: its own button, with a recharge count.
-        const key = id.slice(3), sp = L.PE.PLAYSTYLE[key].special, cd = m.specCd[key] || 0, ready = has && cd <= 0;
+        const key = id.slice(3), ps = L.PE.PLAYSTYLE[key], sp = ps.special, cd = m.specCd[key] || 0, ready = has && cd <= 0;
         S.button('m-skill-' + id, 590, y, 40, 36, '', { control: true, radius: 5, disabled: !ready, onPress: () => special(m, key) });
-        S.text(sp.short, 610, y + 15, { size: 8, color: ready ? '#f2c94c' : '#f4f2e877', align: 'center', max: 38 });
-        S.text(cd > 0 ? Math.ceil(cd) + 's' : 'READY', 610, y + 26, { size: 8, color: ready ? '#e07b39' : '#f4f2e877', align: 'center', max: 38 });
+        // Its playstyle icon, greyed with the seconds left while it recharges.
+        if (typeof StrikerPsIcons !== 'undefined') StrikerPsIcons.draw(g, key, 602, y + 3, 1, L.PE.TRAIT[ps.trait].color, { dim: !ready });
+        if (cd > 0) S.text(Math.ceil(cd) + 's', 610, y + 15, { size: 9, color: '#f8f7f2', align: 'center', shadow: '#23352d' });
+        S.text(sp.short, 610, y + 29, { size: 8, color: ready ? '#f2c94c' : '#f4f2e877', align: 'center', max: 38 });
         if (o.keys) S.text(String(page * per + i + 1), 594, y + 9, { size: 8, color: '#f8f7f299' });
         continue;
       }

@@ -1,5 +1,5 @@
 (() => {
-  const L = StrikerLogic, A = StrikerArt, D = StrikerDrills, MG = StrikerMinigames, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, MT = StrikerMatch, C = A.C;
+  const PSI = StrikerPsIcons, L = StrikerLogic, A = StrikerArt, D = StrikerDrills, MG = StrikerMinigames, WD = StrikerWorld, SH = StrikerShop, F = StrikerFont, MT = StrikerMatch, C = A.C;
   // The game draws into a fixed 640×360 pixel buffer; CSS scales it with crisp pixels.
   const W = 640, H = 360;
   const SAVE_KEY = 'football-striker:career';
@@ -834,18 +834,21 @@
     list.forEach((ps, i) => {
       const x = 252, y = 102 + i * 28, w = 164, own = PE.owned(p, ps.id), act = PE.level(p, ps.id);
       button('ps-' + ps.id, x, y, w, 26, '', { selected: cur === ps, onPress: () => { scr.ps = ps.id; } });
-      text(ps.name, x + 8, y + 11, { size: 9, max: w - 50, color: act ? C.ink : C.muted });
+      PSI.draw(ctx, ps.id, x + 5, y + 5, 1, T.color, { dim: !act });
+      text(ps.name, x + 25, y + 11, { size: 9, max: w - 67, color: act ? C.ink : C.muted });
       const state = own > act ? (act ? `Lv${act} of ${own} works` : `Lv${own} asleep`) : PE.KIND(ps);
-      text(state, x + 8, y + 21, { size: 8, max: w - 50, color: own > act ? C.bad : ps.special ? C.orange : C.muted });
+      text(state, x + 25, y + 21, { size: 8, max: w - 67, color: own > act ? C.bad : ps.special ? C.orange : C.muted });
       pips(ps.id, x + w - 40, y + 8);
     });
     {
       const x = 422, y = 102, w = 206, own = PE.owned(p, cur.id), act = PE.level(p, cur.id), info = PE.upgradeInfo(p, cur.id);
       panel(x, y, w, 166, { stroke: act ? T.color : C.line });
-      text(cur.name, x + 8, y + 15, { size: 11, max: w - 56, color: act ? T.color : C.ink });
-      pips(cur.id, x + w - 42, y + 7);
-      text(cur.special ? 'Special move: a button in matches' : PE.KIND(cur), x + 8, y + 27, { size: 8, max: w - 16, color: C.orange });
-      let ly = wrap(cur.about, x + 8, y + 39, w - 16, 9, { size: 8, color: C.muted, maxLines: 2 }) + 3;
+      // Its icon, twice size, on a tile in the trait colour.
+      rr(x + 6, y + 6, 36, 36, 6); ctx.fillStyle = act ? A.mix(T.color, '#ffffff', .82) : '#ecede5'; ctx.fill();
+      PSI.draw(ctx, cur.id, x + 8, y + 8, 2, T.color, { dim: !act });
+      text(cur.name, x + 48, y + 16, { size: 11, max: w - 54, color: act ? T.color : C.ink });
+      text(cur.special ? 'Special: a match button' : PE.KIND(cur), x + 48, y + 27, { size: 8, max: w - 54, color: C.orange });
+      let ly = Math.max(y + 47, wrap(cur.about, x + 48, y + 38, w - 54, 9, { size: 8, color: C.muted, maxLines: 2 })) + 3;
       for (let lv = 1; lv <= 3; lv++) {
         const color = lv <= act ? C.ink : lv <= own ? C.bad : lv <= top ? '#6b6f66' : '#a9ab9f';
         ly = wrap(`Lv${lv}${lv > top ? ' (locked)' : ''}: ${PE.describe(cur.id, lv, true)}`, x + 8, ly, w - 16, 9, { size: 8, color, maxLines: 3 }) + 2;
