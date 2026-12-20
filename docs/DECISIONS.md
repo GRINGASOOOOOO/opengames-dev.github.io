@@ -1240,6 +1240,11 @@ before it:
 
 ## D36 — Football Striker: personality traits and playstyles (added 2026-12-19)
 
+> **Partly superseded by D37 (2026-12-20):** the 24 playstyles below were
+> replaced by 36 football-ability playstyles, including four special shots. The
+> traits, PP, Core and Side ranks, signatures, clashes, instinct and urges stand
+> as written. The rationale is kept for the record.
+
 **Decision:** At the user's request ("invest points into personality traits like
 rebel, team player… depending on which personality trait I have most invested I
 can unlock playstyles up to level 3… the trait I have the 2nd most points
@@ -1311,6 +1316,99 @@ career gains a persona. The rules live in a new pure module,
   - changed: `logic.js`, `matchplay.js`, `game.js`, `phone.js`, `index.html`
     (script order: `persona.js` before `logic.js`), `source.html` and
     `tests/logic.test.cjs` (two new tests).
+
+## D37 — Football Striker: playstyles as football abilities, with special shots (added 2026-12-20)
+
+**Decision:** The user clarified what playstyles should be: "playstyles like,
+trickster (better dribbling), incisive pass (pinpoint passing and higher chance
+to assist), bruiser (more physical, can get the ball back more, harder to get
+tackled), curve/power shot (special power shot or curve skill move), speedster
+(becomes way faster) and much much more". The 24 personality-flavoured
+playstyles of D36 are replaced by 36 football abilities, six per trait, each
+with a real match mechanic.
+- **What stays from D36:** the six traits, PP, the Core (Lv3) and Side (Lv1)
+  rule, level costs and point needs, dormant levels, signatures, clashes,
+  instinct and urges.
+- **The list** (special shots marked; bracketed ones are live, switching on in
+  a match when their condition holds):
+  - Rebel: Speedster, Quick Step, Knuckleball (special), Against the World
+    [losing], Giant Killer [stronger opponent], Snapback.
+  - Team Player: Incisive Pass, Laser Pass, Long Ball, Give and Go, Link-Up Play
+    [after 4 good passes], Tempo Setter.
+  - Leader: Armband, Rallying Cry [60' and not winning], Half-Time Speech
+    [after "Lift them"], Organiser, Composure, Talisman [10 minutes after you
+    score or assist].
+  - Showman: Trickster, Curve Shot (special), Chip Shot (special), Wrong-Foot,
+    Showboat, Showtime [at home].
+  - Workhorse: Bruiser, Engine, Ball Hawk, Long Legs, Never Say Die [75'], Shot
+    Blocker.
+  - Ice Cold: Power Shot (special), Clinical, Poacher, Long Ranger, Big Game
+    Player [big games], Late Show [80'].
+- **Names:** the user's own (Trickster, Incisive Pass, Bruiser, Power and Curve
+  Shot, Speedster), plus generic football terms and original names. No other
+  game's list is copied.
+- **Mechanics** (all in `matchplay.js`, as new effect keys read live from
+  `m.fx`):
+  - Pace: Speedster (sprint speed), Quick Step (longer, faster bursts after skill
+    moves and wrong-foots), Give and Go (a burst after each pass, longer
+    one-two window). Live pace boosts now scale your speed mid-match, not just
+    at kick-off.
+  - Dribbling: Trickster (surer skill moves, quicker recharge, ball kept closer
+    at a sprint), Wrong-Foot (sharp turns beat defenders more often and for
+    longer), Showboat (beaten defenders stay down longer, wider stun, rating per
+    skill move).
+  - Passing: Incisive Pass (truer passes; team-mates finish your passes better
+    and shoot more often; a longer assist window; rating per assist), Laser Pass
+    (firmer passes that are harder to cut out), Long Ball (long passes far more
+    accurate), Tempo Setter and Armband (team-mates pass better, play to a
+    higher rating).
+  - Defending: Bruiser (stronger on the ball, surer tackles, tackled players down
+    longer), Snapback (quicker, surer tackles for 4 s after losing the ball),
+    Long Legs (tackle reach), Ball Hawk (interception reach), Shot Blocker (a
+    chance to charge down a shot from close by), Organiser (team-mates tackle
+    better), Engine (less tiring, faster recovery).
+  - Finishing: Clinical (steadier shots), Poacher (steadier in the box, rating
+    per goal), Long Ranger (distance costs less accuracy), Composure (steadier
+    with a defender close).
+- **Special shots:** Power Shot, Curve Shot, Chip Shot and Knuckleball each add
+  a button at the top of the match skill-move column (keys 1–9 as before), with
+  its own recharge: 10 s at Lv1, down to 5–6 s at Lv3. A button works only with
+  the ball at your feet.
+  - **Power Shot:** up to 50% faster than your hardest normal shot, lifted to
+    cross the line under the bar.
+  - **Curve Shot:** struck outside the post and bent back in. The bend is solved
+    by simulating the same flight the ball will take, so it lands where you
+    aim. Keepers read the straight line, so they are late.
+  - **Chip Shot:** a flight solved to clear the keeper where he stands and drop
+    under the bar on the line. It beats keepers off their line, not one on it.
+  - **Knuckleball:** a wobbling flight the keeper cannot read.
+  - **Keepers:** every special shot carries a "late" value. The keeper reacts
+    0.05–0.25 s later and moves a little slower, and he cannot simply gather a
+    fast special shot: he must hold it like any save, so many are parried.
+- **Balance:** checked with a headless shot simulator (no defenders, 60–120
+  shots per spot) at a 65-rated Lv1 player and a 75-rated Lv3 player:
+  - normal shots score 0% from the edge of the box and beyond;
+  - Lv1 specials score about 10–50% in their best spot;
+  - Lv3 Power Shot scores about 50% from the edge and from long range;
+  - Chip Shot scores 50–70% against a keeper rushing out, and almost never
+    against one on his line.
+
+  Full bot matches with each trait's six playstyles at Lv3 stay within a few
+  goals of no playstyles. Bruiser was trimmed (strength +6/10/15%) because it
+  stacked most.
+- **Screens:** the Persona screen's 2×2 cards become a six-row list (name,
+  kind, level pips) and a detail panel for the chosen playstyle. The panel shows
+  all three levels (owned, dormant, still to come, locked) and the learn or
+  upgrade button. Learning a special shot says its button appears in matches.
+- **Saves:** still version 3. A save holding a retired playstyle id has it
+  removed and its PP (1 + 2 + 3 per level owned) refunded, so nothing spent is
+  lost.
+- **Why:** this is what the user described: playstyles as on-pitch abilities,
+  with the shots they named as special skill-style moves. The trait ranks still
+  decide what you can have, so investing in a personality now shapes how you
+  play.
+- **Files:** changed `persona.js`, `matchplay.js`, `game.js` and
+  `tests/logic.test.cjs` (updated persona tests and one new match test).
 
 ## Maintaining this record
 

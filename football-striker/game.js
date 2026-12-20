@@ -776,7 +776,7 @@
     // Traits
     PE.TRAITS.forEach((t, i) => {
       const y = 48 + i * 44, rank = PE.rankOf(p, t.id), inv = PE.investInfo(p, t.id);
-      button('trait-' + t.id, 12, y, 196, 40, '', { selected: sel === t.id, onPress: () => { scr.trait = t.id; } });
+      button('trait-' + t.id, 12, y, 196, 40, '', { selected: sel === t.id, onPress: () => { if (scr.trait !== t.id) scr.ps = null; scr.trait = t.id; } });
       rr(17, y + 6, 4, 28, 2); ctx.fillStyle = t.color; ctx.fill();
       text(t.name, 28, y + 15, { size: 11, max: 120 });
       text(rankText(p, t.id), 28, y + 27, { size: 8, color: rank === 0 ? '#8a6416' : rank === 1 ? C.accent : C.muted, max: 140 });
@@ -821,28 +821,41 @@
       text(T.blurb, 262, 79, { size: 8, max: 356 });
       text(`Instinct ${Math.floor(p.inst[sel])}/100: ${T.feeds}`, 262, 90, { size: 8, color: C.muted, max: 356 });
     }
-    // Playstyles of the selected trait
-    PE.of(sel).forEach((ps, i) => {
-      const x = 252 + (i % 2) * 192, y = 102 + Math.floor(i / 2) * 86, w = 184, h = 82;
-      const own = PE.owned(p, ps.id), act = PE.level(p, ps.id), top = PE.cap(p, sel), info = PE.upgradeInfo(p, ps.id);
-      panel(x, y, w, h, { stroke: act ? T.color : C.line });
-      text(ps.name, x + 8, y + 14, { size: 10, max: w - 52, color: act ? C.ink : C.muted });
+    // Playstyles of the selected trait: a list, and the chosen one in detail
+    const list = PE.of(sel), cur = list.find(ps => ps.id === scr.ps) || list[0], top = PE.cap(p, sel);
+    const pips = (id, x, y) => {
+      const own = PE.owned(p, id), act = PE.level(p, id);
       for (let k = 0; k < 3; k++) {
-        const px = x + w - 38 + k * 11;
-        rr(px, y + 6, 9, 9, 2);
+        rr(x + k * 11, y, 9, 9, 2);
         ctx.fillStyle = k < act ? T.color : k < own ? '#b9bcb0' : k < top ? '#f8f7f2' : '#e6e7dc'; ctx.fill();
         ctx.strokeStyle = k < top ? T.color : C.line; ctx.lineWidth = 1; ctx.stroke();
       }
-      const show = act || own || 1;
-      text(`${ps.live ? PE.WHEN[ps.when].label : 'Always on'}${own > act ? (act ? ` · Lv${own} owned, Lv${act} works` : ` · Lv${own} asleep`) : act ? ` · Lv${act}` : ' · not learned'}`, x + 8, y + 26, { size: 8, color: own > act ? C.bad : C.orange, max: w - 16 });
-      const desc = lines(`Lv${show}: ${PE.describe(ps.id, show)}${info.ok && own ? ` → Lv${info.next}: ${PE.describe(ps.id, info.next)}` : ''}`, w - 16, 8);
-      const body = desc.length < 3 ? [...desc, ...lines(ps.about, w - 16, 8)] : desc;
-      body.slice(0, 3).forEach((l, k) => text(k === 2 && body.length > 3 ? fit(l + '…', 8, w - 16) : l, x + 8, y + 37 + k * 9, { size: 8, color: k < desc.length ? C.ink : C.muted }));
-      button('ps-' + ps.id, x + 6, y + h - 22, w - 12, 17, info.ok ? `${own ? 'Upgrade to' : 'Learn'} Lv${info.next} · ${info.cost} PP` : info.why, { size: 8, radius: 5, primary: info.ok, disabled: !info.ok, onPress: () => {
-        if (!L.upgradePlaystyle(career, ps.id)) return;
-        save(); toast(`${ps.name} level ${PE.owned(p, ps.id)}`);
-      } });
+    };
+    list.forEach((ps, i) => {
+      const x = 252, y = 102 + i * 28, w = 164, own = PE.owned(p, ps.id), act = PE.level(p, ps.id);
+      button('ps-' + ps.id, x, y, w, 26, '', { selected: cur === ps, onPress: () => { scr.ps = ps.id; } });
+      text(ps.name, x + 8, y + 11, { size: 9, max: w - 50, color: act ? C.ink : C.muted });
+      const state = own > act ? (act ? `Lv${act} of ${own} works` : `Lv${own} asleep`) : PE.KIND(ps);
+      text(state, x + 8, y + 21, { size: 8, max: w - 50, color: own > act ? C.bad : ps.special ? C.orange : C.muted });
+      pips(ps.id, x + w - 40, y + 8);
     });
+    {
+      const x = 422, y = 102, w = 206, own = PE.owned(p, cur.id), act = PE.level(p, cur.id), info = PE.upgradeInfo(p, cur.id);
+      panel(x, y, w, 166, { stroke: act ? T.color : C.line });
+      text(cur.name, x + 8, y + 15, { size: 11, max: w - 56, color: act ? T.color : C.ink });
+      pips(cur.id, x + w - 42, y + 7);
+      text(cur.special ? 'Special move: a button in matches' : PE.KIND(cur), x + 8, y + 27, { size: 8, max: w - 16, color: C.orange });
+      let ly = wrap(cur.about, x + 8, y + 39, w - 16, 9, { size: 8, color: C.muted, maxLines: 2 }) + 3;
+      for (let lv = 1; lv <= 3; lv++) {
+        const color = lv <= act ? C.ink : lv <= own ? C.bad : lv <= top ? '#6b6f66' : '#a9ab9f';
+        ly = wrap(`Lv${lv}${lv > top ? ' (locked)' : ''}: ${PE.describe(cur.id, lv, true)}`, x + 8, ly, w - 16, 9, { size: 8, color, maxLines: 3 }) + 2;
+      }
+      button('ps-up', x + 6, y + 144, w - 12, 18, info.ok ? `${own ? 'Upgrade to' : 'Learn'} Lv${info.next} · ${info.cost} PP` : info.why, { size: 8, radius: 5, primary: info.ok, disabled: !info.ok, onPress: () => {
+        if (!L.upgradePlaystyle(career, cur.id)) return;
+        save();
+        toast(cur.special && PE.owned(p, cur.id) === 1 ? `${cur.name} learned: its button appears with your skill moves in matches` : `${cur.name} level ${PE.owned(p, cur.id)}`);
+      } });
+    }
     // Who you are: the title, the signature of your two traits, and any clash
     panel(252, 276, 376, 76, { fill: who.core ? C.tint : C.card });
     if (!who.core) {
@@ -2277,7 +2290,7 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1.'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Shot playstyles add special-shot buttons in matches.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
     ];
@@ -2365,9 +2378,11 @@
     if (e.place) return `${L.ord(e.place)} in the ${plan.stage.startsWith('Group') ? 'group' : 'league phase'}`;
     return 'First leg done: the tie is decided in the second';
   }
+  // The match skill column: special shots from playstyles first, then your equipped skill moves.
+  const matchMoves = () => [...L.PE.specials(career.persona).map(id => 'sp:' + id), ...career.equipped.filter(id => L.movePool(career).has(id))];
   function drawMatch() {
     const m = match;
-    MT.draw(m, { stick: mjoy ? MT.stickFrom(mjoy) : matchInput(), keys: keyboardMode, moves: career.equipped.filter(id => L.movePool(career).has(id)), overlay: matchOverlay });
+    MT.draw(m, { stick: mjoy ? MT.stickFrom(mjoy) : matchInput(), keys: keyboardMode, moves: matchMoves(), overlay: matchOverlay });
   }
   function matchOverlay(m) {
     const plan = m.plan, us = plan.us, them = plan.them;
@@ -2690,7 +2705,7 @@
     } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
     if (matchLive() && !event.repeat) {
       if (key === 'j') MT.action(match);
-      if (/^[1-9]$/.test(key)) { const moves = career.equipped.filter(id => L.movePool(career).has(id)); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) MT.skill(match, id); }
+      if (/^[1-9]$/.test(key)) { const moves = matchMoves(); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) id.startsWith('sp:') ? MT.special(match, id.slice(3)) : MT.skill(match, id); }
     }
     if (scr.name === 'trees' && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }

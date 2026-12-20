@@ -1233,11 +1233,11 @@ test('Personality: Core up to level 3, Side up to level 1, ties to the first to 
   assert.equal(PE.persona(p).title, 'The Flashy Renegade');
   // Level 1 for both; Side stops at 1; level 2 needs 4 points in the Core trait.
   assert(Striker.upgradePlaystyle(career, 'against'));
-  assert(Striker.upgradePlaystyle(career, 'silk'));
-  assert.equal(PE.upgradeInfo(p, 'silk').why, 'Side traits stop at Lv1');
-  assert.equal(PE.upgradeInfo(p, 'cannon').ok, true, 'any Core playstyle can start');
+  assert(Striker.upgradePlaystyle(career, 'trickster'));
+  assert.equal(PE.upgradeInfo(p, 'trickster').why, 'Side traits stop at Lv1');
+  assert.equal(PE.upgradeInfo(p, 'speedster').ok, true, 'any Core playstyle can start');
   assert.match(PE.upgradeInfo(p, 'against').why, /Needs 4 Rebel points/);
-  assert.equal(PE.upgradeInfo(p, 'assassin').why, 'Needs Ice Cold as Core or Side');
+  assert.equal(PE.upgradeInfo(p, 'clinical').why, 'Needs Ice Cold as Core or Side');
   Striker.investTrait(career, 'rebel'); Striker.investTrait(career, 'rebel');
   const before = p.pp;
   assert(Striker.upgradePlaystyle(career, 'against'));
@@ -1252,12 +1252,12 @@ test('Personality: Core up to level 3, Side up to level 1, ties to the first to 
   assert(losing.on.some(o => o.id === 'against') && losing.fx.aimSteady >= .1);
   const level = PE.live(p, { minute: 30, diff: 0, home: true, stronger: false, big: false, passDone: 0, talk: 'calm' });
   assert(!level.on.some(o => o.id === 'against') && !level.fx.aimSteady);
-  // Static effects reach the career effects; Showman at Side gives Silk level 1.
+  // Static effects reach the career effects; Showman at Side gives Trickster level 1.
   assert.equal(Striker.effects(career).comboWindow >= .04, true);
-  // Ice Cold overtakes Showman for the Side: Silk sleeps; Showman back on top wakes it.
+  // Ice Cold overtakes Showman for the Side: Trickster sleeps.
   for (let i = 0; i < 3; i++) Striker.investTrait(career, 'cold');
   assert.deepEqual(PE.ranking(p).slice(0, 2), ['rebel', 'cold']);
-  assert.equal(PE.owned(p, 'silk'), 1); assert.equal(PE.level(p, 'silk'), 0, 'dormant, not lost');
+  assert.equal(PE.owned(p, 'trickster'), 1); assert.equal(PE.level(p, 'trickster'), 0, 'dormant, not lost');
   // Ice Cold passes Rebel: Against the World drops to 1 while Rebel is the Side.
   while (p.pts.cold <= p.pts.rebel) Striker.investTrait(career, 'cold');
   assert.deepEqual(PE.ranking(p).slice(0, 2), ['cold', 'rebel']);
@@ -1278,7 +1278,7 @@ test('Personality: Core up to level 3, Side up to level 1, ties to the first to 
   for (let i = 0; i < 7; i++) Striker.investTrait(plain, 'cold');
   for (let i = 0; i < 3; i++) Striker.upgradePlaystyle(plain, 'poacher');
   assert.equal(PE.level(plain.persona, 'poacher'), 3);
-  assert(Math.abs(Striker.rateMatch(plain, out, plan) - Math.min(10, base + .7)) < .11, 'Poacher 3 adds .35 per goal');
+  assert(Math.abs(Striker.rateMatch(plain, out, plan) - Math.min(10, base + .4)) < .11, 'Poacher 3 adds .2 per goal');
   const wild = newPlayer('ENG', 'ST');
   wild.persona = clash;
   const low = { goals: 0, assists: 0, stops: 0, misses: 3, passes: 4, passDone: 1, skills: 0, for: 0, against: 2 };
@@ -1347,13 +1347,74 @@ test('Personality: instinct from matches, lessons and side games, urges to embra
   assert.equal(up.persona.pp, PE.START_PP + 8);
   const odd = JSON.parse(JSON.stringify(newPlayer('ENG', 'ST')));
   odd.persona.pts.rebel = 99; odd.persona.lv = { against: 7, nope: 2 }; odd.persona.urges = ['rebel', 'x', 'cold', 'team', 'leader'];
+  odd.persona.pp = 0; odd.persona.paid = 5;
   const fixed = Striker.validate(JSON.stringify(odd));
   assert.equal(fixed.persona.pts.rebel, PE.MAX_POINTS);
   assert.deepEqual(fixed.persona.lv, { against: 3 });
+  assert.equal(fixed.persona.pp, 3, 'a retired playstyle gives back the 1 + 2 PP it cost');
+  assert.equal(fixed.persona.paid, 2);
   assert.deepEqual(fixed.persona.urges, ['rebel', 'cold', 'team']);
   // Every playstyle and pair has words for the screen.
   for (const ps of PE.PLAYSTYLES) for (const n of [1, 2, 3]) assert(PE.describe(ps.id, n).length > 8 && !/undefined|NaN/.test(PE.describe(ps.id, n)), ps.id);
   for (const key of Object.keys(PE.PAIRS)) assert(!/undefined|NaN/.test(PE.describePair(PE.PAIRS[key])), key);
   assert.equal(Object.keys(PE.PAIRS).length, 15);
-  for (const t of PE.TRAITS) assert.equal(PE.of(t.id).length, 4);
+  for (const t of PE.TRAITS) assert.equal(PE.of(t.id).length, 6);
+  // Special moves: Power Shot, Curve Shot, Chip Shot and Knuckleball, only while active.
+  assert.deepEqual(PE.PLAYSTYLES.filter(ps => ps.special).map(ps => ps.id).sort(), ['chip', 'curve', 'knuckle', 'power']);
+  const sp = PE.fresh(); sp.pts.cold = 4; sp.at.cold = 1; sp.pts.showman = 1; sp.at.showman = 2; sp.lv = { power: 2, curve: 1, chip: 1 };
+  assert.deepEqual(PE.specials(sp), ['curve', 'chip', 'power']);
+  sp.pts.rebel = 9; sp.at.rebel = 3;
+  assert.deepEqual(PE.specials(sp), ['power'], 'Showman out of the top two: its specials sleep');
+});
+
+test('Playstyles in matches: special shots, Speedster pace and Shot Blocker', () => {
+  const { Match } = strikerSandbox();
+  const PE = Striker.PE;
+  let career = Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'ST' });
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const make = c => { career = c; const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter'; const m = Match.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] }); m.phase = 'live'; return m; };
+  const hold = (m, x, y) => { for (const o of m.players) if (!o.gk && !o.human) { o.x = 30; o.stun = 99; } m.me.x = x; m.me.y = y; m.ball.owner = m.me; m.ball.x = x + 6; m.ball.y = y; m.ball.z = 0; };
+  // Without the playstyle the button does nothing.
+  const none = make(Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'ST' }));
+  hold(none, Match.PL - 230, Match.PWD / 2);
+  assert.equal(Match.special(none, 'power'), false);
+  // Power Shot: faster than any normal shot, keepers late, then a recharge.
+  const c = Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'ST' });
+  c.persona.pts.cold = 7; c.persona.at.cold = 1; c.persona.pts.showman = 3; c.persona.at.showman = 2; c.persona.lv = { power: 3, curve: 1 };
+  for (const s of Striker.ALL_SUBS) c.stats[s] = 95; // a sure shooter, so the test is about the bend
+  const m = make(c);
+  hold(m, Match.PL - 230, Match.PWD / 2);
+  m.aim = { x: 1, y: .8 };
+  assert.equal(Match.special(m, 'power'), true);
+  const b = m.ball, speed = Math.hypot(b.vx, b.vy);
+  const fullPower = 340 + 340 * (.6 + .4 * m.my.power); // the hardest normal shot this player can hit
+  assert.ok(Math.abs(speed - fullPower * 1.5) < 1, `a rocket 50% faster than full power (${Math.round(speed)})`);
+  assert.equal(b.type, 'shot'); assert.ok(b.slow > 0); assert.equal(m.specCd.power, 6);
+  hold(m, Match.PL - 230, Match.PWD / 2);
+  assert.equal(Match.special(m, 'power'), false, 'recharging');
+  // Curve Shot: struck outside the far post, it bends back in on target.
+  hold(m, Match.PL - 260, Match.PWD / 2 - 120);
+  m.aim = { x: 1, y: .8 };
+  assert.equal(Match.special(m, 'curve'), true);
+  const k = m.players.find(p => p.gk && p.team === 1), x0 = m.ball.x, y0 = m.ball.y, slope = m.ball.vy / m.ball.vx;
+  assert.ok(y0 + slope * (Match.PL - x0) > Match.PWD / 2 + 38, 'it sets off heading wide of the post');
+  let bend = 0, crossY = null;
+  for (let i = 0; i < 200 && crossY === null; i++) {
+    k.x = Match.PL + 400; // keeper out of the way
+    const bx = m.ball.x, by = m.ball.y;
+    Match.update(m, 1 / 60, { x: 0, y: 0 });
+    bend = Math.max(bend, y0 + slope * (m.ball.x - x0) - m.ball.y);
+    if (m.score[0] > 0 || m.ball.x >= Match.PL) crossY = by + (m.ball.y - by) * (Match.PL - bx) / Math.max(1e-6, m.ball.x - bx);
+  }
+  assert.ok(bend > 10, `it bends back (${bend.toFixed(1)})`);
+  assert.equal(m.score[0], 1, `it goes in (crossed at ${crossY && crossY.toFixed(0)})`);
+  // Speedster: a quicker player from kick-off.
+  const quick = Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'ST' });
+  quick.persona.pts.rebel = 7; quick.persona.at.rebel = 1; quick.persona.lv = { speedster: 3 };
+  assert.ok(make(quick).me.speed > make(Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'ST' })).me.speed * 1.15);
+  // Bruiser and Shot Blocker reach the match effects.
+  const wall = Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'CB' });
+  wall.persona.pts.grinder = 7; wall.persona.at.grinder = 1; wall.persona.lv = { block: 3, bruiser: 2 };
+  const w = make(wall);
+  assert.equal(w.fx.blockChance, .35); assert.equal(w.fx.strengthBoost, .1 + (Striker.effects(Striker.newCareer({ name: 'Special Test', country: 'ENG', position: 'CB' })).strengthBoost || 0));
 });

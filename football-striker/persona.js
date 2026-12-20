@@ -7,12 +7,12 @@
 const StrikerPersona = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const TRAITS = [
-    { id: 'rebel', name: 'Rebel', color: '#b8483a', noun: 'Renegade', adj: 'Defiant', blurb: 'Own rules. Plays best when the game turns against them.', feeds: 'shining in defeat, away upsets, talking back' },
-    { id: 'team', name: 'Team Player', color: '#3c7a4a', noun: 'Playmaker', adj: 'Selfless', blurb: 'Makes everyone better. Every pass builds the next chance.', feeds: 'completed passes, assists, loyalty' },
-    { id: 'leader', name: 'Leader', color: '#26365e', noun: 'Captain', adj: 'Commanding', blurb: 'The voice of the dressing room. Rises when the team needs it.', feeds: 'wins, team talks, finals, owning mistakes' },
-    { id: 'showman', name: 'Showman', color: '#d94f8a', noun: 'Entertainer', adj: 'Flashy', blurb: 'Plays for the crowd: tricks, highlights and headlines.', feeds: 'skill moves, home goals, keepy-uppy, fans' },
-    { id: 'grinder', name: 'Workhorse', color: '#e07b39', noun: 'Grafter', adj: 'Relentless', blurb: 'Runs all day, wins the ball back and never stops working.', feeds: 'tackles, mentor lessons, extra work' },
-    { id: 'cold', name: 'Ice Cold', color: '#2f5f8a', noun: 'Assassin', adj: 'Ruthless', blurb: 'Calm when it matters most: big games, late goals, one chance.', feeds: 'goals, star ratings, big games, crossbar' }
+    { id: 'rebel', name: 'Rebel', color: '#b8483a', noun: 'Renegade', adj: 'Defiant', blurb: 'Direct, quick and fearless. Best when the game turns against them.', feeds: 'shining in defeat, away upsets, talking back' },
+    { id: 'team', name: 'Team Player', color: '#3c7a4a', noun: 'Playmaker', adj: 'Selfless', blurb: 'The passer. Makes everyone better; every pass builds a chance.', feeds: 'completed passes, assists, loyalty' },
+    { id: 'leader', name: 'Leader', color: '#26365e', noun: 'Captain', adj: 'Commanding', blurb: 'Lifts the whole team: team-mates play better around them.', feeds: 'wins, team talks, finals, owning mistakes' },
+    { id: 'showman', name: 'Showman', color: '#d94f8a', noun: 'Entertainer', adj: 'Flashy', blurb: 'The dribbler and trickster: skills, turns and curled shots.', feeds: 'skill moves, home goals, keepy-uppy, fans' },
+    { id: 'grinder', name: 'Workhorse', color: '#e07b39', noun: 'Grafter', adj: 'Relentless', blurb: 'Physical and tireless: wins the ball back, hard to knock off it.', feeds: 'tackles, mentor lessons, extra work' },
+    { id: 'cold', name: 'Ice Cold', color: '#2f5f8a', noun: 'Assassin', adj: 'Ruthless', blurb: 'The finisher: power, precision and nerve in front of goal.', feeds: 'goals, star ratings, big games, crossbar' }
   ];
   const TRAIT = Object.fromEntries(TRAITS.map(t => [t.id, t]));
   const IDS = TRAITS.map(t => t.id);
@@ -23,6 +23,7 @@ const StrikerPersona = (() => {
   const URGES = 3;                 // urges that can wait at once
   const START_PP = 2;
   const LET_GO_XP = 40;
+  const KIND = ps => ps.special ? 'Special move' : ps.live ? WHEN[ps.when].label : 'Always on';
   // When a live effect is on during a match. s: minute, diff (our goals minus theirs), home,
   // stronger (their team is better), big (a rated 78+ side, a final or a knockout), passDone, talk.
   const WHEN = {
@@ -36,34 +37,54 @@ const StrikerPersona = (() => {
     late75: { label: "From 75'", test: s => s.minute >= 75 },
     late80: { label: "From 80'", test: s => s.minute >= 80 },
     clutch: { label: "From 75' if not winning", test: s => s.minute >= 75 && s.diff <= 0 },
-    big: { label: 'In big games', test: s => s.big }
+    big: { label: 'In big games', test: s => s.big },
+    contrib: { label: 'For 10 minutes after you score or assist', test: s => s.contribAgo <= 10 }
   };
-  // fx: always on (values by level). live: only in matches while `when` holds.
+  // Playstyles: what you can do on the pitch. fx: always on (values by level). live: only in
+  // matches while `when` holds. special: a special move button in matches (see matchplay.js).
   const PLAYSTYLES = [
+    // Rebel: pace and nerve
+    { id: 'speedster', trait: 'rebel', name: 'Speedster', about: 'Way faster, with or without the ball.', fx: { tapPower: [.07, .12, .18] } },
+    { id: 'quickstep', trait: 'rebel', name: 'Quick Step', about: 'Explode away after every trick and turn.', fx: { burstBoost: [.3, .55, .8] } },
+    { id: 'knuckle', trait: 'rebel', name: 'Knuckleball', about: 'A shot with no spin that wobbles and dips.', special: { name: 'Knuckleball', short: 'Knuckle', kind: 'knuckle', cd: [10, 8, 6], speed: [1.1, 1.15, 1.2], slow: [.2, .3, .4], err: [1.15, 1, .85] } },
     { id: 'against', trait: 'rebel', name: 'Against the World', about: 'A goal down is when you come alive.', when: 'losing', live: { aimSteady: [.04, .07, .1], strengthBoost: [.04, .07, .1] } },
-    { id: 'cannon', trait: 'rebel', name: 'Loose Cannon', about: 'Nobody, not even you, knows when you will shoot.', fx: { keeperSlow: [.03, .05, .08] } },
-    { id: 'giant', trait: 'rebel', name: 'Giant Killer', about: 'Bigger names only make you hungrier.', when: 'underdog', live: { tapPower: [.02, .04, .06], comboWindow: [.03, .06, .09] } },
-    { id: 'rules', trait: 'rebel', name: 'Rule Breaker', about: 'Brands love an outsider, and agents know it.', fx: { wageBoost: [.04, .08, .12], sponsorBoost: [.1, .2, .3] } },
-    { id: 'metronome', trait: 'team', name: 'Metronome', about: 'Short, sharp, always to feet.', fx: { passWindow: [.04, .07, .1] } },
+    { id: 'giant', trait: 'rebel', name: 'Giant Killer', about: 'Bigger names only make you hungrier.', when: 'underdog', live: { tapPower: [.03, .05, .08], comboWindow: [.03, .06, .09] } },
+    { id: 'snapback', trait: 'rebel', name: 'Snapback', about: 'Lose the ball and you want it back at once.', fx: { counterTackle: [.15, .22, .3] } },
+    // Team Player: passing
+    { id: 'incisive', trait: 'team', name: 'Incisive Pass', about: 'Pinpoint passes that team-mates score from.', fx: { passWindow: [.06, .1, .15], assistBoost: [.12, .2, .3], assistRating: [.1, .15, .2] } },
+    { id: 'laser', trait: 'team', name: 'Laser Pass', about: 'Firm passes that fly past defenders.', fx: { passSpeed: [.1, .17, .25] } },
+    { id: 'longball', trait: 'team', name: 'Long Ball', about: 'Switches and lofted balls land on a team-mate.', fx: { longPass: [.3, .5, .7] } },
+    { id: 'givego', trait: 'team', name: 'Give and Go', about: 'Pass and sprint: the one-two comes back.', fx: { giveGo: [.12, .2, .28] } },
     { id: 'linkup', trait: 'team', name: 'Link-Up Play', about: 'Once the ball has been moving, you find the gaps.', when: 'passing', live: { aimSteady: [.03, .06, .09], comboWindow: [.02, .04, .06] } },
-    { id: 'selfless', trait: 'team', name: 'Selfless', about: 'Pundits notice the pass before the goal.', fx: { assistRating: [.2, .35, .5] } },
-    { id: 'glue', trait: 'team', name: 'Dressing Room Glue', about: 'Everyone plays better, and nobody sulks for long.', fx: { teamBoost: [.5, 1, 1.5], formGuard: [.05, .1, .15] } },
-    { id: 'armband', trait: 'leader', name: 'Armband', about: 'The team plays to your standard.', fx: { teamBoost: [.5, 1, 1.5], repBoost: [.05, .1, .15] } },
+    { id: 'tempo', trait: 'team', name: 'Tempo Setter', about: 'The whole team passes better when you play.', fx: { matePass: [.05, .08, .12], teamBoost: [.3, .6, 1] } },
+    // Leader: the team around you
+    { id: 'armband', trait: 'leader', name: 'Armband', about: 'Team-mates raise their game around you.', fx: { mateRating: [1, 2, 3], teamBoost: [.5, 1, 1.5] } },
     { id: 'rally', trait: 'leader', name: 'Rallying Cry', about: 'Late on and not winning, you drag them forward.', when: 'rally', live: { tackleWindow: [.04, .07, .1], staminaDrain: [-.1, -.15, -.2] } },
     { id: 'speech', trait: 'leader', name: 'Half-Time Speech', about: 'Adds a fourth team talk, Lift them, that lifts you too.', when: 'speech', live: { passWindow: [.03, .05, .07], tackleWindow: [.03, .05, .07], aimSteady: [.02, .04, .06] } },
-    { id: 'voice', trait: 'leader', name: 'Calm Voice', about: 'Bad days do not stick to you.', fx: { formGuard: [.1, .15, .2], formGain: [.1, .2, .3] } },
-    { id: 'silk', trait: 'showman', name: 'Silk', about: 'The ball does what you tell it.', fx: { comboWindow: [.04, .07, .1], controlTight: [.02, .04, .06] } },
+    { id: 'organiser', trait: 'leader', name: 'Organiser', about: 'You set the press: team-mates win the ball back more.', fx: { mateTackle: [.05, .08, .12] } },
+    { id: 'composure', trait: 'leader', name: 'Composure', about: 'A defender in your face changes nothing.', fx: { pressureAim: [.08, .13, .18] } },
+    { id: 'talisman', trait: 'leader', name: 'Talisman', about: 'Score or assist and you are unstoppable for a while.', when: 'contrib', live: { aimSteady: [.03, .05, .08], passWindow: [.03, .05, .08], tapPower: [.02, .03, .05] } },
+    // Showman: dribbling and flair
+    { id: 'trickster', trait: 'showman', name: 'Trickster', about: 'Better dribbling: tricks come off and recharge faster.', fx: { comboWindow: [.06, .1, .15], skillCdCut: [.15, .25, .35], touchTight: [.2, .35, .5] } },
+    { id: 'curve', trait: 'showman', name: 'Curve Shot', about: 'Bend it round the keeper into the far corner.', special: { name: 'Curve Shot', short: 'Curler', kind: 'curve', cd: [10, 8, 6], speed: [1, 1.03, 1.06], slow: [.1, .15, .2], err: [.8, .6, .45] } },
+    { id: 'chip', trait: 'showman', name: 'Chip Shot', about: 'Lift it over a keeper who comes off his line.', special: { name: 'Chip Shot', short: 'Chip', kind: 'chip', cd: [9, 7, 5], speed: [1, 1, 1], slow: [0, .05, .1], err: [.8, .6, .45] } },
+    { id: 'wrongfoot', trait: 'showman', name: 'Wrong-Foot', about: 'Sharp turns leave defenders on the floor.', fx: { cutChance: [.1, .16, .22] } },
+    { id: 'showboat', trait: 'showman', name: 'Showboat', about: 'Beaten defenders stay beaten; pundits love it.', fx: { skillStun: [.2, .35, .5], skillRating: [.05, .08, .12] } },
     { id: 'showtime', trait: 'showman', name: 'Showtime', about: 'Your own crowd, your own stage.', when: 'home', live: { comboWindow: [.03, .05, .08], aimSteady: [.02, .04, .06] } },
-    { id: 'reel', trait: 'showman', name: 'Highlight Reel', about: 'Every trick that comes off ends up on TV.', fx: { skillRating: [.05, .08, .12] } },
-    { id: 'crowd', trait: 'showman', name: 'Crowd Pleaser', about: 'Fans and sponsors follow the show.', fx: { followerBoost: [.15, .3, .5], sponsorBoost: [.1, .2, .3] } },
-    { id: 'engine', trait: 'grinder', name: 'Engine', about: 'Ninety minutes at full speed.', fx: { staminaDrain: [-.1, -.18, -.25] } },
-    { id: 'winner', trait: 'grinder', name: 'Ball Winner', about: 'Timing, bite and no fear.', fx: { tackleWindow: [.04, .07, .1] } },
+    // Workhorse: physical and defending
+    { id: 'bruiser', trait: 'grinder', name: 'Bruiser', about: 'More physical: win it back, and nobody knocks you off it.', fx: { strengthBoost: [.06, .1, .15], tackleWindow: [.05, .08, .12], tackleStun: [.2, .35, .5] } },
+    { id: 'engine', trait: 'grinder', name: 'Engine', about: 'Ninety minutes at full speed.', fx: { staminaDrain: [-.12, -.2, -.3], staminaRegen: [.2, .35, .5] } },
+    { id: 'ballhawk', trait: 'grinder', name: 'Ball Hawk', about: 'You read passes before they are played.', fx: { interceptReach: [3, 5, 7] } },
+    { id: 'reach', trait: 'grinder', name: 'Long Legs', about: 'Tackles from further away than anyone expects.', fx: { tackleReach: [4, 7, 10] } },
     { id: 'neversay', trait: 'grinder', name: 'Never Say Die', about: 'Legs others lost at 70 minutes, you still have.', when: 'late75', live: { tapPower: [.03, .05, .08], strengthBoost: [.04, .07, .1] } },
-    { id: 'lungs', trait: 'grinder', name: 'Iron Lungs', about: 'Long days in the city cost you less.', fx: { maxEnergy: [5, 10, 15], energySave: [.03, .06, .1] } },
-    { id: 'assassin', trait: 'cold', name: 'Assassin', about: 'One look, one finish.', fx: { aimSteady: [.03, .05, .08] } },
+    { id: 'block', trait: 'grinder', name: 'Shot Blocker', about: 'Throw yourself in front of their shots.', fx: { blockChance: [.15, .25, .35] } },
+    // Ice Cold: finishing
+    { id: 'power', trait: 'cold', name: 'Power Shot', about: 'A rocket the keeper barely sees.', special: { name: 'Power Shot', short: 'Power', kind: 'power', cd: [10, 8, 6], speed: [1.3, 1.4, 1.5], slow: [.3, .4, .5], err: [1, .9, .8] } },
+    { id: 'clinical', trait: 'cold', name: 'Clinical', about: 'Calm, precise finishing.', fx: { aimSteady: [.05, .09, .13] } },
+    { id: 'poacher', trait: 'cold', name: 'Poacher', about: 'Deadly inside the box.', fx: { boxAim: [.1, .16, .22], goalRating: [.1, .15, .2] } },
+    { id: 'longshot', trait: 'cold', name: 'Long Ranger', about: 'Distance does not bother you.', fx: { longShot: [.3, .45, .6] } },
     { id: 'biggame', trait: 'cold', name: 'Big Game Player', about: 'Finals, giants and knockouts bring out your best.', when: 'big', live: { keeperSlow: [.04, .07, .1], aimSteady: [.03, .05, .07] }, fx: { bigGame: [.1, .2, .3] } },
-    { id: 'late', trait: 'cold', name: 'Late Show', about: 'The last ten minutes belong to you.', when: 'late80', live: { aimSteady: [.04, .07, .1], keeperSlow: [.03, .05, .08] } },
-    { id: 'poacher', trait: 'cold', name: 'Poacher', about: 'Goals are what people remember.', fx: { goalRating: [.15, .25, .35] } }
+    { id: 'late', trait: 'cold', name: 'Late Show', about: 'The last ten minutes belong to you.', when: 'late80', live: { aimSteady: [.04, .07, .1], keeperSlow: [.03, .05, .08] } }
   ];
   const PLAYSTYLE = Object.fromEntries(PLAYSTYLES.map(p => [p.id, p]));
   const of = trait => PLAYSTYLES.filter(p => p.trait === trait);
@@ -107,6 +128,12 @@ const StrikerPersona = (() => {
       out.inst[id] = clamp(num(p.inst?.[id]), 0, 100);
     }
     for (const ps of PLAYSTYLES) { const v = clamp(Math.round(num(p.lv?.[ps.id])), 0, 3); if (v) out.lv[ps.id] = v; }
+    // Playstyles that no longer exist (the first list, before D37) give back the PP they cost.
+    for (const [id, v] of Object.entries(p.lv || {})) {
+      if (PLAYSTYLE[id]) continue;
+      const n = clamp(Math.round(num(v)), 0, 3), back = n * (n + 1) / 2;
+      out.pp += back; out.paid = Math.max(0, out.paid - back);
+    }
     out.urges = Array.isArray(p.urges) ? p.urges.filter(id => TRAIT[id]).slice(0, URGES) : [];
     return out;
   }
@@ -206,6 +233,8 @@ const StrikerPersona = (() => {
     return { fx, on };
   }
   const hasSpeech = p => !!p && level(p, 'speech') > 0;
+  // Special moves you can use: they join your skill moves in matches.
+  const specials = p => p ? PLAYSTYLES.filter(ps => ps.special && level(p, ps.id) > 0).map(ps => ps.id) : [];
 
   // ---------- Instinct: how you play pulls on who you are ----------
   // Returns how many new urges the gain made. A full meter waits while the urge list is full.
@@ -254,14 +283,34 @@ const StrikerPersona = (() => {
     teamBoost: v => `team strength +${v}`, formGuard: v => `form drops ${pct(v)} smaller`, formGain: v => `form gains +${pct(v)}`,
     repBoost: v => `reputation +${pct(v)}`, assistRating: v => `+${v} rating per assist`, skillRating: v => `+${v} rating per skill move`,
     goalRating: v => `+${v} rating per goal`, bigGame: v => `+${v} rating in big games`, ratingBoost: v => `+${v} match rating`,
-    maxEnergy: v => `+${v} max energy`, energySave: v => `days ${pct(v)} less tiring`, xpBoost: v => `+${pct(v)} XP`, volatile: v => `ratings swing ${pct(v)} harder`
+    maxEnergy: v => `+${v} max energy`, energySave: v => `days ${pct(v)} less tiring`, xpBoost: v => `+${pct(v)} XP`, volatile: v => `ratings swing ${pct(v)} harder`,
+    burstBoost: v => `bursts ${pct(v)} longer and quicker`, counterTackle: v => `tackles ${pct(v)} surer for 4s after losing the ball`,
+    assistBoost: v => `team-mates finish your passes ${pct(v)} better`, passSpeed: v => `passes ${pct(v)} firmer, harder to cut out`,
+    longPass: v => `long passes ${pct(v)} more accurate`, giveGo: v => `${pct(v)} faster for a second after each pass`,
+    matePass: v => `team-mates pass ${pct(v)} better`, mateRating: v => `team-mates +${v} rating in matches`, mateTackle: v => `team-mates tackle ${pct(v)} better`,
+    pressureAim: v => `shots ${pct(v)} steadier with a defender close`, skillCdCut: v => `skill moves recharge ${pct(v)} faster`,
+    touchTight: v => `ball ${pct(v)} closer at a sprint`, cutChance: v => `sharp turns +${pct(v)} to wrong-foot`, skillStun: v => `beaten defenders down ${pct(v)} longer`,
+    tackleStun: v => `tackled players down ${pct(v)} longer`, staminaRegen: v => `stamina back ${pct(v)} faster`, interceptReach: v => `+${v} reach to cut out passes`,
+    tackleReach: v => `+${v} tackle reach`, blockChance: v => `${pct(v)} chance to block shots near you`, boxAim: v => `shots in the box ${pct(v)} steadier`,
+    longShot: v => `distance costs ${pct(v)} less accuracy`
   };
+  const SPECIAL_WORDS = { power: 'a rising rocket', curve: 'bends in round the keeper', chip: 'lofted over a keeper off his line', knuckle: 'wobbles and dips' };
+  // "Bends in round the keeper, keeper 0.05s late, aim 20% truer, every 10s"
+  function specialWords(sp, lv) {
+    const bits = [SPECIAL_WORDS[sp.kind]], speed = at(sp.speed, lv), slow = at(sp.slow, lv), err = at(sp.err, lv);
+    if (speed > 1) bits.push(`${pct(speed - 1)} faster`);
+    if (slow) bits.push(`keeper ${(slow / 2).toFixed(2)}s late`);
+    if (err !== 1) bits.push(err < 1 ? `aim ${pct(1 - err)} truer` : `aim ${pct(err - 1)} wilder`);
+    return `${cap1(bits.join(', '))}, every ${at(sp.cd, lv)}s`;
+  }
   const cap1 = str => str ? str[0].toUpperCase() + str.slice(1) : str;
   function words(fx, lv = 1) { return Object.keys(fx).map(k => (PHRASE[k] || (v => `${k} ${v}`))(at(fx[k], lv))); }
   // One line for a playstyle at a level: "When losing: shots 7% steadier, 7% stronger on the ball".
-  function describe(id, lv) {
+  // bare: leave out the "When losing:" lead-in (for a screen that shows it once).
+  function describe(id, lv, bare) {
     const ps = PLAYSTYLE[id], bits = [];
-    if (ps.live) bits.push(`${WHEN[ps.when].label}: ${words(ps.live, lv).join(', ')}`);
+    if (ps.special) return specialWords(ps.special, lv);
+    if (ps.live) bits.push(bare ? cap1(words(ps.live, lv).join(', ')) : `${WHEN[ps.when].label}: ${words(ps.live, lv).join(', ')}`);
     if (ps.fx) bits.push(cap1(words(ps.fx, lv).join(', ')));
     return bits.join('. ');
   }
@@ -285,9 +334,9 @@ const StrikerPersona = (() => {
   };
 
   return {
-    TRAITS, TRAIT, IDS, PLAYSTYLES, PLAYSTYLE, PAIRS, WHEN, NEED, CAP, SIGNATURE, MAX_POINTS, URGES, START_PP, LET_GO_XP, CLASH_FX, CLASH_TEXT, REACTIONS, RANK_NAME,
+    TRAITS, TRAIT, IDS, PLAYSTYLES, PLAYSTYLE, PAIRS, WHEN, NEED, CAP, SIGNATURE, MAX_POINTS, URGES, START_PP, LET_GO_XP, CLASH_FX, CLASH_TEXT, REACTIONS, RANK_NAME, KIND,
     of, pairKey, fresh, normalize, ranking, rankOf, cap, owned, level, raise, investInfo, invest, upgradeInfo, upgrade, resetCost, reset,
-    persona, effects, live, hasSpeech, gain, settle, readMatch, afterMatch, isBig, words, describe, describePair
+    persona, effects, live, hasSpeech, specials, gain, settle, readMatch, afterMatch, isBig, words, describe, describePair
   };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerPersona;

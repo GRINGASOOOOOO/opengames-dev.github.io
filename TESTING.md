@@ -702,7 +702,81 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker personality traits and playstyles (2026-12-19, latest)
+## Football Striker football playstyles and special shots (2026-12-20, latest)
+
+**Changes:**
+- `persona.js`: 36 football-ability playstyles replace D36's 24 (six per trait).
+  Four are special shots. Retired ids are refunded in save repair.
+- `matchplay.js`: new effect hooks and the four special shots, with keepers
+  late against them. Live pace boosts now apply mid-match.
+- `game.js`: Persona screen list and detail panel; special buttons and keys in
+  matches; one Help line.
+
+Docs: D37 (and a supersede note on D36), development guide save note. Asset
+token `2026-12-20.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 48 passed (47 before plus 1 new). The
+  persona tests now use the new ids, Poacher Lv3 adds +0.2 per goal, and each
+  trait has 6 playstyles. New checks:
+  - a retired playstyle refunds its 1 + 2 PP;
+  - `specials()` lists only active special shots, and they sleep when their
+    trait leaves the top two;
+  - in a match, the special button does nothing without the playstyle;
+  - Power Shot Lv3 leaves at exactly 1.5× this player's full-power shot speed,
+    with a 6 s recharge, and refuses while recharging;
+  - Curve Shot sets off wide of the post, bends back more than 10 px and goes
+    in (passed 30 runs out of 30 with real randomness);
+  - Speedster Lv3 is more than 15% faster from kick-off;
+  - Shot Blocker and Bruiser reach the match effects.
+- Headless shot simulator (no defenders, keeper only, 120 shots per spot):
+
+  | Shot | Box | Edge | Long | Tight angle |
+  | --- | --- | --- | --- | --- |
+  | Normal, 65 stats | 56% (keeper rushes out) | 0% | 0% | 24% |
+  | Power Lv1, 65 stats | 15% | 14% | 13% | 28% |
+  | Power Lv3, 75 stats | 25% | 47% | 53% | 12% |
+  | Curve Lv1, 65 stats | 27% | 55% | 37% | 21% |
+  | Chip Lv1, 65 stats | 57% (keeper rushes out) | 3% | 0% | 0% |
+  | Knuckle Lv1, 65 stats | 8% | 27% | 48% | 12% |
+
+  Many Power and Knuckleball shots are parried rather than held.
+- Bot matches (a bot that runs at goal and shoots; 6–8 matches each):
+  - no playstyles: 7.7 goals a match;
+  - each trait's full Lv3 set: 5.9–11.9;
+  - Workhorse stacked most, so Bruiser was trimmed.
+
+  No errors in about 60 full matches.
+- Chromium, debug copy:
+  - **Persona screen, driven by canvas clicks:**
+    - 7 Rebel and 3 Showman points;
+    - Speedster to Lv3 and Knuckleball learned (toast: "its button appears
+      with your skill moves in matches");
+    - Curve Shot Lv1, with the Side cap shown on the button;
+    - every trait's list and detail panel looked at.
+  - **Match:**
+    - Knuckle and Curler sit first in the skill column, showing READY;
+    - speed 147 with tapPower 0.18;
+    - the Knuckleball button fired a wobbling shot with a 10 s recharge;
+    - key 2 fired the Curve Shot, a curl of −154 px/s².
+  - **The D36 flow rerun:** urge embraced, Ice Cold overtaking Showman, live
+    Against the World, "Lift them" switching on Half-Time Speech, Rallying Cry
+    and Mutiny at 85', and full-time persona amounts. No page errors.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`: all browser checks passed, no
+  console errors.
+- `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and `node tests/input-browser.cjs`:
+  passed.
+- Single-file build: 1052 KB. Smoke test: no errors. The built page has 6
+  traits and 36 playstyles.
+
+**Limitations:**
+- The shot rates come from a keeper-only simulator. Defenders, rebounds and the
+  player's own choices will move them in real matches.
+- The bot-match totals use a simple bot, not human play.
+- Firefox was skipped, as in earlier rounds.
+- No physical device was used.
+
+## Football Striker personality traits and playstyles (2026-12-19)
 
 **Changes:**
 - New `football-striker/persona.js` (D36).

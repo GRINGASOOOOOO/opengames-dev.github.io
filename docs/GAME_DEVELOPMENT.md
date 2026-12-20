@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-19.1`, on every page (homepage and source page included). When any
+`?v=2026-12-20.1`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -96,7 +96,8 @@ Current storage keys are `opengames:sound`, `opengames:<slug>:difficulty`,
 `opengames:<slug>:best:<difficulty>` where a best score exists, and
 `opengames:football-striker:career` (a validated JSON career, version 3 with
 upgrade paths from versions 1 and 2; see D14–D16; `validate` also fills in
-and repairs the `persona` field for saves from before D36), plus
+and repairs the `persona` field for saves from before D36, and refunds the PP
+of playstyles retired in D37), plus
 `opengames:football-striker:career-backup` (the career last replaced by a new
 career or a loaded save code) and `opengames:football-striker:career-unreadable`
 (a save this version could not read, kept untouched; see D18). Football
