@@ -1551,3 +1551,67 @@ test('Skill-move playstyles: each special does its own thing, and only when it c
   Match.update(m, 1 / 60, { x: 1, y: 0, shoot: true }); Match.update(m, 1 / 60, { x: 1, y: 0 });
   assert.equal(m.zoneT, 0, 'a shot ends it');
 });
+
+test('Special-shot cinematics: the match waits, a tap skips, and play goes on with the shot in flight', () => {
+  global.StrikerCine = require('../football-striker/cinematics.js');
+  const Cine = global.StrikerCine;
+  try {
+    const { Match } = strikerSandbox();
+    const played = [];
+    global.OGAudio = { play: s => played.push(s) };
+    let career = Striker.newCareer({ name: 'Cine Test', country: 'ENG', position: 'ST' });
+    career.persona.pts.cold = 7; career.persona.at.cold = 1; career.persona.lv = { power: 3, zone: 1 };
+    Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career, text() {} });
+    const make = () => { const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter'; const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] }); m.phase = 'live'; return m; };
+    const hold = (m, x, y) => { m.specCd = {}; for (const o of m.players) if (!o.gk && !o.human) { o.x = 30; o.stun = 99; } m.me.x = x; m.me.y = y; m.ball.owner = m.me; m.ball.x = x + 6; m.ball.y = y; m.ball.z = 0; };
+    global.OG.reducedMotion.matches = false;
+    const m = make();
+    hold(m, Match.PL - 230, Match.PWD / 2);
+    assert.equal(Match.special(m, 'power'), true);
+    assert.equal(m.cine.kind, 'power'); assert.equal(m.cine.still, false); assert.equal(m.cine.T, Cine.T);
+    const b = m.ball, x0 = b.x, clock = m.clock, speed = Math.hypot(b.vx, b.vy);
+    assert.ok(speed > 0 && b.type === 'shot', 'the shot is already struck');
+    // The whole match holds still while it plays, and nothing else can be played.
+    for (let i = 0; i < 30; i++) Match.update(m, 1 / 60, { x: 1, y: 0, shoot: true });
+    assert.equal(b.x, x0); assert.equal(m.clock, clock); assert.equal(Math.hypot(b.vx, b.vy), speed);
+    b.owner = m.me; assert.equal(Match.special(m, 'zone'), false); assert.equal(Match.skill(m, 'fakeshot'), false); b.owner = null;
+    // It plays to the end on its own, with its three sounds, then the shot carries on.
+    for (let i = 0; i < 200 && m.cine; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.cine, null);
+    assert.deepEqual(played.filter(s => ['flip', 'success', 'hit'].includes(s)).slice(0, 3), ['flip', 'success', 'hit']);
+    Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.ok(b.x > x0, 'the ball flies on');
+    // A tap in the first quarter second is the button press itself; after that, it skips to the end.
+    hold(m, Match.PL - 230, Match.PWD / 2);
+    assert.equal(Match.special(m, 'power'), true);
+    Match.update(m, .1, { x: 0, y: 0 });
+    assert.equal(Match.skipCine(m), false);
+    Match.update(m, .2, { x: 0, y: 0 });
+    Match.action(m);
+    assert.ok(m.cine && m.cine.T - m.cine.t <= .2 + 1e-9, 'skipped to the closing flash');
+    for (let i = 0; i < 14; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.cine, null, 'gone within a fifth of a second');
+    // Reduced motion: a short still card, with only the fanfare.
+    global.OG.reducedMotion.matches = true;
+    hold(m, Match.PL - 230, Match.PWD / 2);
+    played.length = 0;
+    assert.equal(Match.special(m, 'power'), true);
+    assert.equal(m.cine.still, true); assert.equal(m.cine.T, Cine.STILL_T);
+    for (let i = 0; i < 80 && m.cine; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.cine, null); assert.deepEqual(played.filter(s => ['flip', 'success', 'hit'].includes(s)), ['success']);
+    // Skill-move specials keep their popup and have no scene; every shot kind has one.
+    assert.equal(['power', 'curve', 'chip', 'knuckle'].every(Cine.has), true);
+    assert.equal(Cine.has('panna'), false);
+    // Every scene draws at every moment without throwing.
+    const grad = { addColorStop() {} };
+    const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => grad), set: (o, k, v) => { o[k] = v; return true; } });
+    for (const kind of ['power', 'curve', 'chip', 'knuckle']) for (const still of [false, true]) for (let t = 0; t <= Cine.length(still); t += .05) {
+      m.cine = { id: kind, kind, name: 'Test', trait: 'cold', tc: '#2f5f8a', color: '#597fa1', t, T: Cine.length(still), still };
+      Cine.draw(ctx, m, { A: {}, text() {} });
+    }
+    m.cine = null;
+  } finally {
+    delete global.StrikerCine;
+    global.OG.reducedMotion.matches = true;
+  }
+});

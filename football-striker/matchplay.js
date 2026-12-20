@@ -118,6 +118,8 @@ const StrikerMatch = (() => {
 
   // ---------- Simulation ----------
   function update(m, dt, inp) {
+    // A special-shot cinematic (cinematics.js) holds the whole match still until it ends.
+    if (m.cine) { cineStep(m, dt); return null; }
     m.t += dt;
     effects(m, dt);
     for (const pp of m.popups) pp.t -= dt;
@@ -258,6 +260,7 @@ const StrikerMatch = (() => {
   }
   // PASS button: pass with the ball, call for it when a teammate has it, tackle otherwise.
   function action(m) {
+    if (m.cine) { skipCine(m); return; }
     if (m.phase !== 'live') return;
     const p = m.me, b = m.ball;
     if (b.owner === p) { humanPass(m); return; }
@@ -465,7 +468,7 @@ const StrikerMatch = (() => {
   function special(m, key) {
     const { L } = S, p = m.me, b = m.ball, c = S.career && S.career();
     const ps = L.PE && L.PE.PLAYSTYLE[key], lv = c && ps && ps.special ? L.PE.level(c.persona, key) : 0;
-    if (m.phase !== 'live' || !lv || (m.specCd[key] || 0) > 0) return false;
+    if (m.cine || m.phase !== 'live' || !lv || (m.specCd[key] || 0) > 0) return false;
     const sp = ps.special, at = v => v[lv - 1], c0 = PWD / 2;
     if (!SHOTS[sp.kind]) {
       // Shoulder Barge is played without the ball; the rest with it.
@@ -517,7 +520,30 @@ const StrikerMatch = (() => {
     }
     b.slow = at(sp.slow);
     m.shots[0]++; m.myShot = true;
-    popup(m, sp.name + '!', '#f2c94c', true); OGAudio.play('success');
+    if (!cineStart(m, key, ps, sp)) { popup(m, sp.name + '!', '#f2c94c', true); OGAudio.play('success'); }
+    return true;
+  }
+  // The full-screen scene for a special shot (D40). The shot is already struck; the match waits,
+  // and goes on with the ball in flight once the scene ends or is skipped.
+  function cineStart(m, key, ps, sp) {
+    if (typeof StrikerCine === 'undefined' || !StrikerCine.has(sp.kind)) return false;
+    const { L, A } = S, tc = L.PE.TRAIT[ps.trait].color;
+    const still = !!(typeof OG !== 'undefined' && OG.reducedMotion && OG.reducedMotion.matches);
+    m.charging = false;
+    m.cine = { id: key, kind: sp.kind, name: sp.name, trait: ps.trait, tc, color: A && A.mix ? A.mix(tc, '#ffffff', .2) : tc, t: 0, T: StrikerCine.length(still), still };
+    return true;
+  }
+  function cineStep(m, dt) {
+    const c = m.cine, t0 = c.t;
+    c.t += dt;
+    for (const [at, snd] of c.still ? [[0, 'success']] : StrikerCine.sounds(c.kind)) if (t0 <= at && c.t > at) OGAudio.play(snd);
+    if (c.t >= c.T) m.cine = null;
+  }
+  // Skipping jumps to the closing flash; a tap in the first quarter second is taken as the button press.
+  function skipCine(m) {
+    const c = m.cine;
+    if (!c || c.t < .25) return false;
+    c.t = Math.max(c.t, c.T - (c.still ? .05 : .2));
     return true;
   }
   // Skill-move specials. false: it cannot be played now (a hint says why, no recharge); true: played;
@@ -671,7 +697,7 @@ const StrikerMatch = (() => {
   function skill(m, id) {
     const { L } = S;
     const p = m.me, b = m.ball;
-    if (m.phase !== 'live' || b.owner !== p || m.skillCd > 0) return false;
+    if (m.cine || m.phase !== 'live' || b.owner !== p || m.skillCd > 0) return false;
     const mv = L.MOVES[id];
     m.skillCd = .7 * (1 - (m.fx.skillCdCut || 0));
     const chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05, .2, .96);
@@ -1524,7 +1550,8 @@ const StrikerMatch = (() => {
     g.drawImage(vignette, 0, 0);
     // In the Zone: a cool wash over the slowed world.
     if (m.zoneT > 0 && m.phase === 'live') { g.fillStyle = 'rgba(120, 170, 230, .15)'; g.fillRect(0, 0, 640, 360); }
-    hud(m, o);
+    if (m.cine && typeof StrikerCine !== 'undefined') StrikerCine.draw(g, m, S);
+    else hud(m, o);
   }
   let nightMask = null, vignette = null;
   function makeNightMask() {
@@ -1626,6 +1653,6 @@ const StrikerMatch = (() => {
   }
   const inJoystick = p => Math.hypot(p.x - JOY.x, p.y - JOY.y) < JOY.r + 30 || (p.x < 200 && p.y > 200);
   const stickFrom = p => { const dx = p.x - JOY.x, dy = p.y - JOY.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / JOY.r); return { x: dx / d * k, y: dy / d * k }; };
-  return { init, create, update, draw, action, skill, special, simulateRest, teamTalk, minute, inJoystick, stickFrom, PL, PWD, HALF, SLOT };
+  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, PL, PWD, HALF, SLOT };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerMatch;

@@ -702,7 +702,69 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker skill-move playstyles (2026-12-20, latest)
+## Football Striker special-shot cinematics (2026-12-20, latest)
+
+**Changes:**
+- New `cinematics.js` (D40, `StrikerCine`): a 2.3 s full-screen scene for each
+  special shot. It opens with a white flash, letterbox bars and a cut-in (trait
+  colour band, portrait, icon, surname and the shot's name). Then comes a scene
+  of its own: Power Shot side on with a fire trail; Curve Shot from behind,
+  bending into the top corner at a night game; Chip Shot in slow motion over a
+  leaping keeper at sunset; Knuckleball from the keeper's eyes. Every frame is
+  drawn from the elapsed time alone.
+- `matchplay.js`: special shots set `m.cine` after the strike instead of the
+  big popup. `update()` holds the whole match while it plays. Added
+  `skipCine()` (exported); `action()` skips; specials and skill moves are
+  refused while it plays. With reduced motion it is a still 1.1 s card.
+- `game.js`: a tap anywhere on the board skips it. `index.html` loads the new
+  file and `source.html` links it.
+
+Docs: D40, plus "later change" notes on D35 (which still stands for skill
+moves) and D37. Asset token `2026-12-20.4`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 51 passed (50 before plus 1 new), three
+  runs in a row. The new test covers these points:
+  - the shot is struck before the scene;
+  - 30 frames of updates during it move nothing (ball, clock and speed are
+    unchanged), and a special or skill move is refused;
+  - it ends on its own with the whoosh, fanfare and strike sounds, then the
+    ball flies on;
+  - a press in the first 0.25 s does not skip it; `action()` after that skips
+    to the last 0.2 s, and it is gone 14 frames later;
+  - the reduced-motion card lasts 1.1 s with only the fanfare;
+  - skill-move specials have no scene;
+  - every scene, moving and still, draws at every 0.05 s into a stub context
+    without throwing.
+- Chromium, debug copy:
+  - Screenshots of all four scenes at ten moments each, with the game loop
+    held so the times are exact. They show the flash, the cut-in sliding in,
+    the name slamming in, each scene's beats (run-up, strike, fire trail;
+    straight line, bend and late dive; charge, leap and float; swerve, ghosts
+    and gloves) and the flash out to the pitch.
+  - Fixes made from them:
+    - the name no longer overlaps the icon;
+    - the curve and chip keepers are larger (the chip keeper was hidden under
+      the letterbox);
+    - Power Shot uses the drawn-back and strike poses;
+    - the curve ends inside the post;
+    - the curve and chip balls start above the bottom bar.
+  - The reduced-motion card is static, with no bars.
+  - Skips: a tap on the board, Space, J and Enter each ended the scene, with
+    play live and the ball moved about 155 px afterwards. The number key 1
+    fired the Knuckleball and started its scene. No page errors.
+- Built single file: 1116 KB, and `StrikerCine` with all four scenes is
+  present. Smoke test: no errors; 48 playstyles load in the wrapped page.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` all passed on the
+  first run, with no console errors.
+
+**Limitations:** checked in headless Chromium only, not on a physical phone.
+Scene frame rate was not measured on a slow device. The scene's look does not
+depend on how the real shot ends, by design (it stops before the ball
+arrives).
+
+## Football Striker skill-move playstyles (2026-12-20)
 
 **Changes:**
 - `persona.js` (D39): 12 new skill-move specials, two per trait (Panna, Knock

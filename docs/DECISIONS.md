@@ -1237,6 +1237,9 @@ before it:
   contract talks release (commit 18ffa8d).
 - **Not changed:** chances, cooldowns, the skill trees and saves. D34 saved
   nothing, so saves need no migration.
+- **Later change:** D40 adds full-screen cinematics for the four special shots
+  only. It is a short cut-away over a frozen match, not a skill-move clip, and
+  this decision still stands for skill moves.
 
 ## D36 — Football Striker: personality traits and playstyles (added 2026-12-19)
 
@@ -1411,6 +1414,8 @@ with a real match mechanic.
   `tests/logic.test.cjs` (updated persona tests and one new match test).
 - **Later change:** D39 adds two skill-move specials to every trait, so each
   trait now has eight playstyles and the Persona list has eight compact rows.
+- **Later change:** D40 gives each special shot a full-screen cinematic in
+  place of its name popup; the shots themselves play exactly as described here.
 
 ## D38 — Football Striker: an icon for every playstyle (added 2026-12-20)
 
@@ -1537,6 +1542,69 @@ has at least two match buttons.
   - changed: `persona.js`, `matchplay.js`, `game.js`, `psicons.js` (12 new
     icons);
   - `tests/logic.test.cjs`: updated persona counts and one new match test.
+
+## D40 — Football Striker: full-screen cinematics for the special shots (added 2026-12-20)
+
+**Decision:** At the user's request ("Make it for that some shooting playstyle
+skill moves there is a very special full screen animation"), each of the four
+special shots of D37 (Power Shot, Curve Shot, Chip Shot and Knuckleball) now
+plays its own full-screen cinematic when fired in a match.
+- **Not D34 again:** D35 withdrew the jointed skill-move clips, and it still
+  stands. Dribbling skill moves and the D39 skill-move specials play exactly as
+  before, with their popups. This is a separate, short cut-away drawn over a
+  frozen match, only for the four special shots.
+- **The sequence** (2.3 s in all):
+  - a white flash and letterbox bars;
+  - a cut-in: a slanted band in the playstyle's trait colour with rushing
+    lines, your portrait sliding in, then the playstyle's icon, "SPECIAL SHOT",
+    your surname and the shot's name slamming in;
+  - a scene of its own for each shot (below);
+  - a white flash back to the pitch, where play goes on.
+- **The scenes** (all original canvas drawing in the game's palette, using the
+  existing portrait, runner and keeper painters):
+  - **Power Shot:** side on, against focus lines: the run-up, the leg drawn
+    back, then a strike with a punch-in, a shake, an impact star and shock
+    rings. The ball leaves in slow motion and then streaks away on a fire
+    trail with embers.
+  - **Curve Shot:** from behind the shooter at a floodlit night game with a
+    crowd and camera flashes. A faint straight line shows where it seems to be
+    going; the ball swings out wide of the post on a glowing trail and bends
+    back into the top corner as the keeper dives too late.
+  - **Chip Shot:** low down in slow motion against a sunset. The keeper, a
+    silhouette, charges out and leaps; the ball floats over his hands, with
+    rings and sparkles at the top of its arc.
+  - **Knuckleball:** from the keeper's eyes. The taker, far out, has just
+    struck it. The ball comes straight at you with no spin, swerving all the
+    way in, with colour-split ghosts and heat haze. Your gloves rise a beat
+    behind and go the wrong way; it ends filling the screen.
+  - Each scene stops before the ball arrives. The real result (goal, save or
+    miss) is still decided by match play, so a scene never shows a goal that
+    did not happen.
+- **How it works:**
+  - The shot is struck as before, then `m.cine` is set. `update()` returns
+    straight away while it runs: the clock, players, ball and popups all hold
+    still. When it ends, the ball carries on from the same place at the same
+    speed, so the shot plays exactly as it would have without the scene.
+  - `cinematics.js` draws every frame from the elapsed time alone; there is no
+    stored animation state.
+  - Sounds come from the existing set: a whoosh at the cut-in, the fanfare as
+    the name lands, and the strike when the scene's ball is hit.
+  - No other special or skill move can be played while it runs.
+- **Skipping:** a tap anywhere, Space, Enter, J or the gamepad action skips to
+  the closing flash. A press in the first quarter second does not count, so the
+  press that fired the shot cannot skip it straight away. A hint in the bottom
+  bar says "Tap or press Space to skip".
+- **Reduced motion:** a still cut-in card (portrait, icon and name) for 1.1 s,
+  with no flashes, shaking, sliding or moving lines, and the fanfare only.
+- **No setting:** every special shot plays it. It lasts 2.3 s, can be skipped,
+  and the match clock is stopped, so it never costs match time.
+- **Why:** the user asked for a very special full-screen animation for the
+  shooting playstyles. A freeze-frame cut-in followed by a scene of its own
+  makes each shot feel special, and it changes nothing about how the shots
+  play.
+- **Files:** new `football-striker/cinematics.js` (`StrikerCine`); changed
+  `matchplay.js` (`m.cine`, the freeze, `skipCine`), `game.js` (tap to skip),
+  `index.html`, `source.html` and `tests/logic.test.cjs` (one new test).
 
 ## Maintaining this record
 

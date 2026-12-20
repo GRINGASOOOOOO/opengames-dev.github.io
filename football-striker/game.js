@@ -2659,6 +2659,8 @@
     canvas.focus({ preventScroll: true });
     keyboardMode = false;
     const p = toGame(event), b = hit(p);
+    // A tap anywhere skips a special-shot cinematic (D40).
+    if (scr.name === 'match' && match && match.cine) { MT.skipCine(match); view.draw(); return; }
     if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
     if (matchLive() && !b && MT.inJoystick(p)) { mjoy = { id: event.pointerId, x: p.x, y: p.y }; capture(event.pointerId); return; }
     // On the skill-tree board a drag pans; a short tap still presses the node under it.
