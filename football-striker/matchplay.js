@@ -16,6 +16,9 @@ const StrikerMatch = (() => {
   const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const rnd = Math.random;
   const GROUND = 1.15, AIR = .4, GRAV = 620;
+  // The penalty area (inBox), the penalty spot, and how far a wall stands back from a free kick.
+  const BOX_X = 206, BOX_Y = 252, SPOT = 139, WALL = 100;
+  const REFS = ['A. Kovač', 'P. Lindahl', 'R. Mendes', 'J. Hartley', 'S. Okoye', 'T. Brunner', 'L. Ferraro', 'D. Ashcombe', 'M. Varela', 'K. Sato', 'E. Novik', 'C. Duarte'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -24,7 +27,7 @@ const StrikerMatch = (() => {
 
   // ---------- Setup ----------
   function init(s) { S = s; }
-  function create({ plan, career, kitUs, difficulty, nation }) {
+  function create({ plan, career, kitUs, difficulty, nation, weather = 'sun', hot = false, fit = 1 }) {
     const { L, A } = S;
     const fx = L.effects(career), s = k => L.norm(career.stats[k]);
     const diff = { easy: -5, normal: 0, hard: 4 }[difficulty] || 0;
@@ -62,6 +65,16 @@ const StrikerMatch = (() => {
       stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
     };
+    // The day (D41): the weather, how fresh your legs are, and the referee.
+    m.weather = weather; m.wet = weather === 'rain'; m.hot = !!hot && weather === 'sun';
+    m.fit = clamp(fit, 0, 1); m.riskK = 1 + (1 - m.fit) * .9; m.staCap = .7 + .3 * m.fit; m.stamina = m.staCap;
+    const strict = .75 + rnd() * .55;
+    m.ref = { name: REFS[Math.floor(rnd() * REFS.length)], strict, word: strict > 1.12 ? 'strict' : strict < .88 ? 'lenient' : 'fair' };
+    m.fouls = [0, 0]; m.yel = [0, 0]; m.red = [0, 0]; m.offsides = [0, 0]; m.pen = null; m.knock = false;
+    // The referee on the pitch: black, or yellow when a side plays in a dark kit.
+    const dark = [kitUs[0], kitThem[0]].some(c => close(c, '#1d1f22'));
+    m.refP = { x: PL / 2, y: PWD / 2 - 90, vx: 0, vy: 0, dir: 'down', anim: 0, speed: 150, look: { ...StrikerWorld.randomLook(rng), number: null }, kit: dark ? ['#e8d44a', '#1d1f22'] : ['#1d1f22', '#1d1f22'] };
+    Object.assign(m.out, { yellow: 0, red: null, injury: null, fouled: 0, fouls: 0, pens: 0, penGoals: 0, offsides: 0 });
     if (entry) m.shots = [score[0] + Math.round(rng() * 5 * entry / 90), score[1] + Math.round(rng() * 5 * entry / 90)];
     // Evening and night matches are played under floodlights.
     const hour = S.wd ? S.wd().hour : 15;
@@ -99,13 +112,16 @@ const StrikerMatch = (() => {
     const b = m.ball;
     Object.assign(b, { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, intended: null, type: '', passTeam: null, passHuman: false, safeT: 0 });
     m.wall = null;
-    let taker = m.players.find(p => p.team === team && p.slot === 9);
+    // The centre-forward kicks off (whoever is left up front if he was sent off).
+    let taker = m.players.find(p => p.team === team && p.slot === 9) || m.players.filter(p => p.team === team && !p.gk).sort((a, c) => c.slot - a.slot)[0];
     if (team === 0 && m.me.slot >= 8) taker = m.me;
     taker.x = PL / 2 + (team ? 10 : -10); taker.y = PWD / 2;
     give(m, taker);
   }
   function give(m, p) {
-    const b = m.ball;
+    const b = m.ball, offside = p.human && b.offside && !b.owner && b.lastTeam === p.team;
+    b.offside = false;
+    if (offside) { callOffside(m, p); return; }
     if (p.team !== b.lastTeam && p.team === 1) m.assistArm = null;
     // Collecting your own knock-on (Panna, Knock and Run, Up and Over): a moment clear of tackles.
     if (p.human && b.type === 'knock' && b.safeFor === p && !b.owner) m.inv = Math.max(m.inv, .5);
@@ -124,17 +140,24 @@ const StrikerMatch = (() => {
     effects(m, dt);
     for (const pp of m.popups) pp.t -= dt;
     m.popups = m.popups.filter(pp => pp.t > 0);
+    if (m.cardShow && (m.cardShow.t -= dt) <= 0) m.cardShow = null;
+    if (m.refP && m.phase !== 'pre') refStep(m, dt);
     for (const l of m.log) l.t -= dt;
+    // A player shown a red card leaves the pitch.
+    if (m.players.some(p => p.sentOff && !p.human)) m.players = m.players.filter(p => !p.sentOff || p.human);
     if (m.phase === 'goal' || m.phase === 'restart') {
       m.wait -= dt;
       for (const p of m.players) {
         if (p.gk) { keeper(m, p, dt, true); continue; }
         if (!p.human || m.phase === 'goal') { const tg = p === m.ball.owner ? p : target(m, p); steer(p, tg, .6); move(m, p, dt); }
       }
+      setPiece(m);
       if (m.wait <= 0) { if (m.phase === 'goal') kickoff(m, m.nextKick); m.phase = 'live'; }
       camera(m, dt);
       return null;
     }
+    // Injured or sent off: you leave the pitch, and the rest of the match is simulated (game.js asks).
+    if (m.phase === 'off') { m.wait -= dt; camera(m, dt); return null; }
     if (m.phase !== 'live') { camera(m, dt); return null; }
     m.clock += dt;
     m.psT -= dt;
@@ -143,10 +166,12 @@ const StrikerMatch = (() => {
     if (m.half === 1 && m.clock >= HALF) { m.phase = 'ht'; m.charging = false; say(m, `Half time. ${m.score[0]}–${m.score[1]}.`); return 'ht'; }
     if (m.half === 2 && m.clock >= HALF) { m.phase = 'ft'; m.charging = false; return 'ft'; }
     human(m, dt, inp);
+    if (m.phase !== 'live') { camera(m, dt); return null; }
     // In the Zone: everyone else (and the loose ball) runs slow.
     const zk = m.zoneT > 0 ? m.zoneK : 1;
     ai(m, dt * zk);
     ballStep(m, dt * zk);
+    penaltyStep(m, dt);
     m.passPlan = m.ball.owner === m.me ? previewPass(m) : null;
     camera(m, dt);
     return null;
@@ -189,6 +214,8 @@ const StrikerMatch = (() => {
   // comes near, so he narrows the angle and takes the near post when the ball is wide.
   function keeperSpot(m, p) {
     const gx = p.team ? PL : 0, c = PWD / 2, f = p.team ? -1 : 1, b = m.ball, o = b.owner || b;
+    // Facing a penalty: on his line, in the middle of the goal.
+    if (m.pen && !m.pen.taken && m.pen.team !== p.team) return { x: gx + f * 7, y: c };
     const dx = Math.max(1, (o.x - gx) * f), dy = o.y - c, d = Math.hypot(dx, dy);
     const out = d < 460 ? 12 + 22 * (1 - d / 460) : 12 + 14 * Math.min(1, (d - 460) / 500);
     return { x: gx + f * (8 + out * Math.max(.3, dx / d)), y: clamp(c + dy / d * out * 1.25, c - GOAL + 5, c + GOAL - 5) };
@@ -202,12 +229,14 @@ const StrikerMatch = (() => {
     const len = Math.hypot(inp.x, inp.y);
     if (len > .2) m.aim = { x: inp.x / len, y: inp.y / len };
     const sprint = (inp.sprint || (!has && inp.shoot) || len > .95) && m.stamina > .04;
-    if (p.stun > 0) { p.vx *= .85; p.vy *= .85; }
+    const spotKick = m.pen && !m.pen.taken && m.pen.taker === p;
+    if (spotKick) { p.vx = p.vy = 0; m.sprinting = false; }
+    else if (p.stun > 0) { p.vx *= .85; p.vy *= .85; }
     else if (len > .15) {
       m.idle = 0;
       // With the ball: close control when jogging, longer knock-ons (quicker, but loose) when sprinting.
       // p.speed holds the match-long pace; live playstyles that add pace (tapPower) scale it from here.
-      const sp = p.speed * (1 + (m.fx.tapPower || 0)) / (1 + (m.baseFx.tapPower || 0)) * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 + .2 * (m.fx.burstBoost || 0) : 1) * (m.giveGoT > 0 ? 1 + (m.fx.giveGo || 0) : 1) * (m.dashT > 0 ? m.dashK : 1) * (m.dozeT > 0 ? 1.1 : 1) * (has ? (sprint ? .94 : .86) : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
+      const sp = p.speed * (m.knock ? .92 : 1) * (1 + (m.fx.tapPower || 0)) / (1 + (m.baseFx.tapPower || 0)) * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 + .2 * (m.fx.burstBoost || 0) : 1) * (m.giveGoT > 0 ? 1 + (m.fx.giveGo || 0) : 1) * (m.dashT > 0 ? m.dashK : 1) * (m.dozeT > 0 ? 1.1 : 1) * (has ? (sprint ? .94 : .86) : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
       const k = Math.min(1, len);
       let ux = inp.x / len, uy = inp.y / len;
       // A pass on its way to you: your run bends to meet it, so it is not cut out behind you.
@@ -217,14 +246,21 @@ const StrikerMatch = (() => {
       }
       p.vx = ux * sp * k; p.vy = uy * sp * k;
       if (has) cut(m, ux, uy, dt);
-      if (sprint) m.stamina = Math.max(0, m.stamina - dt * .11 * (1.3 - .6 * m.my.stamina) * (1 + (m.fx.staminaDrain || 0)));
+      if (sprint) m.stamina = Math.max(0, m.stamina - dt * .11 * (1.3 - .6 * m.my.stamina) * (1 + (m.fx.staminaDrain || 0)) * (m.hot ? 1.2 : 1));
+      // Sprinting flat out on empty legs for long can pull a muscle (more likely when you came in tired).
+      if (sprint && m.stamina < .06) {
+        if (!m.redT) popup(m, 'Tired legs: ease off the sprint', '#f3dcd6');
+        m.redT = (m.redT || 0) + dt;
+        if (m.redT > 4 && rnd() < dt * .00018 * m.riskK) { hurt(m, 1, 'hamstring', 'pulls up holding a hamstring'); return; }
+      }
     } else {
       p.vx = p.vy = 0; m.idle += dt;
       // A pass on its way to you: step across to meet it. Left alone for a moment, you drift back into position.
       if (!b.owner && b.intended === p) steer(p, meetPoint(m, p), .9);
       else if (!has && m.idle > 1.6) steer(p, target(m, p), .6);
     }
-    if (!sprint) m.stamina = Math.min(1, m.stamina + dt * .045 * (1 + (m.fx.staminaRegen || 0)));
+    if (!sprint) m.stamina = Math.min(m.staCap, m.stamina + dt * .045 * (1 + (m.fx.staminaRegen || 0)) * (m.hot ? .85 : 1));
+    if (m.stamina > .25) m.redT = 0;
     m.sprinting = sprint && len > .15;
     m.cutCd -= dt;
     move(m, p, dt);
@@ -247,8 +283,10 @@ const StrikerMatch = (() => {
       for (const o of m.players) if (o.team === 1 && !o.gk && o.stun <= 0 && dist(o, p) < od) { od = dist(o, p); opp = o; }
       if (opp) {
         m.cutCd = samba ? .3 : 1;
+        // On a wet pitch a sharp turn at full speed can put you on the floor.
+        if (m.wet && m.sprinting && !samba && rnd() < .07 * (1.4 - m.my.agility)) { p.stun = .45; popup(m, 'Slipped!', '#cfe0ea'); m.dirAge = 0; m.lastDir = { x: ux, y: uy }; return; }
         // Samba Feet: every sharp turn wrong-foots him.
-        if (samba || rnd() < clamp(.25 + .4 * m.my.agility + .15 * m.my.flair + (m.fx.cutChance || 0) - (opp.r - 62) * .01, .1, .9)) {
+        if (samba || rnd() < clamp(.25 + .4 * m.my.agility + .15 * m.my.flair + (m.fx.cutChance || 0) - (opp.r - 62) * .01 + (m.wet ? .08 : 0), .1, .9)) {
           opp.stun = samba ? 1 : .45 * (1 + 2 * (m.fx.cutChance || 0)); opp.vx = m.lastDir.x * opp.speed * .6; opp.vy = m.lastDir.y * opp.speed * .6;
           if (m.fx.burstBoost) m.burst = Math.max(m.burst, .3 * (1 + m.fx.burstBoost));
           popup(m, 'Wrong-footed!', '#f2c94c'); OGAudio.play('move');
@@ -263,6 +301,7 @@ const StrikerMatch = (() => {
     if (m.cine) { skipCine(m); return; }
     if (m.phase !== 'live') return;
     const p = m.me, b = m.ball;
+    if (b.owner === p && m.pen && !m.pen.taken) { popup(m, 'Penalty: hold SHOOT, aim up or down', '#cfe0ea'); return; }
     if (b.owner === p) { humanPass(m); return; }
     if (b.owner && b.owner.team === 0) { m.callT = 1.8; popup(m, 'Calling for it!', '#cfe0ea'); return; }
     if (m.tackleCd > 0 || p.stun > 0) return;
@@ -273,8 +312,13 @@ const StrikerMatch = (() => {
     if (opp && opp.holding) return;
     if (opp && dist(p, opp) < 26 + reach) {
       const chance = clamp(.3 + m.my.tackle * .45 + (m.fx.tackleWindow || 0) + snap - (opp.r - 62) * .01, .15, .92);
-      if (rnd() < chance) { give(m, p); opp.stun = .7 * (1 + (m.fx.tackleStun || 0)); m.out.stops++; popup(m, 'Won it!', '#9fd0a8'); OGAudio.play('hit'); if (rnd() < .5) say(m, `${Math.floor(minute(m))}' Great tackle by ${p.name}.`); }
-      else { p.stun = .55; popup(m, 'Missed tackle', '#f3dcd6'); }
+      // Through the back of him, or lunging and missing, gives a foul away (D41).
+      const back = behindOf(p, opp), won = rnd() < chance;
+      // Booked, you go in more carefully.
+      const foulP = ((won ? (back ? .1 : .015) : (back ? .25 : .08)) * (1.3 - .6 * m.my.tackle) + (m.wet ? .03 : 0)) * (inBox(0, opp.x, opp.y) ? .45 : 1) * (m.out.yellow ? .6 : 1);
+      if (rnd() < foulP) { myFoul(m, opp, back); return; }
+      if (won) { give(m, p); opp.stun = .7 * (1 + (m.fx.tackleStun || 0)); m.out.stops++; popup(m, 'Won it!', '#9fd0a8'); OGAudio.play('hit'); if (rnd() < .5) say(m, `${Math.floor(minute(m))}' Great tackle by ${p.name}.`); }
+      else { p.stun = m.wet ? .8 : .55; popup(m, m.wet ? 'Slid past him' : 'Missed tackle', '#f3dcd6'); }
       return;
     }
     if (!b.owner && dist(p, b) < 30 + reach && b.z < 18) {
@@ -385,6 +429,8 @@ const StrikerMatch = (() => {
     if (p.human) zoneOff(m);
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = t; b.type = 'pass'; b.kickT = m.t;
     b.passTeam = p.team; b.passHuman = !!p.human;
+    // A teammate's pass to you while you stand offside is flagged when you play it (not from a throw-in, corner or goal kick).
+    b.offside = !!(t && t.human && !p.human && p.team === t.team && !m.noOff && offsideAt(m, t)); m.noOff = false;
     m.passes[p.team]++; if (p.human) { m.out.passes++; if (plan.kind !== 'ground') popup(m, plan.kind === 'lob' ? 'Lofted pass' : 'Through ball', '#cfe0ea'); }
     OGAudio.play('move');
   }
@@ -396,7 +442,7 @@ const StrikerMatch = (() => {
     b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0;
     if (p.human) zoneOff(m);
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type; b.kickT = m.t;
-    b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human;
+    b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human; b.offside = false; m.noOff = false;
     if (type === 'pass') { m.passes[p.team]++; if (p.human) m.out.passes++; }
     OGAudio.play('move');
   }
@@ -410,8 +456,8 @@ const StrikerMatch = (() => {
       if (t <= land) { const f = (1 - Math.exp(-AIR * t)) / AIR; return { x: x + vx * f, y: y + vy * f, z: z + vz * t - GRAV * t * t / 2 }; }
       const f = (1 - Math.exp(-AIR * land)) / AIR, e = Math.exp(-AIR * land), hit = vz - GRAV * land;
       x += vx * f; y += vy * f; vx *= e; vy *= e; t -= land; z = 0;
-      if (pass && hit < -60) { vx *= .35; vy *= .35; }
-      vz = hit < -60 ? -hit * .45 : 0;
+      if (pass && hit < -60) { vx *= m.wet ? .5 : .35; vy *= m.wet ? .5 : .35; }
+      vz = hit < -60 ? -hit * (m.wet ? .32 : .45) : 0;
     }
     const f1 = (1 - Math.exp(-GROUND * t)) / GROUND;
     return { x: x + vx * f1, y: y + vy * f1, z: 0 };
@@ -436,7 +482,8 @@ const StrikerMatch = (() => {
     if (p.human) {
       acc = m.my.shoot * .55 + (d > 280 ? m.my.long : m.my.shoot) * .3 + m.my.power * .15;
       speed = 340 + power * 340 * (.6 + .4 * m.my.power);
-      b.vz = 40 + power * 150;
+      // From the spot a full-blooded strike rises less (it can still fly over the bar).
+      b.vz = (40 + power * 150) * (m.pen && m.pen.taker === p ? .62 : 1);
     } else {
       // Incisive Pass: team-mates finish your passes better.
       const fed = p.team === 0 && m.assistArm && m.t - m.assistArm.t < 8 ? m.fx.assistBoost || 0 : 0;
@@ -444,7 +491,7 @@ const StrikerMatch = (() => {
       speed = 420 + rnd() * 200;
       b.vz = 50 + rnd() * 70;
     }
-    const err = (rnd() * 2 - 1) * ((1 - acc) * 36 + (p.human && power > .9 ? 20 : 0)) * (p.human ? aimFactor(m, p, d) : 1 + d / 480);
+    const err = (rnd() * 2 - 1) * ((1 - acc) * 36 + (p.human && power > .9 ? 20 : 0)) * (p.human ? aimFactor(m, p, d) : 1 + d / 480) * (m.pen && m.pen.taker === p ? .55 : 1);
     kick(m, p, goalX, aimY + err, speed, 'shot', null, 1);
     m.shots[p.team]++;
     if (p.team === 1) blockShot(m, p);
@@ -470,6 +517,8 @@ const StrikerMatch = (() => {
     const ps = L.PE && L.PE.PLAYSTYLE[key], lv = c && ps && ps.special ? L.PE.level(c.persona, key) : 0;
     if (m.cine || m.phase !== 'live' || !lv || (m.specCd[key] || 0) > 0) return false;
     const sp = ps.special, at = v => v[lv - 1], c0 = PWD / 2;
+    // At a penalty only a special shot will do.
+    if (m.pen && !m.pen.taken && !SHOTS[sp.kind]) return false;
     if (!SHOTS[sp.kind]) {
       // Shoulder Barge is played without the ball; the rest with it.
       if ((sp.offBall ? b.owner === p : b.owner !== p) || p.stun > 0) return false;
@@ -659,22 +708,156 @@ const StrikerMatch = (() => {
     const me = m.me, b = m.ball;
     const q = { x: clamp(me.x + 70, 8, PL - 8), y: clamp(me.y + clamp(me.vy, -120, 120) * .3, 8, PWD - 8) }, d = Math.hypot(q.x - b.x, q.y - b.y);
     launch(m, p, me, { kind: 'ground', x: q.x, y: q.y, vz: 0, T: 0, speed: groundSpeed(d) }, 1);
-    b.safeT = 1.6; b.safeFor = me;
+    b.safeT = 1.6; b.safeFor = me; b.offside = false;
     popup(m, 'Wall pass!', '#cfe0ea');
   }
-  // Draw the Foul worked: a free kick where you went down, their players pushed back.
-  function fouled(m, o) {
-    const me = m.me;
-    m.foulT = 0; if (m.buff && m.buff.kind === 'foul') m.buff = null;
-    o.stun = 1.6;
-    say(m, `${Math.floor(minute(m))}' ${me.name} is brought down. Free kick.`);
-    restart(m, 0, clamp(me.x, 12, PL - 12), clamp(me.y, 6, PWD - 6), 'Free kick!');
-    for (const q of m.players) {
-      if (q.team !== 1 || q.gk) continue;
-      const d = dist(q, me);
-      if (d < 70) { const ux = d > 1 ? (q.x - me.x) / d : 1, uy = d > 1 ? (q.y - me.y) / d : 0; q.x = clamp(me.x + ux * 70, 0, PL); q.y = clamp(me.y + uy * 70, 0, PWD); }
-    }
+  // ---------- The referee (D41) ----------
+  // How often a challenge on you is a foul (from behind, or from the front), and one between the other players.
+  const FOUL_BEHIND = .34, FOUL_FRONT = .09, AI_FOUL = .2;
+  // Is p behind q, as q faces?
+  function behindOf(p, q) { const d = dist(p, q) || 1, fx = q.fx ?? (q.team ? -1 : 1), fy = q.fy ?? 0; return ((p.x - q.x) * fx + (p.y - q.y) * fy) / d < -.2; }
+  // Was the fouler the last outfield defender between the man he fouled and goal (denying an obvious chance)?
+  function lastMan(m, fouler, victim) {
+    const goalX = victim.team ? 0 : PL;
+    return !m.players.some(q => q.team === fouler.team && q !== fouler && !q.gk && !q.sentOff && Math.abs(q.x - goalX) < Math.abs(victim.x - goalX));
+  }
+  const cardName = (m, p) => p.human ? p.name : p.team ? `${m.plan.them.short || m.plan.them.name}'s number ${p.look.number || ''}`.trim() : p.name;
+  // A card: two yellows make a red. A red card for you ends your match; another player leaves the pitch.
+  function book(m, p, kind) {
+    const min = Math.floor(minute(m)) + 1;
+    let red = kind === 'red', second = false;
+    if (!red) { p.yc = (p.yc || 0) + 1; m.yel[p.team]++; if (p.yc >= 2) { red = true; second = true; } }
+    if (red) m.red[p.team]++;
+    popup(m, red ? (second ? 'Second yellow · RED' : 'RED CARD') : 'Yellow card', red ? '#e0483a' : '#f2c94c', true);
+    say(m, `${min}' ${red ? 'Red card' : 'Yellow card'} for ${cardName(m, p)}${second ? ', a second booking' : ''}. Referee ${m.ref.name}.`);
+    m.cardShow = { red, t: 1.6 };
+    if (p.human) { if (red) { m.out.red = second ? 'second' : 'straight'; leave(m, 'red'); } else m.out.yellow = 1; }
+    else if (red) { p.sentOff = true; if (m.ball.owner === p) m.ball.owner = null; if (p.team) m.themR -= 4; else m.usR -= 4; }
+  }
+  // You leave the pitch, hurt or sent off; game.js shows why and simulates the rest.
+  function leave(m, why) { m.phase = 'off'; m.offWhy = why; m.charging = false; m.charge = 0; m.wait = 1; m.pen = null; m.me.vx = m.me.vy = 0; }
+  // You are hurt: a knock you run off (a day or two after), or an injury that ends your match.
+  function hurt(m, sev, id, line) {
+    const min = Math.floor(minute(m)) + 1, me = m.me;
+    m.out.injury = Math.max(m.out.injury ?? -1, sev);
+    if (id) m.out.injuryId = id;
+    if (sev === 0) { m.knock = true; popup(m, 'Took a knock', '#f3dcd6'); say(m, `${min}' ${me.name} ${line || 'takes a knock'} but plays on.`); return; }
+    popup(m, 'Injured!', '#e0483a', true);
+    say(m, `${min}' ${me.name} ${line || 'is hurt'} and has to come off.`);
+    OGAudio.play('failure');
+    leave(m, 'injury');
+  }
+  // Brought down: a free kick (or a penalty in their box), maybe a card for him, and now and then a knock for you.
+  // how.special: Draw the Foul worked. how.behind: he came through the back of you.
+  function fouled(m, o, how = {}) {
+    const me = m.me, min = Math.floor(minute(m)) + 1;
+    if (how.special) { m.foulT = 0; if (m.buff && m.buff.kind === 'foul') m.buff = null; }
+    o.stun = 1.6; me.stun = Math.max(me.stun, .45);
+    m.fouls[o.team]++; m.out.fouled++;
+    const pen = inBox(1, me.x, me.y), dogso = !pen && me.x > PL * .66 && Math.abs(me.y - PWD / 2) < 240 && lastMan(m, o, me);
+    say(m, pen ? `${min}' ${me.name} is brought down in the box. Penalty!` : `${min}' ${me.name} is brought down. Free kick.`);
     OGAudio.play('hit');
+    if (dogso && rnd() < .35 * m.ref.strict) book(m, o, 'red');
+    else if (rnd() < ((how.behind ? .32 : .1) + (how.special ? .12 : 0)) * m.ref.strict) book(m, o, 'yellow');
+    // A bad one can hurt: more often from behind, and on tired legs.
+    if (!how.special && rnd() < .05 * m.riskK * (how.behind ? 1.6 : 1)) {
+      const r = rnd();
+      hurt(m, r < .62 ? 0 : r < .92 ? 1 : 2, null, r < .62 ? 'takes a knock' : 'stays down after the challenge');
+      if (m.phase === 'off') return;
+    }
+    if (pen) penalty(m, 0);
+    else restart(m, 0, clamp(me.x, 12, PL - 12), clamp(me.y, 6, PWD - 6), 'Free kick!');
+  }
+  // You gave a foul away.
+  function myFoul(m, o, back) {
+    const me = m.me, min = Math.floor(minute(m)) + 1;
+    m.fouls[0]++; m.out.fouls++;
+    o.stun = .9; me.stun = Math.max(me.stun, .35);
+    const pen = inBox(0, o.x, o.y), dogso = !pen && o.x < PL * .34 && Math.abs(o.y - PWD / 2) < 240 && lastMan(m, me, o);
+    popup(m, pen ? 'Foul in the box!' : 'Foul', '#f3dcd6');
+    say(m, `${min}' Foul by ${me.name}${pen ? ' in the box. Penalty' : back ? ', from behind' : ''}.`);
+    OGAudio.play('hit');
+    if (dogso && rnd() < .35 * m.ref.strict) book(m, me, 'red');
+    else if (rnd() < ((back ? .16 : .05) + (pen ? .1 : 0)) * m.ref.strict) book(m, me, 'yellow');
+    if (m.phase === 'off') return;
+    if (pen) penalty(m, 1); else restart(m, 1, clamp(o.x, 12, PL - 12), clamp(o.y, 6, PWD - 6), 'Free kick');
+  }
+  function aiFoul(m, p, o) {
+    m.fouls[p.team]++; o.stun = .6; p.stun = .3;
+    const pen = inBox(p.team, o.x, o.y);
+    OGAudio.play('hit');
+    if (rnd() < (behindOf(p, o) ? .25 : .08) * m.ref.strict) book(m, p, 'yellow');
+    if (pen) { say(m, `${Math.floor(minute(m)) + 1}' Penalty to ${o.team ? m.plan.them.name : m.plan.us.name}!`); penalty(m, o.team); return; }
+    popup(m, 'Foul', '#f3dcd6');
+    restart(m, o.team, clamp(o.x, 12, PL - 12), clamp(o.y, 6, PWD - 6), 'Free kick');
+  }
+  // A penalty: the ball on the spot, everyone else out of the box, the keeper on his line.
+  // You take your team's; their best player takes theirs.
+  function penalty(m, team) {
+    const x = team ? SPOT : PL - SPOT, y = PWD / 2, f = team ? -1 : 1;
+    const taker = team === 0 ? m.me : m.players.filter(p => p.team === 1 && !p.gk && !p.sentOff).sort((a, c) => c.r - a.r)[0];
+    if (!taker) return;
+    restart(m, team, x, y, 'PENALTY!', false, taker);
+    taker.x = x - f * 8; taker.y = y; taker.fx = f; taker.fy = 0; taker.off = 8; taker.vx = taker.vy = 0;
+    m.pen = { team, taker, taken: false, t: 0 };
+    m.wait = 1.4;
+    if (team === 0) m.out.pens++;
+    setPiece(m);
+    m.popups = m.popups.filter(pp => pp.text !== 'PENALTY!');
+    popup(m, 'PENALTY!', '#f2c94c', true);
+  }
+  // Set pieces: at a penalty only the taker and the keepers are in the box; at a free kick the other side stands back.
+  function setPiece(m) {
+    const pen = m.pen, b = m.ball;
+    if (pen && !pen.taken) {
+      const edge = pen.team ? BOX_X + 12 : PL - BOX_X - 12;
+      for (const p of m.players) if (p !== pen.taker && !p.gk && (pen.team ? p.x < edge : p.x > edge)) { p.x = edge; p.vx = 0; }
+      return;
+    }
+    if (!m.fk || m.phase !== 'restart') return;
+    for (const p of m.players) {
+      if (p.team === m.fk.team || p.gk) continue;
+      const d = dist(p, b);
+      if (d < WALL) { const ux = d > 1 ? (p.x - b.x) / d : (m.fk.team ? -1 : 1), uy = d > 1 ? (p.y - b.y) / d : 0; p.x = clamp(b.x + ux * WALL, 0, PL); p.y = clamp(b.y + uy * WALL, 0, PWD); }
+    }
+  }
+  // The penalty is taken once the ball leaves the taker's feet; play goes on a moment later.
+  function penaltyStep(m, dt) {
+    const pen = m.pen;
+    if (!pen) return;
+    pen.t += dt;
+    if (!pen.taken) {
+      if (m.ball.owner === pen.taker) { setPiece(m); return; }
+      pen.taken = true; pen.t = 0;
+      // From twelve yards there is no time to read it: the keeper picks a side as it is struck.
+      const b = m.ball, k = m.players.find(o => o.gk && o.team !== pen.team && o.gs === 'guard');
+      if (k && b.type === 'shot' && Math.abs(b.vx) > 60) {
+        const r = rnd(), side = r < .43 ? -1 : r < .86 ? 1 : 0, T = Math.abs(k.x - b.x) / Math.abs(b.vx);
+        k.plan = b.kickT;
+        if (side) gkDive(m, k, PWD / 2 + side * (GOAL - 9 - rnd() * 8), 3 + rnd() * 18, T + .05, k.x);
+        else { k.act = PWD / 2; k.arms = 'ready'; }
+      }
+      return;
+    }
+    if (pen.t > 2.5 || (m.ball.owner && m.ball.owner !== pen.taker)) m.pen = null;
+  }
+  // Offside: in their half, ahead of the ball and beyond the second-last defender (the keeper counts) as a teammate passes.
+  function offsideAt(m, p) {
+    const f = p.team ? -1 : 1, b = m.ball;
+    if ((p.x - PL / 2) * f <= 0 || (p.x - b.x) * f <= 2) return false;
+    const deep = m.players.filter(o => o.team !== p.team && !o.sentOff).map(o => o.x * f).sort((a, c) => c - a);
+    return deep.length > 1 && p.x * f > deep[1] + 3;
+  }
+  // Where the offside line is for team: the second-last defender's x.
+  function offsideLine(m, team) {
+    const f = team ? -1 : 1, deep = m.players.filter(o => o.team !== team && !o.sentOff).map(o => o.x * f).sort((a, c) => c - a);
+    return deep.length > 1 ? Math.max(PL / 2 * f, deep[1]) * f : null;
+  }
+  function callOffside(m, p) {
+    m.offsides[p.team]++; if (p.human) m.out.offsides++;
+    popup(m, 'Offside!', '#f3dcd6', true);
+    say(m, `${Math.floor(minute(m)) + 1}' Offside: ${p.name} was beyond the last defender.`);
+    restart(m, 1 - p.team, clamp(p.x, 12, PL - 12), clamp(p.y, 6, PWD - 6), 'Offside');
   }
   // The lift a shot needs to be at height h when it has gone d (air drag on the way).
   function riseTo(d, speed, h) {
@@ -697,7 +880,7 @@ const StrikerMatch = (() => {
   function skill(m, id) {
     const { L } = S;
     const p = m.me, b = m.ball;
-    if (m.cine || m.phase !== 'live' || b.owner !== p || m.skillCd > 0) return false;
+    if (m.cine || m.phase !== 'live' || b.owner !== p || m.skillCd > 0 || (m.pen && !m.pen.taken)) return false;
     const mv = L.MOVES[id];
     m.skillCd = .7 * (1 - (m.fx.skillCdCut || 0));
     const chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05, .2, .96);
@@ -762,15 +945,19 @@ const StrikerMatch = (() => {
   function tryTackle(m, p, owner) {
     p.cd = .6;
     let chance = .2 + (p.r - owner.r) * .012 + (p.team === 0 ? m.fx.mateTackle || 0 : 0);
+    // Challenges between the other players are now and then fouls too.
+    if (!owner.human && !owner.gk && rnd() < AI_FOUL * (m.wet ? 1.15 : 1) * (inBox(p.team, owner.x, owner.y) ? .25 : 1)) { aiFoul(m, p, owner); return; }
     if (owner.human) {
       // Draw the Foul: he comes through the back of you.
-      if (m.foulT > 0 && m.inv <= 0 && rnd() < m.foulK) { fouled(m, p); return; }
+      if (m.foulT > 0 && m.inv <= 0 && rnd() < m.foulK) { fouled(m, p, { special: true }); return; }
       // A knock-on that runs away from your feet is easier to poke away.
       const exposed = Math.max(0, (owner.off || 8) - 9);
       chance = m.inv > 0 || m.dozeT > 0 ? 0 : clamp(.32 + (p.r - 62) * .012 - m.my.drib * .15 - m.my.strength * .06 - (m.fx.strengthBoost || 0) * .5 + exposed * .025, .06, .62);
       // Shielding: standing over the ball with your back to him.
       const d = dist(p, owner) || 1, behind = ((p.x - owner.x) * owner.fx + (p.y - owner.y) * owner.fy) / d < -.2;
       if (behind && Math.hypot(owner.vx, owner.vy) < 30) chance *= .55 - .25 * m.my.strength;
+      // A late or clumsy challenge (D41): from behind, on you at speed, on a wet pitch.
+      if (m.inv <= 0 && m.dozeT <= 0 && rnd() < (behind ? FOUL_BEHIND : FOUL_FRONT) * (m.burst > 0 || m.sprinting ? 1.4 : 1) * (m.wet ? 1.15 : 1) * (inBox(1, owner.x, owner.y) ? .45 : 1)) { fouled(m, p, { behind }); return; }
       if (m.sambaT > 0) chance *= .6;
     }
     if (rnd() < chance) {
@@ -780,6 +967,8 @@ const StrikerMatch = (() => {
   }
   function aiOwner(m, p, dt) {
     const b = m.ball, goalX = p.team ? 0 : PL;
+    // Their penalty: a short run-up, then a firm shot at a corner.
+    if (m.pen && !m.pen.taken && m.pen.taker === p) { p.vx = p.vy = 0; if (m.pen.t > 1.1) shoot(m, p, 1, { x: 0, y: 0 }); return; }
     // Wall Pass: the return comes first time.
     if (m.wall && m.wall.mate === p) { const w = m.wall; m.wall = null; if (m.t - w.t < 3 && m.me.stun <= 0) { wallReturn(m, p); return; } }
     // Dribble towards goal, sliding away from the nearest opponent.
@@ -798,7 +987,8 @@ const StrikerMatch = (() => {
       const me = m.me, ot = m.oneTwo && m.oneTwo.mate === p && m.t - m.oneTwo.t < 3 + (m.fx.giveGo ? 1.5 : 0);
       const runningOn = ot && me.x - p.x > 10 && Math.hypot(me.vx, me.vy) > 50;
       const block = laneBlock(m, p, me), lane = (!block || (block < .7 && dist(p, me) > 130)) && openness(m, me) > 18;
-      if ((m.callT > 0 || runningOn) && lane) { passTo(m, p, me, .92); m.callT = 0; m.oneTwo = null; if (runningOn) popup(m, 'One-two!', '#cfe0ea'); return; }
+      // They mostly wait while you stand offside.
+      if ((m.callT > 0 || runningOn) && lane && (!offsideAt(m, me) || rnd() < .3)) { passTo(m, p, me, .92); m.callT = 0; m.oneTwo = null; if (runningOn) popup(m, 'One-two!', '#cfe0ea'); return; }
     }
     if (pressure < 38 || rnd() < .26) { const t = bestTarget(m, p); if (t) { passTo(m, p, t, clamp(.4 + (p.r - 50) / 80 + (p.team === 0 ? m.fx.matePass || 0 : 0), .35, .92)); return; } }
   }
@@ -811,7 +1001,7 @@ const StrikerMatch = (() => {
       const fwd = p.team ? p.x - t.x : t.x - p.x;
       if (!backOk && fwd < -180) continue;
       const block = laneBlock(m, p, t), open = openness(m, t);
-      const score = fwd * .45 + Math.min(150, open) * .6 - d * .15 + (t.human && open > 24 ? 30 : 0) - (open < 18 ? 60 : 0) - (block ? (d > 130 && block < .7 && !p.team ? 45 : 150) : 0);
+      const score = fwd * .45 + Math.min(150, open) * .6 - d * .15 + (t.human && open > 24 ? 30 : 0) - (open < 18 ? 60 : 0) - (block ? (d > 130 && block < .7 && !p.team ? 45 : 150) : 0) - (t.human && offsideAt(m, t) ? 120 : 0);
       if (score > bs) { bs = score; best = t; }
     }
     return best;
@@ -987,7 +1177,7 @@ const StrikerMatch = (() => {
     const b = m.ball, f = k.team ? -1 : 1, speed = Math.hypot(b.vx, b.vy);
     const stretched = k.gs === 'dive' && k.tilt > .95 && part === 'hand';
     const hands = part !== 'leg' && k.gs !== 'down' && k.gs !== 'rise' && inBox(k.team, b.x, b.y);
-    const sure = clamp(.97 - Math.max(0, speed - 230) / 600 - (stretched ? .3 : 0) - (part === 'arm' ? .2 : 0) + (k.r - 66) * .012 - (b.slow || 0), 0, .95);
+    const sure = clamp(.97 - Math.max(0, speed - 230) / 600 - (stretched ? .3 : 0) - (part === 'arm' ? .2 : 0) + (k.r - 66) * .012 - (b.slow || 0) - (m.wet ? .1 : 0), 0, .95);
     const shot = b.type === 'shot', mine = b.last && b.last.human;
     b.x = clamp(b.x, 1, PL - 1);
     if ((k.gs === 'guard' || k.gs === 'jump') && speed < 260) {
@@ -1157,7 +1347,7 @@ const StrikerMatch = (() => {
     }
     p.arms = danger ? 'ready' : 'down';
     let spot = keeperSpot(m, p), k = .8, crouch = danger ? .75 : 0;
-    if (o && o.team !== p.team && Math.abs(o.x - gx) < 150 && Math.abs(o.y - c) < 160) {
+    if (o && o.team !== p.team && !(m.pen && !m.pen.taken) && Math.abs(o.x - gx) < 150 && Math.abs(o.y - c) < 160) {
       // One on one: rush out and spread himself, then go down at the attacker's feet.
       spot = o; k = 1; crouch = .4;
       if (dist(p, o) < 21 && p.cd <= 0) {
@@ -1217,8 +1407,9 @@ const StrikerMatch = (() => {
     if (b.z < 0) {
       b.z = 0;
       // A lofted pass loses pace when it lands, so it sits up for the receiver.
-      if ((b.type === 'pass' || b.type === 'knock') && b.vz < -60) { b.vx *= .35; b.vy *= .35; }
-      b.vz = Math.abs(b.vz) > 60 ? -b.vz * .45 : 0;
+      if ((b.type === 'pass' || b.type === 'knock') && b.vz < -60) { b.vx *= m.wet ? .5 : .35; b.vy *= m.wet ? .5 : .35; }
+      if (m.wet && b.vz < -60) burst(m, b.x, b.y, 5, ['#cfe0ea', '#f4f2e8'], 'turf');
+      b.vz = Math.abs(b.vz) > 60 ? -b.vz * (m.wet ? .32 : .45) : 0;
     }
     const f = Math.exp(-(b.z > 0 ? .4 : 1.15) * dt); b.vx *= f; b.vy *= f;
     b.noPickT -= dt; b.safeT -= dt;
@@ -1265,10 +1456,12 @@ const StrikerMatch = (() => {
       if (hands) { best.holding = true; best.holdT = .8 + rnd() * 1.2; if (best.gs === 'guard') gkState(best, 'hold', { arms: 'chest' }); }
     }
   }
-  function restart(m, team, x, y, label, gk) {
+  function restart(m, team, x, y, label, gk, who = null) {
     const b = m.ball;
-    let taker = null, bd = 1e9;
-    for (const p of m.players) { if (p.team !== team || (gk ? !p.gk : p.gk)) continue; const d = Math.hypot(p.x - x, p.y - y) - (p.human ? 60 : 0); if (d < bd) { bd = d; taker = p; } }
+    let taker = who, bd = 1e9;
+    if (!taker) for (const p of m.players) { if (p.team !== team || p.sentOff || (gk ? !p.gk : p.gk)) continue; const d = Math.hypot(p.x - x, p.y - y) - (p.human ? 60 : 0); if (d < bd) { bd = d; taker = p; } }
+    // Set-piece state (D41): no offside straight from a throw-in, corner or goal kick; the wall stands back at a free kick.
+    m.pen = null; m.fk = /^Free kick/.test(label) ? { team } : null; m.noOff = /^(Throw-in|Corner|Goal kick)/.test(label);
     for (const p of m.players) if (p.gk) gkReset(p);
     taker.x = clamp(x, -6, PL + 6); taker.y = clamp(y, -4, PWD + 4);
     Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, passTeam: null, passHuman: false, curve: null, wobble: null, slow: 0, safeT: 0 });
@@ -1276,6 +1469,7 @@ const StrikerMatch = (() => {
     give(m, taker);
     taker.think = .9;
     m.phase = 'restart'; m.wait = .8;
+    if (m.fk) setPiece(m);
     popup(m, label, '#f4f2e8');
   }
   function goal(m, team) {
@@ -1296,6 +1490,14 @@ const StrikerMatch = (() => {
     b.vx *= .15; b.vy *= .15;
     m.phase = 'goal'; m.wait = 2.2; m.nextKick = 1 - team;
   }
+  // The referee keeps up with play from a diagonal, to one side of the ball and a little behind it.
+  function refStep(m, dt) {
+    const r = m.refP, b = m.ball, o = b.owner || b;
+    const t = { x: clamp(o.x - (o.team === 1 ? -50 : 50), 30, PL - 30), y: clamp(o.y + (o.y < PWD / 2 ? 110 : -110), 20, PWD - 20) };
+    if (m.cardShow) { t.x = r.x; t.y = r.y; }
+    steer(r, t, dist(r, t) > 120 ? 1.1 : .7);
+    move(m, r, dt);
+  }
   function camera(m, dt) {
     const b = m.ball, me = m.me;
     const fx = (b.owner ? b.owner.x : b.x) * .7 + me.x * .3, fy = (b.owner ? b.owner.y : b.y) * .7 + me.y * .3;
@@ -1306,7 +1508,9 @@ const StrikerMatch = (() => {
   function simulateRest(m) {
     const { L } = S;
     const rest = (90 - minute(m)) / 90;
-    if (rest > 0) { const [a, b] = L.simScore(m.usR, m.themR, Math.random, .72 * rest); m.score[0] += a; m.score[1] += b; }
+    // Sent off yourself: ten men for the rest of it.
+    const us = m.usR - (m.out.red ? 4 : 0);
+    if (rest > 0) { const [a, b] = L.simScore(us, m.themR, Math.random, .72 * rest); m.score[0] += a; m.score[1] += b; }
     m.half = 2; m.clock = HALF; m.phase = 'ft';
     say(m, 'Full time.');
   }
@@ -1466,6 +1670,8 @@ const StrikerMatch = (() => {
     const cheering = m.phase === 'goal';
     const pose = still ? 0 : cheering ? 1 + Math.floor(m.t * 8) % 2 : Math.floor(m.t * 2.5) % 2;
     g.drawImage(m.crowd[pose], cx, cy, 640, 360, 0, 0, 640, 360);
+    // Rain darkens the grass and the stands.
+    if (m.wet) { g.fillStyle = 'rgba(24, 40, 66, .16)'; g.fillRect(0, 0, 640, 360); }
     // The net bulges where the ball went in.
     if (m.ripple && !still) {
       const gxs = m.ripple.side ? PL : -22, k = m.ripple.t;
@@ -1488,10 +1694,27 @@ const StrikerMatch = (() => {
       }
       g.globalAlpha = 1;
     }
+    // You are offside while a teammate has the ball: the line he would be flagged against, as on TV.
+    const mate = b.owner && b.owner.team === 0 && !b.owner.human && !b.owner.gk;
+    if (mate && m.phase === 'live' && offsideAt(m, m.me)) {
+      const lx = Math.round(offsideLine(m, 0) + ox);
+      g.globalAlpha = .8; g.strokeStyle = '#e0483a'; g.lineWidth = 1; g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(lx + .5, oy); g.lineTo(lx + .5, oy + PWD); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    }
     const items = m.players.map(p => ({ y: p.y, p }));
     items.push({ y: b.y + .5, ball: true });
+    if (m.refP) items.push({ y: m.refP.y, ref: true });
     items.sort((a, c) => a.y - c.y);
     for (const it of items) {
+      if (it.ref) {
+        const r = m.refP, sx = r.x + ox, sy = r.y + oy;
+        if (sx < -20 || sx > 660 || sy < -10 || sy > 390) continue;
+        g.fillStyle = m.night ? '#0000001a' : '#00000024'; g.beginPath(); g.ellipse(sx + (m.night ? 0 : 6), sy + 1, 8, 2.4, .25, 0, Math.PI * 2); g.fill();
+        A.walker(g, sx, sy, r.look, r.kit, {}, r.dir, Math.hypot(r.vx, r.vy) > 6 && !still ? Math.floor(r.anim) % 4 : 0, ['#1d1f22', '#1d1f22']);
+        // A card held up high.
+        if (m.cardShow) { g.fillStyle = '#23352d'; g.fillRect(Math.round(sx) + 5, Math.round(sy) - 38, 1, 10); g.fillStyle = m.cardShow.red ? '#e0483a' : '#f2c94c'; g.fillRect(Math.round(sx) + 3, Math.round(sy) - 45, 6, 8); }
+        continue;
+      }
       if (it.ball) {
         g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(b.x + ox + 1 + b.z * .3, b.y + oy + 2, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
         // A hard-hit ball leaves a short streak.
@@ -1520,6 +1743,10 @@ const StrikerMatch = (() => {
         const bob = still ? 0 : Math.round(Math.sin(m.t * 6) * 1.5);
         g.fillStyle = '#f2c94c'; g.beginPath(); g.moveTo(sx, sy - 29 + bob); g.lineTo(sx - 5, sy - 36 + bob); g.lineTo(sx + 5, sy - 36 + bob); g.fill();
         S.text(p.name, sx, sy - 39 + bob, { size: 8, color: '#f8f7f2', align: 'center', shadow: '#23352d' });
+        // Booked: a yellow card beside your name. Offside: a red tag.
+        if (m.out.yellow) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx + S.measure(p.name, 8) / 2) + 3, Math.round(sy) - 46 + bob, 4, 6); }
+        if (mate && m.phase === 'live' && offsideAt(m, p)) S.text('OFFSIDE', sx, sy - 48 + bob, { size: 8, color: '#e0483a', align: 'center', shadow: '#23352d' });
+        if (m.pen && !m.pen.taken && m.pen.taker === p && m.phase === 'live') S.text('Aim ↑ ↓ · hold SHOOT', sx, sy + 16, { size: 8, color: '#f2c94c', align: 'center', shadow: '#23352d' });
         if (m.stamina < .98) { g.fillStyle = '#23352daa'; g.fillRect(Math.round(sx) - 10, Math.round(sy) + 4, 20, 3); g.fillStyle = m.stamina < .3 ? '#e0483a' : '#9fd0a8'; g.fillRect(Math.round(sx) - 10, Math.round(sy) + 4, Math.round(20 * m.stamina), 3); }
         if (m.charging) { g.fillStyle = '#23352dcc'; g.fillRect(Math.round(sx) - 13, Math.round(sy) - 50, 26, 5); g.fillStyle = m.charge > .9 ? '#e0483a' : '#f2c94c'; g.fillRect(Math.round(sx) - 12, Math.round(sy) - 49, Math.round(24 * m.charge), 3); }
       } else if (p.team === 0 && b.owner === p && m.callT > 0) S.text('!', sx, sy - 31, { size: 9, color: '#cfe0ea', align: 'center' });
@@ -1532,6 +1759,7 @@ const StrikerMatch = (() => {
       if (q.kind === 'confetti') g.fillRect(px, py, 2, 1 + (Math.floor(m.t * 12 + q.vx) & 1)); else g.fillRect(px, py, 2, 2);
     }
     g.globalAlpha = 1;
+    if (m.wet) rain(g, m, still, ox, oy);
     // Under the floodlights the stands fall into shadow and the pitch stays bright.
     if (m.night) {
       if (!nightMask) nightMask = makeNightMask();
@@ -1552,6 +1780,27 @@ const StrikerMatch = (() => {
     if (m.zoneT > 0 && m.phase === 'live') { g.fillStyle = 'rgba(120, 170, 230, .15)'; g.fillRect(0, 0, 640, 360); }
     if (m.cine && typeof StrikerCine !== 'undefined') StrikerCine.draw(g, m, S);
     else hud(m, o);
+  }
+  // Rain: streaks falling across the screen and splashes on the grass (still, with reduced motion).
+  function rain(g, m, still, ox, oy) {
+    const t = still ? 0 : m.t;
+    g.strokeStyle = m.night ? 'rgba(225, 235, 255, .42)' : 'rgba(205, 220, 240, .36)'; g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < (still ? 60 : 120); i++) {
+      const h = Math.imul(i + 1, 2654435761) >>> 0, k = 1 + (i % 3) * .25;
+      const x = ((h % 720) - t * 70 * k) % 720, y = (((h >>> 9) % 400) + t * 480 * k) % 400 - 20;
+      const sx = x < 0 ? x + 720 : x;
+      g.moveTo(sx - 40, y); g.lineTo(sx - 43, y + 8 * k);
+    }
+    g.stroke();
+    if (still) return;
+    g.fillStyle = 'rgba(220, 232, 248, .5)';
+    for (let i = 0; i < 26; i++) {
+      const step = Math.floor(t * 5 + i * .37), h = Math.imul(step * 31 + i + 7, 2246822519) >>> 0, a = (t * 5 + i * .37) % 1;
+      const x = h % 640, y = 40 + (h >>> 10) % 300;
+      g.globalAlpha = .55 * (1 - a); g.fillRect(x - Math.round(a * 3), y, 1 + Math.round(a * 6), 1);
+    }
+    g.globalAlpha = 1;
   }
   let nightMask = null, vignette = null;
   function makeNightMask() {
@@ -1579,6 +1828,11 @@ const StrikerMatch = (() => {
     S.text(plan.us.short || plan.us.name, 236, 21, { size: 10, color: C.chalk, max: 50 });
     S.text(`${m.score[0]} – ${m.score[1]}`, 320, 22, { size: 13, color: C.chalk, align: 'center' });
     S.text(plan.them.short || plan.them.name, 404, 21, { size: 10, color: C.chalk, align: 'right', max: 50 });
+    // Cards so far, under each side's name.
+    for (const team of [0, 1]) {
+      const cards = [...Array(Math.min(5, m.yel[team] || 0)).fill('#f2c94c'), ...Array(Math.min(3, m.red[team] || 0)).fill('#e0483a')];
+      cards.forEach((col, i) => { g.fillStyle = col; g.fillRect(team ? 400 - i * 6 : 236 + i * 6, 31, 4, 6); });
+    }
     S.panel(292, 30, 56, 14, { fill: '#f8f7f2', stroke: 'transparent', radius: 4 });
     S.text(m.phase === 'pre' ? 'KO' : m.phase === 'ht' ? 'HT' : m.phase === 'ft' ? 'FT' : `${Math.floor(minute(m))}'`, 320, 41, { size: 9, align: 'center' });
     const line = m.log.find(l => l.t > 0);
@@ -1653,6 +1907,6 @@ const StrikerMatch = (() => {
   }
   const inJoystick = p => Math.hypot(p.x - JOY.x, p.y - JOY.y) < JOY.r + 30 || (p.x < 200 && p.y > 200);
   const stickFrom = p => { const dx = p.x - JOY.x, dy = p.y - JOY.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / JOY.r); return { x: dx / d * k, y: dy / d * k }; };
-  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, PL, PWD, HALF, SLOT };
+  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, PL, PWD, HALF, SLOT, SPOT };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerMatch;

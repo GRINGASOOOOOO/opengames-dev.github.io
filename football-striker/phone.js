@@ -411,12 +411,31 @@ const StrikerPhone = S => {
       S.text(`${Math.round(v)} / ${m}`, SX + SW - 10, y + 8, { size: 9, color: C.muted, align: 'right' });
       S.bar(SX + 10, y + 13, SW - 20, 7, v / m, col);
     });
-    S.text('Recovery bonuses', SX + 10, SY + 152, { size: 10, color: C.ink });
-    const lines = [`Home: ${SH.homeOf(c).name} · +${SH.homeEnergy(c)} max energy`, `Skills: +${fx.maxEnergy || 0} max energy · ${Math.round((fx.energySave || 0) * 100)}% less tiring`, `Form guard ${Math.round((fx.formGuard || 0) * 100)}%`];
-    lines.forEach((t, i) => S.text(t, SX + 10, SY + 168 + i * 13, { size: 9, color: C.muted, max: SW - 20 }));
-    S.text('Season', SX + 10, SY + 222, { size: 10, color: C.ink });
-    const s = c.seasonStats;
-    [['Apps', s.apps], ['Goals', s.goals], ['Assists', s.assists], ['Avg', s.apps ? (s.ratingSum / s.apps).toFixed(1) : '–']].forEach(([k, v], i) => { S.text(k, SX + 10 + i * 54, SY + 240, { size: 9, color: C.muted }); S.text(v, SX + 10 + i * 54, SY + 256, { size: 14, color: C.accent }); });
+    // Medical (D41): an injury, its days to go and a physio session; otherwise your recovery bonuses.
+    const inj = c.injury;
+    S.text('Medical', SX + 10, SY + 150, { size: 10, color: C.ink });
+    if (inj) {
+      S.text(`${inj.name} · ${inj.days} day${inj.days > 1 ? 's' : ''} to go`, SX + 10, SY + 165, { size: 9, color: C.bad, max: SW - 20 });
+      S.bar(SX + 10, SY + 170, SW - 20, 6, 1 - inj.days / Math.max(1, inj.total), C.good);
+      const cost = L.physioCost(c), done = w.daily.physio;
+      S.button('physio', SX + 10, SY + 180, SW - 20, 22, done ? 'Physio done today' : `Physio session · ${SH.money(cost)} · 1 h`, { size: 9, primary: !done, disabled: !!done, radius: 8, onPress: () => {
+        const block = S.blockReason(1, 0, 0);
+        if (block) { S.toast(block); return; }
+        const r = L.physio(c);
+        if (r && r !== 'fit') { S.toast(r); return; }
+        S.spend(1, 0, 0); S.save();
+        S.toast(r === 'fit' ? 'Physio session: you are fit again!' : `Physio session: ${c.injury.days} day${c.injury.days > 1 ? 's' : ''} to go`);
+      } });
+    } else {
+      S.text('Fit to play', SX + 10, SY + 165, { size: 9, color: C.good });
+      const lines = [`Home: ${SH.homeOf(c).name} · +${SH.homeEnergy(c)} max energy`, `Skills: +${fx.maxEnergy || 0} max energy · ${Math.round((fx.energySave || 0) * 100)}% less tiring · form guard ${Math.round((fx.formGuard || 0) * 100)}%`];
+      lines.forEach((t, i) => S.text(t, SX + 10, SY + 179 + i * 12, { size: 8, color: C.muted, max: SW - 20 }));
+      S.text('Low energy on match day: you tire sooner and risk injury.', SX + 10, SY + 203, { size: 8, color: C.muted, max: SW - 20 });
+    }
+    const s = c.seasonStats, yel = s.yellows || 0;
+    S.text(`Cards: ${yel} yellow${yel === 1 ? '' : 's'}${s.reds ? `, ${s.reds} red` : ''} this season (${L.YELLOW_LIMIT} = a ban)${c.ban > 0 ? ` · banned ${c.ban} match${c.ban > 1 ? 'es' : ''}` : ''}`, SX + 10, SY + 220, { size: 8, color: c.ban > 0 ? C.bad : C.muted, max: SW - 20 });
+    S.text('Season', SX + 10, SY + 238, { size: 10, color: C.ink });
+    [['Apps', s.apps], ['Goals', s.goals], ['Assists', s.assists], ['Avg', s.apps ? (s.ratingSum / s.apps).toFixed(1) : '–']].forEach(([k, v], i) => { S.text(k, SX + 10 + i * 54, SY + 254, { size: 9, color: C.muted }); S.text(v, SX + 10 + i * 54, SY + 270, { size: 14, color: C.accent }); });
   }
   function drawWeather() {
     const c = career();

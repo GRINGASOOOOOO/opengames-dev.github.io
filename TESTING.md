@@ -702,7 +702,118 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker special-shot cinematics (2026-12-20, latest)
+## Football Striker realism: referee, injuries, weather and awards (2026-12-27, latest)
+
+**Changes** (D41):
+- `matchplay.js`:
+  - a named referee with a strictness, drawn on the pitch;
+  - fouls on you, by you and between other players, with free kicks (wall
+    100 px back) and penalties;
+  - yellow and red cards (two yellows make a red; a sent-off player leaves);
+  - offside on passes to you, with a dashed line and tag;
+  - rain (skid, keeper spills, slips, streaks) and heat;
+  - match fitness from energy, knocks, injuries and hamstring pulls;
+  - a new `off` phase when you are sent off or helped off.
+  - Exports added: `offsideAt`, `offsideLine`, `penalty`, `SPOT`.
+- `logic.js`:
+  - career injuries (six kinds, days out, healing, physio) and bans (red
+    cards, every fifth yellow);
+  - no penalty for matches missed while injured or banned;
+  - ageing at each new season;
+  - two invented forwards per club and a top-scorers list;
+  - Player of the Month and the season awards, with the World Player of the
+    Year vote;
+  - the save upgrade fills the new fields.
+- `game.js`:
+  - the conditions line before kick-off, the sent-off and injured panel, and
+    full-time notes for cards and injuries;
+  - "Watch from the stands" from the Match button and stadium, with the HUD
+    badge, locks while injured and the internationals excuse;
+  - the league's Top scorers view;
+  - awards on the season review and in the museum's trophy cabinet.
+- `phone.js`: the Fitness app shows the injury, a Physio button and your cards.
+
+Docs: D41, plus "later change" notes on D30, D31, D32 and D39.
+GAME_DEVELOPMENT.md notes the new save fields. Asset token `2026-12-27.1`. The
+claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 54 passed (51 before plus 3 new), three
+  runs in a row. The new tests cover these points:
+  - injuries: days within range, a lesser knock adds a day, the physio once a
+    day for its fee, healing to "Fit again";
+  - a match missed injured or banned costs nothing, one missed fit costs 8
+    reputation and form;
+  - the fifth yellow card bans you for club matches only, and sitting out
+    serves it; a straight red bans for two, a second yellow for one, and
+    international cards are ignored;
+  - a match's card and injury reach the career;
+  - ageing at 18 and 33;
+  - every club's forwards are listed, with unique surnames, and are never
+    credited more than their club scored; you are listed even outside the top
+    n;
+  - Player of the Month is given when the month turns, once, and not for an
+    ordinary month;
+  - all four season awards for a great season, none for an ordinary one;
+  - older saves gain the new fields, a broken injury is dropped and a ban is
+    capped;
+  - in a match: rain is never hot and low fitness lowers stamina; a tackle
+    from behind is a foul, a booking and a free kick with the wall back; the
+    same man again is sent off and leaves; a front-on tackle at walking pace
+    is fair; tired legs take a knock and play on; a penalty clears the box,
+    keeps the keeper on his line, and he commits as it is struck; offside in
+    their half beyond the second-last defender, not when level, behind the
+    ball or in your own half; a hamstring pull on empty legs ends your match.
+- Headless bot matches (Node, the real match code, a bot that dribbles, passes,
+  shoots and tackles), per match:
+  - sunny, 60 matches: about 12 fouls, 1.63 yellow and 0.07 red cards; you
+    were fouled 2.03 times, gave away 1.95 fouls and were booked 0.3 times,
+    with no red cards; about 0.5 penalties; injuries 0.07 and knocks 0.05;
+  - on tired legs, 60 matches: injuries 0.08;
+  - in rain, 40 matches: about 14 fouls, injuries 0.05 and knocks 0.2.
+  - The first version was far too harsh (0.38 red cards and 0.33 injuries for
+    you per match, the injuries mostly hamstrings from constant sprinting).
+    The foul, card and hamstring chances were lowered until the rates above.
+- Penalties, in scripted batches: a firm placed kick scored about 74%, a full-power one
+  about 48%, theirs about 71%. Two fixes came from this: the keeper now
+  guesses as the kick is struck (at first he saved almost everything from 12
+  yards), and penalties rise less (full power went over the bar every time).
+- Offside, 20 each: passes to an offside you were flagged every time; onside
+  passes were received every time.
+- Whole seasons in Node: a youth season (14 league goals won the under-18
+  Golden Boot and Young Player, a ban served mid-season, "Growing stronger" at
+  the next season) and a pro season (24 goals against a top rival's 31, Young
+  Player of the Season, 14th in the world vote, two Player of the Month
+  awards).
+- Chromium, debug copy, screenshots: the conditions line in the rain; rain
+  streaks and splashes; your penalty with the box cleared and the aiming hint;
+  the kick and the keeper's dive; their penalty in the rain; the referee
+  holding up a red card; card counts on the scoreboard; the offside line and
+  tag; the sent-off and injured panels; full-time notes; the HUD injury badge
+  and Match button; the "Watch from the stands" dialog and its result (no
+  reputation lost, the next fixture played without you); the Fitness app with
+  the physio; the
+  Top scorers view and the table; the season review with four awards; the
+  trophy cabinet. No page errors. Fixes made from them:
+  - the full-time notes have more room;
+  - award names drop the league name (it is already on the screen), so long
+    ones are no longer cut off;
+  - rival surnames are unique within a league;
+  - the Top scorers button no longer covers the column headings.
+- A free kick from Draw the Foul now places the wall at once, as the existing
+  skill-move test expects.
+- Built single file: 1156 KB, with the new code present. Smoke test: no
+  errors.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` all passed, with
+  no console errors, once the local server was running.
+
+**Limitations:** checked in headless Chromium and Node only, not on a physical
+phone. Rates come from a bot, not real players, who may sprint, tackle and get
+tired differently. Rain and heat follow the in-game weather, so a given match
+day was not tested in every city.
+
+## Football Striker special-shot cinematics (2026-12-20)
 
 **Changes:**
 - New `cinematics.js` (D40, `StrikerCine`): a 2.3 s full-screen scene for each

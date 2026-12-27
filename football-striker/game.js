@@ -251,6 +251,9 @@
   const windowFixture = () => ({ cup: () => L.cupTie(career), euro: () => L.euroFixture(career) })[matchWindow()]?.() || L.fixture(career);
   const matchesDone = () => `${career.league.next}:${career.cup ? career.cup.rounds.filter(r => r.res).length : 0}:${career.euro ? career.euro.days.filter(d => d.res).length : 0}`;
   const intlToday = () => wd().day === L.INTL_DAY ? L.intlFixture(career) : null;
+  // Injured (any match) or suspended (club matches): you watch from the stands instead (D41).
+  const sidelined = () => L.unavailable(career, !!intlToday());
+  const injuredWhy = () => career.injury ? `Injured · ${career.injury.days} day${career.injury.days > 1 ? 's' : ''} to go` : '';
   const homeName = () => L.CITY[wd().home].name;
   const maxE = () => L.maxEnergy(career);
   const energyCost = e => Math.round(e * (1 - clamp(L.effects(career).energySave || 0, 0, .5)));
@@ -294,7 +297,12 @@
     // club (after the weekend match the season has already moved on to next week).
     if (w.day >= L.MIDWEEK_DAY + 1 && !w.played && !seasonOver()) L.euroCatchUp(career, Math.random, career.week);
     const intl = intlToday();
-    if (intl) { career.intl.done[intl.key] = true; career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
+    if (intl) {
+      career.intl.done[intl.key] = true;
+      if (career.injury) L.message(career, 'Withdrawn from the squad', 'Injured, you stayed at home this time. The national team understands.');
+      else { career.rep = Math.max(0, career.rep - 3); L.message(career, 'Missed international duty', 'You did not report to the national team camp.'); }
+    }
+    if (L.healDay(career)) toast('Fit again: back in full training');
     w.day = w.day % 7 + 1; w.daily = {};
     if (w.day === 1) w.played = false;
     return '';
@@ -601,7 +609,7 @@
     for (let tier = 1; tier <= 5; tier++) {
       const state = L.lessonState(career, m, tier), y = 50 + (tier - 1) * 54;
       const [p0, s0] = L.lessonGain(tier, state.medal || 0), [p3, s3] = L.lessonGain(tier, 3);
-      const reason = here ? blockReason(hours, energy) : `Meet in ${L.CITY[m.at].name}`;
+      const reason = here ? injuredWhy() || blockReason(hours, energy) : `Meet in ${L.CITY[m.at].name}`;
       let sub;
       if (!state.open) sub = `Locked · ${state.reason}`;
       else if (reason) sub = reason;
@@ -706,7 +714,7 @@
         text(`${pos} ${L.overall(career.stats, pos)}`, x + 30, 292, { size: 10, align: 'center', color: pos === career.playPos ? C.chalk : playable ? C.ink : C.muted });
       });
       const t = career.totals;
-      text(`Career: ${t.apps} apps · ${t.goals} goals · ${t.assists} assists · ${t.tackles} stops · ${t.motm} star ratings · ${career.intl.caps} caps · ${career.trophies.length} trophies`, 24, 324, { size: 9, max: 592 });
+      text(`Career: ${t.apps} apps · ${t.goals} goals · ${t.assists} assists · ${t.tackles} stops · ${t.motm} star ratings · ${career.intl.caps} caps · ${career.trophies.length} trophies · ${(career.awards || []).length} awards`, 24, 324, { size: 9, max: 592 });
       text(`Form ${career.form} · ${L.HEIGHTS[career.look.height || 'Average'].cm} cm · ${money(career.money)} · ${career.life.followers.toLocaleString('en-GB')} followers · stats only grow through mentor lessons`, 24, 340, { size: 9, color: C.muted, max: 592 });
     } else if (scr.tab === 'moves') {
       const slots = L.moveSlots(career), known = L.knownMoves(career);
@@ -881,6 +889,21 @@
     menuBg();
     header(career.league.name, () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-league' }), `Season ${L.seasonLabel(career.season)}`);
     panel(12, 48, 404, 304);
+    // The Golden Boot race (D41): the league's top scorers, you among them.
+    button('league-scorers', 150, 54, 78, 16, scr.scorers ? 'Table ▶' : 'Top scorers ▶', { size: 8, radius: 5, onPress: () => { scr.scorers = !scr.scorers; } });
+    if (scr.scorers) {
+      text('Golden Boot', 24, 66, { size: 9, color: C.muted }); text('Goals', 400, 66, { size: 9, color: C.muted, align: 'right' });
+      const rows = L.topScorers(career, 12);
+      rows.forEach((r, i) => {
+        const y = 74 + i * 22, mine = r.me, t = L.team(career.league, r.team);
+        if (mine) { rr(18, y, 392, 20, 6); ctx.fillStyle = C.tint; ctx.fill(); }
+        text(mine && i >= 12 ? '…' : i + 1, 24, y + 14, { size: 10 });
+        if (t) A.badge(ctx, 42, y + 3, 14, t.colors);
+        text(r.name, 64, y + 14, { size: 10, max: 180, color: mine ? C.accent : C.ink });
+        text(r.club, 260, y + 14, { size: 9, color: C.muted, max: 90 });
+        text(r.goals, 400, y + 14, { size: 11, align: 'right' });
+      });
+    } else {
     const cols = [['P', 266], ['W', 292], ['D', 316], ['L', 340], ['GD', 368], ['Pts', 400]];
     text('#', 24, 66, { size: 9, color: C.muted });
     text('Team', 72, 66, { size: 9, color: C.muted });
@@ -895,6 +918,7 @@
       if (step > 30) text(`${row.team.rating} rated`, 72, y + step / 2 + 11, { size: 8, color: C.muted });
       [row.p, row.w, row.d, row.l, row.gf - row.ga, row.pts].forEach((value, k) => text(k === 4 && value > 0 ? '+' + value : value, cols[k][1], y + step / 2 + 4, { size: 10, align: 'right' }));
     });
+    }
     panel(424, 48, 204, 304);
     text('Fixtures', 436, 66, { size: 10, color: C.muted });
     if (career.euro) button('league-europe', 488, 54, 66, 18, `${career.euro.id} ▶`, { size: 8, radius: 5, onPress: () => go('europe', { back: 'league', leagueBack: scr.back }) });
@@ -1224,13 +1248,16 @@
     text(sum.clubName, 28, 104, { size: 11, max: 220 });
     text(career.league.name, 28, 120, { size: 9, color: C.muted, max: 220 });
     [['Apps', sum.apps], ['Goals', sum.goals], ['Assists', sum.assists], ['Stops', sum.tackles], ['Avg rating', sum.avg || '–']].forEach(([label, value], i) => {
-      text(label, 28, 146 + i * 21, { size: 11, color: C.muted }); text(value, 246, 146 + i * 21, { size: 13, align: 'right' });
+      text(label, 28, 144 + i * 18, { size: 11, color: C.muted }); text(value, 246, 144 + i * 18, { size: 13, align: 'right' });
     });
     const lines = [];
+    // Awards first (D41): the Golden Boot, Player and Young Player of the Season, the World Player vote.
+    for (const a of sum.awards?.list || []) lines.push([`★ ${a}`, '#8a6416']);
+    if (sum.awards?.vote > 3) lines.push([`World Player of the Year vote: ${L.ord(sum.awards.vote)}`, C.muted]);
     if (sum.cup?.status) lines.push([`${sum.cup.name}: ${sum.cup.status}`, sum.cup.status === 'Winners' ? '#8a6416' : C.muted]);
     if (sum.euro?.status && sum.euro.status !== 'Not in it') lines.push([`${sum.euro.name}: ${sum.euro.status}`, sum.euro.status === 'Winners' ? '#8a6416' : C.muted]);
     if (sum.qualify) lines.push([`Next season: ${sum.qualify}!`, C.accent]);
-    lines.forEach(([t, color], i) => text(t, 28, 246 + i * 14, { size: 10, color, max: 220 }));
+    lines.slice(0, 4).forEach(([t, color], i) => text(t, 28, 232 + i * 14, { size: 10, color, max: 220 }));
     text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 10, max: 220 });
     text(`Trophies: ${career.trophies.length} · ${money(career.money)}`, 28, 308, { size: 10, color: C.muted, max: 220 });
     text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 10, color: C.accent, max: 220 });
@@ -1550,7 +1577,7 @@
     return n && { status: `${L.SIDE_GAMES[kind].name}: look for the ★`, target: n };
   }
   function gameDialog(kind, portrait) {
-    const rec = career.life.games[kind], reason = blockReason(...COST[kind]);
+    const rec = career.life.games[kind], reason = (kind !== 'quiz' && injuredWhy()) || blockReason(...COST[kind]);
     const best = rec && rec.best != null ? ` Your best: ${bestText(kind, rec.best)}${rec.medal ? `, ${['', 'bronze', 'silver', 'gold'][rec.medal]}` : ''}.` : '';
     const options = [{ label: 'Play', sub: reason || costText(...COST[kind]), primary: !reason, disabled: !!reason, onPress: () => startGame(kind) }];
     if (kind === 'quiz') options.push({ label: 'Order', sub: 'Café menu', onPress: () => { dialog = null; go('shop', { kind: 'cafe', cat: null, page: 0 }); } });
@@ -1728,7 +1755,8 @@
       }
       case 'stadium': {
         const fx = windowFixture(), mine = t.spot.club.mine;
-        if (mine && atHome && isMatchDay() && fx) openDialog({ title: fx.euro ? `${fx.short}: ${fx.stage.toLowerCase()}!` : fx.cup ? `${fx.cupName} ${fx.roundName.toLowerCase()}!` : 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}. Kick off whenever you are ready.` : `Away at ${fx.them.name}. The team bus leaves whenever you are ready.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
+        if (mine && atHome && isMatchDay() && fx && sidelined()) sitOutDialog();
+        else if (mine && atHome && isMatchDay() && fx) openDialog({ title: fx.euro ? `${fx.short}: ${fx.stage.toLowerCase()}!` : fx.cup ? `${fx.cupName} ${fx.roundName.toLowerCase()}!` : 'Match day!', text: fx.isHome ? `${fx.home.name} vs ${fx.away.name}. Kick off whenever you are ready.` : `Away at ${fx.them.name}. The team bus leaves whenever you are ready.`, options: [{ label: fx.isHome ? 'Play the match' : 'Board the team bus', primary: true, onPress: () => { dialog = null; startMatch(fx); } }, leave('Not yet')] });
         else if (mine && atHome) openDialog({ title: t.spot.label, text: fx ? `Next match: the weekend, ${fx.isHome ? 'at home to' : 'away at'} ${fx.them.name}. Play it any time on Saturday or Sunday.` : 'The season is over.', options: [{ label: 'League table', onPress: () => { dialog = null; go('league', { back: 'world' }); } }, { label: 'Club shop', sub: 'Shirts and scarves', onPress: () => { dialog = null; go('shop', { kind: 'sport', cat: 'training' }); } }, leave()] });
         else openDialog({ title: t.spot.label, text: t.spot.club.id === 'nat' ? 'The national stadium. Internationals are played in places like this.' : `${t.spot.label} play here. Your own club plays in ${homeName()}.`, options: [leave()] });
         return;
@@ -1738,7 +1766,7 @@
         if (!atHome) textLine = `A local club trains here. Your club trains in ${homeName()}.`;
         else {
           // Squad training is open every day, as often as your energy allows.
-          const reason = blockReason(...COST.training), done = w.daily.trainCount || 0;
+          const reason = injuredWhy() || blockReason(...COST.training), done = w.daily.trainCount || 0;
           textLine = done ? `Session ${done + 1} today. Extra sessions still help, a little less each time (form ${career.form}).` : `Squad training. Impress the manager to raise your form (now ${career.form}). Better form helps you start matches.`;
           options = [{ label: 'Train with the squad', sub: reason || costText(...COST.training), primary: !reason, disabled: !!reason, onPress: () => startSide('training') }, leave()];
         }
@@ -1757,7 +1785,7 @@
         openDialog({ title: 'Fan', text: career.rep >= 150 ? `"${first}! Sign my shirt, please!" You sign it and pose for a photo. +1 reputation` : `"Are you in the academy? I'll remember your name!" You sign a scrap of paper. +1 reputation`, options: [leave('Bye')] }); return;
       }
       case 'pickup': {
-        const reason = blockReason(...COST.pickup);
+        const reason = injuredWhy() || blockReason(...COST.pickup);
         openDialog({ title: 'Street football', text: '"We need one more! Beat our last defender and score, if you can."', options: [{ label: 'Play', sub: reason || costText(...COST.pickup), primary: !reason, disabled: !!reason, onPress: () => startSide('pickup') }, leave('Not now')] }); return;
       }
       case 'kidquest': {
@@ -1870,6 +1898,8 @@
     const gate = myGate(), airport = world.spawn.airport;
     if (seasonOver()) return { text: 'Season over: open your phone' };
     if (race) return { text: `Run club: flag ${race.i + 1} of ${race.cps.length}${race.i === race.cps.length - 1 ? ' (the finish)' : ''}`, target: race.cps[race.i] };
+    const out = (isMatchDay() || intlToday()) && sidelined();
+    if (out) return { text: `${out.short}: the team plays without you (Match button)` };
     if (isMatchDay()) {
       const win = matchWindow(), tie = win === 'cup' && L.cupTie(career), efx = win === 'euro' && L.euroFixture(career);
       const what = efx ? `${efx.short} ${efx.code.startsWith('MD') ? efx.code.replace('MD', 'matchday ') : efx.stage.split(',')[0].toLowerCase()}` : tie ? `${tie.cupName} ${tie.roundName.toLowerCase()}` : win === 'mid' ? 'Midweek match' : 'Match weekend';
@@ -1984,6 +2014,9 @@
     panel(8, 8, 222, 54, { fill: '#f8f7f2ee', stroke: 'transparent' });
     ctx.save(); rr(12, 12, 40, 46, 6); ctx.clip(); A.turf(ctx, 12, 12, 40, 46, 10); A.portrait(ctx, 16, 15, 2, career.look, kitNow(), {}, nation(), outfit()); ctx.restore();
     text(career.name, 60, 24, { size: 11, max: 96 });
+    // Injured: a red cross on your picture; suspended: a red card.
+    if (career.injury) { panel(38, 12, 14, 14, { fill: '#f8f7f2', stroke: 'transparent', radius: 3 }); ctx.fillStyle = C.bad; ctx.fillRect(43, 14, 4, 10); ctx.fillRect(40, 17, 10, 4); }
+    else if (career.ban > 0) { ctx.fillStyle = '#e0483a'; ctx.fillRect(42, 13, 8, 11); ctx.fillStyle = '#f8f7f2'; ctx.fillRect(42, 13, 8, 1); }
     text(`${L.ovr(career)} ${career.playPos} · Lv ${career.level} · Form ${career.form}`, 60, 37, { size: 9, color: C.muted, max: 164 });
     text(money(career.money), 224, 24, { size: 10, color: '#8a6416', align: 'right' });
     text('Energy', 60, 53, { size: 8, color: C.muted });
@@ -2000,7 +2033,8 @@
     phoneIcon(501, 78); text('Phone', 501, 100, { size: 8, color: C.chalk, align: 'center' });
     if (unread || career.sp) { panel(512, 58, 14, 12, { fill: C.bad, stroke: 'transparent', radius: 6 }); text(unread + (career.sp ? 1 : 0) > 9 ? '9+' : unread || career.sp, 519, 67, { size: 8, color: '#fff', align: 'center' }); }
     if ((isMatchDay() || intlToday()) && !dialog) {
-      button('play-match', 478, 108, 46, 30, 'Match', { size: 9, primary: true, radius: 7, sub: intlToday() ? 'country' : 'play', onPress: playMatchNow });
+      const out = sidelined();
+      button('play-match', 478, 108, 46, 30, 'Match', { size: 9, primary: !out, radius: 7, sub: out ? (out.why === 'injured' ? 'injured' : 'banned') : intlToday() ? 'country' : 'play', onPress: playMatchNow });
       ctx.fillStyle = C.gold; if (!OG.reducedMotion.matches && Math.floor(now * 2) % 2) ctx.fillRect(518, 106, 6, 6);
     }
     // Objective
@@ -2282,8 +2316,10 @@
     });
     panel(424, 50, 204, 300, { fill: '#f5ecd3' });
     text('Trophy cabinet', 438, 72, { size: 13, color: '#8a6416' });
-    if (!career.trophies.length) wrap('Empty for now. Win a league to put your first trophy here.', 438, 94, 176, 13, { size: 10, color: C.muted });
-    career.trophies.slice(-8).forEach((t, i) => { medal(446, 94 + i * 20, 6, 3); text(t, 458, 98 + i * 20, { size: 9, max: 164 }); });
+    // Trophies, then the season's individual awards (D41; Player of the Month is in your inbox).
+    const shelf = [...career.trophies.map(t => [t, 3]), ...(career.awards || []).filter(a => !/of the Month/.test(a.name)).map(a => [`${a.name.replace(/ \(.*\)/, '')} ${L.seasonLabel(a.season)}`, 2])];
+    if (!shelf.length) wrap('Empty for now. Win a league to put your first trophy here.', 438, 94, 176, 13, { size: 10, color: C.muted });
+    shelf.slice(-7).forEach(([t, kind], i) => { medal(446, 94 + i * 20, 6, kind); text(t, 458, 98 + i * 20, { size: 9, max: 164 }); });
     const t = career.totals;
     [['Appearances', t.apps], ['Goals', t.goals], ['Assists', t.assists], ['Star ratings', t.motm], ['Caps', career.intl.caps], ['Followers', career.life.followers.toLocaleString('en-GB')]].forEach(([label, value], i) => { text(label, 438, 248 + i * 16, { size: 10, color: C.muted }); text(value, 614, 248 + i * 16, { size: 10, align: 'right' }); });
   }
@@ -2313,12 +2349,44 @@
     if (pl && pl.car) { pl.car = null; career.life.carAt = null; placeCar(); }
     dialog = null;
     const plan = L.planMatch(career, fx);
-    match = MT.create({ plan, career, kitUs: fx.intl ? country().kit : clubKit(), difficulty: ui.difficulty, nation: nation() });
+    // The day's weather, the afternoon heat in a warm city, and how fresh you are (energy).
+    const hour = wd().hour, hot = !!L.CITY[world.city.id].warm && hour >= 11 && hour < 17.5;
+    match = MT.create({ plan, career, kitUs: fx.intl ? country().kit : clubKit(), difficulty: ui.difficulty, nation: nation(), weather: weather(), hot, fit: clamp(wd().energy / maxE() * 1.25, 0, 1) });
     match.slot = fx.intl ? null : matchWindow();
     go('match', { focus: 'kickoff' });
   }
+  // Injured or suspended on a match day: watch from the stands (no penalty), now or by letting the day pass.
+  function sitOutDialog() {
+    const why = sidelined(), intl = intlToday() && !isMatchDay();
+    openDialog({ title: why.short, text: `${why.text}. ${intl ? 'You are withdrawn from the national squad.' : 'The team plays without you, with no penalty.'}${why.why === 'banned' ? ' Each match you sit out serves one match of the ban.' : ' Rest and see the physio (Fitness app) to get back sooner.'}`, options: [{ label: intl ? 'Withdraw' : 'Watch from the stands', sub: intl ? 'No penalty' : '2 h', primary: true, onPress: sitOutNow }, leave('Not now')] });
+  }
+  function sitOutNow() {
+    dialog = null;
+    const intl = intlToday();
+    if (intl && !isMatchDay()) { career.intl.done[intl.key] = true; L.message(career, 'Withdrawn from the squad', 'Injured, you stayed at home this time. The national team understands.'); save(); toast('Withdrawn from the national squad'); return; }
+    const win = matchWindow(), w = wd();
+    const missed = win === 'euro' ? L.missEuro(career) : win === 'cup' ? L.missCup(career) : L.missMatch(career);
+    spend(2);
+    if (missed) toast(`From the stands: ${missed.for}–${missed.against}${missed.pens ? `, ${missed.pens[0]}–${missed.pens[1]} on penalties` : ''}`);
+    if (win === 'weekend') {
+      const before = career.money, events = L.advanceWeek(career);
+      w.played = true;
+      PH.onEvent('payday', { net: career.money - before });
+      if (events.includes('window')) PH.onEvent('offers', { count: career.offers.length });
+      if (events.includes('moved')) movedNow();
+      weekNews(events);
+      save();
+      if (events.includes('season')) { go('season'); return; }
+    }
+    save();
+  }
+  // Player of the Month arrives with the week's news.
+  function weekNews(events) {
+    if (events.includes('potm') && career.potm) { PH.send('agent', `${career.potm.name}! An average of ${career.potm.avg} over ${career.potm.games} matches. Sponsors are calling.`); toast(`★ ${career.potm.name}!`); }
+  }
   // The Match button: the club takes you to the stadium (and flies you home) whenever you are ready.
   function playMatchNow() {
+    if (sidelined()) { sitOutDialog(); return; }
     const intl = intlToday();
     if (intl) { startMatch(intl); return; }
     if (!isMatchDay()) return;
@@ -2371,6 +2439,7 @@
     save();
     if (events.includes('season')) { go('season'); return; }
     go('world');
+    weekNews(events);
     if (events.includes('moved')) { toast(`The window is open: you are a ${myTeam().name} player! Welcome to ${world.city.name}.`); return; }
     toast(events.includes('window') ? 'Transfer window open: check your phone' : `Rest up. Next match on ${L.euroWeek(career) || L.weekRounds(career).length > 1 ? 'Tuesday or Wednesday' : 'Saturday or Sunday'}.`);
   }
@@ -2397,16 +2466,30 @@
       text(plan.intl ? 'International friendly' : plan.euro ? `${plan.short} · ${plan.stage}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`}${plan.first ? ` · first leg ${plan.first[0]}–${plan.first[1]}` : ''}` : plan.cup ? `${plan.cupName} · ${plan.roundName}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`} · penalties if level` : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange, max: 300 });
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
+      // The conditions (D41): weather, floodlights, the referee and your legs.
+      const sky = m.wet ? 'Rain' : m.hot ? 'Hot sun' : m.weather === 'cloud' ? 'Cloudy' : 'Clear';
+      text(`${sky}${m.night ? ' · floodlights' : ''} · Referee ${m.ref.name} (${m.ref.word}) · ${m.fit < .8 ? 'tired legs' : 'fresh legs'}`, 170, 133, { size: 9, color: C.accent, max: 300 });
       const lines = [
         'Move: joystick or arrows. Full push or Shift sprints, with longer touches. Turn sharply to wrong-foot a defender.',
         'PASS (Space or J): goes to the ringed teammate; aim to pick another. Pass and run on for a one-two.',
         'SHOOT (hold K): hold to power up, aim up or down while you let go.',
         'Skill moves (right, or keys 1–5): beat the defender in front of you.'
       ];
-      let y = 140;
-      for (const l of lines) y = wrap(l, 170, y, 300, 12, { size: 9 }) + 4;
+      const extra = [m.wet && 'Wet pitch: the ball skids on, keepers spill more, sharp turns can slip.', m.hot && 'Heat: you tire sooner.', m.fit < .8 && 'Low energy: you tire sooner and risk injury. Rest before match days.'].filter(Boolean);
+      let y = 148;
+      for (const l of [...lines, ...extra.slice(0, 1)]) y = wrap(l, 170, y, 300, 11, { size: 9 }) + 3;
       button('m-simall', 170, 270, 120, 34, 'Simulate', { sub: 'Skip the match', onPress: () => { m.phase = 'live'; MT.simulateRest(m); finishMatch(); } });
       button('kickoff', 350, 270, 120, 34, 'Kick off', { primary: true, onPress: () => { m.phase = 'live'; focusId = null; canvas.focus({ preventScroll: true }); } });
+    } else if (m.phase === 'off') {
+      // Sent off or injured: you leave the pitch and the rest of the match is simulated.
+      const red = m.offWhy === 'red';
+      ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
+      panel(160, 92, 320, 176);
+      if (red) { ctx.fillStyle = '#e0483a'; ctx.fillRect(180, 108, 16, 22); } else { ctx.fillStyle = C.bad; ctx.fillRect(185, 108, 6, 22); ctx.fillRect(177, 116, 22, 6); }
+      text(red ? 'Sent off' : 'Injured', 208, 127, { size: 20, color: C.bad });
+      wrap(red ? `${m.out.red === 'second' ? 'A second yellow card' : 'A straight red card'} from referee ${m.ref.name}. Your team plays on with ten men, and you are banned for the next ${m.out.red === 'second' ? 'club match' : 'two club matches'}.` : `You cannot carry on and are helped off; a substitute comes on. The medical team will look at you after the match.`, 180, 152, 280, 13, { size: 10, maxLines: 4 });
+      text(`${us.short || us.name} ${m.score[0]} – ${m.score[1]} ${them.short || them.name} · ${Math.floor(MT.minute(m))}'`, 180, 214, { size: 10, color: C.muted, max: 280 });
+      if (m.wait <= 0) button('off-continue', 300, 224, 160, 34, 'Simulate the rest', { primary: true, onPress: () => { MT.simulateRest(m); finishMatch(); } });
     } else if (m.phase === 'ht') {
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
       panel(120, 82, 400, 200);
@@ -2434,9 +2517,15 @@
       [['Goals', m.out.goals], ['Assists', m.out.assists], ['Tackles and interceptions', m.out.stops], ['Possession', `${Math.round(m.poss[0] / total * 100)}%`], ['Shots', `${m.shots[0]}–${m.shots[1]}`], ['Your passes', m.out.passes ? `${m.out.passDone}/${m.out.passes}` : '–'], ['Reputation', '+' + r.repGain], [cup ? 'Cup prize' : eu ? 'Prize money' : 'Win bonus', r.bonus ? `+${money(r.bonus)}` : '–'], ['Form', `${career.form} (${r.formChange >= 0 ? '+' : ''}${r.formChange})`]].forEach(([label, value], i) => {
         text(label, 160, 140 + i * 17, { size: 10, color: C.muted }); text(value, 380, 140 + i * 17, { size: 10, align: 'right' });
       });
-      r.levels.forEach((lv, i) => text(`Level up! Level ${lv.level} · +${lv.points} SP · +${lv.pp} PP`, 160, 286 + i * 14, { size: 10, color: C.orange, max: 190 }));
+      // Cards and injuries first (D41), then level-ups and urges.
+      const notes = [], d = r.disc || {};
+      if (d.red) notes.push([`Sent off: banned for ${d.ban} club match${d.ban > 1 ? 'es' : ''}`, C.bad, 10]);
+      else if (d.yellow) notes.push([`Booked · ${d.yellows} this season${d.ban ? ': banned next match' : ` (${L.YELLOW_LIMIT} = a ban)`}`, '#8a6416', 10]);
+      if (r.injury) notes.push([`Injured: ${r.injury.name.toLowerCase()}, ${r.injury.days} day${r.injury.days > 1 ? 's' : ''} out`, C.bad, 10]);
+      r.levels.forEach(lv => notes.push([`Level up! Level ${lv.level} · +${lv.points} SP · +${lv.pp} PP`, C.orange, 10]));
       const urges = r.persona?.urges || [];
-      if (urges.length) text(`${[...new Set(urges)].map(id => L.PE.TRAIT[id].name).join(' and ')} urge${urges.length > 1 ? 's' : ''}: open Persona`, 160, 286 + r.levels.length * 14, { size: 9, color: C.accent, max: 190 });
+      if (urges.length) notes.push([`${[...new Set(urges)].map(id => L.PE.TRAIT[id].name).join(' and ')} urge${urges.length > 1 ? 's' : ''}: open Persona`, C.accent, 9]);
+      notes.slice(0, 4).forEach(([t, color, size], i) => text(t, 160, 290 + i * 13, { size, color, max: 190 }));
       button('ft-continue', 356, 302, 130, 36, 'Continue', { primary: true, onPress: leaveMatch });
     }
   }

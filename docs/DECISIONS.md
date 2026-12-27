@@ -999,6 +999,8 @@ part of D17 and the Wednesday internationals.
   `matchSlot`, `clubResult`, upgrading old leagues), `game.js` (match
   windows, missed matches, calendar, fixtures list), `phone.js` (news and
   camp texts).
+- **Later change:** D41 drops the loss of reputation and form for a match
+  missed while injured or banned: you watch from the stands.
 
 ## D31 — Football Striker: a cup competition (added 2026-12-16)
 
@@ -1045,6 +1047,8 @@ season has a knockout cup alongside the league.
 - **Files:** `logic.js` (cups, clubs, draw, schedule, penalties, rewards,
   cup-tied rule, old saves), `game.js` (match window, cup screen, calendar,
   match screens), `phone.js` (Cup app and news).
+- **Later change:** D41: a tie missed while injured or banned costs no
+  reputation or form.
 
 ## D32 — Football Striker: the Champions League (added 2026-12-16)
 
@@ -1115,6 +1119,8 @@ seasons have a continental competition alongside the league and the cup.
   schedule, results, rewards, old saves, resting in clash weeks), `game.js`
   (match windows, competition screen, calendar, match screens, help),
   `phone.js` (Champions app and news).
+- **Later change:** D41: a match missed while injured or banned costs no
+  reputation or form.
 
 ## D33 — Football Striker: contract talks at any time (added 2026-12-16)
 
@@ -1542,6 +1548,9 @@ has at least two match buttons.
   - changed: `persona.js`, `matchplay.js`, `game.js`, `psicons.js` (12 new
     icons);
   - `tests/logic.test.cjs`: updated persona counts and one new match test.
+- **Later change:** D41 brings in a referee. A Draw the Foul tackle is a
+  free kick with the other side 100 px back (was 70 px), and the fouler is
+  booked more often than for an ordinary foul.
 
 ## D40 — Football Striker: full-screen cinematics for the special shots (added 2026-12-20)
 
@@ -1605,6 +1614,152 @@ plays its own full-screen cinematic when fired in a match.
 - **Files:** new `football-striker/cinematics.js` (`StrikerCine`); changed
   `matchplay.js` (`m.cine`, the freeze, `skipCine`), `game.js` (tap to skip),
   `index.html`, `source.html` and `tests/logic.test.cjs` (one new test).
+
+## D41 — Football Striker: a more realistic game (added 2026-12-27)
+
+**Decision:** At the user's request ("Add more features to make the game more
+realistic"), matches now have a referee, fouls, cards, penalties, offside,
+injuries and weather. The career now has injuries with time out, bans, ageing,
+a top-scorer race and individual awards.
+- **The referee:**
+  - One of 12 invented names is drawn for each match, with a strictness from
+    0.75 to 1.3, shown before kick-off as strict, fair or lenient.
+  - He is drawn on the pitch, following play on a diagonal. He wears black, or
+    yellow when either team wears a dark kit, and holds up each card he shows.
+- **Fouls on you:**
+  - A tackle on you is a foul 34% of the time from behind and 9% from the
+    front. Those chances are ×1.4 when you are at speed, ×1.15 on a wet pitch
+    and ×0.45 in their box.
+  - The result is a free kick where you went down, or a penalty in their box.
+  - The fouler is booked 32% of the time from behind and 10% from the front
+    (+12% for a Draw the Foul tackle, see D39), times the referee's strictness.
+  - Denying an obvious chance (the last defender, central, in their third) is a
+    red card 35% of the time, times strictness.
+  - A foul can hurt you: 5% of fouls (×1.6 from behind, and more on tired legs).
+    Of those, 62% are a knock you play on with, 30% an injury that ends your
+    match and 8% a serious one.
+- **Your fouls:** a tackle you make can be a foul:
+  - a missed tackle: 25% from behind, 8% from the front;
+  - a won tackle: 10% from behind, 1.5% from the front.
+  These are scaled by (1.3 − 0.6 × tackling), +3% when wet, ×0.45 in your own
+  box and ×0.6 once you are booked. You are booked 16% of the time from behind
+  and 5% from the front (+10% in the box), times strictness, with the same red
+  card for denying an obvious chance. A missed tackle on a wet pitch slides you
+  past him.
+- **Between other players:** 20% of AI tackles are fouls (×1.15 wet, ×0.25 in
+  the box): a free kick or a penalty. The fouler is booked 25% of the time from
+  behind and 8% from the front, times strictness.
+- **Free kicks and cards:**
+  - At a free kick the other side stands at least 100 px from the ball.
+  - Two yellows make a red. A sent-off player leaves the pitch and his team
+    plays on 4 rating points weaker.
+  - The cards each team has had show under its name on the scoreboard, and your
+    own booking shows by your name.
+- **Penalties:**
+  - The ball goes on the spot, everyone else stands outside the box and the
+    keepers stay on their lines.
+  - You take your team's: hold SHOOT and aim up or down. A penalty rises less
+    and strays less than an open-play shot.
+  - Their best player takes theirs.
+  - As the kick is struck the keeper guesses: left 43%, right 43%, staying put
+    14%.
+  - Measured: a firm placed penalty scores about 74% of the time, a full-power
+    one about 48%, and theirs about 71%.
+- **Offside:**
+  - When a team-mate passes to you while you are in their half, ahead of the
+    ball and beyond the second-last defender (the keeper counts), the flag goes
+    up as you collect it: a free kick to them.
+  - There is no offside from a throw-in, corner or goal kick.
+  - Team-mates mostly hold the pass while you are offside.
+  - A dashed red line with an OFFSIDE tag shows when a team-mate has the ball
+    and you are offside.
+- **Leaving the pitch:**
+  - A second yellow or a straight red sends you off.
+  - An injury that ends your match has you helped off.
+  - Either way a panel says why, and "Simulate the rest" plays out the match
+    (with ten men after a red).
+  - Ratings lose 0.4 for a yellow and 1.5 for a red.
+- **Weather and fitness:**
+  - The day's weather in the city reaches the match.
+  - **Rain:** the ball skids on after bouncing, keepers spill more (their sure
+    hands −0.1), sharp turns at a sprint can slip (7% × (1.4 − agility)), and
+    defenders are wrong-footed a little more. Streaks and splashes are drawn,
+    also with reduced motion.
+  - **Heat:** a sunny day in a warm city between 11:00 and 17:30. Sprinting
+    tires you 20% faster and you recover 15% slower.
+  - **Match fitness:** energy at kick-off sets your match fitness (full at 80%
+    of your maximum energy). Low fitness lowers your stamina ceiling (to 70% at
+    worst) and raises your injury risk (up to ×1.9).
+  - Sprinting flat out on empty legs for more than 4 s can pull a hamstring.
+- **Injuries in the career:**
+  - Six kinds: dead leg (1–2 days), twisted ankle (3–6), groin strain (5–9),
+    hamstring strain (6–12), calf tear (9–15) and knee ligament sprain (14–24).
+    The kind is picked by how bad the knock was.
+  - While injured you cannot play, take lessons, train with the squad, play
+    street football or play side games (the quiz is allowed). The gym stays
+    open.
+  - Each day heals a day. A physio session (Fitness app, 1 h, €40 in the youth
+    game and €160 as a pro, once a day) takes off another day. The summer break
+    takes off 21 days.
+  - A lesser knock on top of an injury adds a day.
+- **Bans:**
+  - A second yellow bans you from 1 club match, a straight red from 2.
+  - Every fifth yellow card in a season (club matches) means a one-match ban.
+  - Cards for your country stay there, and a club ban does not stop you
+    playing for your country.
+- **Missing matches when you cannot play:**
+  - A league, cup or Champions League match missed while injured or banned
+    carries no loss of reputation or form. You watch from the stands, and that
+    serves a match of a ban.
+  - An international while injured: you are withdrawn from the squad, with no
+    penalty.
+  - The Match button and the stadium offer "Watch from the stands", and the HUD
+    shows a red cross (injured) or a red card (banned).
+- **Ageing**, at the start of each season:
+  - up to 21: +2 strength and +1 stamina;
+  - from 28: +1 football IQ;
+  - from 30: sprint speed and acceleration fall by 1 to 4 a year;
+  - from 31: agility −1;
+  - from 32: stamina −1 to −3;
+  - from 34: strength −1.
+  An inbox message lists the changes.
+- **The Golden Boot race:**
+  - Every club has two invented forwards (48 invented surnames, each used once
+    per league). They score 38% and 20% of their club's goals in the simulated
+    results; for your club, of the goals you did not score.
+  - The league screen has a "Top scorers" view with you in it, even outside the
+    top 12.
+- **Awards:**
+  - **Player of the Month:** when the calendar month turns, if you played at
+    least three club matches in it and averaged better than that month's best
+    rival (a bar between 7.3 and 8.0). It gives +10 reputation and +400
+    followers, with a message from your agent.
+  - **At the end of the season:**
+    - Golden Boot for the league's top scorer: +20 reputation;
+    - Player of the Season (average ≥ 7.5 over at least half the league
+      matches): +25;
+    - Young Player of the Season (aged 21 or under, average ≥ 7, at least 40%
+      of the matches): +12;
+    - in the pro game, your place in the World Player of the Year vote (the
+      top 30 are shown). Winning it gives +60, 2nd or 3rd +20.
+  - Awards show on the season review and in the museum's trophy cabinet, and
+    count on the career line.
+- **Balance** (headless bot matches, see TESTING.md), per match:
+  - about 12 fouls in all (14 in rain), 1.6 yellow cards and 0.07 red cards;
+  - you are fouled about twice and give away about two fouls;
+  - you are booked about once in three matches;
+  - about one penalty in two matches;
+  - an injury that ends your match about once in 14 matches.
+- **Why:** the user asked for more realism. Referees, cards, injuries, weather
+  and awards are what make a season of real football feel real, and each one
+  changes how you play or plan your week, not only how it looks.
+- **Files:**
+  - changed: `logic.js` (injuries, bans, ageing, scorers, awards, save
+    upgrade), `matchplay.js` (referee, fouls, cards, penalties, offside,
+    weather, fitness, injuries, the off-pitch phase), `game.js` (match panels,
+    sitting out, locks, HUD, league scorers, season awards, trophy cabinet) and
+    `phone.js` (Fitness app medical section and cards);
+  - `tests/logic.test.cjs`: three new tests.
 
 ## Maintaining this record
 

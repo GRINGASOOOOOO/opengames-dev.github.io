@@ -1615,3 +1615,214 @@ test('Special-shot cinematics: the match waits, a tap skips, and play goes on wi
     global.OG.reducedMotion.matches = true;
   }
 });
+
+test('Realism: injuries heal with rest and the physio, cards bring bans, and matches missed while out carry no penalty', () => {
+  const rng = seeded(4);
+  const c = Striker.newCareer({ name: 'Real Test', country: 'ENG', position: 'ST' });
+  Striker.joinClub(c, 'ENG7');
+  assert.equal(c.injury, null); assert.equal(c.ban, 0); assert.deepEqual(c.awards, []);
+  // An injury: days out within its range, and you cannot play, for club or country.
+  const inj = Striker.injure(c, 1, rng, 'hamstring');
+  assert.equal(inj.id, 'hamstring'); assert.ok(inj.days >= 6 && inj.days <= 12);
+  assert.equal(c.injuries.length, 1);
+  assert.equal(Striker.unavailable(c).why, 'injured'); assert.equal(Striker.unavailable(c, true).why, 'injured');
+  // A lesser knock on top adds a day; it does not replace it.
+  const d0 = c.injury.days;
+  Striker.injure(c, 0, rng, 'deadleg');
+  assert.equal(c.injury.id, 'hamstring'); assert.equal(c.injury.days, d0 + 1);
+  // The physio takes a day off, once a day, for a fee.
+  c.money = 1000; c.world.daily = {};
+  assert.equal(Striker.physio(c), ''); assert.equal(c.injury.days, d0); assert.equal(c.money, 1000 - Striker.physioCost(c));
+  assert.equal(Striker.physio(c), 'One session a day');
+  // Rest does the rest.
+  let days = 0;
+  while (!Striker.healDay(c)) days++;
+  assert.equal(days, d0 - 1); assert.equal(c.injury, null); assert.equal(Striker.unavailable(c), null);
+  assert.equal(Striker.physio(c), 'You are not injured');
+  assert.equal(c.inbox[0].title, 'Fit again');
+  // Missing a match injured costs nothing; missing it fit costs reputation and form.
+  Striker.injure(c, 2, rng, 'knee');
+  c.rep = 100; c.form = 70;
+  assert.equal(Striker.missMatch(c, rng).excused, 'injured');
+  assert.equal(c.rep, 100); assert.equal(c.form, 70);
+  c.injury = null;
+  assert.equal(Striker.missMatch(c, rng).excused, null);
+  assert.equal(c.rep, 92); assert.ok(c.form < 70);
+  // Five bookings in a season: a one-match ban for club matches only, served by sitting one out.
+  const plan = Striker.planMatch(c, Striker.fixture(c));
+  for (let i = 1; i <= 4; i++) assert.equal(Striker.discipline(c, plan, { yellow: 1 }).ban, 0);
+  const fifth = Striker.discipline(c, plan, { yellow: 1 });
+  assert.equal(fifth.ban, 1); assert.equal(fifth.yellows, Striker.YELLOW_LIMIT); assert.equal(c.ban, 1);
+  assert.equal(Striker.unavailable(c).why, 'banned');
+  assert.equal(Striker.unavailable(c, true), null, 'a club ban does not rule out internationals');
+  const rep = c.rep;
+  assert.equal(Striker.missMatch(c, rng).excused, 'banned');
+  assert.equal(c.ban, 0); assert.equal(c.rep, rep);
+  // A straight red: two matches. A second yellow: one. Cards for your country stay there.
+  assert.equal(Striker.discipline(c, plan, { red: 'straight' }).ban, 2); assert.equal(c.ban, 2);
+  assert.equal(Striker.discipline(c, plan, { red: 'second', yellow: 1 }).ban, 1); assert.equal(c.ban, 3);
+  assert.equal(Striker.discipline(c, { ...plan, intl: true }, { red: 'straight' }).ban, 0); assert.equal(c.ban, 3);
+  assert.equal(c.seasonStats.reds, 2); assert.equal(c.seasonStats.yellows, 5);
+  // A match's card and injury reach the career.
+  c.ban = 0;
+  const res = Striker.finishMatch(c, Striker.planMatch(c, Striker.fixture(c)), { goals: 1, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0, for: 1, against: 0, yellow: 1, injury: 1, injuryId: 'ankle' }, rng);
+  assert.equal(res.disc.yellow, true); assert.equal(res.disc.yellows, 6); assert.equal(res.disc.ban, 0);
+  assert.equal(res.injury.id, 'ankle'); assert.equal(c.injury.id, 'ankle');
+  // The body through a career: stronger until 21, slower from 30.
+  const young = Striker.newCareer({ name: 'Young', country: 'ENG', position: 'ST' });
+  young.age = 18; young.stats.strength = 60;
+  Striker.ageBody(young);
+  assert.equal(young.stats.strength, 62);
+  const old = Striker.newCareer({ name: 'Old', country: 'ENG', position: 'ST' });
+  old.age = 33; old.stats.sprintSpeed = 80; old.stats.acceleration = 80; old.stats.stamina = 80;
+  Striker.ageBody(old);
+  assert.equal(old.stats.sprintSpeed, 76); assert.equal(old.stats.acceleration, 76); assert.equal(old.stats.stamina, 78);
+  assert.equal(old.inbox[0].title, 'Getting older');
+});
+
+test('Realism: the Golden Boot race, Player of the Month, season awards and older saves', () => {
+  const rng = seeded(8);
+  const c = Striker.newCareer({ name: 'Boot Test', country: 'ENG', position: 'ST' });
+  Striker.joinClub(c, 'ENG7');
+  // Two invented forwards per club, every surname once, and you among them.
+  let rows = Striker.topScorers(c, 99);
+  assert.equal(rows.length, c.league.teams.length * 2 + 1);
+  assert.equal(rows.filter(r => r.me).length, 1);
+  assert.equal(new Set(c.league.scorers.map(r => r.name.split(' ')[1])).size, c.league.scorers.length);
+  // Each club's goals go to its forwards (yours to you), never more than the club scored.
+  for (let i = 0; i < 6; i++) Striker.finishMatch(c, Striker.planMatch(c, Striker.fixture(c)), { goals: 2, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0, for: 3, against: 1 }, rng);
+  assert.equal(c.seasonStats.lgGoals, 12); assert.equal(c.seasonStats.lgApps, 6);
+  rows = Striker.topScorers(c, 3);
+  assert.equal(rows[0].me, true); assert.equal(rows[0].goals, 12);
+  let credited = 0;
+  for (const t of c.league.teams) {
+    const theirs = c.league.scorers.filter(r => r.team === t.id).reduce((a, r) => a + r.goals, 0);
+    assert.ok(theirs <= c.league.table[t.id].gf - (t.id === c.club ? 12 : 0), t.id);
+    credited += theirs;
+  }
+  assert.ok(credited > 0);
+  // Outside the top n you are still listed, last.
+  c.seasonStats.lgGoals = 0;
+  rows = Striker.topScorers(c, 3);
+  assert.equal(rows.length, 4); assert.equal(rows[3].me, true);
+  // Player of the Month: the month turns, three or more matches, a fine average.
+  c.seasonStats.log = Array.from({ length: 12 }, (_, i) => ({ week: 1 + (i >> 1), rating: 9.5, goals: 1 }));
+  let potm = null, w = 3;
+  for (; w < 8 && !potm; w++) { c.week = w; potm = Striker.playerOfMonth(c); }
+  assert.ok(potm, 'awarded when the month turns'); assert.equal(potm.avg, 9.5);
+  assert.ok(c.awards.some(a => a.name === potm.name));
+  c.week = w; assert.equal(Striker.playerOfMonth(c), null, 'once a month');
+  c.seasonStats.log.forEach(g => { g.rating = 6; });
+  c.awards = []; c.week = w - 1;
+  assert.equal(Striker.playerOfMonth(c), null, 'not for an ordinary month');
+  // Season awards: top scorer, a great season at 20, and the world vote.
+  const s = c.seasonStats;
+  s.lgGoals = 60; s.goals = 60; s.assists = 20; s.lgApps = c.league.fixtures.length; c.age = 20;
+  const rep = c.rep;
+  const a = Striker.seasonAwards(c, { avg: 8.4, champion: true });
+  assert.deepEqual(a.list, ['Golden Boot (60 goals)', 'Player of the Season', 'Young Player of the Season', 'World Player of the Year']);
+  assert.equal(a.vote, 1); assert.equal(c.rep, Math.min(1000, rep + 20 + 25 + 12 + 60));
+  // An ordinary season wins nothing.
+  s.lgGoals = 0; s.goals = 2; s.assists = 1; c.age = 26;
+  const none = Striker.seasonAwards(c, { avg: 6.4 });
+  assert.deepEqual(none.list, []); assert.ok(none.vote == null || none.vote > 3);
+  // Older saves: no injury, ban, awards or scorers yet.
+  const save = JSON.parse(JSON.stringify(c));
+  delete save.injury; delete save.ban; delete save.awards; delete save.league.scorers;
+  for (const k of ['lgApps', 'lgGoals', 'yellows', 'reds', 'log']) delete save.seasonStats[k];
+  save.seasonStats.goals = 7;
+  const v = Striker.validate(JSON.stringify(save));
+  assert.equal(v.injury, null); assert.equal(v.ban, 0); assert.deepEqual(v.awards, []);
+  assert.equal(v.seasonStats.lgGoals, 7); assert.equal(v.seasonStats.yellows, 0); assert.deepEqual(v.seasonStats.log, []);
+  assert.equal(v.league.scorers.length, v.league.teams.length * 2);
+  // A broken injury is dropped; a ban is kept in range.
+  save.injury = { id: 'nope', days: 3 }; save.ban = 40;
+  const v2 = Striker.validate(JSON.stringify(save));
+  assert.equal(v2.injury, null); assert.equal(v2.ban, 5);
+});
+
+test('The referee: fouls and cards, free kicks with a wall, penalties, offside, tired legs and the weather', () => {
+  // Every roll is .1: a challenge from behind is a foul and a booking; from the front at walking pace it is not.
+  const { Match } = withRandom(.1, () => strikerSandbox());
+  let career;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const make = (opts = {}, M = Match) => {
+    const c = Striker.newCareer({ name: 'Ref Test', country: 'ENG', position: 'ST' }); career = c;
+    const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter';
+    const m = M.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'], ...opts });
+    m.phase = 'live';
+    for (const o of m.players) if (!o.gk && !o.human) { o.x = 30; o.y = 30; o.stun = 99; }
+    m.me.x = 600; m.me.y = 420; m.me.fx = 1; m.me.fy = 0; m.me.off = 8; m.ball.owner = m.me; m.ball.x = 606; m.ball.y = 420; m.aim = { x: 1, y: 0 };
+    return m;
+  };
+  const defender = m => m.players.find(o => o.team === 1 && !o.gk && o.stun === 99);
+  const challenge = (m, d, dx) => {
+    m.phase = 'live'; m.ball.owner = m.me; m.ball.x = m.me.x + 6; m.ball.y = m.me.y; m.me.fx = 1; m.me.fy = 0; m.me.stun = 0;
+    d.x = m.me.x + dx; d.y = m.me.y; d.stun = 0; d.cd = 0;
+    const before = m.fouls[1];
+    for (let i = 0; i < 40 && m.fouls[1] === before && m.ball.owner === m.me; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+  };
+  // The conditions: rain makes the pitch wet (and is never hot); tired legs lower your stamina and raise the risk.
+  let m = make({ weather: 'rain', hot: true, fit: .5 });
+  assert.equal(m.wet, true); assert.equal(m.hot, false);
+  assert.equal(m.stamina, .85); assert.ok(m.riskK > 1.4);
+  assert.ok(m.ref.name && m.ref.strict >= .75 && m.ref.strict <= 1.3 && ['strict', 'fair', 'lenient'].includes(m.ref.word));
+  m = make({ weather: 'sun', hot: true });
+  assert.equal(m.wet, false); assert.equal(m.hot, true); assert.equal(m.stamina, 1); assert.equal(m.riskK, 1);
+  // From behind: a foul, a yellow card, a free kick with the wall a proper distance back.
+  m = make();
+  const d = defender(m);
+  challenge(m, d, -12);
+  assert.equal(m.fouls[1], 1); assert.equal(m.out.fouled, 1);
+  assert.equal(d.yc, 1); assert.equal(m.yel[1], 1);
+  assert.equal(m.phase, 'restart'); assert.ok(m.fk);
+  assert.ok(m.players.filter(o => o.team === 1 && !o.gk).every(o => Math.hypot(o.x - m.ball.x, o.y - m.ball.y) >= 99), 'the wall stands back');
+  // The same man again: a second yellow, and he is off.
+  challenge(m, d, -12);
+  assert.equal(d.yc, 2); assert.equal(m.red[1], 1); assert.equal(d.sentOff, true);
+  for (let i = 0; i < 3; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(m.players.includes(d), false);
+  // From the front, at walking pace: a fair challenge, no foul.
+  m = make();
+  challenge(m, defender(m), 14);
+  assert.equal(m.fouls[1], 0);
+  // On tired legs a foul from behind can leave a knock: you play on, a little slower.
+  m = make({ fit: .5 });
+  challenge(m, defender(m), -12);
+  assert.equal(m.knock, true); assert.equal(m.out.injury, 0); assert.notEqual(m.phase, 'off');
+  // A penalty: you take it, everyone else out of the box, the keeper guesses a side as you strike it.
+  m = make();
+  Match.penalty(m, 0);
+  assert.equal(m.pen.taker, m.me); assert.equal(m.phase, 'restart');
+  for (let i = 0; i < 120 && m.phase !== 'live'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(m.phase, 'live');
+  assert.ok(m.players.filter(o => !o.gk && !o.human).every(o => o.x <= Match.PL - 206), 'nobody else in the box');
+  const k = m.players.find(o => o.gk && o.team === 1);
+  assert.ok(k.x > Match.PL - 30, 'the keeper is on his line');
+  for (let i = 0; i < 30; i++) Match.update(m, 1 / 60, { x: 0, y: 1, shoot: true });
+  for (let i = 0; i < 3; i++) Match.update(m, 1 / 60, { x: 0, y: 1 });
+  assert.equal(m.pen.taken, true); assert.equal(k.plan, m.ball.kickT);
+  assert.equal(m.out.pens, 1);
+  // Offside: in their half, ahead of the ball and beyond the second-last defender.
+  m = make();
+  for (const o of m.players) if (o.team === 1 && !o.gk) o.x = Match.PL - 300;
+  const mate = m.players.find(o => o.team === 0 && !o.human && !o.gk);
+  mate.x = Match.PL - 520; mate.y = 400; m.ball.owner = mate; m.ball.x = mate.x + 6;
+  m.me.x = Match.PL - 220;
+  assert.equal(Match.offsideAt(m, m.me), true);
+  assert.equal(Match.offsideLine(m, 0), Match.PL - 300);
+  m.me.x = Match.PL - 320; assert.equal(Match.offsideAt(m, m.me), false, 'level or behind is onside');
+  m.me.x = mate.x - 20; assert.equal(Match.offsideAt(m, m.me), false, 'behind the ball');
+  for (const o of m.players) if (o.team === 1) o.x = 300;
+  m.me.x = 500; mate.x = 200; m.ball.x = 206; assert.equal(Match.offsideAt(m, m.me), false, 'in your own half');
+  // Sprinting on empty legs for long enough pulls a hamstring and ends your match (every roll a sure thing here).
+  const Z = withRandom(0, () => strikerSandbox()).Match;
+  Z.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  m = make({ fit: .5 }, Z);
+  m.stamina = .05; m.redT = 4.5;
+  Z.update(m, 1 / 60, { x: 1, y: 0 });
+  assert.equal(m.phase, 'off'); assert.equal(m.offWhy, 'injury');
+  assert.equal(m.out.injury, 1); assert.equal(m.out.injuryId, 'hamstring');
+  Z.simulateRest(m);
+  assert.equal(m.phase, 'ft');
+});

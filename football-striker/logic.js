@@ -298,7 +298,7 @@ const StrikerLogic = (() => {
   }
   const ovr = career => overall(career.stats, career.playPos);
   const norm = value => clamp((value - 40) / 59, 0, 1);
-  const freshSeason = () => ({ apps: 0, goals: 0, assists: 0, tackles: 0, ratingSum: 0 });
+  const freshSeason = () => ({ apps: 0, goals: 0, assists: 0, tackles: 0, ratingSum: 0, lgApps: 0, lgGoals: 0, yellows: 0, reds: 0, log: [] });
   const freshWorld = home => ({ city: home, home, day: 1, hour: 8, energy: 100, x: null, y: null, dir: 'down', played: false, daily: {}, quests: {} });
   const freshLife = () => ({
     followers: 120, owned: {}, outfit: { top: 'tee-white', bottom: 'jeans-blue', shoes: 'sneaker-white', hat: null, glasses: null, chain: null, watch: null },
@@ -321,7 +321,8 @@ const StrikerLogic = (() => {
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
       history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} },
-      contract: null, talks: null, deal: null, talkOff: {}, persona: PE.fresh()
+      contract: null, talks: null, deal: null, talkOff: {}, persona: PE.fresh(),
+      injury: null, ban: 0, awards: []
     };
     const first = p.moves.find(id => MOVES[id].stars === 1);
     career.unlocked['move:' + first] = true;
@@ -556,7 +557,9 @@ const StrikerLogic = (() => {
   const freshTable = teams => Object.fromEntries(teams.map(team => [team.id, { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
   function newLeague(id, name, teams) {
     const fixtures = seasonFixtures(teams.length);
-    return { id, name, teams, table: freshTable(teams), fixtures, plan: weeklyPlan(fixtures.length), next: 0, results: [] };
+    const league = { id, name, teams, table: freshTable(teams), fixtures, plan: weeklyPlan(fixtures.length), next: 0, results: [] };
+    league.scorers = rivalScorers(league);
+    return league;
   }
   function youthLeague(countryId) {
     const c = COUNTRY[countryId], home = HOME_CITY[countryId];
@@ -585,8 +588,12 @@ const StrikerLogic = (() => {
     const la = clamp(1.3 * Math.exp((away - home) / 15) - .1, .15, 4) * scale;
     return [poisson(lh, rng), poisson(la, rng)];
   }
-  function record(league, homeId, awayId, hg, ag) {
+  // `mine`: how many of your club's goals you scored yourself (they are not shared out among its other scorers).
+  function record(league, homeId, awayId, hg, ag, mine = null) {
     const h = league.table[homeId], a = league.table[awayId];
+    const salt = league.results.length * 977 + h.p * 31 + a.p;
+    credit(league, homeId, hg - (mine?.team === homeId ? mine.goals : 0), salt);
+    credit(league, awayId, ag - (mine?.team === awayId ? mine.goals : 0), salt + 499);
     h.p++; a.p++; h.gf += hg; h.ga += ag; a.gf += ag; a.ga += hg;
     if (hg > ag) { h.w++; a.l++; h.pts += 3; } else if (hg < ag) { a.w++; h.l++; h.pts += 0; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
   }
@@ -704,10 +711,13 @@ const StrikerLogic = (() => {
     const r = t => t.id === career.club ? t.rating - 2 : t.rating;
     const [hg, ag] = simScore(r(fx.home), r(fx.away), rng);
     const out = playCupRound(career, fx.round, { hg, ag, edge: [0, 0] }, rng);
-    career.rep = Math.max(0, career.rep - 8);
-    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    const why = sitOut(career);
+    if (!why) {
+      career.rep = Math.max(0, career.rep - 8);
+      career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    }
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
-    message(career, 'You missed the cup tie', `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
+    message(career, why ? `Cup tie from the stands (${why.short.toLowerCase()})` : 'You missed the cup tie', `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
     return { for: ours, against: theirs, ...out };
   }
   // Rounds whose week has passed are played, with or without you.
@@ -918,10 +928,13 @@ const StrikerLogic = (() => {
     const r = t => t.id === career.club ? t.rating - 2 : t.rating;
     const [hg, ag] = simScore(r(fx.home), r(fx.away), rng);
     const out = playEuroDay(career, fx.day, { hg, ag, edge: 0 }, rng);
-    career.rep = Math.max(0, career.rep - 8);
-    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    const why = sitOut(career);
+    if (!why) {
+      career.rep = Math.max(0, career.rep - 8);
+      career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    }
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
-    message(career, `You missed the ${fx.compName} match`, `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
+    message(career, why ? `${fx.compName} match from the stands (${why.short.toLowerCase()})` : `You missed the ${fx.compName} match`, `${fx.us.name} ${ours}–${theirs} ${fx.them.name}${out.pens ? `, ${out.pens[0]}–${out.pens[1]} on penalties` : ''} without you.`);
     return { for: ours, against: theirs, ...out };
   }
   // Matchdays up to `through` are played: yours without you if you missed it.
@@ -1001,6 +1014,8 @@ const StrikerLogic = (() => {
     // Passing counts a little: completed passes help, giving the ball away hurts twice as much.
     if (outcome.passes) rating += clamp((outcome.passDone - (outcome.passes - outcome.passDone) * 2) * .04, -.6, .6);
     rating += outcome.for > outcome.against ? .3 : outcome.for < outcome.against ? -.3 : 0;
+    // A booking costs a little; a sending-off lets the team down (D41).
+    rating -= (outcome.yellow ? .4 : 0) + (outcome.red ? 1.5 : 0);
     rating += fx.ratingBoost || 0;
     if (plan && plan.them.rating >= 78) rating += fx.bigGame || 0;
     // Playstyles that reward what you did: goals, assists and the tricks that came off.
@@ -1008,6 +1023,185 @@ const StrikerLogic = (() => {
     // A clashing persona swings both ways.
     if (fx.volatile) rating = 6.5 + (rating - 6.5) * (1 + fx.volatile);
     return Math.round(clamp(rating, 3, 10) * 10) / 10;
+  }
+  // ---------- The body, the referee and the season's awards (D41) ----------
+  // Injuries come from matches: a bad foul, or a sprint on tired legs. Each kind has a range of days out;
+  // `w` weighs how likely it is for a minor (0), moderate (1) or serious (2) one.
+  const INJURIES = [
+    { id: 'deadleg', name: 'Dead leg', days: [1, 2], w: [6, 1, 0] },
+    { id: 'ankle', name: 'Twisted ankle', days: [3, 6], w: [3, 4, 1] },
+    { id: 'groin', name: 'Groin strain', days: [5, 9], w: [1, 3, 2] },
+    { id: 'hamstring', name: 'Hamstring strain', days: [6, 12], w: [0, 4, 3] },
+    { id: 'calf', name: 'Calf tear', days: [9, 15], w: [0, 1, 3] },
+    { id: 'knee', name: 'Knee ligament sprain', days: [14, 24], w: [0, 0, 2] }
+  ];
+  const INJURY = Object.fromEntries(INJURIES.map(i => [i.id, i]));
+  const physioCost = career => career.youth ? 40 : 160;
+  function injure(career, severity = 1, rng = Math.random, id = null) {
+    const sev = clamp(Math.round(severity), 0, 2);
+    let kind = INJURY[id];
+    if (!kind) {
+      const total = INJURIES.reduce((a, i) => a + i.w[sev], 0);
+      let r = rng() * total;
+      kind = INJURIES.find(i => (r -= i.w[sev]) < 0) || INJURIES[0];
+    }
+    const days = kind.days[0] + Math.floor(rng() * (kind.days[1] - kind.days[0] + 1));
+    // A worse injury on top of a niggle replaces it; a lesser one adds a day.
+    if (career.injury && career.injury.days >= days) { career.injury.days++; career.injury.total++; return career.injury; }
+    career.injury = { id: kind.id, name: kind.name, days, total: days, season: career.season, week: career.week };
+    (career.injuries ||= []).push({ id: kind.id, season: career.season, week: career.week, days });
+    message(career, `Injured: ${kind.name.toLowerCase()}`, `The medical team say you are out for about ${days} day${days > 1 ? 's' : ''}. Matches you miss while injured carry no penalty. See the physio (Fitness app) to get back sooner.`);
+    return career.injury;
+  }
+  // One day of rest. Returns true on the day you are fit again.
+  function healDay(career) {
+    const inj = career.injury;
+    if (!inj) return false;
+    inj.days--;
+    if (inj.days > 0) return false;
+    career.injury = null;
+    message(career, 'Fit again', `You are over the ${inj.name.toLowerCase()} and back in full training.`);
+    return true;
+  }
+  // A physio session (once a day) takes a day off the time you are out.
+  function physio(career) {
+    const inj = career.injury, w = career.world, cost = physioCost(career);
+    if (!inj) return 'You are not injured';
+    if (w?.daily?.physio) return 'One session a day';
+    if (career.money < cost) return `Needs ${SH.money(cost)}`;
+    career.money -= cost; logMoney(career, 'Physio session', -cost);
+    if (w) (w.daily ||= {}).physio = true;
+    if (healDay(career)) return 'fit';
+    return '';
+  }
+  // Why you cannot play today's match, or null. A suspension only rules out club matches.
+  function unavailable(career, intl = false) {
+    const inj = career.injury;
+    if (inj) return { why: 'injured', short: 'Injured', text: `${inj.name}: ${inj.days} day${inj.days > 1 ? 's' : ''} to go` };
+    if (!intl && career.ban > 0) return { why: 'banned', short: 'Suspended', text: `Suspended for ${career.ban} more match${career.ban > 1 ? 'es' : ''}` };
+    return null;
+  }
+  // A club match played without you because you are injured or banned: no penalty, and one match of a ban served.
+  function sitOut(career) {
+    const why = unavailable(career);
+    if (why?.why === 'banned') career.ban--;
+    return why;
+  }
+  // Bookings: five in a season (club matches) mean a one-match ban; a second yellow one match, a straight red two.
+  const YELLOW_LIMIT = 5;
+  function discipline(career, plan, outcome) {
+    const out = { yellow: !!outcome.yellow && !outcome.red, red: outcome.red || null, ban: 0, yellows: 0 };
+    if (!outcome.yellow && !outcome.red) return out;
+    const s = career.seasonStats, t = career.totals;
+    if (plan.intl) return out;
+    if (outcome.red) {
+      out.ban = outcome.red === 'straight' ? 2 : 1;
+      s.reds = (s.reds || 0) + 1; t.reds = (t.reds || 0) + 1;
+      career.ban = (career.ban || 0) + out.ban;
+      message(career, 'Sent off', `${outcome.red === 'straight' ? 'A straight red card' : 'Two yellow cards'} against ${plan.them.name}: you are banned for the next ${out.ban > 1 ? out.ban + ' club matches' : 'club match'}.`);
+    } else {
+      s.yellows = (s.yellows || 0) + 1; t.yellows = (t.yellows || 0) + 1;
+      if (s.yellows % YELLOW_LIMIT === 0) {
+        out.ban = 1; career.ban = (career.ban || 0) + 1;
+        message(career, `${s.yellows} yellow cards`, `That is ${s.yellows} bookings this season: you are banned for the next club match.`);
+      }
+    }
+    out.yellows = s.yellows || 0;
+    return out;
+  }
+  // The body through a career: still filling out until 21, a little wiser from 28, losing pace from 30.
+  function ageBody(career) {
+    const a = career.age, ch = {};
+    if (a <= 21) { ch.strength = 2; ch.stamina = 1; }
+    if (a >= 28) ch.footballIQ = 1;
+    if (a >= 30) { ch.sprintSpeed = -Math.min(4, a - 29); ch.acceleration = -Math.min(4, a - 29); }
+    if (a >= 31) ch.agility = -1;
+    if (a >= 32) ch.stamina = -Math.min(3, a - 31);
+    if (a >= 34) ch.strength = -1;
+    const done = [];
+    for (const [sub, d] of Object.entries(ch)) {
+      const before = career.stats[sub], after = clamp(before + d, 30, 99);
+      if (after !== before) { career.stats[sub] = after; done.push([sub, after - before]); }
+    }
+    if (done.length) message(career, a <= 21 ? 'Growing stronger' : a >= 30 ? 'Getting older' : 'Experience', `At ${a}: ${done.map(([sub, d]) => `${LABEL[sub]} ${d > 0 ? '+' : ''}${d}`).join(', ')}.${a >= 30 ? ' Pace fades with age: lean on your finishing and football IQ.' : ''}`);
+    return done;
+  }
+  // The league's leading scorers. Every club has two invented forwards who score its goals
+  // (your own club's are the goals you did not score); the rest are spread around the squad.
+  const RIVALS = ['Adeyemi', 'Bakker', 'Castillo', 'Dumont', 'Eriksson', 'Fofana', 'Gallo', 'Horvat', 'Ibarra', 'Jansen', 'Kowalczyk', 'Lemaire', 'Mbeki', 'Navarro', 'Okafor', 'Pereira', 'Quist', 'Rinaldi', 'Sandoval', 'Tanaka', 'Udeh', 'Varga', 'Wolff', 'Yilmaz', 'Zielinski', 'Arias', 'Brandt', 'Cissé', 'Diallo', 'Esposito', 'Ferreira', 'Grau', 'Hansen', 'Iwu', 'Jović', 'Kaya', 'Lindqvist', 'Moreau', 'Nakamura', 'Ortiz', 'Park', 'Reyes', 'Sørensen', 'Torres', 'Vasquez', 'Weiss', 'Yamada', 'Ziegler'];
+  const SHARES = [.38, .2];
+  function rivalScorers(league, backfill = null) {
+    const out = [], used = new Set();
+    league.teams.forEach(t => {
+      const h = idHash(league.id + ':' + t.id);
+      SHARES.forEach((share, k) => {
+        const gf = backfill ? Math.max(0, (league.table[t.id]?.gf || 0) - (backfill.team === t.id ? backfill.goals : 0)) : 0;
+        // Every surname once per league.
+        let i = Math.floor(hash01(h * 3 + k * 101) * RIVALS.length);
+        while (used.has(i) && used.size < RIVALS.length) i = (i + 7) % RIVALS.length;
+        used.add(i);
+        out.push({ name: `${'ABCDEFGHJKLMNPRSTVW'[Math.floor(hash01(h + k * 17) * 19)]}. ${RIVALS[i]}`, team: t.id, share, goals: Math.round(gf * share) });
+      });
+    });
+    return out;
+  }
+  function credit(league, teamId, goals, salt) {
+    if (!league.scorers) return;
+    const mine = league.scorers.filter(r => r.team === teamId);
+    for (let i = 0; i < goals; i++) {
+      let u = hash01(salt * 7 + i * 131 + 5);
+      for (const r of mine) { if (u < r.share) { r.goals++; break; } u -= r.share; }
+    }
+  }
+  function topScorers(career, n = 10) {
+    const league = career.league;
+    if (!league.scorers) league.scorers = rivalScorers(league, { team: career.club, goals: career.seasonStats.lgGoals || 0 });
+    const name = id => team(league, id)?.short || team(league, id)?.name || '';
+    const rows = league.scorers.map(r => ({ name: r.name, team: r.team, club: name(r.team), goals: r.goals, me: false }));
+    rows.push({ name: career.name, team: career.club, club: name(career.club), goals: career.seasonStats.lgGoals || 0, me: true });
+    rows.sort((a, b) => b.goals - a.goals || (b.me ? 1 : 0) - (a.me ? 1 : 0) || a.name.localeCompare(b.name));
+    return rows.slice(0, n).concat(rows.slice(n).filter(r => r.me));
+  }
+  // Player of the Month: when a new calendar month starts, the best of the last one, if you played three
+  // or more club matches and averaged better than the month's best rival.
+  const monthOf = (career, week) => dateFor(career.season, week, 1).m;
+  function playerOfMonth(career) {
+    const w = career.week;
+    if (w < 3 || monthOf(career, w) === monthOf(career, w - 1)) return null;
+    const month = monthOf(career, w - 1), games = (career.seasonStats.log || []).filter(g => monthOf(career, g.week) === month);
+    if (games.length < 3) return null;
+    const avg = games.reduce((a, g) => a + g.rating, 0) / games.length, rival = 7.3 + hash01(career.season * 389 + w * 41 + idHash(career.league.id)) * .7;
+    if (avg <= rival) return null;
+    const name = `${MONTHS[month]} Player of the Month`;
+    (career.awards ||= []).push({ season: career.season, name });
+    career.rep = Math.min(1000, career.rep + 10);
+    if (career.life) career.life.followers += 400;
+    message(career, name, `${career.league.name}: ${games.length} matches, ${games.reduce((a, g) => a + g.goals, 0)} goals, an average rating of ${avg.toFixed(1)}. +10 reputation.`);
+    return { name, avg: Math.round(avg * 10) / 10, games: games.length };
+  }
+  // End-of-season awards: the Golden Boot, Player and Young Player of the Season, and (in the pro game)
+  // where you finished in the World Player of the Year vote.
+  function seasonAwards(career, summary) {
+    const s = career.seasonStats, rounds = career.league.fixtures.length, lgApps = s.lgApps ?? s.apps;
+    const list = [], top = topScorers(career, 1)[0];
+    const league = career.league.name.split(' · ').pop();
+    const add = (name, rep) => { list.push(name); career.awards.push({ season: career.season, name, league }); career.rep = Math.min(1000, career.rep + rep); };
+    career.awards ||= [];
+    if (top?.me && top.goals > 0) add(`Golden Boot (${top.goals} goals)`, 20);
+    if (summary.avg >= 7.5 && lgApps >= rounds * .5) add('Player of the Season', 25);
+    if (career.age <= 21 && summary.avg >= 7 && lgApps >= rounds * .4) add('Young Player of the Season', 12);
+    let vote = null;
+    if (!career.youth && lgApps >= rounds * .4) {
+      const titles = (summary.champion ? 1 : 0) + (summary.cup?.status === 'Winners' ? 1 : 0) + (summary.euro?.status === 'Winners' ? 2 : 0);
+      const score = summary.avg * 10 + s.goals * 1.2 + s.assists * .6 + titles * 8 + career.rep / 50;
+      const place = Math.round(30 - (score - 80) / 2.5);
+      if (place <= 30) {
+        vote = Math.max(1, place);
+        if (vote === 1) add('World Player of the Year', 60);
+        else if (vote <= 3) add(`World Player of the Year: ${ord(vote)}`, 20);
+      }
+    }
+    return { list, vote };
   }
   function finishMatch(career, plan, outcome, rng = Math.random) {
     const rating = rateMatch(career, outcome, plan);
@@ -1040,7 +1234,8 @@ const StrikerLogic = (() => {
       euro.prize = Math.round(weeklyIncome(career).wage * ((win ? .5 : draw ? .15 : 0) + ({ qualified: 1, through: 1.5, won: 4 }[euro.progress] || 0)));
     } else if (!plan.intl) {
       const fx = fixture(career);
-      record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for);
+      record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for, { team: career.club, goals: outcome.goals });
+      s.lgApps = (s.lgApps || 0) + 1; s.lgGoals = (s.lgGoals || 0) + outcome.goals;
       career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg: fx.isHome ? outcome.for : outcome.against, ag: fx.isHome ? outcome.against : outcome.for });
       simulateOthers(career.league, fx.round, career.club, rng);
       career.league.next++;
@@ -1057,7 +1252,10 @@ const StrikerLogic = (() => {
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
     if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
     const persona = career.persona ? PE.afterMatch(career.persona, plan, outcome, rating) : { amounts: {}, urges: [] };
-    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona };
+    if (!plan.intl) (s.log ||= []).push({ week: career.week, rating, goals: outcome.goals });
+    const disc = discipline(career, plan, outcome);
+    const injury = outcome.injury != null ? injure(career, outcome.injury, rng, outcome.injuryId) : null;
+    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, disc, injury };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -1106,11 +1304,15 @@ const StrikerLogic = (() => {
     if (!fx) return null;
     const [hg, ag] = simScore(fx.home.id === career.club ? fx.home.rating - 2 : fx.home.rating, fx.away.id === career.club ? fx.away.rating - 2 : fx.away.rating, rng);
     playWithout(career, fx, hg, ag, rng);
-    career.rep = Math.max(0, career.rep - 8);
-    career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    // Injured or suspended: you watch from the stands, with no penalty (D41).
+    const why = sitOut(career);
+    if (!why) {
+      career.rep = Math.max(0, career.rep - 8);
+      career.form = clamp((career.form ?? 60) - Math.round(15 * (1 - (effects(career).formGuard || 0))), 0, 100);
+    }
     const ours = fx.isHome ? hg : ag, theirs = fx.isHome ? ag : hg;
-    message(career, 'You missed the match', `${fx.us.name} ${ours}–${theirs} ${fx.them.name} without you. The manager is not impressed.`);
-    return { for: ours, against: theirs };
+    message(career, why ? `From the stands (${why.short.toLowerCase()})` : 'You missed the match', `${fx.us.name} ${ours}–${theirs} ${fx.them.name} without you.${why ? '' : ' The manager is not impressed.'}`);
+    return { for: ours, against: theirs, excused: why?.why || null };
   }
   // After the weekend match: next week, pay, windows, and season end.
   function advanceWeek(career, rng = Math.random) {
@@ -1143,6 +1345,8 @@ const StrikerLogic = (() => {
       if (offers.length) { message(career, 'Transfer window open', `${offers.length} club${offers.length > 1 ? 's have' : ' has'} made an offer. The window closes after week ${open + 1}.`); events.push('window'); }
     }
     if (career.week === open + 2) career.offers = career.offers.filter(offer => offer.window !== 'mid');
+    const potm = playerOfMonth(career);
+    if (potm) { career.potm = potm; events.push('potm'); }
     if (career.week > n) events.push('season');
     return events;
   }
@@ -1161,6 +1365,10 @@ const StrikerLogic = (() => {
     const def = continental(career);
     career.qualified = def ? { season: career.season + 1, league: career.league.id, clubs: summary.table.slice(0, def.slots[career.league.id]).map(r => r.team.id), holder: career.euro?.winner != null && career.euro.season === career.season ? career.euro.teams[career.euro.winner].id : null } : null;
     career.offers = transferOffers(career, rng, career.youth).map(offer => ({ ...offer, window: 'summer' }));
+    summary.awards = seasonAwards(career, summary);
+    summary.top = topScorers(career, 3);
+    summary.cards = { yellows: career.seasonStats.yellows || 0, reds: career.seasonStats.reds || 0 };
+    if (summary.awards.list.length) career.history[career.history.length - 1].awards = summary.awards.list;
     return summary;
   }
   // Interest depends on ability, reputation and, above all at first, where you are from.
@@ -1385,6 +1593,9 @@ const StrikerLogic = (() => {
     career.league = career.youth ? youthLeague(career.country) : proLeague(CLUBS[career.club].league);
     if (career.world) Object.assign(career.world, { day: 1, hour: 8, energy: maxEnergy(career), played: false, daily: {} });
     message(career, `Season ${career.season} begins`, `Age ${career.age}. ${career.league.name}.`);
+    ageBody(career);
+    // The summer heals most things; a long injury still has a little way to go.
+    if (career.injury) { career.injury.days = Math.max(0, career.injury.days - 21); if (!career.injury.days) career.injury = null; }
     career.talks = null; career.deal = null;
     const deal = career.contract;
     if (!career.youth && deal && deal.until < career.season) {
@@ -1484,6 +1695,14 @@ const StrikerLogic = (() => {
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       // Saves from before personalities get a persona point for every level already reached.
       career.persona = PE.normalize(career.persona, career.level);
+      // Saves from before injuries, cards and awards (D41).
+      if (career.injury && !(INJURY[career.injury.id] && Number.isFinite(career.injury.days) && career.injury.days > 0)) career.injury = null;
+      career.injury ??= null;
+      career.ban = Number.isFinite(career.ban) ? clamp(Math.round(career.ban), 0, 5) : 0;
+      if (!Array.isArray(career.awards)) career.awards = [];
+      const ss = career.seasonStats;
+      if (ss) { ss.lgApps ??= ss.apps; ss.lgGoals ??= ss.goals; ss.yellows ??= 0; ss.reds ??= 0; if (!Array.isArray(ss.log)) ss.log = []; }
+      if (!Array.isArray(career.league.scorers)) career.league.scorers = rivalScorers(career.league, { team: career.club, goals: ss?.lgGoals || 0 });
       return career;
     } catch { return null; }
   }
@@ -1499,7 +1718,8 @@ const StrikerLogic = (() => {
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
-    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona
+    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona,
+    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards
   };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerLogic;
