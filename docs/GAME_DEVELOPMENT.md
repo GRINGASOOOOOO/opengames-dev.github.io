@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-28.1`, on every page (homepage and source page included). When any
+`?v=2026-12-28.2`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -100,7 +100,9 @@ and repairs the `persona` field for saves from before D36, refunds the PP
 of playstyles retired in D37, and adds the D41 fields: `injury`, `ban`,
 `awards`, the season's league goals, cards and match log, and the league's
 `scorers`, and D42's `legends` {prog, open, active, xp, seen}, with older
-saves' title, final and continental counts taken from their trophies), plus
+saves' title, final and continental counts taken from their trophies; D43
+adds no field: unlocks in the legends' trees are `unlocked` ids, and their
+items, boots and celebrations go in `life.owned`, `boots` and `look`), plus
 `opengames:football-striker:career-backup` (the career last replaced by a new
 career or a loaded save code) and `opengames:football-striker:career-unreadable`
 (a save this version could not read, kept untouched; see D18). Football

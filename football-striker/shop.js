@@ -206,6 +206,46 @@ const StrikerShop = (() => {
     physio: { name: 'Physio Clinic', sign: 'PHYSIO', cats: [['treatment', 'Treatments']], wall: '#e6f2f2', floor: '#b9d4d4', keeper: 'Physio' },
     barber: { name: 'Barber', sign: 'BARBER', cats: [['hair', 'Cuts'], ['colour', 'Colour'], ['beard', 'Beard']], wall: '#d9c3a0', floor: '#252921', keeper: 'Barber' }
   };
+  // ---------- Specialty rewards (D43) ----------
+  // Unlocked in a legend's tree (legends.js), never sold: no shop lists the 'legend' shop.
+  // A jersey is a street-wear football shirt: a colour, a trim and a pattern (plain, sash or stripes).
+  const jersey = (legend, id, name, color, trim, pattern, s, desc) => ({ id, kind: 'wear', slot: 'top', look: 'jersey', name, price: 0, style: s, color, trim, pattern, desc, legend });
+  const lgWear = (legend, slot, look, list) => wear(slot, look, list).map(item => ({ ...item, price: 0, legend }));
+  add('legend', 'streetwear', [
+    jersey('magician', 'lg-mag-home', 'Samba Jersey · Gold', '#f2c94c', '#2f8f5b', 'plain', 4, 'A retro number ten shirt in canary gold.'),
+    jersey('magician', 'lg-mag-away', 'Samba Jersey · Blue', '#2f5fb3', '#f2c94c', 'plain', 4, 'The away shirt, blue with gold trim.'),
+    ...lgWear('magician', 'top', 'track', [['lg-mag-track', 'Carnival Track Top', 0, 4, 'green', 'Green and loud, for the beach and the bus.']]),
+    ...lgWear('magician', 'hat', 'bucket', [['lg-mag-hat', 'Smile Bucket Hat', 0, 3, 'gold', 'Sunshine on your head.']]),
+    jersey('king', 'lg-king-home', 'Far Corner Jersey · Red', '#cf3f36', '#f4f2e8', 'plain', 4, 'Red with white trim, collar up.'),
+    jersey('king', 'lg-king-away', 'Far Corner Jersey · Navy', '#26365e', '#cf3f36', 'sash', 4, 'Navy with a red sash.'),
+    ...lgWear('king', 'top', 'hoodie', [['lg-king-hoodie', 'Number 14 Hoodie', 0, 4, 'black', 'A big 14 on the back.']]),
+    ...lgWear('king', 'hat', 'beanie', [['lg-king-beanie', 'Statue Beanie', 0, 3, 'red', 'Cold nights in north London style.']]),
+    jersey('machine', 'lg-cr7-home', 'Seven Jersey · White', '#f4f2e8', '#d9a441', 'plain', 4, 'All white, gold trim, number seven.'),
+    jersey('machine', 'lg-cr7-away', 'Seven Jersey · Black', '#252921', '#d9a441', 'stripes', 5, 'Black with gold pinstripes.'),
+    ...lgWear('machine', 'top', 'jacket', [['lg-cr7-jacket', 'Machine Bomber', 0, 5, 'green', 'Satin green, for the airport photos.']]),
+    ...lgWear('machine', 'glasses', 'shades', [['lg-cr7-shades', 'Champion Aviators', 0, 5, 'gold', 'Gold frames for the trophy parade.']]),
+    jersey('warrior', 'lg-ram-home', 'Warrior Jersey · White', '#f4f2e8', '#3a5ba0', 'plain', 4, 'White with a navy collar.'),
+    jersey('warrior', 'lg-ram-away', 'Warrior Jersey · Red', '#b8283a', '#f2c94c', 'sash', 4, 'Red with a golden sash.'),
+    ...lgWear('warrior', 'top', 'track', [['lg-ram-track', "Captain's Track Top", 0, 4, '#3a5ba0', 'Navy, zipped to the chin.']]),
+    ...lgWear('warrior', 'chain', 'chain', [['lg-ram-chain', 'Warrior Chain', 0, 5, 'gold', 'Heavy gold, worn after big wins.']]),
+    jersey('maestro', 'lg-zid-home', 'Maestro Jersey · Blue', '#2a4a9a', '#f4f2e8', 'plain', 4, 'Deep blue with a white collar.'),
+    jersey('maestro', 'lg-zid-away', 'Maestro Jersey · Stripes', '#f4f2e8', '#5a8fd6', 'stripes', 4, 'White with sky-blue stripes.'),
+    ...lgWear('maestro', 'top', 'shirt', [['lg-zid-shirt', 'Maestro Linen Shirt', 0, 4, 'cream', 'Calm and elegant.']]),
+    ...lgWear('maestro', 'watch', 'watch', [['lg-zid-watch', 'Maestro Watch', 0, 6, 'gold', 'A slim gold watch for a quiet genius.']])
+  ]);
+  // Signature boots: boot indexes 10–14 (art.js BOOTS), worn like any other pair.
+  add('legend', 'boots', [
+    ['magician', 'Samba Gold', { comboWindow: .04 }], ['king', 'Far Corner Red', { tapPower: .04 }], ['machine', 'Seven Speed', { powerSlow: .04 }],
+    ['warrior', 'Warrior Steel', { strengthBoost: .04 }], ['maestro', 'Maestro Velvet', { controlTight: .04 }]
+  ].map(([legend, name, fx], i) => ({ id: 'boots-' + (10 + i), kind: 'boots', boots: 10 + i, name, price: 0, style: 5, fx, legend, desc: 'Signature boots from a legend\'s tree.' })));
+  // Memorabilia for your home: style points.
+  add('legend', 'memorabilia', [
+    ['magician', 'lg-mag-frame', 'Framed Magician Shirt', 6, 'A signed number ten shirt in a gold frame.'],
+    ['king', 'lg-king-ball', 'Signed Match Ball', 5, 'Signed by the whole title-winning side.'],
+    ['machine', 'lg-cr7-boot', 'Golden Boot Replica', 6, 'Polished every morning.'],
+    ['warrior', 'lg-ram-band', "Framed Captain's Armband", 5, 'From a final you will never forget.'],
+    ['maestro', 'lg-zid-print', 'Final Night Print', 5, 'A print of a perfect volley on a final night.']
+  ].map(([legend, id, name, s, desc]) => ({ id, kind: 'gear', name, price: 0, style: s, legend, desc })));
   const ITEM = Object.fromEntries(ITEMS.map(item => [item.id, item]));
   // Restaurant menus come from the country of the city you are in.
   function restaurantItems(countryId) {

@@ -337,7 +337,7 @@ const StrikerLogic = (() => {
   }
   // A specialty opened (D42): news, and the tree row and mastery it brings.
   function legendNews(career, ids) {
-    for (const id of ids || []) { const l = LG.LEGEND[id]; message(career, `Specialty unlocked: ${l.name}`, `${l.title}. Its row in the Specialty skill tree is open, and its mastery grows as you play like ${l.short}. Choose your active specialty in the Persona app.`); }
+    for (const id of ids || []) { const l = LG.LEGEND[id]; message(career, `Specialty unlocked: ${l.name}`, `${l.title}. Its own skill tree is open on the Specialties screen (street wear, skill moves, celebrations and more), and its mastery grows as you play like ${l.short}. Choose your active specialty there too.`); }
   }
   // Pick the active specialty: only that one's mastery perks apply, and only it earns mastery.
   const setLegend = (career, id) => LG.setActive(career.legends, id);
@@ -414,7 +414,7 @@ const StrikerLogic = (() => {
       group: POSITIONS[career.position].group, primary: career.position, learned: career.learned, pool: movePool(career),
       positions: POSITION_ORDER.map(id => ({ id, name: POSITIONS[id].name, group: POSITIONS[id].group })).filter(p => career.learned.includes(p.id) || POSITIONS[career.position].learn.includes(p.id) || p.id === career.position),
       learnable: POSITIONS[career.position].learn, country: COUNTRY[career.country], clubId: club?.id, clubStyle: club?.style, youth: career.youth,
-      legends: LG.LEGENDS.map(l => ({ id: l.id, short: l.short, tree: l.tree }))
+      legends: LG.LEGENDS.map(l => ({ id: l.id, short: l.short, rows: LG.ROWS, nodes: LG.treeNodes(l) })), item: id => SH.ITEM[id]
     };
   }
   const trees = career => TR.build(treeInfo(career));
@@ -426,6 +426,7 @@ const StrikerLogic = (() => {
     const req = node.req || {};
     if (req.legend && !LG.isOpen(career.legends, req.legend)) return `Unlock ${LG.LEGEND[req.legend].short}'s specialty first`;
     if (req.level && career.level < req.level) return `Reach level ${req.level}`;
+    if (req.mastery && LG.level(career.legends, req.legend) < req.mastery) return `Reach ${LG.LEGEND[req.legend].short} mastery ${req.mastery}`;
     if (req.ovr && ovr(career) < req.ovr) return `Reach ${req.ovr} overall`;
     if (req.rep && career.rep < req.rep) return `Reach ${req.rep} reputation`;
     if (req.apps && career.apps < req.apps) return `Play ${req.apps} matches for this club`;
@@ -445,15 +446,25 @@ const StrikerLogic = (() => {
     if (node.kind === 'learn') career.learned.push(node.pos);
     if (node.acc) career.acc[node.acc] = true;
     if (node.kind === 'callup') { career.intl.called = true; const [a, b] = intlWeeks(career); message(career, 'International call-up', `You are in the ${COUNTRY[career.country].name} squad. Internationals are on Thursdays in weeks ${a} and ${b}.`); }
-    if (node.kind === 'move' && career.equipped.length < moveSlots(career)) career.equipped.push(node.move);
+    if (node.kind === 'move') career.unlocked['move:' + node.move] = true; // a legend's move counts as learned
+    if (node.kind === 'move' && !career.equipped.includes(node.move) && career.equipped.length < moveSlots(career)) career.equipped.push(node.move);
+    // Legends' trees (D43): items go to your wardrobe, boots to your boot bag, a celebration is used at once.
+    if ((node.kind === 'wear' || node.kind === 'gear') && career.life) career.life.owned[node.item] = true;
+    if (node.kind === 'boots' && !career.boots.includes(node.boots)) career.boots.push(node.boots);
+    if (node.kind === 'celeb') career.look.celebration = node.celeb;
     return true;
   }
+  // Goal celebrations you can pick: the standard ones and those unlocked in legends' trees.
+  const celebrations = career => [...CELEBRATIONS, ...LG.celebrations(career.unlocked)];
   function effects(career) {
     const fx = {};
     const add = more => { for (const key in more) fx[key] = (fx[key] || 0) + more[key]; };
     for (const node of allNodes(career)) if (career.unlocked[node.id] && node.fx) add(node.fx);
     if (career.life) for (const id of Object.keys(career.life.owned)) { const item = SH.ITEM[id]; if (item && item.fx && SH.isActive(career, item)) add(item.fx); }
     if (career.life?.agent) add(SH.AGENTS[career.life.agent]?.fx || {});
+    // The boots you wear (their effects were shown but not applied before D43).
+    const boot = SH.ITEM['boots-' + career.look?.boots];
+    if (boot && boot.fx) add(boot.fx);
     if (career.persona) add(PE.effects(career.persona));
     if (career.legends) add(LG.effects(career.legends));
     return fx;
@@ -486,6 +497,7 @@ const StrikerLogic = (() => {
   function movePool(career) {
     const pool = new Set();
     for (const pos of [career.position, ...career.learned]) POSITIONS[pos].moves.forEach(id => pool.add(id));
+    for (const id of LG.taughtMoves(career.unlocked)) pool.add(id); // learned from a legend (D43)
     return pool;
   }
   const knownMoves = career => [...movePool(career)].filter(id => career.unlocked['move:' + id]);
@@ -1744,7 +1756,7 @@ const StrikerLogic = (() => {
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
-    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews,
+    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations,
     INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards
   };
 })();

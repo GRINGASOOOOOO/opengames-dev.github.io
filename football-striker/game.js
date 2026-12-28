@@ -339,7 +339,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
+    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', legendtree: 'Legend skill tree', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -728,7 +728,7 @@
       });
       if (!known.length) text('No skill moves unlocked yet.', 12, 130, { size: 11, color: C.muted });
       panel(12, 296, 616, 56);
-      wrap(`Equipped moves appear in match take-ons. A ${career.position} can learn ${L.POSITIONS[career.position].moves.length} of ${Object.keys(L.MOVES).length} moves. The rest are restricted until you become an All-Round player by learning another position in Skill trees.`, 24, 314, 592, 12, { size: 9, color: C.muted });
+      wrap(`Equipped moves appear in match take-ons. A ${career.position} can learn ${L.POSITIONS[career.position].moves.length} of ${Object.values(L.MOVES).filter(mv => !mv.legend).length} moves. The rest are restricted until you become an All-Round player by learning another position in Skill trees.`, 24, 314, 592, 12, { size: 9, color: C.muted });
     } else if (scr.tab === 'positions') {
       text('Choose the position you play in matches', 12, 98, { size: 13 });
       L.playablePositions(career).forEach((pos, i) => {
@@ -776,67 +776,112 @@
     else return false;
     return true;
   }
-  // ---------- Specialties (D42) ----------
-  // Five legends. Locked: the three challenges and how far you are. Unlocked: the mastery meter,
-  // its five levels, and the button that makes it your active specialty.
+  // ---------- Specialties (D42; dark list-and-detail layout D43) ----------
+  // Left: the five legends with a lock until unlocked. Right: the selected one, with a large
+  // portrait (grey while locked), its signature move, and the unlock criteria or its mastery.
+  // Below: make it active, and open its own skill tree (not in the Skills app).
+  const LEGEND_KEY = { skills: 'Skill moves', assists: 'Assists', fkGoals: 'Free-kick goals', goals: 'Goals', titles: 'League titles', goldenBoot: 'Golden Boots', tackles: 'Balls won', penGoals: 'Penalty goals', finals: 'Finals won', bestAvg: 'Season average', euros: 'Continental titles' };
+  const legendArt = new Map();
+  // A legend's portrait at 160×180, in colour or in grey.
+  function legendPortrait(l, grey) {
+    const key = l.id + (grey ? ':grey' : '');
+    if (legendArt.has(key)) return legendArt.get(key);
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 180;
+    const g = cv.getContext('2d');
+    A.portrait(g, 0, 0, 10, { boots: 0, number: 10, ...l.portrait.look }, l.portrait.kit, l.portrait.acc || {}, ['#f4f2e8', '#b8483a'], null);
+    if (grey) {
+      const im = g.getImageData(0, 0, 160, 180), d = im.data;
+      for (let k = 0; k < d.length; k += 4) { const v = Math.round((d[k] * .3 + d[k + 1] * .59 + d[k + 2] * .11) * .92 + 14); d[k] = d[k + 1] = d[k + 2] = v; }
+      g.putImageData(im, 0, 0);
+    }
+    legendArt.set(key, cv);
+    return cv;
+  }
+  // A button for the dark screens: button() for the hit area and focus ring, painted over.
+  function darkBtn(id, x, y, w, h, label, o = {}) {
+    button(id, x, y, w, h, '', { dark: true, disabled: o.disabled, onPress: o.onPress });
+    rr(x, y, w, h, 7);
+    ctx.fillStyle = o.disabled ? '#24282f' : o.primary ? (o.color || '#2f8f7f') : '#2e343d'; ctx.fill();
+    ctx.strokeStyle = o.disabled ? '#30353d' : o.primary ? A.mix(o.color || '#2f8f7f', '#ffffff', .3) : '#454c57'; ctx.lineWidth = 1; ctx.stroke();
+    text(label, x + w / 2, y + h / 2 + 4, { size: o.size || 11, color: o.disabled ? '#7d8691' : '#f6f4ee', align: 'center', max: w - 12 });
+  }
+  const lockGlyph = (x, y, color) => { const r = A.grid(ctx, x, y, 1); r(2, 0, 5, 1, color); r(1, 1, 1, 4, color); r(7, 1, 1, 4, color); r(0, 5, 9, 6, color); r(4, 7, 1, 2, '#15181d'); };
   function drawLegends() {
     const LG = L.LG, lg = career.legends, open = LG.IDS.filter(id => lg.open[id]).length;
-    menuBg();
-    header('Specialties', () => scr.back === 'persona' ? go('persona', { back: scr.back0 }) : scr.back === 'world' ? go('world') : go('phone', { focus: 'app-legends' }), `${open} of 5 unlocked`);
-    const sel = LG.LEGEND[scr.sel] ? scr.sel : lg.active || LG.IDS[0], l = LG.LEGEND[sel], isOpen = !!lg.open[sel];
+    const backTo = () => scr.back === 'persona' ? go('persona', { back: scr.back0 }) : scr.back === 'world' ? go('world') : go('phone', { focus: 'app-legends' });
+    const sel = LG.LEGEND[scr.sel] ? scr.sel : LG.LEGEND[scr.pick] ? scr.pick : lg.active || LG.IDS[0], l = LG.LEGEND[sel], isOpen = !!lg.open[sel];
     if (isOpen && !lg.seen[sel]) { lg.seen[sel] = true; save(); }
+    const TEAL = '#4fd1c5', DIM = '#8d96a1';
+    // Background and top bar
+    const bg = ctx.createLinearGradient(0, 0, 0, 360); bg.addColorStop(0, '#191c21'); bg.addColorStop(1, '#0f1114');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, 360);
+    ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, W, 40);
+    button('back', 8, 7, 70, 26, '← Back', { size: 11, dark: true, onPress: backTo });
+    button('legends-persona', 88, 8, 64, 24, '', { ghost: true, onPress: () => go('persona', { back: scr.back === 'persona' ? scr.back0 : scr.back }) });
+    text('Persona', 120, 25, { size: 11, color: DIM, align: 'center' });
+    text('Specialties', 166, 27, { size: 16, color: '#f6f4ee' });
+    ctx.fillStyle = '#ffffff22'; ctx.fillRect(156, 12, 1, 18);
+    text(`${open} of 5 unlocked`, W - 12, 20, { size: 10, color: '#f6f4ee', align: 'right' });
+    text(`${career.sp} skill point${career.sp === 1 ? '' : 's'} · level ${career.level}`, W - 12, 32, { size: 8, color: DIM, align: 'right' });
+    // The list
     LG.LEGENDS.forEach((x, i) => {
-      const y = 48 + i * 61, on = !!lg.open[x.id], lv = LG.level(lg, x.id), act = lg.active === x.id;
-      button('legend-' + x.id, 12, y, 236, 57, '', { selected: sel === x.id, onPress: () => { scr.sel = x.id; } });
-      rr(16, y + 4, 4, 49, 2); ctx.fillStyle = on ? x.color : '#c9cabf'; ctx.fill();
-      PSI.draw(ctx, 'lg:' + x.id, 26, y + 12, 2, x.color, { dim: !on });
-      text(x.name, 64, y + 17, { size: 11, max: 150, color: on ? C.ink : C.muted });
-      text(x.title, 64, y + 29, { size: 8, color: on ? x.color : C.muted, max: 150 });
-      if (act) { panel(196, y + 7, 46, 13, { fill: x.color, stroke: 'transparent', radius: 6 }); text('ACTIVE', 219, y + 17, { size: 8, color: C.chalk, align: 'center' }); }
-      if (on) {
-        const mt = LG.meter(lg, x.id);
-        text(lv ? `Mastery ${lv}/5` : 'Mastery 0/5', 64, y + 43, { size: 8, color: C.muted });
-        bar(130, y + 38, 106, 5, lv >= 5 ? 1 : mt.into, x.color);
-      } else {
-        const ch = LG.challenges(career, x.id), done = ch.filter(c => c.done).length;
-        text(`Locked · ${done}/3`, 64, y + 43, { size: 8, color: '#8a6416' });
-        bar(130, y + 38, 106, 5, ch.reduce((a, c) => a + Math.min(1, c.have / c.need), 0) / 3, '#d9a441');
-      }
+      const y = 52 + i * 50, on = !!lg.open[x.id], act = lg.active === x.id, picked = sel === x.id, lv = LG.level(lg, x.id);
+      button('legend-' + x.id, 16, y, 218, 44, '', { ghost: true, onPress: () => { scr.sel = x.id; } });
+      if (picked) { rr(16, y, 218, 44, 4); ctx.fillStyle = '#1e2329'; ctx.fill(); ctx.strokeStyle = TEAL; ctx.lineWidth = 1.5; ctx.stroke(); }
+      else if (i) { ctx.fillStyle = '#2a2f36'; ctx.fillRect(22, y - 3, 206, 1); }
+      text(x.title, 30, y + 20, { size: 13, color: picked ? '#ffffff' : on ? '#e3e1da' : '#b9bec5', max: 150 });
+      const sub = on ? `${act ? 'Active · ' : ''}Mastery ${lv}/5` : `${x.short} · ${LG.challenges(career, x.id).filter(c => c.done).length}/3 done`;
+      text(sub, 30, y + 34, { size: 8, color: act ? A.mix(x.color, '#ffffff', .25) : DIM, max: 150 });
+      if (on) PSI.draw(ctx, 'lg:' + x.id, 204, y + 10, 1.5, x.color);
+      else lockGlyph(212, y + 16, '#7d8691');
     });
-    // The selected legend.
-    panel(256, 48, 372, 304);
-    PSI.draw(ctx, 'lg:' + l.id, 266, 58, 3, l.color, { dim: !isOpen });
-    text(l.name, 322, 74, { size: 15, max: 290 });
-    text(`${l.title} · ${isOpen ? (lg.active === l.id ? 'your active specialty' : 'unlocked') : 'locked'}`, 322, 90, { size: 9, color: isOpen ? l.color : '#8a6416', max: 290 });
-    wrap(l.blurb, 322, 104, 296, 11, { size: 9, color: C.muted, maxLines: 2 });
+    wrap('Specialties add their own skill tree, a signature move and five mastery levels.', 20, 318, 210, 11, { size: 9, color: '#b9bec5', maxLines: 2 });
+    text('Only one can be active at a time.', 20, 342, { size: 9, color: TEAL });
+    // The detail panel
+    const px = 246, py = 52, pw = 382, ph = 262;
+    const pg = ctx.createLinearGradient(px, py, px + pw, py + ph); pg.addColorStop(0, '#2a2e35'); pg.addColorStop(1, '#202329');
+    rr(px, py, pw, ph, 8); ctx.fillStyle = pg; ctx.fill();
+    // The portrait, rising from the bottom right, faded into the panel.
+    ctx.save(); rr(px, py, pw, ph, 8); ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = isOpen ? 1 : .9;
+    ctx.drawImage(legendPortrait(l, !isOpen), px + pw - 176, py + ph - 180);
+    ctx.globalAlpha = 1;
+    const fade = ctx.createLinearGradient(px + pw - 186, 0, px + pw - 130, 0); fade.addColorStop(0, '#262a31'); fade.addColorStop(1, '#262a3100');
+    ctx.fillStyle = fade; ctx.fillRect(px + pw - 190, py, 64, ph);
+    ctx.restore();
+    // The tab in the corner: a lock, or the emblem once unlocked.
+    rr(px + pw - 52, py, 44, 20, 5); ctx.fillStyle = '#3a3f47'; ctx.fill();
+    if (isOpen) PSI.draw(ctx, 'lg:' + l.id, px + pw - 38, py + 2, 1, l.color); else lockGlyph(px + pw - 34, py + 5, '#d8dbe0');
+    text(l.title.toUpperCase(), px + 16, py + 28, { size: 16, color: '#ffffff', max: 220 });
+    text(`Inspired by ${l.name}`, px + 16, py + 42, { size: 10, color: TEAL, max: 220 });
+    let ty = wrap(l.blurb, px + 16, py + 60, 182, 11, { size: 9, color: '#c9ccd1', maxLines: 4 });
+    text(l.special.name, px + 16, ty + 10, { size: 10, color: '#ffffff' });
+    wrap(LG.moveText(l, 1) + '.', px + 16, ty + 24, 182, 10, { size: 8, color: '#b9bec5', maxLines: 4 });
     if (!isOpen) {
-      text('Complete all three to unlock:', 268, 140, { size: 10 });
+      text('Unlock criteria:', px + 16, py + 190, { size: 9, color: '#c9ccd1' });
       LG.challenges(career, l.id).forEach((c, i) => {
-        const y = 152 + i * 40;
-        panel(266, y, 352, 34, { fill: c.done ? '#e3efe6' : '#f6f4ec', radius: 6 });
-        text(`${c.done ? '✓ ' : ''}${c.label}`, 276, y + 14, { size: 10, color: c.done ? C.good : C.ink, max: 260 });
-        text(c.key === 'bestAvg' ? `${c.have ? c.have.toFixed(1) : '–'} / ${c.need}` : `${Math.min(c.have, c.need)} / ${c.need}`, 608, y + 14, { size: 10, align: 'right', color: c.done ? C.good : C.muted });
-        bar(276, y + 22, 332, 4, c.have / c.need, c.done ? C.good : '#d9a441');
+        const y = py + 206 + i * 16;
+        text(`${c.done ? '✓ ' : ''}${LEGEND_KEY[c.key] || c.label}`, px + 16, y, { size: 9, color: c.done ? '#6fcf8f' : '#e3e1da', max: 120 });
+        const have = c.key === 'bestAvg' ? (c.have ? c.have.toFixed(1) : '–') : String(Math.min(c.have, c.need));
+        const need = ` / ${c.need}`, nw = F.measure(need, 9);
+        text(need, px + 192, y, { size: 9, color: '#9aa3ad', align: 'right' });
+        text(have, px + 192 - nw, y, { size: 9, color: c.done ? '#6fcf8f' : '#e2b84f', align: 'right' });
       });
-      wrap(`Unlocking opens ${l.short}'s row in the Specialty skill tree and its mastery: five levels with a signature move, ${l.special.name}.`, 268, 290, 350, 12, { size: 9, color: C.muted });
-      button('legend-tree', 268, 318, 160, 26, 'Specialty skill tree', { size: 10, onPress: () => go('trees', { tab: 'legends', back: 'legends' }) });
-      return;
+    } else {
+      const mt = LG.meter(lg, l.id), lv = mt.lv, act = lg.active === l.id, next = l.levels[Math.min(4, lv)];
+      text(`Mastery ${lv}/5`, px + 16, py + 186, { size: 10, color: '#ffffff' });
+      bar(px + 86, py + 180, 106, 5, lv >= 5 ? 1 : mt.into, l.color, '#3a3f47');
+      text(lv >= 5 ? 'Mastered: every level is yours' : `${mt.span} XP to level ${lv + 1}: ${next.name}`, px + 16, py + 200, { size: 8, color: '#b9bec5', max: 182 });
+      const phrase = fx => L.PE.words(fx).join(', ');
+      wrap(LG.levelText(l.id, Math.min(5, lv + (lv >= 5 ? 0 : 1)), phrase) + '.', px + 16, py + 213, 182, 10, { size: 8, color: DIM, maxLines: 2 });
+      wrap(act ? `Earns mastery from ${l.feeds}.` : 'Make it active to earn mastery and use its levels.', px + 16, py + 239, 182, 10, { size: 8, color: act ? TEAL : '#e2b84f', maxLines: 2 });
     }
-    const mt = LG.meter(lg, l.id), lv = mt.lv, act = lg.active === l.id;
-    text(`Mastery ${lv}/5`, 268, 140, { size: 10 });
-    bar(340, 134, 200, 6, lv >= 5 ? 1 : mt.into, l.color);
-    text(lv >= 5 ? 'mastered' : `${mt.span} XP to level ${lv + 1}`, 618, 141, { size: 8, color: C.muted, align: 'right' });
-    text(act ? `Earns mastery from ${l.feeds}.` : 'Only your active specialty earns mastery and uses its levels.', 268, 153, { size: 8, color: act ? C.accent : '#8a6416', max: 350 });
-    const phrase = fx => L.PE.words(fx).join(', ');
-    l.levels.forEach((step, i) => {
-      const y = 160 + i * 31, got = lv > i;
-      ctx.fillStyle = got ? l.color : '#d8d9cf'; ctx.beginPath(); ctx.arc(276, y + 10, 8, 0, Math.PI * 2); ctx.fill();
-      text(String(i + 1), 276, y + 14, { size: 9, color: got ? C.chalk : C.muted, align: 'center' });
-      text(step.name + (step.move ? ' · signature move' : step.legend ? ' · legend perk' : ''), 290, y + 8, { size: 9, color: got ? C.ink : C.muted, max: 326 });
-      wrap(LG.levelText(l.id, i + 1, phrase), 290, y + 18, 328, 9, { size: 8, color: got ? C.muted : '#a4a69c', maxLines: 2 });
-    });
-    button('legend-active', 268, 318, 170, 26, act ? 'Active specialty' : `Make ${l.short} active`, { size: 10, primary: !act, disabled: act, onPress: () => { if (L.setLegend(career, l.id)) { save(); toast(`${l.short} is your active specialty`); } } });
-    button('legend-tree', 446, 318, 172, 26, 'Specialty skill tree', { size: 10, onPress: () => go('trees', { tab: 'legends', back: 'legends' }) });
+    // Below the panel
+    const act = lg.active === l.id, cx = px + pw / 2;
+    if (!isOpen) darkBtn('legend-active', cx - 155, 322, 150, 28, 'Locked', { disabled: true });
+    else darkBtn('legend-active', cx - 155, 322, 150, 28, act ? 'Active' : `Make ${l.short} active`, { primary: !act, disabled: act, color: A.darker(l.color, .85), onPress: () => { if (L.setLegend(career, l.id)) { save(); toast(`${l.short} is your active specialty`); } } });
+    darkBtn('legend-tree', cx + 5, 322, 150, 28, `${l.short}'s skill tree`, { primary: isOpen, color: '#2f8f7f', onPress: () => go('legendtree', { legend: l.id, tab: 'lg:' + l.id, from: { back: scr.back, back0: scr.back0 } }) });
   }
   function drawPersona() {
     const PE = L.PE, p = career.persona, who = PE.persona(p);
@@ -2393,7 +2438,7 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app).'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot; skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
     ];
@@ -2600,7 +2645,9 @@
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  // The Skills app's trees, or a legend's own tree (D43): both pan and switch with Q and E.
+  const treeScreen = () => scr.name === 'trees' || scr.name === 'legendtree';
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), legendtree: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {
@@ -2823,7 +2870,7 @@
     if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
     if (matchLive() && !b && MT.inJoystick(p)) { mjoy = { id: event.pointerId, x: p.x, y: p.y }; capture(event.pointerId); return; }
     // On the skill-tree board a drag pans; a short tap still presses the node under it.
-    if (scr.name === 'trees' && TV.pointer('down', p)) { panPointer = event.pointerId; panMoved = 0; panStart = { p, b }; capture(event.pointerId); return; }
+    if (treeScreen() && TV.pointer('down', p)) { panPointer = event.pointerId; panMoved = 0; panStart = { p, b }; capture(event.pointerId); return; }
     if (b) { focusId = b.id; press(b); view.draw(); return; }
     if (roaming()) {
       if (event.pointerType !== 'mouse' && p.x < 300 && p.y > 96) { joy = { id: event.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y }; capture(event.pointerId); }
@@ -2836,7 +2883,7 @@
   });
   canvas.addEventListener('pointermove', event => {
     const p = toGame(event);
-    if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : scr.name === 'trees' && scr.drag ? 'grabbing' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
+    if (event.pointerType === 'mouse') { const b = hit(p); hoverId = b ? b.id : null; canvas.style.cursor = b && !b.disabled ? 'pointer' : treeScreen() && scr.drag ? 'grabbing' : ''; if (keyboardMode && event.movementX + event.movementY) keyboardMode = false; }
     if (joy && joy.id === event.pointerId) { joy.x = p.x; joy.y = p.y; }
     if (mjoy && mjoy.id === event.pointerId) { mjoy.x = p.x; mjoy.y = p.y; }
     if (panPointer === event.pointerId) { panMoved = Math.max(panMoved, Math.hypot(p.x - panStart.p.x, p.y - panStart.p.y)); TV.pointer('move', p); }
@@ -2858,7 +2905,7 @@
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture', release);
   canvas.addEventListener('pointerleave', () => { hoverId = null; });
-  canvas.addEventListener('wheel', event => { if (scr.name !== 'trees') return; event.preventDefault(); TV.wheel(event.shiftKey ? event.deltaY : event.deltaX, event.shiftKey ? 0 : event.deltaY); view.draw(); }, { passive: false });
+  canvas.addEventListener('wheel', event => { if (!treeScreen()) return; event.preventDefault(); TV.wheel(event.shiftKey ? event.deltaY : event.deltaX, event.shiftKey ? 0 : event.deltaY); view.draw(); }, { passive: false });
   const HELD = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', Shift: 'run', k: 'shoot', x: 'shoot' };
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, .game-settings, .save-panel')) return;
@@ -2873,7 +2920,7 @@
       if (/^[1-9]$/.test(key) && match.phase === 'fk') MT.fkStyle(match, Number(key) - 1);
       else if (/^[1-9]$/.test(key)) { const moves = matchMoves(); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) id.startsWith('sp:') ? MT.special(match, id.slice(3)) : MT.skill(match, id); }
     }
-    if (scr.name === 'trees' && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
+    if (treeScreen() && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }
   });
   window.addEventListener('keyup', event => { const key = event.key.length === 1 ? event.key.toLowerCase() : event.key; if (HELD[key]) { held[HELD[key]] = false; padDir = null; } });

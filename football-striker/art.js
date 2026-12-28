@@ -3,7 +3,8 @@ const StrikerArt = (() => {
   const SKIN = ['#f2d3b8', '#e2b48c', '#c99368', '#a86f47', '#7d4f31', '#55331f'];
   const SKIN_DARK = ['#dcb595', '#c99a72', '#ad7a52', '#8c5836', '#653d24', '#3f2516'];
   const HAIR = ['#2a1e17', '#5a3a22', '#9c6b3a', '#d8b360', '#b35a32', '#d9d5c8', '#3f6fb8', '#d97aa8'];
-  const BOOTS = ['#252921', '#f4f2e8', '#e07b39', '#4a8bc2', '#b9d24a', '#d94f8a', '#b9bcc2', '#7a4ad9', '#2fb38a', '#f2c94c'];
+  // 0–9 are sold at Pro Sport; 10–14 are the legends' signature boots (D43).
+  const BOOTS = ['#252921', '#f4f2e8', '#e07b39', '#4a8bc2', '#b9d24a', '#d94f8a', '#b9bcc2', '#7a4ad9', '#2fb38a', '#f2c94c', '#f0a830', '#cf3f36', '#2fc4b4', '#3a5ba0', '#9a7bd0'];
   const INK = '#252921';
   const C = {
     ink: INK, paper: '#f8f7f2', card: '#fffdf7', line: '#dedfd4', muted: '#65685e', orange: '#bd411c',
@@ -63,7 +64,7 @@ const StrikerArt = (() => {
     const each = (x0, y0, x1, y1, fn) => { for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(HT - 1, Math.ceil(y1)); y++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.ceil(x1)); x++) { const c = fn(x, y, x + .5, y + .5); if (c) set(x, y, c); } };
     const hc = (HAIR[look.hairColor] || HAIR[0]).slice(0, 7), skin = SKIN[look.skin] || SKIN[1], skinD = SKIN_DARK[look.skin] || SKIN_DARK[1];
     const ST = [darker(skinD, .8), skinD, skin, mix(skin, '#ffffff', .15)], HTn = [darker(hc, .55), darker(hc, .75), hc, mix(hc, '#ffffff', .28)];
-    const top = outfit && outfit.top, shirt = top ? top.color : kit[0], SH = ramp(shirt), trim = top ? darker(shirt, .7) : kit[1];
+    const top = outfit && outfit.top, shirt = top ? top.color : kit[0], SH = ramp(shirt), trim = top ? (top.trim || darker(shirt, .7)) : kit[1];
     const hat = outfit && outfit.hat, style = look.hair | 0, kid = !!look.kid;
     const headN = (fx, fy) => lightAt((fx - 16) / 7.8, (fy - 14.5) / 11.2);
     const isFace = (fx, fy) => inEll(16, 13.6, 7.4, 8.6, fx, fy) || inPoly(JAW, fx, fy);
@@ -98,7 +99,8 @@ const StrikerArt = (() => {
     });
     // Collar or neckline over the neck base
     const neckline = (fx, fy) => fy > 26.5 && fy < 31.5 && Math.abs(fx - 16) < (31.5 - fy) * .9 + .5;
-    if (!top) {
+    // A kit, or a street-wear jersey (D43): a collar in the trim, a badge, and the jersey's pattern.
+    if (!top || top.look === 'jersey') {
       each(9, 26, 23, 32, (x, y, fx, fy) => {
         const inV = Math.abs(fx - 16) < (31 - fy) * .85, band = Math.abs(fx - 16) < (31 - fy) * .85 + 1.4;
         if (fy < 27 || fy > 31.5) return null;
@@ -108,6 +110,9 @@ const StrikerArt = (() => {
       // Badge on the chest and the kit maker's mark
       each(21, 31, 24, 34, (x, y) => (x >= 21 && x <= 23 && y >= 31 && y <= 33 && !(y === 33 && x !== 22)) ? (x === 21 && y === 31 ? mix(trim, '#ffffff', .3) : trim) : null);
       set(9, 31, mix(trim, shirt, .3)); set(10, 31, mix(trim, shirt, .3));
+      const tr = (fx) => fx > 18 ? darker(trim, .85) : trim;
+      if (top && top.pattern === 'stripes') each(2, 31, 30, 35, (x, y, fx, fy) => shoulders(fx, fy) && x % 4 === 1 ? tr(fx) : null);
+      if (top && top.pattern === 'sash') each(0, 28, 31, 35, (x, y, fx, fy) => shoulders(fx, fy) && Math.abs((fy - 28.5) - (fx - 5) * .45) < 1.1 ? tr(fx) : null);
     } else paintTop(set, each, top, SH, shirt, neckline);
     if (outfit && outfit.chain) for (let x = 11; x <= 21; x++) { const yy = Math.round(28.6 + ((x - 16) / 5.5) ** 2 * 1.6); set(x, yy, x % 2 ? outfit.chain.color : darker(outfit.chain.color, .75)); }
     if (acc.snood) each(10, 22, 22, 30, (x, y, fx, fy) => Math.abs(fx - 16) < 5.4 && fy > 23 && fy < 30 ? (fx > 18 ? '#161a15' : fy < 25 ? '#3a4036' : INK) : null);
@@ -669,6 +674,13 @@ const StrikerArt = (() => {
     ctx.drawImage(img, x - WALK_X, y - WALK_Y);
   }
   // Colours for one person: base, shadow and light tones for skin, hair, shirt and the rest.
+  // A street-wear jersey from the front (D43): collar in the trim, plus stripes or a sash.
+  function jerseyFront(r, top, t, T, Lo) {
+    r(6, T, 3, 1, t.trim); r(7, T, 1, 1, t.skinD);
+    if (top.pattern === 'stripes') { r(6, T + 1, 1, Lo.th - 1, t.trim); r(8, T + 1, 1, Lo.th - 1, t.trim); }
+    else if (top.pattern === 'sash') for (let i = 0; i < Lo.th - 1; i++) r(5 + Math.round(i * 4 / Math.max(1, Lo.th - 2)), T + 1 + i, 1, 1, t.trim);
+    else r(8, T + 1, 1, 1, t.trim);
+  }
   function tones(look, kit, acc, nation, pants, outfit) {
     const skin = SKIN[look.skin] || SKIN[1], hc = (HAIR[look.hairColor] || HAIR[0]).slice(0, 7);
     const bottom = outfit && outfit.bottom, long = !!bottom && bottom.look !== 'shorts';
@@ -680,11 +692,11 @@ const StrikerArt = (() => {
       skin, skinD: SKIN_DARK[look.skin] || SKIN_DARK[1], skinDD: darker(SKIN_DARK[look.skin] || SKIN_DARK[1], .84), skinL: mix(skin, '#ffffff', .14),
       lip: mix(darker(skin, .72), '#a0463a', .35), eye: '#22201c',
       hair: hc, hairD: darker(hc, .7), hairL: mix(hc, '#ffffff', .25), brow: mix(darker(hc, .8), skin, .45), stubble: mix(skin, darker(hc, .7), .38),
-      shirt, shirtD: darker(shirt, .78), shirtL: mix(shirt, '#ffffff', .16), trim: top ? darker(shirt, .72) : kit[1],
+      shirt, shirtD: darker(shirt, .78), shirtL: mix(shirt, '#ffffff', .16), trim: top ? (top.trim || darker(shirt, .72)) : kit[1],
       shorts, shortsD: darker(shorts, .78), shortsL: mix(shorts, '#ffffff', .12), long, bare: !!outfit && !long,
       sock: outfit ? '#f4f2e8' : pants ? darker(pants, .8) : kit[0], sockBand: outfit ? '#f4f2e8' : acc.sockTape ? '#f4f2e8' : kit[1],
       boot, bootD: darker(boot, .68), sole: boot === '#252921' ? '#3d4246' : darker(boot, .5),
-      sleeves: top ? !['tee', 'polo'].includes(top.look) : !!acc.longSleeves, top
+      sleeves: top ? !['tee', 'polo', 'jersey'].includes(top.look) : !!acc.longSleeves, top
     };
   }
   // Draws a limb from joint to joint with a w×w brush (side views).
@@ -765,14 +777,16 @@ const StrikerArt = (() => {
         else if (top.look === 'track') { r(6, T, 3, 1, t.shirtD); r(7, T + 1, 1, Lo.th - 1, '#f4f2e8'); r(lx, T, 1, Lo.sl + 2, '#f4f2e8'); }
         else if (top.look === 'jacket') { r(6, T, 3, Lo.th, '#e9e6da'); r(6, T, 1, Lo.th, t.shirtD); r(8, T, 1, Lo.th, t.shirtD); }
         else if (top.look === 'suit') { r(6, T, 3, Lo.th - 1, '#f4f2e8'); r(7, T + 1, 1, Lo.th - 2, '#7a1f2b'); r(5, T, 1, 3, t.shirtD); r(9, T, 1, 3, t.shirtD); }
+        else if (top.look === 'jersey') jerseyFront(r, top, t, T, Lo);
         if (outfit && outfit.chain) { r(6, T, 1, 1, outfit.chain.color); r(8, T, 1, 1, outfit.chain.color); r(7, T + 1, 1, 1, outfit.chain.color); }
         if (acc.snood) r(6, T - 1, 3, 2, INK);
       } else {
         if (top && top.look === 'hoodie') { r(5, T, 5, 2, t.shirtD); r(6, T, 3, 1, darker(t.shirt, .65)); }
-        else r(6, T, 3, 1, top ? t.shirtD : t.trim);
+        else r(6, T, 3, 1, top && top.look !== 'jersey' ? t.shirtD : t.trim);
         if (acc.snood) r(6, T - 1, 3, 1, INK);
-        // Squad number on the back of a kit
-        const num = !top && look.number != null && !kid ? String(look.number).slice(0, 2) : '';
+        if (top && top.look === 'jersey' && top.pattern === 'stripes') { r(5, T + 1, 1, Lo.th - 1, t.trim); r(9, T + 1, 1, Lo.th - 1, t.trim); }
+        // Squad number on the back of a kit or a jersey
+        const num = (!top || top.look === 'jersey') && look.number != null && !kid ? String(look.number).slice(0, 2) : '';
         if (num) {
           const w = num.length * 4 - 1, nx = 7 - Math.floor(w / 2), nc = t.trim === t.shirt ? '#f4f2e8' : t.trim;
           [...num].forEach((d, i) => DIGITS[+d].split('').forEach((on, k) => { if (on === '1' && k < 12) r(nx + i * 4 + k % 3, T + 2 + Math.floor(k / 3), 1, 1, nc); }));
@@ -851,6 +865,7 @@ const StrikerArt = (() => {
       if (top && top.look === 'hoodie') { r(5, T - 1, 2, 2, t.shirtD); }
       if (top && (top.look === 'suit' || top.look === 'jacket')) { r(9, T, 1, Lo.th - 1, '#e9e6da'); if (top.look === 'suit') r(9, T + 1, 1, 3, '#7a1f2b'); }
       if (top && top.look === 'track') r(9, T, 1, Lo.th, '#f4f2e8');
+      if (top && top.look === 'jersey') { r(6, T, 2, 1, t.trim); if (top.pattern === 'stripes') r(7, T + 1, 1, Lo.th - 1, t.trim); if (top.pattern === 'sash') r(7, T + 1, 2, 1, t.trim); }
       drawArm(arms[0], false);
       // Head in profile: nose, ear and jaw
       r(6, T - 1, 2, 1, acc.snood ? INK : t.skinD);
@@ -1082,13 +1097,20 @@ const StrikerArt = (() => {
     if (kind === 'boots') { const b = BOOTS[item.boots]; r(2, 8, 11, 3, b); r(2, 6, 5, 2, b); r(11, 10, 3, 1, b); r(2, 11, 12, 1, darker(b, .6)); for (let i = 0; i < 4; i++) r(3 + i * 3, 12, 1, 1, '#9aa092'); r(4, 8, 6, 1, b === '#f4f2e8' ? '#252921' : '#f4f2e8'); return; }
     if (kind === 'wear' && slot === 'top') {
       r(4, 3, 8, 11, c); r(1, 4, 3, 5, c); r(12, 4, 3, 5, c); r(6, 3, 4, 1, d);
-      const longSleeve = !['tee', 'polo'].includes(item.look);
+      const longSleeve = !['tee', 'polo', 'jersey'].includes(item.look);
       if (longSleeve) { r(1, 9, 3, 4, c); r(12, 9, 3, 4, c); }
       if (item.look === 'hoodie') { r(5, 1, 6, 3, d); r(7, 5, 1, 3, '#f4f2e8'); r(5, 10, 6, 3, d); }
       if (item.look === 'shirt' || item.look === 'polo') { r(6, 3, 1, 2, '#f4f2e8'); r(9, 3, 1, 2, '#f4f2e8'); r(8, 4, 1, 9, d); }
       if (item.look === 'track') { r(8, 3, 1, 11, '#f4f2e8'); r(1, 5, 1, 8, '#f4f2e8'); r(14, 5, 1, 8, '#f4f2e8'); }
       if (item.look === 'jacket') { r(7, 3, 2, 11, '#f4f2e8'); r(6, 3, 1, 11, d); r(9, 3, 1, 11, d); }
       if (item.look === 'suit') { r(7, 3, 2, 8, '#f8f7f2'); r(7, 4, 2, 5, '#7a1f2b'); r(6, 3, 1, 11, d); r(9, 3, 1, 11, d); }
+      if (item.look === 'jersey') {
+        const tr = item.trim || d;
+        r(6, 3, 4, 1, tr); r(7, 4, 2, 1, tr); r(1, 8, 3, 1, tr); r(12, 8, 3, 1, tr);
+        if (item.pattern === 'stripes') { r(5, 5, 1, 9, tr); r(8, 5, 1, 9, tr); r(11, 5, 1, 9, tr); }
+        else if (item.pattern === 'sash') for (let i = 0; i < 9; i++) r(4 + Math.floor(i * 7 / 8), 5 + i, 2, 1, tr);
+        else { r(10, 6, 2, 2, tr); r(5, 6, 1, 1, tr); }
+      }
       return;
     }
     if (kind === 'wear' && slot === 'bottom') {
@@ -1116,6 +1138,17 @@ const StrikerArt = (() => {
       if (/espresso|flat|water|juice|cola|coconut|isotonic|protein|smoothie/.test(id)) { r(4, 4, 8, 10, id === 'cola' ? '#7a2f24' : id === 'juice' ? '#e07b39' : /smooth|coconut/.test(id) ? '#7a9a6a' : id === 'protein' ? '#d9c3a0' : '#cfe0ea'); r(4, 3, 8, 1, '#f4f2e8'); r(5, 14, 6, 1, darker('#cfe0ea', .7)); if (/espresso|flat/.test(id)) { r(4, 4, 8, 10, '#f4f2e8'); r(5, 5, 6, 2, '#7a5236'); r(12, 7, 2, 3, '#f4f2e8'); } return; }
       if (/massage|ice|physio|psych|hyperbaric|recovery|gel/.test(id)) { r(6, 2, 4, 12, '#b8483a'); r(2, 6, 12, 4, '#b8483a'); r(7, 3, 2, 10, '#f4f2e8'); r(3, 7, 10, 2, '#f4f2e8'); return; }
       r(1, 9, 14, 4, '#f4f2e8'); r(2, 13, 12, 1, '#cfc8b8'); const food = ['#c9764e', '#d9a441', '#7a9a6a', '#b8483a', '#e8c44a'][(id.length + (item.price || 0)) % 5]; r(4, 6, 8, 4, food); r(5, 5, 6, 1, darker(food, .85)); r(6, 7, 2, 1, '#f4f2e8'); return;
+    }
+    // Legends' memorabilia (D43): frames, a signed ball on a stand, a golden boot on a plinth.
+    if (kind === 'gear' && item.legend) {
+      const gold = '#d9a441', gd = darker(gold, .7);
+      if (item.id === 'lg-king-ball') { r(5, 2, 6, 6, '#f4f2e8'); r(4, 3, 8, 4, '#f4f2e8'); r(7, 4, 2, 2, '#252921'); r(5, 3, 1, 1, '#252921'); r(10, 5, 1, 1, '#252921'); r(6, 5, 1, 1, '#3a5ba0'); r(6, 9, 4, 2, gd); r(4, 11, 8, 3, gold); return; }
+      if (item.id === 'lg-cr7-boot') { r(3, 4, 7, 5, gold); r(3, 2, 3, 2, gold); r(9, 7, 4, 2, gold); r(4, 5, 4, 1, '#f2dc8a'); r(3, 9, 10, 1, gd); r(4, 11, 8, 3, '#3f454f'); r(5, 12, 6, 1, gold); return; }
+      r(1, 1, 14, 14, gd); r(2, 2, 12, 12, gold); r(3, 3, 10, 10, '#2a2f37');
+      if (item.id === 'lg-mag-frame') { r(5, 5, 6, 7, '#f2c94c'); r(3, 5, 2, 3, '#f2c94c'); r(11, 5, 2, 3, '#f2c94c'); r(7, 5, 2, 1, '#2f8f5b'); r(7, 7, 2, 3, '#2f8f5b'); }
+      else if (item.id === 'lg-ram-band') { r(4, 7, 8, 3, '#f2c94c'); r(6, 8, 4, 1, '#252921'); }
+      else { r(3, 10, 10, 3, '#3c7a4a'); r(9, 4, 2, 2, '#f4f2e8'); r(8, 6, 2, 3, '#2a4a9a'); r(5, 5, 2, 2, '#f4f2e8'); }
+      return;
     }
     // Gear: a generic product box tinted by name.
     const tint = ['#2f5f8a', '#b8483a', '#3c7a4a', '#5b3a6e', '#d9a441', '#3f454f'][(item.name || '').length % 6];

@@ -1,11 +1,14 @@
 /* Football Striker specialties (D42): five legends whose way of playing you can take on.
-   Each is locked behind three career challenges. Unlocking one opens its row in the Specialty
-   skill tree and its mastery, a second personality system beside the persona: you pick one
+   Each is locked behind three career challenges. Unlocking one opens its own skill tree and
+   its mastery, a second personality system beside the persona: you pick one
    unlocked specialty as your active one, and the way you play in matches fills its mastery
    meter through five levels (a passive, a signature move, a live effect, a free-kick style or
    upgrade, and a legend perk). A legend perk you have mastered stays with you whichever
    specialty is active. The names are real; emblems are symbols, never likenesses.
-   Pure data and rules. */
+   D43: each legend has its own skill tree (opened from the Specialties screen, not the
+   Skills app), six rows and 20 unlocks: perks, signature-move upgrades, skill moves, street
+   wear, celebrations, and kit and gear. Street wear, boots and memorabilia are items in
+   shop.js that no shop sells. Pure data and rules. */
 const StrikerLegends = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // XP for mastery levels 1–5.
@@ -25,6 +28,7 @@ const StrikerLegends = (() => {
     {
       id: 'magician', name: 'Ronaldinho', short: 'Ronaldinho', title: 'The Magician', color: '#d9a12e', country: 'BRA',
       blurb: 'Football as joy: tricks, no-look passes and free kicks slipped under the wall.',
+      portrait: { look: { skin: 4, hair: 3, hairColor: 0 }, kit: ['#f2c94c', '#2f8f5b'], acc: { headband: true } },
       challenges: [['skills', 30, 'Pull off 30 skill moves in matches'], ['assists', 15, 'Make 15 assists'], ['fkGoals', 1, 'Score a direct free kick']],
       xp: { skills: 5, assists: 10, fkGoals: 30, goals: 3 }, feeds: 'skill moves, assists, free-kick goals',
       levels: [
@@ -35,11 +39,14 @@ const StrikerLegends = (() => {
         { name: 'The Magician', legend: true, fx: { followerBoost: .25, skillRating: .1, comboWindow: .04 }, upgrade: true }
       ],
       special: { name: 'Elastico', short: 'Elastico', kind: 'elastico', cd: [9, 7, 6], range: [46, 54, 62], stun: [1, 1.3, 1.6] },
-      tree: [['Ginga', { comboWindow: .04 }, 1, 4], ['Toe-Poke', { aimSteady: .04 }, 2, 8], ['Dead-Ball Magic', { fkSkill: .06 }, 2, 12], ['Party Trick', { skillStun: .25 }, 3, 16], ['Golden Smile', { followerBoost: .15, skillRating: .05 }, 3, 20]]
+      tree: [['Ginga', { comboWindow: .04 }, 1, 4], ['Toe-Poke', { aimSteady: .04 }, 2, 8], ['Dead-Ball Magic', { fkSkill: .06 }, 2, 12], ['Party Trick', { skillStun: .25 }, 3, 16], ['Golden Smile', { followerBoost: .15, skillRating: .05 }, 3, 20]],
+      more: { sponsor: ['Smile Campaign', { followerBoost: .1, sponsorBoost: .05 }], moves: ['sambashuffle', 'elastico', 'sombrero'], wear: ['lg-mag-home', 'lg-mag-away', 'lg-mag-track', 'lg-mag-hat'],
+        celebs: [['Samba dance', 'A little samba by the corner flag'], ['Hang loose', 'Thumb and little finger out, and the biggest smile in the stadium']], acc: 'headband', boots: 10, gear: 'lg-mag-frame' }
     },
     {
       id: 'king', name: 'Thierry Henry', short: 'Henry', title: 'The King', color: '#cf3f36', country: 'FRA',
       blurb: 'Pace and composure: in behind the defence, then the side-foot into the far corner.',
+      portrait: { look: { skin: 4, hair: 5, hairColor: 0, beard: 1 }, kit: ['#cf3f36', '#f4f2e8'] },
       challenges: [['goals', 50, 'Score 50 goals'], ['assists', 20, 'Make 20 assists'], ['titles', 1, 'Win a league title']],
       xp: { goals: 12, assists: 8, wins: 4 }, feeds: 'goals, assists, wins',
       levels: [
@@ -50,11 +57,14 @@ const StrikerLegends = (() => {
         { name: 'The King', legend: true, fx: { goalRating: .1, repBoost: .1 }, upgrade: true }
       ],
       special: { name: 'In Behind', short: 'Behind', kind: 'voom', any: true, cd: [12, 10, 8], dur: [2, 2.5, 3], dash: [1.22, 1.28, 1.34] },
-      tree: [['Long Stride', { tapPower: .03 }, 1, 4], ['Side-Foot', { boxAim: .05 }, 2, 8], ['Drift Wide', { cutChance: .06 }, 2, 12], ['Cool Head', { pressureAim: .08 }, 3, 16], ['Statue', { repBoost: .08, bigGame: .1 }, 3, 20]]
+      tree: [['Long Stride', { tapPower: .03 }, 1, 4], ['Side-Foot', { boxAim: .05 }, 2, 8], ['Drift Wide', { cutChance: .06 }, 2, 12], ['Cool Head', { pressureAim: .08 }, 3, 16], ['Statue', { repBoost: .08, bigGame: .1 }, 3, 20]],
+      more: { sponsor: ['Style Icon', { sponsorBoost: .1, followerBoost: .05 }], moves: ['bridge', 'stepover', 'heelflick'], wear: ['lg-king-home', 'lg-king-away', 'lg-king-hoodie', 'lg-king-beanie'],
+        celebs: [['Lean on the post', 'Arms folded, leaning on the post as if nothing happened'], ['Statue pose', 'Knees down, arms out, frozen in front of the fans']], acc: 'snood', boots: 11, gear: 'lg-king-ball' }
     },
     {
       id: 'machine', name: 'Cristiano Ronaldo', short: 'CR7', title: 'The Machine', color: '#2f8f5b', country: 'POR',
       blurb: 'Relentless work and power: rockets from distance, knuckleball free kicks and late winners.',
+      portrait: { look: { skin: 2, hair: 1, hairColor: 0 }, kit: ['#b8283a', '#2f8f5b'] },
       challenges: [['goals', 100, 'Score 100 goals'], ['goldenBoot', 1, 'Win a Golden Boot'], ['fkGoals', 3, 'Score 3 direct free kicks']],
       xp: { goals: 10, fkGoals: 25, penGoals: 8, motm: 8 }, feeds: 'goals, free-kick goals, penalties, star ratings',
       levels: [
@@ -65,11 +75,14 @@ const StrikerLegends = (() => {
         { name: 'The Machine', legend: true, fx: { goalRating: .1, sponsorBoost: .2, fkSkill: .04 }, upgrade: true }
       ],
       special: { name: 'Rocket', short: 'Rocket', kind: 'power', cd: [10, 8, 6], speed: [1.15, 1.2, 1.25], slow: [.15, .2, .3], err: [.9, .8, .7] },
-      tree: [['Ice Baths', { staminaRegen: .08 }, 1, 4], ['Leg Day', { strengthBoost: .05 }, 2, 8], ['The Stance', { fkSkill: .06 }, 2, 12], ['Hang Time', { keeperSlow: .04 }, 3, 16], ['Brand', { sponsorBoost: .12, followerBoost: .1 }, 3, 20]]
+      tree: [['Ice Baths', { staminaRegen: .08 }, 1, 4], ['Leg Day', { strengthBoost: .05 }, 2, 8], ['The Stance', { fkSkill: .06 }, 2, 12], ['Hang Time', { keeperSlow: .04 }, 3, 16], ['Brand', { sponsorBoost: .12, followerBoost: .1 }, 3, 20]],
+      more: { sponsor: ['Brand Empire', { sponsorBoost: .15 }], moves: ['stutter', 'chop', 'doublestep'], wear: ['lg-cr7-home', 'lg-cr7-away', 'lg-cr7-jacket', 'lg-cr7-shades'],
+        celebs: [['Spin and land', 'A jump, a half-turn in the air and a landing with arms thrown down'], ['Calm down', 'Palms down to the crowd: relax, I am here']], acc: 'goldBoots', boots: 12, gear: 'lg-cr7-boot' }
     },
     {
       id: 'warrior', name: 'Sergio Ramos', short: 'Ramos', title: 'The Warrior', color: '#3a5ba0', country: 'ESP',
       blurb: 'A defender who scores in the last minute: tackles, penalties and finals.',
+      portrait: { look: { skin: 1, hair: 1, hairColor: 0, beard: 2 }, kit: ['#f4f2e8', '#3a5ba0'] },
       challenges: [['tackles', 80, 'Win the ball back 80 times'], ['penGoals', 3, 'Score 3 penalties in matches'], ['finals', 1, 'Win a cup or continental final']],
       xp: { stops: 5, penGoals: 15, wins: 5, clean: 6 }, feeds: 'tackles, penalties, wins, clean sheets',
       levels: [
@@ -80,11 +93,14 @@ const StrikerLegends = (() => {
         { name: 'The Warrior', legend: true, fx: { bigGame: .2, mateRating: 1 }, upgrade: true }
       ],
       special: { name: 'Crunch', short: 'Crunch', kind: 'crunch', offBall: true, cd: [10, 8, 7], dur: [2.5, 3, 3.5], reach: [6, 8, 10] },
-      tree: [['Hard Man', { tackleStun: .2 }, 1, 4], ['Panenka', { pressureAim: .06 }, 2, 8], ['Read the Game', { interceptReach: 4 }, 2, 12], ['Armband', { mateRating: 1 }, 3, 16], ['Final Boss', { bigGame: .15 }, 3, 20]]
+      tree: [['Hard Man', { tackleStun: .2 }, 1, 4], ['Panenka', { pressureAim: .06 }, 2, 8], ['Read the Game', { interceptReach: 4 }, 2, 12], ['Armband', { mateRating: 1 }, 3, 16], ['Final Boss', { bigGame: .15 }, 3, 20]],
+      more: { sponsor: ["Captain's Deal", { wageBoost: .05, repBoost: .05 }], moves: ['shoulderdrop', 'shield', 'cruyff'], wear: ['lg-ram-home', 'lg-ram-away', 'lg-ram-track', 'lg-ram-chain'],
+        celebs: [['Badge thump', 'Two thumps on the badge, then a roar'], ['Roar to the crowd', 'Fists clenched, straight to the away end']], acc: 'captainArmband', boots: 13, gear: 'lg-ram-band' }
     },
     {
       id: 'maestro', name: 'Zinedine Zidane', short: 'Zidane', title: 'The Maestro', color: '#7d63b0', country: 'FRA',
       blurb: 'Grace on the ball: the roulette, the perfect pass, and finals as a stage.',
+      portrait: { look: { skin: 1, hair: 5, hairColor: 0, beard: 1 }, kit: ['#2a4a9a', '#f4f2e8'] },
       challenges: [['assists', 30, 'Make 30 assists'], ['bestAvg', 7.5, 'Average 7.5 over a season (10+ matches)'], ['euros', 1, 'Win a continental final']],
       xp: { assists: 12, passDone: .5, skills: 3, bigWin: 15 }, feeds: 'assists, passes, skill moves, big wins',
       levels: [
@@ -95,7 +111,9 @@ const StrikerLegends = (() => {
         { name: 'The Maestro', legend: true, fx: { bigGame: .3, ratingBoost: .1 }, upgrade: true }
       ],
       special: { name: 'Roulette', short: 'Roulette', kind: 'roulette', cd: [9, 7, 6], range: [40, 48, 56], stun: [.9, 1.2, 1.5] },
-      tree: [['First Touch', { controlTight: .06 }, 1, 4], ['Volley', { aimSteady: .04 }, 2, 8], ['Vision', { passWindow: .05 }, 2, 12], ['Elegance', { touchTight: .2 }, 3, 16], ['Ballon', { repBoost: .1, ratingBoost: .05 }, 3, 20]]
+      tree: [['First Touch', { controlTight: .06 }, 1, 4], ['Volley', { aimSteady: .04 }, 2, 8], ['Vision', { passWindow: .05 }, 2, 12], ['Elegance', { touchTight: .2 }, 3, 16], ['Ballon', { repBoost: .1, ratingBoost: .05 }, 3, 20]],
+      more: { sponsor: ['Elegance Campaign', { sponsorBoost: .08, repBoost: .05 }], moves: ['heeltoheel', 'roulette', 'croqueta'], wear: ['lg-zid-home', 'lg-zid-away', 'lg-zid-shirt', 'lg-zid-watch'],
+        celebs: [['Quiet walk', 'No fuss: a calm walk back to the halfway line'], ['Kiss the ball', 'A kiss for the ball before you hand it back']], acc: 'longSleeves', boots: 14, gear: 'lg-zid-print' }
     }
   ];
   const LEGEND = Object.fromEntries(LEGENDS.map(l => [l.id, l]));
@@ -185,10 +203,57 @@ const StrikerLegends = (() => {
     return act && level(lg, act.id) >= 2 ? [act.id] : [];
   }
   // { name, short, kind, ..., tier, color } for the match: values are picked by tier there.
-  function special(lg, id) {
+  function special(lg, id, fx) {
     const l = LEGEND[id], lv = level(lg, id);
     if (!l || lv < 2 || lg.active !== id) return null;
-    return { sp: l.special, tier: tierOf(lv), color: l.color, legend: l };
+    return { sp: boosted(l.special, fx), tier: tierOf(lv), color: l.color, legend: l };
+  }
+
+  // ---------- A legend's own skill tree (D43) ----------
+  const ROWS = ['Perks', 'Signature', 'Skill moves', 'Street wear', 'Celebrations', 'Kit and gear'];
+  // Every node of one legend's tree: { key, row, x, kind, name, cost, level, mastery?, fx?, move?, item?, celeb?, desc?, acc?, boots? }.
+  // Keys 0–4 are the five D42 perks, so their ids (lg:<legend>:<key>) stay the same in older saves.
+  function treeNodes(l) {
+    const m = l.more, out = [];
+    const push = (row, list) => list.forEach((n, x) => out.push({ row, x, ...n }));
+    push(0, l.tree.map(([name, fx, cost, level], x) => ({ key: String(x), kind: 'perk', name, fx, cost, level })));
+    push(1, [
+      { key: 'sig0', kind: 'sig', name: `${l.special.name} Recharge`, fx: { lgCd: 1.5 }, cost: 2, level: 6, mastery: 2 },
+      { key: 'sig1', kind: 'sig', name: `${l.special.name} Power`, fx: { lgBoost: .2 }, cost: 2, level: 12, mastery: 3 },
+      { key: 'sig2', kind: 'perk', name: m.sponsor[0], fx: m.sponsor[1], cost: 2, level: 18, mastery: 4 }
+    ]);
+    push(2, m.moves.map((move, x) => ({ key: 'mv' + x, kind: 'move', move, cost: [1, 2, 3][x], level: [3, 8, 14][x] })));
+    push(3, m.wear.map((item, x) => ({ key: 'wear' + x, kind: 'wear', item, cost: 1, level: [2, 5, 9, 13][x] })));
+    push(4, m.celebs.map(([celeb, desc], x) => ({ key: 'cel' + x, kind: 'celeb', name: celeb, celeb, desc, cost: 1, level: [3, 10][x] })));
+    push(5, [
+      { key: 'kit0', kind: 'acc', acc: m.acc, cost: 1, level: 4 },
+      { key: 'kit1', kind: 'boots', boots: m.boots, cost: 2, level: 8 },
+      { key: 'kit2', kind: 'gear', item: m.gear, cost: 1, level: 16, mastery: 5 }
+    ]);
+    return out;
+  }
+  // Skill moves you learned from a legend's tree: usable whatever your position (logic.js movePool).
+  function taughtMoves(unlocked) {
+    const ids = [];
+    for (const l of LEGENDS) l.more.moves.forEach((mv, x) => { if (unlocked && unlocked[`lg:${l.id}:mv${x}`]) ids.push(mv); });
+    return ids;
+  }
+  // Celebrations you unlocked in legends' trees.
+  function celebrations(unlocked) {
+    const names = [];
+    for (const l of LEGENDS) l.more.celebs.forEach(([name], x) => { if (unlocked && unlocked[`lg:${l.id}:cel${x}`]) names.push(name); });
+    return names;
+  }
+  // The signature move with its tree upgrades (fx.lgCd: seconds off the recharge; fx.lgBoost: stronger).
+  function boosted(sp, fx) {
+    const cd = (fx && fx.lgCd) || 0, k = (fx && fx.lgBoost) || 0;
+    if (!cd && !k) return sp;
+    const out = { ...sp, cd: sp.cd.map(v => Math.max(3, v - cd)) };
+    for (const key of ['range', 'stun', 'dur', 'reach']) if (out[key]) out[key] = out[key].map(v => Math.round(v * (1 + k) * 100) / 100);
+    if (out.dash) out.dash = out.dash.map(v => Math.round((1 + (v - 1) * (1 + k)) * 1000) / 1000);
+    if (out.speed) out.speed = out.speed.map(v => Math.round(v * (1 + k * .2) * 1000) / 1000);
+    if (out.err) out.err = out.err.map(v => Math.round(v * (1 - k * .5) * 1000) / 1000);
+    return out;
   }
 
   // ---------- After a match ----------
@@ -247,6 +312,6 @@ const StrikerLegends = (() => {
     return bits.join('. ');
   }
 
-  return { LEGENDS, LEGEND, IDS, MASTERY, WHEN, tierOf, fresh, normalize, value, challenges, isOpen, check, setActive, xpOf, level, meter, effects, live, specials, special, matchXP, afterMatch, trophy, moveText, levelText };
+  return { LEGENDS, LEGEND, IDS, MASTERY, WHEN, ROWS, treeNodes, taughtMoves, celebrations, boosted, tierOf, fresh, normalize, value, challenges, isOpen, check, setActive, xpOf, level, meter, effects, live, specials, special, matchXP, afterMatch, trophy, moveText, levelText };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerLegends;

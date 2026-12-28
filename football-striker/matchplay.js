@@ -523,18 +523,19 @@ const StrikerMatch = (() => {
   // Knuckleball) and the skill-move specials (trick below). Returns whether it was played.
   const SHOTS = { power: 1, curve: 1, chip: 1, knuckle: 1 };
   // A special move's data: a playstyle's (persona.js) or, for 'lg:' keys, a specialty's (legends.js, D42).
-  function specOf(key) {
+  function specOf(key, fx) {
     const { L } = S, c = S.career && S.career();
     if (!c) return null;
     if (key.startsWith('lg:')) {
-      const r = L.LG && c.legends && L.LG.special(c.legends, key.slice(3));
+      // With the Recharge and Power upgrades from the legend's tree (D43).
+      const r = L.LG && c.legends && L.LG.special(c.legends, key.slice(3), fx);
       return r ? { sp: r.sp, lv: r.tier, color: r.color, name: r.legend.short } : null;
     }
     const ps = L.PE && L.PE.PLAYSTYLE[key], lv = ps && ps.special ? L.PE.level(c.persona, key) : 0;
     return lv ? { sp: ps.special, lv, color: L.PE.TRAIT[ps.trait].color, trait: ps.trait } : null;
   }
   function special(m, key) {
-    const { L } = S, p = m.me, b = m.ball, info = specOf(key), lv = info ? info.lv : 0;
+    const { L } = S, p = m.me, b = m.ball, info = specOf(key, m.fx), lv = info ? info.lv : 0;
     if (m.cine || m.phase !== 'live' || !lv || (m.specCd[key] || 0) > 0) return false;
     const sp = info.sp, at = v => v[lv - 1], c0 = PWD / 2;
     // At a penalty only a special shot will do.

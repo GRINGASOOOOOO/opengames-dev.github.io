@@ -407,6 +407,8 @@ earlier rounds simulated, and points for skills that no longer exist refunded.
 
 **Reason:** The user's direct instructions; D10's size target is stretched by
 the data (see TESTING.md for the payload).
+- **Later change:** D43 applies the worn boots' effect, which was shown but
+  never applied; five more pairs come from legends' trees.
 
 ## D17 — Football Striker: a freer week and playable matches (added 2026-11-30)
 
@@ -1880,6 +1882,81 @@ each with a row in a new ninth skill tree and five mastery levels.
     keys, full-time notes, help), `treeview.js` (back to Specialties),
     `index.html`, `source.html`;
   - `tests/logic.test.cjs`: three new tests and the icon test extended.
+- **Later change:** D43 moves the Specialty tree out of the Skills app into a
+  tree per legend (its first row is these perks, with 15 more unlocks), opened
+  from a darker Specialties screen.
+
+## D43 — Football Striker: a tree for each legend and a darker Specialties screen (added 2026-12-28)
+
+**Decision:** At the user's request, with a screenshot of another game's
+specialization screen as a guide ("Can u make the specialty screen look kind
+of like this … when I click on the skill tree tab button on the specialty
+screen it takes me to a separate skill tree tab (that's not on the skill tree
+app) … add like a lot of more thing to each specialty skill tree like jerseys
+for street wear and skill moves and like a whole bunch of other stuff"):
+- **The Specialties screen** takes the screenshot's layout, not its names,
+  text or art:
+  - a dark screen with a list of the five specialties on the left: title,
+    legend and a lock, or mastery and "Active" once unlocked; the selected row
+    has a teal border;
+  - under the list: "Only one can be active at a time." in teal;
+  - on the right, a panel with the title in capitals, "Inspired by …" in teal,
+    the blurb, the signature move and what it does, and then either "Unlock
+    criteria:" (each challenge with the current number in yellow and the
+    target in grey) or the mastery bar, the next level and what earns XP;
+  - a large pixel portrait drawn with the game's own `A.portrait` at ×5 in the
+    legend's colours, grey while locked; a lock tab (or the emblem) in the
+    corner;
+  - two buttons under the panel: "Locked" / "Make X active" / "Active", and
+    "X's skill tree".
+- **Each legend has its own skill tree,** on a new `legendtree` screen
+  opened only from that button. The Skills app is back to eight trees; the
+  shared Specialty tab is gone. The tree uses the same board as the Skills app
+  but dark, in the legend's colour, with a banner (emblem, "Inspired by …",
+  mastery, how many are unlocked), no tabs, and Q / E to go to the next
+  legend. Back returns to the Specialties screen on that legend.
+- **20 unlocks per legend, in six rows:**
+  - Perks: the five D42 perks (ids unchanged, so D42 saves keep them).
+  - Signature: "<move> Recharge" (1.5 s less to recharge, mastery 2) and
+    "<move> Power" (+20% range, stun, reach and duration; mastery 3), and a
+    sponsor deal in the legend's image (mastery 4).
+  - Skill moves: three, usable in any position once unlocked and equipped at
+    once if a slot is free. Five are new and only here: Samba Shuffle
+    (Ronaldinho), Bridge (Henry), Stutter Step (CR7), Shoulder Drop (Ramos)
+    and Heel to Heel (Zidane); the rest are existing moves.
+  - Street wear: two jerseys (home and away colours, plain, striped or with a
+    sash) and two more items (track tops, a hoodie, a bomber, hats, shades, a
+    chain, a linen shirt, a watch). Ten new jerseys in all: a short-sleeved
+    football shirt with a trim collar and cuffs, a number on the back, drawn
+    in the walker (all four directions), portrait and icon.
+  - Celebrations: two, used at once and kept in the list (Samba dance, Hang
+    loose, Lean on the post, Statue pose, Spin and land, Calm down, Badge
+    thump, Roar to the crowd, Quiet walk, Kiss the ball).
+  - Kit and gear: a match accessory (headband, snood, gold boots, captain's
+    armband, long sleeves), signature boots with a 4% effect (five new boot
+    colours), and memorabilia for the home (a framed shirt, a signed ball, a
+    golden boot, a framed armband, a print; +5 or +6 style, mastery 5).
+  - Costs 1 to 3 SP, levels 2 to 18; some also need a mastery level, shown
+    in the requirements and as "Reach X mastery N".
+  - Items are in `shop.js` with a `legend` field; no shop sells them. The
+    wardrobe pages its lists six at a time, marks them "Specialty", and fits
+    15 pairs of boots.
+- **Boot effects now apply.** Boots have shown an effect ("Ball stays 2%
+  closer") since D16, but it was never added to your effects. It is now, for
+  the pair you wear.
+- **Why:** the user asked for the screen to look like the screenshot, for
+  each specialty's tree to be separate from the Skills app, and for much more
+  in each tree. Items, moves and celebrations reuse the wardrobe, move and
+  celebration systems, so nothing new needs its own save field.
+- **Files:** `legends.js` (rows, the 20 nodes, portraits, signature boosts),
+  `trees.js` (one tree per legend, five moves), `logic.js` (what each unlock
+  gives, the mastery lock, boot effects, legend moves in the move pool,
+  `celebrations`), `shop.js` (30 items), `art.js` (jerseys, five boot colours,
+  memorabilia icons), `treeview.js` (the dark legend mode), `game.js` (the
+  Specialties screen and `legendtree` screen), `stores.js` (wardrobe paging,
+  boots grid), `drills.js` (tricks for the new moves), `matchplay.js`
+  (upgraded signature moves), `index.html`, `source.html`;
+  `tests/logic.test.cjs`: three new tests and the D42 test updated.
 
 ## Maintaining this record
 

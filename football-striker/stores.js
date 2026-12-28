@@ -310,7 +310,7 @@ const StrikerStores = S => {
       g.save(); g.translate(102, 340); g.scale(3, 3); A.walker(g, 0, 0, c.look, S.kitNow(), {}, ['down', 'right', 'up', 'left'][Math.floor(S.now() * .8) % 4], 0, S.nation(), undefined, S.outfit()); g.restore();
       SLOTS.forEach(([slot, label], i) => {
         const id = l.outfit[slot], item = id ? SH.ITEM[id] : null, y = 82 + i * 38;
-        S.button('slot-' + slot, 200, y, 200, 34, '', { selected: scr.slot === slot, onPress: () => { scr.slot = slot; } });
+        S.button('slot-' + slot, 200, y, 200, 34, '', { selected: scr.slot === slot, onPress: () => { scr.slot = slot; scr.page = 0; } });
         if (item) A.icon(g, item, 206, y + 3, 28);
         S.text(label, 240, y + 14, { size: 9, color: C.muted });
         S.text(item ? item.name : 'None', 240, y + 27, { size: 10, color: C.ink, max: 154 });
@@ -320,7 +320,14 @@ const StrikerStores = S => {
       S.panel(408, 82, 220, 270);
       S.text(`Your ${SLOTS.find(s => s[0] === slot)[1].toLowerCase()}`, 420, 102, { size: 11, color: C.ink });
       if (['hat', 'glasses', 'watch', 'chain'].includes(slot)) S.button('none', 420, 110, 196, 24, 'Wear nothing', { size: 10, selected: !l.outfit[slot], onPress: () => { l.outfit[slot] = null; S.save(); } });
-      owned.slice(0, 7).forEach((it, i) => S.button('own-' + it.id, 420, 138 + i * 30, 196, 26, it.name, { size: 9, align: 'left', pad: 34, selected: l.outfit[slot] === it.id, onPress: () => { l.outfit[slot] = it.id; S.save(); } }) && A.icon(g, it, 424, 139 + i * 30, 24));
+      // Six to a page: legends' street wear (D43) makes the lists longer.
+      const pages = Math.max(1, Math.ceil(owned.length / 6)), page = Math.min(scr.page || 0, pages - 1);
+      owned.slice(page * 6, page * 6 + 6).forEach((it, i) => S.button('own-' + it.id, 420, 138 + i * 30, 196, 26, it.name, { size: 9, align: 'left', pad: 34, selected: l.outfit[slot] === it.id, sub: it.legend ? 'Specialty' : '', subColor: '#a8781f', onPress: () => { l.outfit[slot] = it.id; S.save(); } }) && A.icon(g, it, 424, 139 + i * 30, 24));
+      if (pages > 1) {
+        S.button('own-prev', 420, 320, 44, 24, '‹', { size: 12, disabled: page === 0, onPress: () => { scr.page = page - 1; } });
+        S.text(`${page + 1} / ${pages}`, 518, 336, { size: 9, color: C.muted, align: 'center' });
+        S.button('own-next', 572, 320, 44, 24, '›', { size: 12, disabled: page >= pages - 1, onPress: () => { scr.page = page + 1; } });
+      }
       if (!owned.length) S.wrapText('Nothing yet. Shop at Atelier (clothes) or Lumière (watches and chains).', 420, 150, 196, 12, { size: 9, color: C.muted });
     } else if (scr.tab === 'kit') {
       const acc = S.equippedAcc();
@@ -333,15 +340,17 @@ const StrikerStores = S => {
       });
     } else {
       A.runner(g, 102, 300, 5, c.look, S.kitNow(), {}, -1, 1, S.nation());
-      c.boots.slice().sort((a, b) => a - b).forEach((b, i) => {
-        const item = SH.ITEM['boots-' + b], on = c.look.boots === b;
-        S.button('boot-' + b, 200 + (i % 3) * 142, 82 + Math.floor(i / 3) * 66, 136, 60, '', { selected: on, onPress: () => { c.look.boots = b; S.save(); } });
-        A.icon(g, item, 206 + (i % 3) * 142, 88 + Math.floor(i / 3) * 66, 32);
-        S.text(item.name, 244 + (i % 3) * 142, 100 + Math.floor(i / 3) * 66, { size: 9, color: C.ink, max: 88 });
-        S.text(on ? 'Wearing' : 'Tap to wear', 244 + (i % 3) * 142, 114 + Math.floor(i / 3) * 66, { size: 8, color: on ? C.accent : C.muted });
-        if (Object.keys(item.fx).length) S.text(StrikerTrees.describe(item.fx), 206 + (i % 3) * 142, 132 + Math.floor(i / 3) * 66, { size: 8, color: C.accent, max: 128 });
+      // Up to 15 pairs (10 sold at Pro Sport, 5 from legends' trees): compact rows past 12.
+      const pairs = c.boots.slice().sort((a, b) => a - b), rh = pairs.length > 12 ? 53 : 66;
+      pairs.forEach((b, i) => {
+        const item = SH.ITEM['boots-' + b], on = c.look.boots === b, bx = 200 + (i % 3) * 142, by = 82 + Math.floor(i / 3) * rh;
+        S.button('boot-' + b, bx, by, 136, rh - 6, '', { selected: on, onPress: () => { c.look.boots = b; S.save(); } });
+        A.icon(g, item, bx + 6, by + 4, rh > 60 ? 32 : 26);
+        S.text(item.name, bx + 40, by + 16, { size: 9, color: C.ink, max: 92 });
+        S.text(on ? 'Wearing' : item.legend ? 'Specialty' : 'Tap to wear', bx + 40, by + 29, { size: 8, color: on ? C.accent : item.legend ? '#a8781f' : C.muted });
+        if (Object.keys(item.fx).length) S.text(StrikerTrees.describe(item.fx), bx + 6, by + rh - 14, { size: 8, color: C.accent, max: 128 });
       });
-      S.text('More boots at Pro Sport.', 200, 344, { size: 9, color: C.muted });
+      if (pairs.length <= 12) S.text('More boots at Pro Sport.', 200, 344, { size: 9, color: C.muted });
     }
   }
   return { drawShop, drawHome, drawBankHall, drawAgency, drawTV, drawWardrobe, interior };

@@ -15,7 +15,11 @@ const StrikerTrees = (() => {
     elastico: M('Elastico', 4, 'Step-overs', 'R D L U'), revelastico: M('Reverse Elastico', 4, 'Step-overs', 'L D R U'), tripleelastico: M('Triple Elastico', 5, 'Step-overs', 'R D L R D L'),
     juggle: M('Ball Juggle', 1, 'Flicks', 'U U'), heelflick: M('Heel Flick', 2, 'Flicks', 'U D R'), nutmeg: M('Nutmeg', 3, 'Flicks', 'U D U'), ballhop: M('Ball Hop', 3, 'Flicks', 'U U D'),
     rabona: M('Rabona', 4, 'Flicks', 'R R D L'), rainbow: M('Rainbow Flick', 5, 'Flicks', 'D U U D U'), sombrero: M('Sombrero Flick', 5, 'Flicks', 'U U D L R'),
-    aroundworld: M('Around the World', 5, 'Flicks', 'U R D L U'), seal: M('Seal Dribble', 5, 'Flicks', 'U U U D D'), flickvolley: M('Flick Up Volley', 5, 'Flicks', 'U D U U')
+    aroundworld: M('Around the World', 5, 'Flicks', 'U R D L U'), seal: M('Seal Dribble', 5, 'Flicks', 'U U U D D'), flickvolley: M('Flick Up Volley', 5, 'Flicks', 'U D U U'),
+    // Legends' moves (D43): learned only in a legend's tree, never in the Moves tree.
+    sambashuffle: { ...M('Samba Shuffle', 3, 'Rolls', 'L R R L'), legend: 'magician' }, bridge: { ...M('Bridge', 3, 'Feints', 'R R U'), legend: 'king' },
+    stutter: { ...M('Stutter Step', 2, 'Feints', 'D D U'), legend: 'machine' }, shoulderdrop: { ...M('Shoulder Drop', 2, 'Feints', 'L D R'), legend: 'warrior' },
+    heeltoheel: { ...M('Heel to Heel', 3, 'Flicks', 'U D D'), legend: 'maestro' }
   };
   const FAMILIES = ['Feints', 'Turns', 'Rolls', 'Step-overs', 'Flicks'];
   const MOVE_POOL = {
@@ -112,17 +116,20 @@ const StrikerTrees = (() => {
     formGuard: v => `Lose ${pct(v)} less form`, followerBoost: v => `+${pct(v)} followers`, sponsorBoost: v => `+${pct(v)} sponsor money`,
     wageBoost: v => `+${pct(v)} wages`, shopDiscount: v => `${pct(v)} off in shops`, travelDiscount: v => `${pct(v)} off flights and taxis`,
     interviewBoost: () => 'Better TV interviews', bigGame: v => `+${v} rating against top teams`,
-    // Specialty tree (D42)
+    // Specialty perks (D42; each legend's tree since D43)
     fkSkill: v => `Free kicks ${pct(v)} truer`, fkUnder: () => 'Free kicks: the Under style', fkKnuckle: () => 'Free kicks: the Knuckle style',
     skillStun: v => `Beaten defenders down ${pct(v)} longer`, skillRating: v => `+${v} rating per skill move`, boxAim: v => `Shots in the box ${pct(v)} steadier`,
     cutChance: v => `Sharp turns +${pct(v)} to wrong-foot`, pressureAim: v => `Shots ${pct(v)} steadier with a defender close`, staminaRegen: v => `Stamina back ${pct(v)} faster`,
     tackleStun: v => `Tackled players down ${pct(v)} longer`, interceptReach: v => `+${v} reach to cut out passes`, touchTight: v => `Ball ${pct(v)} closer at a sprint`,
-    mateRating: v => `Team-mates +${v} rating`, longShot: v => `Distance costs ${pct(v)} less accuracy`
+    mateRating: v => `Team-mates +${v} rating`, longShot: v => `Distance costs ${pct(v)} less accuracy`,
+    // Legend trees (D43)
+    lgCd: v => `Signature move recharges ${v}s sooner`, lgBoost: v => `Signature move ${pct(v)} stronger`
   };
   const pct = v => `${Math.round(v * 100)}%`;
   const describe = fx => Object.entries(fx || {}).map(([k, v]) => FX_TEXT[k] ? FX_TEXT[k](v) : k).join(' · ');
   const scaleFx = (fx, k) => Object.fromEntries(Object.entries(fx).map(([key, v]) => [key, Math.round(v * k * 1000) / 1000]));
-  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['country', 'Country'], ['club', 'Club'], ['legends', 'Specialty']];
+  // The Skills app's trees. Each legend's tree ('lg:<id>', D43) opens from the Specialties screen instead.
+  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['country', 'Country'], ['club', 'Club']];
 
   // info: { group, primary, learned, pool(Set), positions, learnable, country, clubId, clubStyle, youth }
   function build(info) {
@@ -132,7 +139,7 @@ const StrikerTrees = (() => {
     rows.moves = [];
     for (const family of FAMILIES) {
       rows.moves.push([family, row]);
-      const ids = Object.keys(MOVES).filter(id => MOVES[id].family === family);
+      const ids = Object.keys(MOVES).filter(id => MOVES[id].family === family && !MOVES[id].legend);
       const perStar = {};
       for (const id of ids) {
         const m = MOVES[id], k = perStar[m.stars] = (perStar[m.stars] || 0);
@@ -207,12 +214,26 @@ const StrikerTrees = (() => {
       [['fans', 'Fan Favourite', { repBoost: .2 }, 1, 2], ['dressing', 'Dressing Room', { teamBoost: .5 }, 2, 6], ['captain', 'Club Captain', { teamBoost: .5 }, 2, 12, 'captainArmband'], ['icon', 'Club Icon', { moveSlots: 1 }, 3, 25], ['legend', 'Club Legend', { ratingBoost: .2, xpBoost: .05 }, 4, 50]]
         .forEach(([id, name, fx, cost, apps, acc], i, all) => nodes.push({ id: key + id, tree: 'club', kind: acc ? 'acc' : 'perk', acc, name, fx, desc: `${describe(fx)}${acc ? " · captain's armband" : ''}`, cost, x: i, y: 2, req: { level: 1 + i * 3, apps, nodes: i ? [key + all[i - 1][0]] : [] } }));
     }
-    // Specialty (D42): a row for each legend, opened by unlocking that specialty (legends.js).
-    rows.legends = (info.legends || []).map((l, i) => [l.short, i]);
-    (info.legends || []).forEach((l, y) => l.tree.forEach(([name, fx, cost, level], x) => nodes.push({
-      id: `lg:${l.id}:${x}`, tree: 'legends', kind: 'perk', name, fx, desc: describe(fx), cost, x, y, legend: l.id,
-      req: { level, legend: l.id, nodes: x ? [`lg:${l.id}:${x - 1}`] : [] }
-    })));
+    // Legends' trees (D43): one tree per legend ('lg:<id>'), six rows (legends.js treeNodes), opened by
+    // unlocking that specialty. Items come from shop.js through info.item.
+    for (const l of info.legends || []) {
+      const tree = 'lg:' + l.id;
+      rows[tree] = l.rows.map((name, i) => [name, i]);
+      for (const n of l.nodes) {
+        const before = n.x ? l.nodes.find(o => o.row === n.row && o.x === n.x - 1) : null;
+        const item = n.item ? info.item(n.item) : n.kind === 'boots' ? info.item('boots-' + n.boots) : null;
+        const mv = n.move ? MOVES[n.move] : null;
+        const node = { id: `lg:${l.id}:${n.key}`, tree, kind: n.kind, name: n.name, fx: n.fx, cost: n.cost, x: n.x, y: n.row, legend: l.id, desc: n.desc || '',
+          req: { level: n.level, legend: l.id, mastery: n.mastery || 0, nodes: before ? [`lg:${l.id}:${before.key}`] : [] } };
+        if (n.fx) node.desc = describe(n.fx);
+        if (mv) Object.assign(node, { move: n.move, name: mv.name, stars: mv.stars, desc: `${'★'.repeat(mv.stars)} ${mv.family.toLowerCase()} move${trickText(n.move)}. Yours to equip, whatever your position.` });
+        if (item) Object.assign(node, { item: item.id, name: item.name, desc: item.fx && Object.keys(item.fx).length ? `${item.desc} ${describe(item.fx)}.` : item.desc });
+        if (n.kind === 'boots') node.boots = n.boots;
+        if (n.kind === 'acc') Object.assign(node, { acc: n.acc, name: ACCESSORIES[n.acc], desc: 'Match kit accessory. Toggle it in the Wardrobe app.' });
+        if (n.kind === 'celeb') Object.assign(node, { celeb: n.celeb, desc: `Goal celebration: ${n.desc.toLowerCase()}.` });
+        nodes.push(node);
+      }
+    }
     return { nodes, rows };
   }
   return { MOVES, FAMILIES, MOVE_POOL, SLOTS, MOVE_COST, MOVE_LEVEL, ACCESSORIES, STYLES, ROLE, TREE_LIST, build, describe };

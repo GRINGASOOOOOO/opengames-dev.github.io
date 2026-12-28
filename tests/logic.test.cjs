@@ -1904,14 +1904,14 @@ test('Free kicks: a wall at 9.15 m, the keeper off-centre, power decides the hei
   assert.equal(m.phase, 'live'); assert.equal(m.shots[1], shots + 1); assert.ok(Math.hypot(m.ball.vx, m.ball.vy) > 200);
 });
 
-test('Specialties: five legends behind career challenges, a skill-tree row and mastery each, and their match moves', () => {
+test('Specialties: five legends behind career challenges, a skill tree and mastery each, and their match moves', () => {
   const LG = Striker.LG;
   const c = Striker.newCareer({ name: 'Legend Test', country: 'ENG', position: 'ST' });
   assert.deepEqual(LG.IDS, ['magician', 'king', 'machine', 'warrior', 'maestro']);
   assert.deepEqual(LG.LEGENDS.map(l => l.name), ['Ronaldinho', 'Thierry Henry', 'Cristiano Ronaldo', 'Sergio Ramos', 'Zinedine Zidane']);
   for (const l of LG.LEGENDS) { assert.equal(l.challenges.length, 3); assert.equal(l.levels.length, 5); assert.equal(l.tree.length, 5); }
-  // Locked at first: the Specialty tree shows every row, each waiting on its legend.
-  const rowNodes = Striker.trees(c).nodes.filter(n => n.tree === 'legends');
+  // Locked at first: each legend's own tree (D43; its first row is the D42 perks) waits on its legend.
+  const rowNodes = Striker.trees(c).nodes.filter(n => n.tree.startsWith('lg:') && /:\d$/.test(n.id));
   assert.equal(rowNodes.length, 25);
   assert.equal(Striker.lockReason(c, rowNodes.find(n => n.id === 'lg:magician:0')), "Unlock Ronaldinho's specialty first");
   assert.deepEqual(LG.specials(c.legends), []);
@@ -1998,4 +1998,92 @@ test('Specialty moves in a match: Elastico, In Behind, Rocket, Crunch and Roulet
   c.legends.active = 'machine'; setup(); m.me.x = Match.PL - 300; m.ball.x = m.me.x + 6;
   assert.equal(Match.special(m, 'lg:machine'), true);
   assert.equal(m.ball.type, 'shot'); assert.ok(m.ball.vx > 400);
+});
+
+test("Legends' own trees: 20 unlocks each with street wear, skill moves, celebrations, boots, gear and upgrades", () => {
+  const LG = Striker.LG, SH = require('../football-striker/shop.js'), TR = require('../football-striker/trees.js');
+  const c = Striker.newCareer({ name: 'Tree Test', country: 'ENG', position: 'CB' });
+  // Not in the Skills app any more: each legend has a tree of its own.
+  assert.ok(!TR.TREE_LIST.some(([id]) => id === 'legends'));
+  const t = Striker.trees(c);
+  for (const id of LG.IDS) {
+    const nodes = t.nodes.filter(n => n.tree === 'lg:' + id);
+    assert.equal(nodes.length, 20, id);
+    assert.deepEqual(t.rows['lg:' + id].map(r => r[0]), ['Perks', 'Signature', 'Skill moves', 'Street wear', 'Celebrations', 'Kit and gear']);
+    assert.deepEqual([...new Set(nodes.map(n => n.kind))].sort(), ['acc', 'boots', 'celeb', 'gear', 'move', 'perk', 'sig', 'wear']);
+    for (const n of nodes) { assert.ok(n.name && n.desc, n.id); if (n.item) assert.equal(SH.ITEM[n.item].legend, id); }
+  }
+  // The legends' own moves never appear in the Moves tree, and no shop sells their items.
+  assert.ok(!t.nodes.some(n => n.tree === 'moves' && TR.MOVES[n.move].legend));
+  assert.ok(Object.keys(SH.SHOPS).every(shop => !SH.ITEMS.some(it => it.shop === shop && it.legend)));
+  const node = id => Striker.trees(c).nodes.find(n => n.id === id);
+  // Locked until the specialty opens; some unlocks need a mastery level too.
+  assert.equal(Striker.lockReason(c, node('lg:magician:wear0')), "Unlock Ronaldinho's specialty first");
+  c.legends.open.magician = true; c.legends.active = 'magician'; c.level = 20; c.sp = 60;
+  assert.equal(Striker.lockReason(c, node('lg:magician:sig0')), 'Reach Ronaldinho mastery 2');
+  // Street wear: a jersey goes to your wardrobe.
+  assert.ok(Striker.unlock(c, 'lg:magician:wear0'));
+  assert.equal(c.life.owned['lg-mag-home'], true);
+  assert.deepEqual([SH.ITEM['lg-mag-home'].look, SH.ITEM['lg-mag-home'].trim, SH.ITEM['lg-mag-home'].pattern], ['jersey', '#2f8f5b', 'plain']);
+  // A skill move: a CB can now use Ronaldinho's Samba Shuffle, and it is equipped.
+  assert.equal(Striker.lockReason(c, node('lg:magician:mv0')), '');
+  assert.ok(!Striker.movePool(c).has('sambashuffle'));
+  assert.ok(Striker.unlock(c, 'lg:magician:mv0'));
+  assert.ok(Striker.movePool(c).has('sambashuffle') && c.unlocked['move:sambashuffle'] && c.equipped.includes('sambashuffle'));
+  assert.ok(Striker.toggleEquip(c, 'sambashuffle') && !c.equipped.includes('sambashuffle'));
+  assert.ok(Striker.toggleEquip(c, 'sambashuffle') && c.equipped.includes('sambashuffle'));
+  // A celebration is used at once and joins the list.
+  assert.ok(Striker.unlock(c, 'lg:magician:cel0'));
+  assert.equal(c.look.celebration, 'Samba dance');
+  assert.ok(Striker.celebrations(c).includes('Samba dance') && Striker.celebrations(c).includes('Knee slide'));
+  // Kit: the headband, then signature boots with an effect that applies once worn, then gear for the home.
+  assert.ok(Striker.unlock(c, 'lg:magician:kit0'));
+  assert.ok(Striker.ownedAccessories(c).has('headband'));
+  assert.ok(Striker.unlock(c, 'lg:magician:kit1'));
+  assert.ok(c.boots.includes(10));
+  const before = Striker.effects(c).comboWindow || 0;
+  c.look.boots = 10;
+  assert.ok(Math.abs((Striker.effects(c).comboWindow || 0) - before - .04) < 1e-9, 'boots now work');
+  assert.equal(Striker.lockReason(c, node('lg:magician:kit2')), 'Reach Ronaldinho mastery 5');
+  c.legends.xp.magician = LG.MASTERY[4];
+  const style = SH.styleScore(c);
+  assert.ok(Striker.unlock(c, 'lg:magician:kit2'));
+  assert.equal(SH.styleScore(c), style + 6);
+  // Signature upgrades: Elastico recharges 1.5 s sooner and is 20% stronger.
+  assert.ok(Striker.unlock(c, 'lg:magician:sig0') && Striker.unlock(c, 'lg:magician:sig1'));
+  const fx = Striker.effects(c), sp = LG.special(c.legends, 'magician', fx).sp, base = LG.LEGEND.magician.special;
+  assert.deepEqual(sp.cd, base.cd.map(v => v - 1.5));
+  assert.deepEqual(sp.stun, base.stun.map(v => Math.round(v * 1.2 * 100) / 100));
+  // A D42 save's perks keep their ids; the new unlocks are not refunded.
+  assert.ok(Striker.unlock(c, 'lg:magician:0'));
+  const v = Striker.validate(JSON.parse(JSON.stringify(c)));
+  for (const id of ['lg:magician:0', 'lg:magician:wear0', 'lg:magician:mv0', 'lg:magician:kit2']) assert.ok(v.unlocked[id], id);
+  assert.equal(v.sp, c.sp);
+});
+
+test("Jersey street wear: drawn with its trim and pattern, and the wardrobe's icon shows them", () => {
+  // art.js is browser-only (no module.exports): evaluate it here.
+  const A = new Function(require('fs').readFileSync(require('path').join(__dirname, '../football-striker/art.js'), 'utf8') + '\nreturn StrikerArt;')(), SH = require('../football-striker/shop.js');
+  const fills = [];
+  const ctx = { set fillStyle(v) { fills.push(v); }, fillRect() {}, save() {}, restore() {}, translate() {}, scale() {} };
+  A.icon(ctx, SH.ITEM['lg-cr7-away'], 0, 0, 16);
+  assert.ok(fills.includes('#252921') && fills.includes('#d9a441'), 'black with gold pinstripes');
+  for (const it of SH.ITEMS.filter(i => i.look === 'jersey')) { assert.ok(/^#[0-9a-f]{6}$/i.test(it.trim), it.id); assert.ok(['plain', 'sash', 'stripes'].includes(it.pattern), it.id); }
+  assert.equal(A.BOOTS.length, 15);
+});
+
+test('A legend move upgraded in its tree: In Behind recharges sooner in a match', () => {
+  const { Match } = withRandom(.5, () => strikerSandbox());
+  let career;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const c = Striker.newCareer({ name: 'Upgrade Test', country: 'ENG', position: 'ST' }); career = c;
+  c.legends.open.king = true; c.legends.active = 'king'; c.legends.xp.king = Striker.LG.MASTERY[2];
+  c.level = 20; c.sp = 20;
+  assert.ok(Striker.unlock(c, 'lg:king:sig0'));
+  const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter';
+  const m = Match.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+  m.phase = 'live';
+  assert.equal(m.fx.lgCd, 1.5);
+  assert.equal(Match.special(m, 'lg:king'), true);
+  assert.equal(m.specCd['lg:king'], 12 - 1.5);
 });

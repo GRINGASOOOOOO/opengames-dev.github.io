@@ -702,7 +702,65 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker free kicks and legends' specialties (2026-12-28, latest)
+## Football Striker legend trees and the darker Specialties screen (2026-12-28, latest)
+
+**Changes** (D43):
+- `game.js`: the Specialties screen redrawn in the screenshot's layout (a
+  dark list with locks, a detail panel with "Inspired by …", the signature
+  move, unlock criteria with current numbers in yellow or mastery, a large
+  portrait in grey while locked, and two buttons); the new `legendtree`
+  screen with drag, wheel and Q / E; help text; legend moves left out of
+  the move counts.
+- `treeview.js`: a dark legend mode with a banner, no tabs, item icons on the
+  nodes, glyphs for signature upgrades and celebrations, and actions for each
+  kind (Equip, Wear, Use it, At home).
+- `legends.js`: six rows and 20 unlocks per legend, portrait looks, and the
+  signature upgrades (`boosted`); exports `ROWS`, `treeNodes`, `taughtMoves`,
+  `celebrations`, `boosted`.
+- `trees.js`: a tree per legend (`lg:<id>`), out of `TREE_LIST`; five
+  legend-only moves.
+- `logic.js`: what each unlock gives, the mastery lock, boot effects applied,
+  legend moves in the move pool, `celebrations`.
+- `shop.js`: 30 items no shop sells (10 jerseys, 10 more street wear, 5 boots,
+  5 memorabilia). `art.js`: jerseys in walker, portrait and icon; five boot
+  colours; memorabilia icons. `stores.js`: wardrobe pages and a 15-pair boots
+  grid. `drills.js`, `matchplay.js`: tricks for the new moves and upgraded
+  signature moves.
+
+Docs: D43, plus "later change" notes on D16 and D42. GAME_DEVELOPMENT.md
+notes that D43 adds no save field. Asset token `2026-12-28.2`. The claude.ai
+page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 60 passed (57 before plus 3 new). The D42
+  test now finds the perks in each legend's tree. The new tests cover these
+  points:
+  - no Specialty tab in the Skills app; 20 nodes per legend in six named rows
+    with all eight kinds; no shop sells a legend item; legend moves stay out
+    of the Moves tree;
+  - locked until the specialty opens, and "Reach Ronaldinho mastery 2";
+  - a jersey goes to the wardrobe with its trim and pattern; a CB can use and
+    unequip Samba Shuffle; a celebration is used and listed; the headband;
+    boots join the bag and their effect counts once worn; memorabilia adds
+    style; Elastico recharges 1.5 s sooner and is 20% stronger;
+  - the save check keeps every new unlock and refunds nothing;
+  - a jersey's icon draws its colours; every jersey has a trim and pattern;
+    15 boot colours;
+  - in a match, an upgraded In Behind recharges 1.5 s sooner.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+- Chromium screenshots (a script in the scratchpad, clicking the real
+  buttons): the Specialties screen for an unlocked and four locked legends;
+  the tree button opens Ronaldinho's tree, Q / E goes to Henry's, Back returns
+  to the Specialties screen on Henry and then to the phone; unlocks of each
+  kind and their detail panels; the Skills app has no Specialty tab; the
+  wardrobe's tops page and 15 boots; all ten jerseys in four directions, as
+  icons and portraits. No console errors.
+  - Fixes from these: the blurb and criteria ran into the portrait (the text
+    column is now 182 px); the mastery note was cut short (now two lines).
+- Single file: 1243 KB (1214 before); the smoke test passed.
+
+## Football Striker free kicks and legends' specialties (2026-12-28)
 
 **Changes** (D42):
 - `matchplay.js`:
