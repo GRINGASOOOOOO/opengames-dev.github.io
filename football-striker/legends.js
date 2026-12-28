@@ -40,7 +40,7 @@ const StrikerLegends = (() => {
       ],
       special: { name: 'Elastico', short: 'Elastico', kind: 'elastico', cd: [9, 7, 6], range: [46, 54, 62], stun: [1, 1.3, 1.6] },
       tree: [['Ginga', { comboWindow: .04 }, 1, 4], ['Toe-Poke', { aimSteady: .04 }, 2, 8], ['Dead-Ball Magic', { fkSkill: .06 }, 2, 12], ['Party Trick', { skillStun: .25 }, 3, 16], ['Golden Smile', { followerBoost: .15, skillRating: .05 }, 3, 20]],
-      more: { sponsor: ['Smile Campaign', { followerBoost: .1, sponsorBoost: .05 }], moves: ['sambashuffle', 'elastico', 'sombrero'], wear: ['lg-mag-home', 'lg-mag-away', 'lg-mag-track', 'lg-mag-hat'],
+      more: { sponsor: ['Smile Campaign', { followerBoost: .1, sponsorBoost: .05 }], moves: ['sambashuffle', 'cheekynutmeg', 'sambalob'], wear: ['lg-mag-home', 'lg-mag-away', 'lg-mag-track', 'lg-mag-hat'],
         celebs: [['Samba dance', 'A little samba by the corner flag'], ['Hang loose', 'Thumb and little finger out, and the biggest smile in the stadium']], acc: 'headband', boots: 10, gear: 'lg-mag-frame' }
     },
     {
@@ -58,7 +58,7 @@ const StrikerLegends = (() => {
       ],
       special: { name: 'In Behind', short: 'Behind', kind: 'voom', any: true, cd: [12, 10, 8], dur: [2, 2.5, 3], dash: [1.22, 1.28, 1.34] },
       tree: [['Long Stride', { tapPower: .03 }, 1, 4], ['Side-Foot', { boxAim: .05 }, 2, 8], ['Drift Wide', { cutChance: .06 }, 2, 12], ['Cool Head', { pressureAim: .08 }, 3, 16], ['Statue', { repBoost: .08, bigGame: .1 }, 3, 20]],
-      more: { sponsor: ['Style Icon', { sponsorBoost: .1, followerBoost: .05 }], moves: ['bridge', 'stepover', 'heelflick'], wear: ['lg-king-home', 'lg-king-away', 'lg-king-hoodie', 'lg-king-beanie'],
+      more: { sponsor: ['Style Icon', { sponsorBoost: .1, followerBoost: .05 }], moves: ['bridge', 'glideturn', 'openup'], wear: ['lg-king-home', 'lg-king-away', 'lg-king-hoodie', 'lg-king-beanie'],
         celebs: [['Lean on the post', 'Arms folded, leaning on the post as if nothing happened'], ['Statue pose', 'Knees down, arms out, frozen in front of the fans']], acc: 'snood', boots: 11, gear: 'lg-king-ball' }
     },
     {
@@ -76,7 +76,7 @@ const StrikerLegends = (() => {
       ],
       special: { name: 'Rocket', short: 'Rocket', kind: 'power', cd: [10, 8, 6], speed: [1.15, 1.2, 1.25], slow: [.15, .2, .3], err: [.9, .8, .7] },
       tree: [['Ice Baths', { staminaRegen: .08 }, 1, 4], ['Leg Day', { strengthBoost: .05 }, 2, 8], ['The Stance', { fkSkill: .06 }, 2, 12], ['Hang Time', { keeperSlow: .04 }, 3, 16], ['Brand', { sponsorBoost: .12, followerBoost: .1 }, 3, 20]],
-      more: { sponsor: ['Brand Empire', { sponsorBoost: .15 }], moves: ['stutter', 'chop', 'doublestep'], wear: ['lg-cr7-home', 'lg-cr7-away', 'lg-cr7-jacket', 'lg-cr7-shades'],
+      more: { sponsor: ['Brand Empire', { sponsorBoost: .15 }], moves: ['stutter', 'machinechop', 'stepstrike'], wear: ['lg-cr7-home', 'lg-cr7-away', 'lg-cr7-jacket', 'lg-cr7-shades'],
         celebs: [['Spin and land', 'A jump, a half-turn in the air and a landing with arms thrown down'], ['Calm down', 'Palms down to the crowd: relax, I am here']], acc: 'goldBoots', boots: 12, gear: 'lg-cr7-boot' }
     },
     {
@@ -94,7 +94,7 @@ const StrikerLegends = (() => {
       ],
       special: { name: 'Crunch', short: 'Crunch', kind: 'crunch', offBall: true, cd: [10, 8, 7], dur: [2.5, 3, 3.5], reach: [6, 8, 10] },
       tree: [['Hard Man', { tackleStun: .2 }, 1, 4], ['Panenka', { pressureAim: .06 }, 2, 8], ['Read the Game', { interceptReach: 4 }, 2, 12], ['Armband', { mateRating: 1 }, 3, 16], ['Final Boss', { bigGame: .15 }, 3, 20]],
-      more: { sponsor: ["Captain's Deal", { wageBoost: .05, repBoost: .05 }], moves: ['shoulderdrop', 'shield', 'cruyff'], wear: ['lg-ram-home', 'lg-ram-away', 'lg-ram-track', 'lg-ram-chain'],
+      more: { sponsor: ["Captain's Deal", { wageBoost: .05, repBoost: .05 }], moves: ['shoulderdrop', 'ironshield', 'dragswitch'], wear: ['lg-ram-home', 'lg-ram-away', 'lg-ram-track', 'lg-ram-chain'],
         celebs: [['Badge thump', 'Two thumps on the badge, then a roar'], ['Roar to the crowd', 'Fists clenched, straight to the away end']], acc: 'captainArmband', boots: 13, gear: 'lg-ram-band' }
     },
     {
@@ -112,7 +112,7 @@ const StrikerLegends = (() => {
       ],
       special: { name: 'Roulette', short: 'Roulette', kind: 'roulette', cd: [9, 7, 6], range: [40, 48, 56], stun: [.9, 1.2, 1.5] },
       tree: [['First Touch', { controlTight: .06 }, 1, 4], ['Volley', { aimSteady: .04 }, 2, 8], ['Vision', { passWindow: .05 }, 2, 12], ['Elegance', { touchTight: .2 }, 3, 16], ['Ballon', { repBoost: .1, ratingBoost: .05 }, 3, 20]],
-      more: { sponsor: ['Elegance Campaign', { sponsorBoost: .08, repBoost: .05 }], moves: ['heeltoheel', 'roulette', 'croqueta'], wear: ['lg-zid-home', 'lg-zid-away', 'lg-zid-shirt', 'lg-zid-watch'],
+      more: { sponsor: ['Elegance Campaign', { sponsorBoost: .08, repBoost: .05 }], moves: ['heeltoheel', 'velvetdrag', 'thepause'], wear: ['lg-zid-home', 'lg-zid-away', 'lg-zid-shirt', 'lg-zid-watch'],
         celebs: [['Quiet walk', 'No fuss: a calm walk back to the halfway line'], ['Kiss the ball', 'A kiss for the ball before you hand it back']], acc: 'longSleeves', boots: 14, gear: 'lg-zid-print' }
     }
   ];

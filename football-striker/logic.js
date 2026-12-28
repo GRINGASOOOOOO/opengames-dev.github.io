@@ -1733,6 +1733,8 @@ const StrikerLogic = (() => {
         career.legends.prog.euros = career.trophies.filter(t => Object.values(CONTINENTAL).some(c => t.startsWith(c.name + ' '))).length;
       }
       else career.legends = LG.normalize(career.legends);
+      // A legend's move node unlocked before its move changed (D44) teaches the move it has now.
+      for (const n of allNodes(career)) if (n.move && n.legend && career.unlocked[n.id]) career.unlocked['move:' + n.move] = true;
       // Saves from before injuries, cards and awards (D41).
       if (career.injury && !(INJURY[career.injury.id] && Number.isFinite(career.injury.days) && career.injury.days > 0)) career.injury = null;
       career.injury ??= null;

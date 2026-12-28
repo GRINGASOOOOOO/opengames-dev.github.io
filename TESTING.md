@@ -702,7 +702,48 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker legend trees and the darker Specialties screen (2026-12-28, latest)
+## Football Striker legends' skill moves (2026-12-28, latest)
+
+**Changes** (D44):
+- `trees.js`, `legends.js`: 15 legend moves, three per legend and none shared
+  (ten new: Cheeky Nutmeg, Samba Lob, Glide Turn, Open Up, Machine Chop,
+  Step-Over Strike, Iron Shield, Drag and Switch, Velvet Drag, The Pause),
+  each with a `trick` and a line saying what it does.
+- `matchplay.js`: `legendTouch` (the legend's colour; +8% success and +8% a
+  mastery level when that legend is active) and `legendTrick` (15 effects:
+  freezes, nutmeg, lob, bridge, glide, shot and pass windows, a chop that
+  draws fouls, a shoulder barge, a shield, weaker tackles); the shot and
+  pass that use a window; a trail in the legend's colour; coloured match
+  buttons; a line under a big popup.
+- `logic.js`: a move node unlocked before D44 teaches its new move.
+- `drills.js`: every legend move is a lesson trick. `treeview.js`: the
+  tree's intro mentions the moves.
+
+Docs: D44, plus a "later change" note on D43. Asset token `2026-12-28.3`.
+The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 61 passed (60 before plus 1 new), three
+  runs in a row. The new test plays each of the 15 moves in a match with a
+  defender in front and checks its own effect: the freeze and weaker
+  tackles, the ball through the legs and in the air, the dash round him, the
+  glide, the shot window used up by the next shot, the foul trap, the barge,
+  the shield, the pass window used up by the next pass, the change of
+  direction, the pause; and with Ronaldinho active at mastery 5 the shuffle
+  lasts 40% longer. Without the ball nothing happens.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+- Chromium screenshots (a script in the scratchpad, with dribbling raised so
+  every move lands): five legend moves in a real match, before and after,
+  with three defenders close; the legend trees' move details and intro. No
+  console errors.
+  - Fixes from these: the line under the name overlapped it (now drawn
+    beneath it); Ronaldo's dark green name was hard to read on the grass (the
+    colour is now lightened); the tree's move text was cut off (shortened,
+    with the mastery note moved to the tree's intro).
+- Single file: 1253 KB (1243 before); the smoke test passed.
+
+## Football Striker legend trees and the darker Specialties screen (2026-12-28)
 
 **Changes** (D43):
 - `game.js`: the Specialties screen redrawn in the screenshot's layout (a

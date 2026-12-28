@@ -1957,6 +1957,58 @@ for street wear and skill moves and like a whole bunch of other stuff"):
   boots grid), `drills.js` (tricks for the new moves), `matchplay.js`
   (upgraded signature moves), `index.html`, `source.html`;
   `tests/logic.test.cjs`: three new tests and the D42 test updated.
+- **Later change:** D44 replaces the ten common moves in these trees with ten
+  moves of the legends' own, and gives all 15 an effect of their own in
+  matches.
+
+## D44 — Football Striker: legends' skill moves with effects of their own (added 2026-12-28)
+
+**Decision:** At the user's request ("Make the skill moves for the specialty
+skill trees better"), every skill move in a legend's tree is that legend's
+alone and plays its own trick in matches. Until now every skill move,
+these included, did the same thing in a match, scaled only by its stars.
+- **15 moves, three per legend** (the D43 trees reused ten common moves;
+  those are replaced by ten new ones):
+  - Ronaldinho: Samba Shuffle (everyone within reach freezes; their tackles
+    are weaker for 2 s), Cheeky Nutmeg (through the legs of the man in front,
+    who turns the wrong way), Samba Lob (over his head, collected on the far
+    side).
+  - Henry: Bridge (the ball past one side of him, you round the other), Glide
+    Turn (18% faster for 1.5 s and some stamina back), Open Up (a shot in the
+    next 1.6 s is 40% truer).
+  - Cristiano Ronaldo: Stutter Step (the man in front frozen longer, a burst
+    past), Machine Chop (a sharp cut that beats those close; a lunge at you in
+    the next 1.6 s is often a foul), Step-Over Strike (a shot in the next
+    1.4 s is 35% truer and 10% harder).
+  - Ramos: Shoulder Drop (the closest man knocked off balance; no tackle on
+    you for 1 s), Iron Shield (no tackle takes it for 1.6 s, and the next pass
+    is truer), Drag and Switch (a pass in the next 2 s is truer and loses
+    nothing over distance).
+  - Zidane: Heel to Heel (a sharp change of direction past those in front),
+    Velvet Drag (past the closest man; tackles much weaker for 2.5 s), The
+    Pause (stop on the ball, those around hesitate, and a pass in the next
+    2.5 s is truer and firmer).
+- **How they play:** the generic beat still happens first (the man close is
+  stunned, a short burst), then the move's own trick. The knock-ons use the
+  existing "ball only you can take" rule, so nothing new is animated: the
+  D35 rule against skill-move clips stands.
+- **Mastery:** while that legend is your active specialty, the move succeeds
+  8% more often and its effect is 8% stronger for each mastery level (40% at
+  level 5). The moves work in any position whether or not the legend is
+  active.
+- **Look:** the move's name shows big in the legend's colour (lightened so it
+  reads on the grass), with a line under it ("Through the legs!", "Round
+  him!", "Shoot now!"), a short trail in that colour behind the ball, the
+  ring of a timed effect, and a stripe and stars in that colour on the match
+  button. The tree describes what each move does.
+- **Saves:** a move node unlocked before this change now teaches its new
+  move; the common move it taught stays yours.
+- **Files:** `trees.js` (the moves and what they do), `legends.js` (which
+  moves), `matchplay.js` (`legendTouch`, `legendTrick`, shot and pass
+  windows, weaker tackles, trail, buttons, the line under a big popup),
+  `logic.js` (old saves), `drills.js` (tricks for the new moves),
+  `treeview.js` (the tree's intro text), `index.html`, `source.html`;
+  `tests/logic.test.cjs`: one new test.
 
 ## Maintaining this record
 

@@ -210,7 +210,7 @@ const StrikerTreeView = S => {
     if (!n && dark) {
       const l = L.LG.LEGEND[scr.legend];
       S.text(l.title, x + 12, y + 22, { size: 14, color: th.title, max: w - 24 });
-      S.wrapText(`Six rows of unlocks for ${l.short}'s style: perks, upgrades to ${l.special.name}, skill moves, street wear, celebrations, and kit and gear. Some need a mastery level as well as skill points.`, x + 12, y + 42, w - 24, 12, { size: 10, color: th.muted, maxLines: 9 });
+      S.wrapText(`Six rows of unlocks for ${l.short}'s style: perks, upgrades to ${l.special.name}, skill moves, street wear, celebrations, and kit and gear. Some need a mastery level as well. The three skill moves are ${l.short}'s alone, each with its own effect, and stronger with every mastery level while ${l.short} is active.`, x + 12, y + 42, w - 24, 12, { size: 10, color: th.muted, maxLines: 14 });
       S.text('Select an unlock to see it.', x + 12, y + h - 16, { size: 9, color: '#6f7882' });
       return;
     }

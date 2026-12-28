@@ -5,6 +5,7 @@ const StrikerTrees = (() => {
   const M = (name, stars, family, combo) => ({ name, stars, family, combo: combo.split(' ').map(c => ({ L: 'left', R: 'right', U: 'up', D: 'down' })[c]) });
   // In Ronaldinho's and Okocha's lessons each move is a trick that beats one kind of challenge.
   const trickText = id => { const t = typeof StrikerDrills !== 'undefined' && StrikerDrills.trickOf ? StrikerDrills.trickOf(id) : null; return t ? ` · a ${t.label} trick: beats a ${t.beats}` : ''; };
+  const legendMoves = byLegend => Object.fromEntries(Object.entries(byLegend).flatMap(([legend, list]) => list.map(([id, name, stars, family, combo, trick, does]) => [id, { ...M(name, stars, family, combo), legend, trick, does }])));
   const MOVES = {
     fakeshot: M('Fake Shot', 1, 'Feints', 'R L'), bodyfeint: M('Body Feint', 1, 'Feints', 'L R'), stopgo: M('Stop and Go', 1, 'Feints', 'D R'),
     feintexit: M('Feint and Exit', 2, 'Feints', 'L U R'), fakepass: M('Fake Pass', 2, 'Feints', 'R U D'), chop: M('Ronaldo Chop', 4, 'Feints', 'R D R L'), hocus: M('Hocus Pocus', 4, 'Feints', 'U L D R U'),
@@ -16,10 +17,35 @@ const StrikerTrees = (() => {
     juggle: M('Ball Juggle', 1, 'Flicks', 'U U'), heelflick: M('Heel Flick', 2, 'Flicks', 'U D R'), nutmeg: M('Nutmeg', 3, 'Flicks', 'U D U'), ballhop: M('Ball Hop', 3, 'Flicks', 'U U D'),
     rabona: M('Rabona', 4, 'Flicks', 'R R D L'), rainbow: M('Rainbow Flick', 5, 'Flicks', 'D U U D U'), sombrero: M('Sombrero Flick', 5, 'Flicks', 'U U D L R'),
     aroundworld: M('Around the World', 5, 'Flicks', 'U R D L U'), seal: M('Seal Dribble', 5, 'Flicks', 'U U U D D'), flickvolley: M('Flick Up Volley', 5, 'Flicks', 'U D U U'),
-    // Legends' moves (D43): learned only in a legend's tree, never in the Moves tree.
-    sambashuffle: { ...M('Samba Shuffle', 3, 'Rolls', 'L R R L'), legend: 'magician' }, bridge: { ...M('Bridge', 3, 'Feints', 'R R U'), legend: 'king' },
-    stutter: { ...M('Stutter Step', 2, 'Feints', 'D D U'), legend: 'machine' }, shoulderdrop: { ...M('Shoulder Drop', 2, 'Feints', 'L D R'), legend: 'warrior' },
-    heeltoheel: { ...M('Heel to Heel', 3, 'Flicks', 'U D D'), legend: 'maestro' }
+    // Legends' moves (D43; each with its own effect in matches since D44): learned only in a legend's
+    // tree, never in the Moves tree. `trick` names the effect in StrikerMatch; `does` says what it does.
+    ...legendMoves({
+      magician: [
+        ['sambashuffle', 'Samba Shuffle', 3, 'Rolls', 'L R R L', 'dance', 'Shuffle the ball side to side: everyone within reach freezes, and their tackles are weaker for 2 s.'],
+        ['cheekynutmeg', 'Cheeky Nutmeg', 3, 'Flicks', 'U D L', 'nutmeg', 'Through the legs of the man in front: he turns the wrong way while you run on to it.'],
+        ['sambalob', 'Samba Lob', 4, 'Flicks', 'U U R', 'lob', 'Scoop it over the head of the man in front and collect it on the other side.']
+      ],
+      king: [
+        ['bridge', 'Bridge', 3, 'Feints', 'R R U', 'bridge', 'Knock it past one side of the man in front and sprint round the other.'],
+        ['glideturn', 'Glide Turn', 3, 'Turns', 'D R R', 'glide', 'Turn away and glide: 18% faster for 1.5 s, and you get some breath back.'],
+        ['openup', 'Open Up', 4, 'Feints', 'R U R', 'finesse', 'Open your body: a shot in the next 1.6 s is 40% truer.']
+      ],
+      machine: [
+        ['stutter', 'Stutter Step', 2, 'Feints', 'D D U', 'freeze', 'Stutter, then go: the man in front is frozen for longer while you burst past.'],
+        ['machinechop', 'Machine Chop', 3, 'Feints', 'R D D L', 'chop', 'Chop it sharply across him: those close are beaten, and a lunge at you in the next 1.6 s is often a foul.'],
+        ['stepstrike', 'Step-Over Strike', 4, 'Step-overs', 'U R U U', 'strike', 'Step over and set yourself: a shot in the next 1.4 s is 35% truer and 10% harder.']
+      ],
+      warrior: [
+        ['shoulderdrop', 'Shoulder Drop', 2, 'Feints', 'L D R', 'barge', 'Drop the shoulder into the closest man: he is knocked off balance and cannot tackle you for 1 s.'],
+        ['ironshield', 'Iron Shield', 3, 'Turns', 'D D L', 'shield', 'Plant yourself over the ball: tackles cannot take it for 1.6 s, and your next pass is truer.'],
+        ['dragswitch', 'Drag and Switch', 3, 'Turns', 'D U R', 'switch', 'Drag it back and look up: a pass in the next 2 s is truer and loses nothing over distance.']
+      ],
+      maestro: [
+        ['heeltoheel', 'Heel to Heel', 3, 'Flicks', 'U D D', 'swerve', 'Heel it across behind your standing leg: a sharp change of direction that beats those in front.'],
+        ['velvetdrag', 'Velvet Drag', 3, 'Rolls', 'L R R', 'velvet', 'Drag it past the closest man with the sole: tackles on you are much weaker for 2.5 s.'],
+        ['thepause', 'The Pause', 4, 'Feints', 'D D D', 'pause', 'Stop on the ball: those around you hesitate, and a pass in the next 2.5 s is truer and firmer.']
+      ]
+    })
   };
   const FAMILIES = ['Feints', 'Turns', 'Rolls', 'Step-overs', 'Flicks'];
   const MOVE_POOL = {
@@ -226,7 +252,7 @@ const StrikerTrees = (() => {
         const node = { id: `lg:${l.id}:${n.key}`, tree, kind: n.kind, name: n.name, fx: n.fx, cost: n.cost, x: n.x, y: n.row, legend: l.id, desc: n.desc || '',
           req: { level: n.level, legend: l.id, mastery: n.mastery || 0, nodes: before ? [`lg:${l.id}:${before.key}`] : [] } };
         if (n.fx) node.desc = describe(n.fx);
-        if (mv) Object.assign(node, { move: n.move, name: mv.name, stars: mv.stars, desc: `${'★'.repeat(mv.stars)} ${mv.family.toLowerCase()} move${trickText(n.move)}. Yours to equip, whatever your position.` });
+        if (mv) Object.assign(node, { move: n.move, name: mv.name, stars: mv.stars, desc: `${mv.does} Any position.` });
         if (item) Object.assign(node, { item: item.id, name: item.name, desc: item.fx && Object.keys(item.fx).length ? `${item.desc} ${describe(item.fx)}.` : item.desc });
         if (n.kind === 'boots') node.boots = n.boots;
         if (n.kind === 'acc') Object.assign(node, { acc: n.acc, name: ACCESSORIES[n.acc], desc: 'Match kit accessory. Toggle it in the Wardrobe app.' });

@@ -489,9 +489,9 @@ const StrikerDrills = (() => {
     charge: { word: 'CHARGE', counter: 'spin', color: '#e0483a' }
   };
   const TRICKS = {
-    flick: { label: 'FLICK', beats: 'slide', ids: ['juggle', 'heelflick', 'ballhop', 'rainbow', 'sombrero', 'aroundworld', 'seal', 'flickvolley', 'heeltoheel'], basic: 'Flick Over' },
-    cut: { label: 'CUT', beats: 'lunge', ids: ['bodyfeint', 'stepover', 'revstep', 'doublestep', 'elastico', 'revelastico', 'tripleelastico', 'lanechange', 'croqueta', 'feintexit', 'chop', 'hocus', 'fakeshot', 'fakepass', 'rabona', 'bridge', 'stutter', 'shoulderdrop'], basic: 'Quick Cut' },
-    nutmeg: { label: 'NUTMEG', beats: 'block', ids: ['nutmeg', 'stopgo', 'ballroll', 'heelroll', 'dragheel', 'sambashuffle'], basic: 'Nutmeg' },
+    flick: { label: 'FLICK', beats: 'slide', ids: ['juggle', 'heelflick', 'ballhop', 'rainbow', 'sombrero', 'aroundworld', 'seal', 'flickvolley', 'heeltoheel', 'sambalob'], basic: 'Flick Over' },
+    cut: { label: 'CUT', beats: 'lunge', ids: ['bodyfeint', 'stepover', 'revstep', 'doublestep', 'elastico', 'revelastico', 'tripleelastico', 'lanechange', 'croqueta', 'feintexit', 'chop', 'hocus', 'fakeshot', 'fakepass', 'rabona', 'bridge', 'stutter', 'shoulderdrop', 'glideturn', 'openup', 'machinechop', 'stepstrike', 'ironshield', 'dragswitch'], basic: 'Quick Cut' },
+    nutmeg: { label: 'NUTMEG', beats: 'block', ids: ['nutmeg', 'stopgo', 'ballroll', 'heelroll', 'dragheel', 'sambashuffle', 'cheekynutmeg', 'velvetdrag', 'thepause'], basic: 'Nutmeg' },
     spin: { label: 'SPIN', beats: 'charge', ids: ['roulette', 'spin', 'berba', 'tornado', 'cruyff', 'shield', 'heelchop', 'scoop', 'dragback'], basic: 'Quick Spin' }
   };
   const TRICK_ORDER = ['flick', 'cut', 'nutmeg', 'spin'];

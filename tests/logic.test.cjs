@@ -2087,3 +2087,56 @@ test('A legend move upgraded in its tree: In Behind recharges sooner in a match'
   assert.equal(Match.special(m, 'lg:king'), true);
   assert.equal(m.specCd['lg:king'], 12 - 1.5);
 });
+
+test("Legends' skill moves: each of the 15 plays its own trick in a match, stronger with mastery", () => {
+  const { Match } = withRandom(.01, () => strikerSandbox());
+  const TR = require('../football-striker/trees.js');
+  let career = Striker.newCareer({ name: 'Trick Test', country: 'ENG', position: 'CB' });
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career, text() {} });
+  const ids = Object.keys(TR.MOVES).filter(id => TR.MOVES[id].legend);
+  assert.equal(ids.length, 15);
+  assert.equal(new Set(ids.map(id => TR.MOVES[id].trick)).size, 15, 'a trick of its own each');
+  for (const id of ids) assert.ok(TR.MOVES[id].does, id);
+  // Every legend's three moves are its own.
+  for (const l of Striker.LG.LEGENDS) assert.deepEqual(l.more.moves.map(id => TR.MOVES[id].legend), [l.id, l.id, l.id]);
+  const make = () => {
+    const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter';
+    const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+    m.phase = 'live';
+    for (const o of m.players) if (!o.gk && !o.human) { o.x = 30; o.y = 30; o.stun = 0; }
+    const o = m.players.find(q => q.team === 1 && !q.gk);
+    m.me.x = Match.PL / 2; m.me.y = Match.PWD / 2; m.me.vx = 200; m.aim = { x: 1, y: 0 };
+    o.x = m.me.x + 28; o.y = m.me.y;
+    m.ball.owner = m.me; m.ball.x = m.me.x + 6; m.ball.y = m.me.y; m.ball.z = 0; m.skillCd = 0;
+    return { m, o };
+  };
+  const play = id => { const s = make(); assert.equal(Match.skill(s.m, id), true, id); return s; };
+  let s = play('sambashuffle'); assert.ok(s.o.stun >= .7 && s.m.lgGuardT >= 2 && s.m.lgGuardK === .55);
+  assert.ok(s.m.popups.some(pp => pp.text === 'Samba Shuffle!' && pp.big), 'its name, big');
+  assert.ok(s.m.lgTrail && s.m.lgTrail.color === Striker.LG.LEGEND.magician.color);
+  s = play('cheekynutmeg'); assert.ok(s.m.popups.some(pp => pp.text === 'Cheeky Nutmeg!' && pp.sub === 'Through the legs!'), 'with its line under it');
+  assert.ok(!s.m.ball.owner && s.m.ball.type === 'knock' && s.m.ball.safeFor === s.m.me && s.m.ball.vx > 0 && s.o.stun >= 1.1);
+  s = play('sambalob'); assert.ok(s.m.ball.type === 'knock' && s.m.ball.vz > 0 && s.m.ball.z > 0);
+  s = play('bridge'); assert.ok(s.m.ball.type === 'knock' && s.m.dashT >= .9 && s.o.stun >= 1);
+  s = play('glideturn'); assert.ok(s.m.dashT >= 1.5 && s.m.dashK === 1.18 && s.m.buff.kind === 'glide');
+  s = play('openup'); assert.ok(s.m.lgShot && Math.abs(s.m.lgShot.acc - .4) < 1e-9);
+  // The shot that follows uses it up.
+  for (let i = 0; i < 20; i++) Match.update(s.m, 1 / 60, { x: 1, y: 0, shoot: true });
+  Match.update(s.m, 1 / 60, { x: 1, y: 0 });
+  assert.ok(s.m.ball.type === 'shot' && s.m.lgShot === null && s.m.popups.some(pp => pp.text === 'Open Up'));
+  s = play('stutter'); assert.ok(s.o.stun >= 1.3 && s.m.burst >= .9);
+  s = play('machinechop'); assert.ok(s.m.foulT > s.m.inv && s.m.foulK === .5 && Math.abs(s.m.me.y - Match.PWD / 2) === 16);
+  s = play('stepstrike'); assert.ok(s.m.lgShot && s.m.lgShot.power === .1);
+  s = play('shoulderdrop'); assert.ok(s.o.vx > 100 && s.m.inv >= 1);
+  s = play('ironshield'); assert.ok(s.m.inv >= 1.6 && s.m.holdT > 1.6 && s.m.holdPass > 0);
+  s = play('dragswitch'); assert.ok(s.m.lgPass && s.m.lgPass.long);
+  Match.action(s.m); assert.ok(s.m.ball.type === 'pass' && s.m.lgPass === null && s.m.lgPassNow === null, 'the pass uses it up');
+  s = play('heeltoheel'); assert.ok(Math.abs(s.m.me.y - Match.PWD / 2) === 18 && s.o.stun >= .9);
+  s = play('velvetdrag'); assert.ok(s.m.lgGuardT >= 2.5 && s.m.lgGuardK === .4);
+  s = play('thepause'); assert.ok(s.m.lgPass && s.m.lgPass.firm === .15 && s.m.me.vx === 0 && s.o.stun >= .8);
+  // With Ronaldinho active at mastery 5 the shuffle lasts 40% longer.
+  career.legends.open.magician = true; career.legends.active = 'magician'; career.legends.xp.magician = Striker.LG.MASTERY[4];
+  s = play('sambashuffle'); assert.ok(Math.abs(s.m.lgGuardT - 2.8) < 1e-9 && s.o.stun > .97);
+  // Not with the ball, nothing happens.
+  s = make(); s.m.ball.owner = null; assert.equal(Match.skill(s.m, 'bridge'), false);
+});

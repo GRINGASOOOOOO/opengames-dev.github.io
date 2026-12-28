@@ -61,7 +61,7 @@ const StrikerMatch = (() => {
       ball: { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, lastTeam: -1, noPick: null, noPickT: 0, intended: null, type: '' },
       phase: 'pre', half: entry >= 45 ? 2 : 1, clock: entry ? (entry - (entry >= 45 ? 45 : 0)) / 45 * HALF : 0, t: 0,
       cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0 }, baseFx: fx, liveOn: [], psT: 0, specCd: {}, lostT: 0, giveGoT: 0, lastContrib: -99,
-      holdT: 0, holdPass: 0, foulT: 0, foulK: 0, sambaT: 0, dozeT: 0, zoneT: 0, zoneK: 1, dashT: 0, dashK: 1, wall: null, buff: null,
+      holdT: 0, holdPass: 0, foulT: 0, foulK: 0, sambaT: 0, lgShot: null, lgPass: null, lgGuardT: 0, lgGuardK: 1, lgTrail: null, dozeT: 0, zoneT: 0, zoneK: 1, dashT: 0, dashK: 1, wall: null, buff: null,
       stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
     };
@@ -233,7 +233,7 @@ const StrikerMatch = (() => {
     const p = m.me, b = m.ball, has = b.owner === p;
     m.callT -= dt; m.skillCd -= dt; m.tackleCd -= dt; m.inv -= dt; m.burst -= dt; m.skillT -= dt; p.stun -= dt; m.lostT -= dt; m.giveGoT -= dt;
     for (const k in m.specCd) m.specCd[k] -= dt;
-    m.holdT -= dt; m.foulT -= dt; m.sambaT -= dt; m.dozeT -= dt; m.zoneT -= dt; m.dashT -= dt; m.crunchT -= dt; m.onsideT -= dt;
+    m.holdT -= dt; m.foulT -= dt; m.sambaT -= dt; m.lgGuardT -= dt; m.dozeT -= dt; m.zoneT -= dt; m.dashT -= dt; m.crunchT -= dt; m.onsideT -= dt;
     const len = Math.hypot(inp.x, inp.y);
     if (len > .2) m.aim = { x: inp.x / len, y: inp.y / len };
     const sprint = (inp.sprint || (!has && inp.shoot) || len > .95) && m.stamina > .04;
@@ -403,7 +403,10 @@ const StrikerMatch = (() => {
     const p = m.me, aim = m.aim, t = passPick(m);
     m.assistArm = { t: m.t };
     // Hold-Up Play: the pass after you shield it is truer.
-    const acc = .6 + m.my.pass * .38 + (m.fx.passWindow || 0) + (m.holdT > 0 ? m.holdPass : 0);
+    // Drag and Switch, The Pause (D44): the pass just after is truer (and longer, or firmer).
+    const look = m.lgPass && m.t < m.lgPass.until ? m.lgPass : null;
+    m.lgPass = null; m.lgPassNow = look;
+    const acc = .6 + m.my.pass * .38 + (m.fx.passWindow || 0) + (m.holdT > 0 ? m.holdPass : 0) + (look ? look.acc : 0);
     m.holdPass = 0;
     if (m.fx.giveGo) m.giveGoT = 1.1;
     if (t) { launch(m, p, t, planPass(m, p, t), acc); m.oneTwo = { mate: t, t: m.t }; return; }
@@ -430,8 +433,10 @@ const StrikerMatch = (() => {
   function launch(m, p, t, plan, acc) {
     const b = m.ball, dx = plan.x - b.x, dy = plan.y - b.y, d = Math.hypot(dx, dy) || 1;
     // Long Ball: long passes lose less accuracy. Laser Pass: your ground passes go firmer.
-    const err = (1 - clamp(acc, 0, 1)) * (p.human && d > 300 ? 1 - (m.fx.longPass || 0) : 1);
-    if (p.human && plan.kind !== 'lob') plan = { ...plan, speed: plan.speed * (1 + (m.fx.passSpeed || 0)) };
+    const look = p.human ? m.lgPassNow : null;
+    if (p.human) m.lgPassNow = null;
+    const err = (1 - clamp(acc, 0, 1)) * (p.human && d > 300 ? 1 - (look && look.long ? 1 : m.fx.longPass || 0) : 1);
+    if (p.human && plan.kind !== 'lob') plan = { ...plan, speed: plan.speed * (1 + (m.fx.passSpeed || 0) + (look ? look.firm : 0)) };
     const off = (rnd() * 2 - 1) * err * d * (plan.kind === 'lob' ? .3 : .12);
     const ex = plan.x - dy / d * off, ey = plan.y + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
     const speed = plan.speed * (1 + (rnd() * 2 - 1) * err * .16);
@@ -501,7 +506,11 @@ const StrikerMatch = (() => {
       speed = 420 + rnd() * 200;
       b.vz = 50 + rnd() * 70;
     }
-    const err = (rnd() * 2 - 1) * ((1 - acc) * 36 + (p.human && power > .9 ? 20 : 0)) * (p.human ? aimFactor(m, p, d) : 1 + d / 480) * (m.pen && m.pen.taker === p ? .55 : 1);
+    // Open Up and Step-Over Strike (D44): a shot just after is truer, the strike harder.
+    const set = p.human && m.lgShot && m.t < m.lgShot.until ? m.lgShot : null;
+    if (p.human) m.lgShot = null;
+    if (set) { speed *= 1 + set.power; popup(m, set.name, '#f2c94c'); }
+    const err = (rnd() * 2 - 1) * ((1 - acc) * 36 + (p.human && power > .9 ? 20 : 0)) * (p.human ? aimFactor(m, p, d) : 1 + d / 480) * (m.pen && m.pen.taker === p ? .55 : 1) * (set ? 1 - set.acc : 1);
     kick(m, p, goalX, aimY + err, speed, 'shot', null, 1);
     m.shots[p.team]++;
     if (p.team === 1) blockShot(m, p);
@@ -1159,19 +1168,147 @@ const StrikerMatch = (() => {
     }
     return null;
   }
+  // ---------- Legends' skill moves (D44) ----------
+  // How a legend's move is played: in the legend's colour, surer (+8%) and stronger (+8% a mastery
+  // level, so +40% at 5) while that legend is your active specialty.
+  function legendTouch(m, mv) {
+    const { L } = S, c = S.career && S.career(), l = L.LG && L.LG.LEGEND[mv.legend];
+    if (!l) return null;
+    const lg = c && c.legends, active = !!lg && lg.active === mv.legend, lv = active ? L.LG.level(lg, mv.legend) : 0;
+    // `ink`: the colour lightened, to read on the grass (Ronaldo's green, Ramos's blue).
+    return { color: l.color, ink: S.A && S.A.mix ? S.A.mix(l.color, '#ffffff', .4) : l.color, k: 1 + .08 * lv, chance: active ? .08 : 0, lv };
+  }
+  // Each move's own effect, after the generic beat (the man close stunned, a burst). Returns a line to
+  // show under its name, or nothing.
+  function legendTrick(m, mv, { k, color }) {
+    const p = m.me, ax = m.aim.x, ay = m.aim.y;
+    const opps = m.players.filter(o => o.team === 1 && !o.gk);
+    const ahead = (o, r, cos) => { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1; return d < r && (dx * ax + dy * ay) / d > cos; };
+    const nearest = (r, cos = -2) => { let o = null, od = 1e9; for (const q of opps) if (ahead(q, r, cos) && dist(q, p) < od) { od = dist(q, p); o = q; } return o; };
+    const side = Math.abs(ay) > .3 ? Math.sign(ay) : p.y < PWD / 2 ? 1 : -1;
+    const shift = d => { p.y = clamp(p.y + side * d, 4, PWD - 4); };
+    const buff = (kind, T) => { m.buff = { kind, color, until: m.t + T }; };
+    const stun = (o, t) => { o.stun = Math.max(o.stun, t * k); o.vx *= .2; o.vy *= .2; };
+    switch (mv.trick) {
+      case 'dance': {
+        // Samba Shuffle: everyone near freezes; their tackles are weaker for a while.
+        const near = opps.filter(o => dist(o, p) < 60 * k);
+        for (const o of near) stun(o, .7);
+        m.lgGuardT = 2 * k; m.lgGuardK = .55; buff('dance', 2 * k);
+        return near.length > 1 ? `Away from ${near.length} of them` : null;
+      }
+      case 'nutmeg': {
+        // Cheeky Nutmeg: through his legs; he turns the wrong way and you run on to it.
+        const o = nearest(48, .2);
+        if (!o) { shift(8); return null; }
+        const d = dist(o, p) || 1;
+        stun(o, 1.1); o.vx = -ax * 60; o.vy = -ay * 60;
+        loose(m, p, o.x + (o.x - p.x) / d * 32, o.y + (o.y - p.y) / d * 32, 2.6, 1);
+        m.inv = Math.max(m.inv, .7);
+        return 'Through the legs!';
+      }
+      case 'lob': {
+        // Samba Lob: up over his head, down on the far side.
+        const o = nearest(56, .2);
+        if (!o) { shift(8); return null; }
+        stun(o, .9);
+        loose(m, p, p.x + ax * 72, p.y + ay * 72, 0, 1.3, .55);
+        m.inv = Math.max(m.inv, .8);
+        return 'Over his head!';
+      }
+      case 'bridge': {
+        // Bridge: the ball one side of him, you round the other.
+        const o = nearest(60, .2);
+        if (!o) { shift(8); return null; }
+        stun(o, 1);
+        loose(m, p, o.x + ax * 44 + side * -ay * 14, o.y + ay * 44 + side * ax * 14, 2.4, 1.2);
+        m.dashT = Math.max(m.dashT, .9); m.dashK = 1.2 * Math.min(k, 1.2);
+        return 'Round him!';
+      }
+      case 'glide': {
+        // Glide Turn: a burst that lasts, and a breath back.
+        shift(10);
+        m.dashT = 1.5 * k; m.dashK = 1.18; m.stamina = Math.min(1, m.stamina + .1 * k); buff('glide', 1.5 * k);
+        return null;
+      }
+      case 'finesse': case 'strike': {
+        // Open Up and Step-Over Strike: the next shot, soon, is truer (and harder for the strike).
+        shift(6);
+        const fin = mv.trick === 'finesse', T = (fin ? 1.6 : 1.4) * k;
+        m.lgShot = { until: m.t + T, acc: Math.min(.7, (fin ? .4 : .35) * k), power: fin ? 0 : .1, name: mv.name };
+        buff('shot', T);
+        return 'Shoot now!';
+      }
+      case 'freeze': {
+        // Stutter Step: the man in front is frozen; you go.
+        const o = nearest(64, .1);
+        if (o) stun(o, 1.3);
+        m.burst = Math.max(m.burst, .9 * k); m.dashT = Math.max(m.dashT, .8); m.dashK = Math.max(m.dashK || 1, 1.15);
+        return o ? 'Frozen!' : null;
+      }
+      case 'chop': {
+        // Machine Chop: across him sharply; a lunge at you just after is often a foul.
+        shift(16);
+        for (const o of opps) if (dist(o, p) < 48 * k) stun(o, .8);
+        m.foulT = Math.max(m.foulT, 1.6 + m.inv); m.foulK = Math.max(m.foulK || 0, .5 * Math.min(k, 1.4)); buff('foul', 1.6 + m.inv);
+        return null;
+      }
+      case 'barge': {
+        // Shoulder Drop: the closest man is knocked off balance.
+        const o = nearest(34);
+        if (o) { const d = dist(o, p) || 1; stun(o, 1); o.vx = (o.x - p.x) / d * 160; o.vy = (o.y - p.y) / d * 160; }
+        m.inv = Math.max(m.inv, 1);
+        return o ? 'Off balance!' : null;
+      }
+      case 'shield': {
+        // Iron Shield: nobody takes it off you for a moment, and the pass after is truer.
+        m.inv = Math.max(m.inv, 1.6 * k); m.holdT = 1.6 * k + 1.5; m.holdPass = .15 * k; buff('shield', 1.6 * k);
+        return null;
+      }
+      case 'switch': case 'pause': {
+        // Drag and Switch, The Pause: a better pass in the next seconds.
+        const pause = mv.trick === 'pause', T = (pause ? 2.5 : 2) * k;
+        if (pause) { p.vx = p.vy = 0; for (const o of opps) if (dist(o, p) < 80 * k) stun(o, .8); }
+        m.lgPass = { until: m.t + T, acc: Math.min(.4, (pause ? .3 : .25) * k), long: !pause, firm: pause ? .15 : 0, name: mv.name };
+        buff('pass', T);
+        return 'Look up!';
+      }
+      case 'swerve': {
+        // Heel to Heel: a sharp change of direction past those in front.
+        shift(18);
+        for (const o of opps) if (ahead(o, 60 * k, 0)) stun(o, .9);
+        return null;
+      }
+      case 'velvet': {
+        // Velvet Drag: past the closest man, and tackles bounce off for a while.
+        shift(12);
+        const o = nearest(44);
+        if (o) stun(o, 1);
+        m.lgGuardT = 2.5 * k; m.lgGuardK = .4; buff('velvet', 2.5 * k);
+        return null;
+      }
+    }
+    shift(8);
+    return null;
+  }
   function skill(m, id) {
     const { L } = S;
     const p = m.me, b = m.ball;
     if (m.cine || m.phase !== 'live' || b.owner !== p || m.skillCd > 0 || (m.pen && !m.pen.taken)) return false;
-    const mv = L.MOVES[id];
+    const mv = L.MOVES[id], lg = mv.legend ? legendTouch(m, mv) : null;
     m.skillCd = .7 * (1 - (m.fx.skillCdCut || 0));
-    const chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05, .2, .96);
+    const chance = clamp(.42 + m.my.drib * .5 + (m.fx.comboWindow || 0) + (m.fx.controlTight || 0) - (mv.stars - 1) * .05 + (lg ? lg.chance : 0), .2, .96);
     if (rnd() < chance) {
       const showboat = m.fx.skillStun || 0;
       m.inv = .45 + .1 * mv.stars; m.burst = (.5 + .08 * mv.stars) * (1 + (m.fx.burstBoost || 0)); m.skillT = .4; m.skillName = mv.name;
       for (const o of m.players) if (o.team === 1 && dist(o, p) < 50 * (1 + showboat * .4)) o.stun = (.4 + .12 * mv.stars) * (1 + showboat);
       const side = m.aim.y >= 0 ? 1 : -1;
-      p.y = clamp(p.y + side * 8, 0, PWD); popup(m, mv.name + '!', '#f2c94c', true);
+      // A legend's move (D44) plays its own trick instead of the sidestep, in the legend's colour.
+      const line = lg ? legendTrick(m, mv, lg) : null;
+      if (!lg) p.y = clamp(p.y + side * 8, 0, PWD);
+      popup(m, mv.name + '!', lg ? lg.ink : '#f2c94c', true);
+      if (typeof line === 'string') m.popups[m.popups.length - 1].sub = line;
+      if (lg) m.lgTrail = { color: lg.color, until: m.t + 1.2 };
       m.out.skills++;
       OGAudio.play('success');
       return true;
@@ -1241,6 +1378,7 @@ const StrikerMatch = (() => {
       // A late or clumsy challenge (D41): from behind, on you at speed, on a wet pitch.
       if (m.inv <= 0 && m.dozeT <= 0 && rnd() < (behind ? FOUL_BEHIND : FOUL_FRONT) * (m.burst > 0 || m.sprinting ? 1.4 : 1) * (m.wet ? 1.15 : 1) * (inBox(1, owner.x, owner.y) ? .45 : 1)) { fouled(m, p, { behind }); return; }
       if (m.sambaT > 0) chance *= .6;
+      if (m.lgGuardT > 0) chance *= m.lgGuardK;
     }
     if (rnd() < chance) {
       give(m, p); owner.stun = .5;
@@ -2007,6 +2145,8 @@ const StrikerMatch = (() => {
       if (it.ball) {
         g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(b.x + ox + 1 + b.z * .3, b.y + oy + 2, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
         // A hard-hit ball leaves a short streak.
+        // A legend's move (D44): a short trail in the legend's colour.
+        if (!still && m.lgTrail && m.t < m.lgTrail.until) { g.fillStyle = m.lgTrail.color; m.trail.forEach((q, i) => { if (i) { g.globalAlpha = .5 - i * .09; g.fillRect(Math.round(q.x + ox) - 1, Math.round(q.y + oy) - 2, 3, 3); } }); g.globalAlpha = 1; }
         if (!still) m.trail.forEach((q, i) => { if (i && q.fast) { g.fillStyle = `rgba(255, 255, 255, ${.28 - i * .05})`; g.beginPath(); g.arc(q.x + ox, q.y + oy - 1, 3 - i * .4, 0, Math.PI * 2); g.fill(); } });
         A.ball(g, b.x + ox, b.y + oy - b.z - 1, 3);
         continue;
@@ -2133,7 +2273,7 @@ const StrikerMatch = (() => {
     for (const p of m.players) { g.fillStyle = p.human ? '#f2c94c' : p.team ? '#e0483a' : '#cfe0ea'; const s = p.human ? 3 : 2; g.fillRect(Math.round(rx + p.x / PL * rw) - 1, Math.round(ry + p.y / PWD * rh) - 1, s, s); }
     g.fillStyle = '#ffffff'; g.fillRect(Math.round(rx + m.ball.x / PL * rw), Math.round(ry + m.ball.y / PWD * rh), 2, 2);
     // Popups
-    m.popups.forEach((pp, i) => { const a = Math.min(1, pp.t * 2); g.globalAlpha = a; S.text(pp.text, 320, pp.big ? 128 - i * 4 : 96 + i * 12, { size: pp.big ? 30 : 13, color: pp.color, align: 'center', shadow: '#23352d' }); g.globalAlpha = 1; });
+    m.popups.forEach((pp, i) => { const a = Math.min(1, pp.t * 2); g.globalAlpha = a; S.text(pp.text, 320, pp.big ? 128 - i * 4 : 96 + i * 12, { size: pp.big ? 30 : 13, color: pp.color, align: 'center', shadow: '#23352d' }); if (pp.sub) S.text(pp.sub, 320, 146 - i * 4, { size: 12, color: '#f8f7f2', align: 'center', shadow: '#23352d' }); g.globalAlpha = 1; });
     // Playstyles working right now, in their trait colours.
     if (m.phase !== 'pre' && m.phase !== 'ft') (m.liveOn || []).slice(0, 4).forEach((o, i) => {
       const icon = typeof StrikerPsIcons !== 'undefined' && StrikerPsIcons.ICONS[o.id];
@@ -2299,10 +2439,12 @@ const StrikerMatch = (() => {
         if (o.keys) S.text(String(page * per + i + 1), 594, y + 9, { size: 8, color: '#f8f7f299' });
         continue;
       }
-      const mv = L.MOVES[id];
+      const mv = L.MOVES[id], lc = mv.legend && L.LG ? L.LG.LEGEND[mv.legend].color : null;
       S.button('m-skill-' + id, 590, y, 40, 36, '', { control: true, radius: 5, disabled: !has || m.skillCd > 0, onPress: () => skill(m, id) });
+      // A legend's move (D44): a stripe and stars in the legend's colour.
+      if (lc) { g.fillStyle = has ? lc : lc + '66'; g.fillRect(591, y + 1, 38, 3); }
       S.text(mv.name.split(' ').slice(-1)[0].slice(0, 7), 610, y + 15, { size: 8, color: has ? C.chalk : '#f4f2e877', align: 'center', max: 38 });
-      S.text('★'.repeat(mv.stars), 610, y + 26, { size: 8, color: has ? C.gold : '#d9a44166', align: 'center', max: 38 });
+      S.text('★'.repeat(mv.stars), 610, y + 26, { size: 8, color: has ? lc || C.gold : '#d9a44166', align: 'center', max: 38 });
       if (o.keys) S.text(String(page * per + i + 1), 594, y + 9, { size: 8, color: '#f8f7f299' });
     }
     if (!moves.length) S.text('none', 610, 176, { size: 8, color: '#f4f2e899', align: 'center' });
