@@ -437,6 +437,8 @@ async function run(browser, label, touch = false) {
   state = await live();
   assert(state.x > pitchX + 40, `arrow keys move your player on the pitch (${pitchX} → ${state.x})`);
   if (state.has) {
+    // Defenders stand off for this check: a tackle or foul (D41) while you charge would stop the shot.
+    await page.evaluate(() => { const m = window.testMatch; for (const o of m.players) if (o.team === 1 && !o.gk) { o.x = Math.max(40, m.me.x - 320); o.vx = o.vy = 0; } });
     await page.keyboard.down('k'); await page.clock.runFor(500); await page.keyboard.up('k'); await page.clock.runFor(100);
     assert.equal((await live()).shots, state.shots + 1, 'holding and releasing K shoots');
   }

@@ -111,12 +111,18 @@ const StrikerTrees = (() => {
     energySave: v => `Lessons and training cost ${pct(v)} less energy`, walkSpeed: v => `Walk and run ${pct(v)} faster`, formGain: v => `+${pct(v)} form from training`,
     formGuard: v => `Lose ${pct(v)} less form`, followerBoost: v => `+${pct(v)} followers`, sponsorBoost: v => `+${pct(v)} sponsor money`,
     wageBoost: v => `+${pct(v)} wages`, shopDiscount: v => `${pct(v)} off in shops`, travelDiscount: v => `${pct(v)} off flights and taxis`,
-    interviewBoost: () => 'Better TV interviews', bigGame: v => `+${v} rating against top teams`
+    interviewBoost: () => 'Better TV interviews', bigGame: v => `+${v} rating against top teams`,
+    // Specialty tree (D42)
+    fkSkill: v => `Free kicks ${pct(v)} truer`, fkUnder: () => 'Free kicks: the Under style', fkKnuckle: () => 'Free kicks: the Knuckle style',
+    skillStun: v => `Beaten defenders down ${pct(v)} longer`, skillRating: v => `+${v} rating per skill move`, boxAim: v => `Shots in the box ${pct(v)} steadier`,
+    cutChance: v => `Sharp turns +${pct(v)} to wrong-foot`, pressureAim: v => `Shots ${pct(v)} steadier with a defender close`, staminaRegen: v => `Stamina back ${pct(v)} faster`,
+    tackleStun: v => `Tackled players down ${pct(v)} longer`, interceptReach: v => `+${v} reach to cut out passes`, touchTight: v => `Ball ${pct(v)} closer at a sprint`,
+    mateRating: v => `Team-mates +${v} rating`, longShot: v => `Distance costs ${pct(v)} less accuracy`
   };
   const pct = v => `${Math.round(v * 100)}%`;
   const describe = fx => Object.entries(fx || {}).map(([k, v]) => FX_TEXT[k] ? FX_TEXT[k](v) : k).join(' · ');
   const scaleFx = (fx, k) => Object.fromEntries(Object.entries(fx).map(([key, v]) => [key, Math.round(v * k * 1000) / 1000]));
-  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['country', 'Country'], ['club', 'Club']];
+  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['country', 'Country'], ['club', 'Club'], ['legends', 'Specialty']];
 
   // info: { group, primary, learned, pool(Set), positions, learnable, country, clubId, clubStyle, youth }
   function build(info) {
@@ -201,6 +207,12 @@ const StrikerTrees = (() => {
       [['fans', 'Fan Favourite', { repBoost: .2 }, 1, 2], ['dressing', 'Dressing Room', { teamBoost: .5 }, 2, 6], ['captain', 'Club Captain', { teamBoost: .5 }, 2, 12, 'captainArmband'], ['icon', 'Club Icon', { moveSlots: 1 }, 3, 25], ['legend', 'Club Legend', { ratingBoost: .2, xpBoost: .05 }, 4, 50]]
         .forEach(([id, name, fx, cost, apps, acc], i, all) => nodes.push({ id: key + id, tree: 'club', kind: acc ? 'acc' : 'perk', acc, name, fx, desc: `${describe(fx)}${acc ? " · captain's armband" : ''}`, cost, x: i, y: 2, req: { level: 1 + i * 3, apps, nodes: i ? [key + all[i - 1][0]] : [] } }));
     }
+    // Specialty (D42): a row for each legend, opened by unlocking that specialty (legends.js).
+    rows.legends = (info.legends || []).map((l, i) => [l.short, i]);
+    (info.legends || []).forEach((l, y) => l.tree.forEach(([name, fx, cost, level], x) => nodes.push({
+      id: `lg:${l.id}:${x}`, tree: 'legends', kind: 'perk', name, fx, desc: describe(fx), cost, x, y, legend: l.id,
+      req: { level, legend: l.id, nodes: x ? [`lg:${l.id}:${x - 1}`] : [] }
+    })));
     return { nodes, rows };
   }
   return { MOVES, FAMILIES, MOVE_POOL, SLOTS, MOVE_COST, MOVE_LEVEL, ACCESSORIES, STYLES, ROLE, TREE_LIST, build, describe };

@@ -1,4 +1,4 @@
-/* Original 16×16 pixel icons for the 48 playstyles (D38, D39): one string per row, one letter per pixel.
+/* Original 16×16 pixel icons for the 48 playstyles (D38, D39) and the five specialty emblems (D42): one string per row, one letter per pixel.
    '.' is clear; c, d and l are the playstyle's trait colour, a darker and a lighter shade of it. */
 const StrikerPsIcons = (() => {
   const PAL = {
@@ -869,6 +869,97 @@ const StrikerPsIcons = (() => {
       '..kkbyyyyybbkk..',
       '.kcccccccccccck.',
       '.kcccccccccccck.'
+    ],
+    // Specialty emblems (D42): symbols for the five legends, not likenesses.
+    'lg:magician': [
+      '............y...',
+      '...........yly..',
+      '.........yyllly.',
+      '...........yly..',
+      '....c.......y...',
+      '...clc.kkkk.....',
+      '....ckkwwwwkk...',
+      '.....kwwkkwwk...',
+      '....kwwkkkkwwk..',
+      '....kwwwkkwwwk..',
+      '....kkwwwwwwkk..',
+      '....kwkwwwwkwk..',
+      '.....kkwwwwkk...',
+      '.....kwwkkwwk...',
+      '.......kkkk.....',
+      '................'
+    ],
+    'lg:king': [
+      '................',
+      '................',
+      '.k.....kk.....k.',
+      'kyk...kyyk...kyk',
+      'kyyk.kyyyyk.kyyk',
+      'kyyykyyyyyykyyyk',
+      'kyyyyyyyyyyyyyyk',
+      'kyyyyyyyyyyyyyyk',
+      'kyycyyyccyyycyyk',
+      'kyccyyccccyyccyk',
+      'kyyyyyyyyyyyyyyk',
+      'kYYYYYYYYYYYYYYk',
+      'kkkkkkkkkkkkkkkk',
+      'kddddddddddddddk',
+      'kkkkkkkkkkkkkkkk',
+      '................'
+    ],
+    'lg:machine': [
+      '................',
+      '................',
+      '................',
+      'oo..............',
+      '.ooyy....kkkk...',
+      '..oyyyykkwwwwkk.',
+      'r..oyyykwwkkwwk.',
+      '.rr.oykwwkkkkwwk',
+      '...rookwwwkkwwwk',
+      'rr..rokkwwwwwwkk',
+      '..rr.rkwkwwwwkwk',
+      '....r..kkwwwwkk.',
+      '.......kwwkkwwk.',
+      '.........kkkk...',
+      '................',
+      '................'
+    ],
+    'lg:warrior': [
+      '................',
+      '..kkkkkkkkkkkkkk',
+      '.kllllllccccccdk',
+      '.klcccccccccccdk',
+      '.klcwwcccccccwdk',
+      '.klccwwcccccwwdk',
+      '.klcccwwcccwwcdk',
+      '.klccccwwcwwccdk',
+      '.klcccccwwwcccdk',
+      '..klccccccccccdk',
+      '..klcccccccccdk.',
+      '...klcccccccdk..',
+      '....klcccccdk...',
+      '.....kkcccdk....',
+      '.......kkkk.....',
+      '................'
+    ],
+    'lg:maestro': [
+      '.....cccccc.....',
+      '...cc......cc...',
+      '..c..........c..',
+      '.c............c.',
+      '.c....kkkk....l.',
+      '....kkwwwwkk..l.',
+      '....kwwkkwwk.ll.',
+      '...kwwkkkkwwkl..',
+      '...kwwwkkwwwk...',
+      '...kkwwwwwwkkll.',
+      '...kwkwwwwkwk...',
+      '....kkwwwwkk....',
+      '....kwwkkwwk....',
+      '......kkkk......',
+      '................',
+      '................'
     ]
   };
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

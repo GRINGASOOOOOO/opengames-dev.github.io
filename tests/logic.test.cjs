@@ -1368,11 +1368,12 @@ test('Personality: instinct from matches, lessons and side games, urges to embra
   assert.deepEqual(PE.specials(sp), ['power'], 'Showman out of the top two: its specials sleep');
 });
 
-test('Playstyle icons: one original 16×16 icon for every playstyle, drawn in its trait colour', () => {
+test('Playstyle icons: one original 16×16 icon for every playstyle and specialty, drawn in its colour', () => {
   const PSI = require('../football-striker/psicons.js'), PE = Striker.PE;
-  assert.deepEqual(Object.keys(PSI.ICONS).sort(), PE.PLAYSTYLES.map(ps => ps.id).sort());
+  // Every playstyle, and an emblem for each of the five specialties (D42).
+  assert.deepEqual(Object.keys(PSI.ICONS).sort(), [...PE.PLAYSTYLES.map(ps => ps.id), ...Striker.LG.IDS.map(id => 'lg:' + id)].sort());
   const seen = new Set();
-  for (const ps of PE.PLAYSTYLES) {
+  for (const ps of [...PE.PLAYSTYLES, ...Striker.LG.IDS.map(id => ({ id: 'lg:' + id }))]) {
     const rows = PSI.ICONS[ps.id];
     assert.equal(rows.length, 16, ps.id);
     for (const row of rows) { assert.equal(row.length, 16, ps.id); for (const ch of row) assert(ch === '.' || ch in PSI.PAL || 'cdl'.includes(ch), `${ps.id}: ${ch}`); }
@@ -1825,4 +1826,176 @@ test('The referee: fouls and cards, free kicks with a wall, penalties, offside, 
   assert.equal(m.out.injury, 1); assert.equal(m.out.injuryId, 'hamstring');
   Z.simulateRest(m);
   assert.equal(m.phase, 'ft');
+});
+
+test('Free kicks: a wall at 9.15 m, the keeper off-centre, power decides the height, short or direct, and theirs too', () => {
+  // Every roll is .5: no aim error and no power wobble, so a strike goes exactly where it was aimed.
+  const { Match } = withRandom(.5, () => strikerSandbox());
+  let career;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const make = () => {
+    const c = Striker.newCareer({ name: 'Free Kick', country: 'ENG', position: 'ST' }); career = c;
+    const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter';
+    const m = Match.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+    m.phase = 'live';
+    return m;
+  };
+  const PL = Match.PL, PWD = Match.PWD;
+  // Too far out, or in the box, is not a shot at goal.
+  let m = make();
+  Match.freeKick(m, 0, PL / 2, PWD / 2);
+  assert.equal(m.phase, 'restart');
+  assert.equal(Match.fkDirect(m, 0, PL - 100, PWD / 2), false, 'inside the box it would be a penalty');
+  // 22 m out: a wall of four, 9.15 m from the ball, keeper on his line towards the open side.
+  m = make();
+  Match.freeKick(m, 0, PL - 270, 470);
+  assert.equal(m.phase, 'fk');
+  const fk = m.fk, ball = { x: fk.x, y: fk.y };
+  assert.equal(fk.taker, m.me); assert.equal(m.ball.owner, m.me);
+  assert.equal(fk.members.length, 4);
+  for (const w of fk.members) assert.ok(Math.abs(Math.hypot(w.p.x - ball.x, w.p.y - ball.y) - Match.WALL) < 12, 'the wall stands 9.15 m back');
+  assert.ok(m.players.filter(p => p.team === 1 && !p.gk).every(p => Math.hypot(p.x - ball.x, p.y - ball.y) >= Match.WALL - 1));
+  assert.ok(Math.abs(fk.k.x - PL) < 12 && Math.sign(fk.k.y - PWD / 2) === -fk.near, 'the keeper steps towards the side the wall leaves open');
+  // The clock waits while you line it up.
+  const clock = m.clock;
+  Match.update(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(m.clock, clock);
+  // Only Curl and Driven without a specialty.
+  assert.deepEqual(Match.fkStyles(m), ['curl', 'driven']);
+  assert.equal(Match.fkStyle(m, 2), false);
+  m.fkExtra = ['knuckle'];
+  assert.equal(Match.fkStyle(m, 2), true); assert.equal(fk.style, 'knuckle');
+  Match.fkStyle(m, 0);
+  // Over the wall at the near post: the green part of the meter is a band, not all of it.
+  fk.aim.u = fk.near * .6; fk.aim.v = .8;
+  const band = Match.fkBand(m, fk), green = band.map((ok, i) => ok ? i : -1).filter(i => i >= 0);
+  assert.ok(green.length > 2 && green.length < 21, band.join());
+  // Hit it in the green: it clears the wall and is on target (a goal, or the keeper has to deal with it).
+  fk.charge = green[Math.floor(green.length / 2)] / 20; fk.charging = true;
+  Match.update(m, 1 / 60, { x: 0, y: 0, shoot: false });
+  assert.equal(m.phase, 'live'); assert.equal(m.ball.type, 'shot');
+  let crossed = null, keeper = false;
+  for (let i = 0; i < 200 && m.phase === 'live' && !crossed; i++) {
+    Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.notEqual(m.ball.type, 'block', 'it should not hit the wall');
+    if (m.ball.last && m.ball.last.gk) keeper = true;
+    if (m.ball.x >= PL - 1) crossed = { y: m.ball.y, z: m.ball.z };
+  }
+  assert.ok(keeper || m.score[0] === 1 || (crossed && Math.abs(crossed.y - PWD / 2) < 38 && crossed.z < 24), JSON.stringify(crossed));
+  // Soft and low at the middle of the wall: into the wall, and the ball breaks loose.
+  m = make();
+  Match.freeKick(m, 0, PL - 270, 470);
+  m.fk.aim.u = m.fk.near * .45; m.fk.aim.v = .35; m.fk.charge = 0; m.fk.charging = true;
+  Match.update(m, 1 / 60, { x: 0, y: 0 });
+  let blocked = false;
+  for (let i = 0; i < 60 && !blocked; i++) { Match.update(m, 1 / 60, { x: 0, y: 0 }); blocked = m.ball.type === 'block'; }
+  assert.ok(blocked, 'into the wall');
+  // PASS takes it short.
+  m = make();
+  Match.freeKick(m, 0, PL - 270, 470);
+  Match.action(m);
+  assert.equal(m.phase, 'restart'); assert.equal(m.ball.owner, m.me);
+  // Their free kick: they line it up, then strike it.
+  m = make();
+  const shots = m.shots[1];
+  Match.freeKick(m, 1, 290, 380);
+  assert.equal(m.phase, 'fk'); assert.equal(m.fk.team, 1); assert.ok(m.fk.members.every(w => w.p.team === 0 && !w.p.human));
+  for (let i = 0; i < 120 && m.phase === 'fk'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(m.phase, 'live'); assert.equal(m.shots[1], shots + 1); assert.ok(Math.hypot(m.ball.vx, m.ball.vy) > 200);
+});
+
+test('Specialties: five legends behind career challenges, a skill-tree row and mastery each, and their match moves', () => {
+  const LG = Striker.LG;
+  const c = Striker.newCareer({ name: 'Legend Test', country: 'ENG', position: 'ST' });
+  assert.deepEqual(LG.IDS, ['magician', 'king', 'machine', 'warrior', 'maestro']);
+  assert.deepEqual(LG.LEGENDS.map(l => l.name), ['Ronaldinho', 'Thierry Henry', 'Cristiano Ronaldo', 'Sergio Ramos', 'Zinedine Zidane']);
+  for (const l of LG.LEGENDS) { assert.equal(l.challenges.length, 3); assert.equal(l.levels.length, 5); assert.equal(l.tree.length, 5); }
+  // Locked at first: the Specialty tree shows every row, each waiting on its legend.
+  const rowNodes = Striker.trees(c).nodes.filter(n => n.tree === 'legends');
+  assert.equal(rowNodes.length, 25);
+  assert.equal(Striker.lockReason(c, rowNodes.find(n => n.id === 'lg:magician:0')), "Unlock Ronaldinho's specialty first");
+  assert.deepEqual(LG.specials(c.legends), []);
+  // Ronaldinho: 30 skill moves, 15 assists and a direct free kick. Two of three is not enough.
+  c.totals.assists = 15; c.legends.prog.skills = 30;
+  assert.deepEqual(LG.check(c), []);
+  assert.deepEqual(LG.challenges(c, 'magician').map(x => x.done), [true, true, false]);
+  // A match with a free-kick goal finishes it: the specialty opens, becomes active and earns mastery.
+  const plan = Striker.planMatch(c, Striker.fixture(c));
+  const out = { goals: 1, assists: 1, stops: 0, skills: 5, passes: 10, passDone: 8, misses: 0, for: 2, against: 0, fkGoals: 1, penGoals: 0 };
+  const r = Striker.finishMatch(c, plan, out, () => .5);
+  assert.deepEqual(r.legends.opened, ['magician']);
+  assert.equal(c.legends.active, 'magician');
+  assert.equal(c.legends.prog.fkGoals, 1); assert.equal(c.legends.prog.skills, 35);
+  assert.ok(c.inbox.some(msg => /Specialty unlocked: Ronaldinho/.test(msg.title)));
+  c.level = 4; c.sp = 5;
+  assert.equal(Striker.lockReason(c, rowNodes.find(n => n.id === 'lg:magician:0')), '');
+  assert.ok(Striker.unlock(c, 'lg:magician:0'));
+  // Mastery: level 1 is a passive; level 2 the signature move; only the active specialty counts.
+  c.legends.xp.magician = LG.MASTERY[0];
+  assert.equal(LG.level(c.legends, 'magician'), 1);
+  assert.equal(Striker.effects(c).skillCdCut, .12);
+  c.legends.xp.magician = LG.MASTERY[1];
+  assert.deepEqual(LG.specials(c.legends), ['magician']);
+  assert.equal(LG.special(c.legends, 'magician').tier, 1);
+  c.legends.xp.magician = LG.MASTERY[3];
+  assert.equal(LG.special(c.legends, 'magician').tier, 2);
+  assert.equal(Striker.effects(c).fkUnder, 1, 'level 4: the Under free kick');
+  // Level 3: a live effect while winning.
+  assert.equal(LG.live(c.legends, { diff: 1 }).on[0].name, 'Samba Smile');
+  assert.equal(LG.live(c.legends, { diff: 0 }).on.length, 0);
+  // A mastered legend perk stays when another specialty is active.
+  c.legends.xp.magician = LG.MASTERY[4];
+  c.totals.goals = 50; c.totals.assists = 20;
+  assert.deepEqual(LG.trophy(c, 'league'), ['king']);
+  assert.equal(c.legends.prog.titles, 1);
+  assert.ok(Striker.setLegend(c, 'king'));
+  const fx = Striker.effects(c);
+  assert.equal(fx.followerBoost >= .25, true, 'The Magician perk stays');
+  assert.equal(fx.fkUnder, undefined, 'the rest of Ronaldinho goes with him');
+  assert.equal(Striker.setLegend(c, 'machine'), false, 'a locked specialty cannot be active');
+  // An older save gets its counters from the trophies it already has.
+  const old = JSON.parse(JSON.stringify(c));
+  delete old.legends; old.trophies = ['Premier League 2026/27', 'FA Cup 2026/27', 'Champions League 2027/28'];
+  const v = Striker.validate(old);
+  assert.deepEqual([v.legends.prog.titles, v.legends.prog.finals, v.legends.prog.euros], [1, 2, 1]);
+  assert.equal(v.legends.active, null);
+});
+
+test('Specialty moves in a match: Elastico, In Behind, Rocket, Crunch and Roulette', () => {
+  const { Match } = withRandom(.5, () => strikerSandbox());
+  let career;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career });
+  const c = Striker.newCareer({ name: 'Legend Moves', country: 'ENG', position: 'ST' }); career = c;
+  for (const id of Striker.LG.IDS) { c.legends.open[id] = true; c.legends.xp[id] = Striker.LG.MASTERY[1]; }
+  const plan = Striker.planMatch(c, Striker.fixture(c)); plan.role = 'Starter';
+  const m = Match.create({ plan, career: c, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+  m.phase = 'live';
+  const opps = m.players.filter(o => o.team === 1 && !o.gk);
+  const setup = () => { m.specCd = {}; m.me.x = 600; m.me.y = 420; m.me.stun = 0; m.me.fx = 1; m.me.fy = 0; m.me.off = 8; m.ball.owner = m.me; m.ball.x = 606; m.ball.y = 420; m.aim = { x: 1, y: 0 }; for (const o of opps) { o.x = 30; o.y = 30; o.stun = 0; } };
+  // Only the active specialty's move works.
+  setup(); c.legends.active = 'king';
+  assert.equal(Match.special(m, 'lg:magician'), false);
+  // Elastico: the man in front is beaten and the ball stays with you.
+  c.legends.active = 'magician'; setup(); opps[0].x = 640; opps[0].y = 421;
+  assert.equal(Match.special(m, 'lg:magician'), true);
+  assert.ok(opps[0].stun >= 1); assert.equal(m.ball.owner, m.me); assert.equal(m.out.skills, 1); assert.equal(m.specCd['lg:magician'], 9);
+  // In Behind: faster, and never offside while it lasts.
+  c.legends.active = 'king'; setup(); m.ball.owner = null;
+  assert.equal(Match.special(m, 'lg:king'), true);
+  assert.ok(m.dashT > 0 && m.dashK > 1.2);
+  m.me.x = Match.PL - 100; const mate = m.players.find(o => o.team === 0 && !o.human && !o.gk); m.ball.owner = mate; m.ball.x = mate.x = 500;
+  assert.equal(Match.offsideAt(m, m.me), false);
+  // Crunch: off the ball, and every tackle wins it.
+  c.legends.active = 'warrior'; setup(); m.ball.owner = opps[1]; opps[1].x = 615; opps[1].y = 420; opps[1].r = 99;
+  assert.equal(Match.special(m, 'lg:warrior'), true);
+  m.tackleCd = 0; Match.action(m);
+  assert.equal(m.ball.owner, m.me);
+  // Roulette: everyone close is beaten.
+  c.legends.active = 'maestro'; setup(); opps[2].x = 620; opps[2].y = 430; opps[3].x = 590; opps[3].y = 410;
+  assert.equal(Match.special(m, 'lg:maestro'), true);
+  assert.ok(opps[2].stun > 0 && opps[3].stun > 0);
+  // Rocket: a special shot at goal.
+  c.legends.active = 'machine'; setup(); m.me.x = Match.PL - 300; m.ball.x = m.me.x + 6;
+  assert.equal(Match.special(m, 'lg:machine'), true);
+  assert.equal(m.ball.type, 'shot'); assert.ok(m.ball.vx > 400);
 });

@@ -1,4 +1,4 @@
-/* Football Striker skill-tree screen: eight trees on a pannable board with a detail panel. */
+/* Football Striker skill-tree screen: nine trees on a pannable board with a detail panel. */
 const StrikerTreeView = S => {
   const { L, A, C } = S;
   const TR = StrikerTrees;
@@ -41,7 +41,7 @@ const StrikerTreeView = S => {
   function draw() {
     const scr = S.scr(), c = S.career(), g = S.ctx();
     S.menuBg();
-    S.header('Skill trees', () => scr.back === 'world' ? S.go('world') : S.go('phone', { focus: 'app-skills' }), `${c.sp} skill point${c.sp === 1 ? '' : 's'} · level ${c.level}`);
+    S.header('Skill trees', () => scr.back === 'world' ? S.go('world') : scr.back === 'legends' ? S.go('legends') : S.go('phone', { focus: 'app-skills' }), `${c.sp} skill point${c.sp === 1 ? '' : 's'} · level ${c.level}`);
     const tabs = TR.TREE_LIST;
     const tw = (616 - (tabs.length - 1) * 4) / tabs.length;
     tabs.forEach(([id, label], i) => {

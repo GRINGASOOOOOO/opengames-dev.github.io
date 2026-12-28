@@ -3,6 +3,7 @@
 const StrikerLogic = (() => {
   const node = typeof module !== 'undefined' && typeof require !== 'undefined';
   const TR = node ? require('./trees.js') : StrikerTrees, SH = node ? require('./shop.js') : StrikerShop, PE = node ? require('./persona.js') : StrikerPersona;
+  const LG = node ? require('./legends.js') : StrikerLegends;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DISCLAIMER = 'Unofficial fan game. Real player, club and league names are used for fun; dialogue is invented. Not affiliated with or endorsed by any player, club or league.';
   const MAINS = ['pace', 'shot', 'dribble', 'pass', 'defense'];
@@ -321,7 +322,7 @@ const StrikerLogic = (() => {
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
       apps: 0, totals: { apps: 0, goals: 0, assists: 0, tackles: 0, motm: 0 }, seasonStats: freshSeason(),
       history: [], trophies: [], offers: [], inbox: [], intl: { called: false, caps: 0, goals: 0, done: {} },
-      contract: null, talks: null, deal: null, talkOff: {}, persona: PE.fresh(),
+      contract: null, talks: null, deal: null, talkOff: {}, persona: PE.fresh(), legends: LG.fresh(),
       injury: null, ban: 0, awards: []
     };
     const first = p.moves.find(id => MOVES[id].stars === 1);
@@ -334,6 +335,12 @@ const StrikerLogic = (() => {
     message(career, 'Welcome to the academy', `${career.league.teams[0].name} have handed you a youth contract. Train with mentors, play well, and the scouts will come.`);
     return career;
   }
+  // A specialty opened (D42): news, and the tree row and mastery it brings.
+  function legendNews(career, ids) {
+    for (const id of ids || []) { const l = LG.LEGEND[id]; message(career, `Specialty unlocked: ${l.name}`, `${l.title}. Its row in the Specialty skill tree is open, and its mastery grows as you play like ${l.short}. Choose your active specialty in the Persona app.`); }
+  }
+  // Pick the active specialty: only that one's mastery perks apply, and only it earns mastery.
+  const setLegend = (career, id) => LG.setActive(career.legends, id);
   function message(career, title, body) {
     career.inbox.unshift({ title, body, when: `S${career.season} · W${career.week}` });
     career.inbox.length = Math.min(career.inbox.length, 20);
@@ -406,7 +413,8 @@ const StrikerLogic = (() => {
     return {
       group: POSITIONS[career.position].group, primary: career.position, learned: career.learned, pool: movePool(career),
       positions: POSITION_ORDER.map(id => ({ id, name: POSITIONS[id].name, group: POSITIONS[id].group })).filter(p => career.learned.includes(p.id) || POSITIONS[career.position].learn.includes(p.id) || p.id === career.position),
-      learnable: POSITIONS[career.position].learn, country: COUNTRY[career.country], clubId: club?.id, clubStyle: club?.style, youth: career.youth
+      learnable: POSITIONS[career.position].learn, country: COUNTRY[career.country], clubId: club?.id, clubStyle: club?.style, youth: career.youth,
+      legends: LG.LEGENDS.map(l => ({ id: l.id, short: l.short, tree: l.tree }))
     };
   }
   const trees = career => TR.build(treeInfo(career));
@@ -416,6 +424,7 @@ const StrikerLogic = (() => {
     if (career.unlocked[node.id]) return 'Unlocked';
     if (node.restricted) return node.restricted;
     const req = node.req || {};
+    if (req.legend && !LG.isOpen(career.legends, req.legend)) return `Unlock ${LG.LEGEND[req.legend].short}'s specialty first`;
     if (req.level && career.level < req.level) return `Reach level ${req.level}`;
     if (req.ovr && ovr(career) < req.ovr) return `Reach ${req.ovr} overall`;
     if (req.rep && career.rep < req.rep) return `Reach ${req.rep} reputation`;
@@ -446,6 +455,7 @@ const StrikerLogic = (() => {
     if (career.life) for (const id of Object.keys(career.life.owned)) { const item = SH.ITEM[id]; if (item && item.fx && SH.isActive(career, item)) add(item.fx); }
     if (career.life?.agent) add(SH.AGENTS[career.life.agent]?.fx || {});
     if (career.persona) add(PE.effects(career.persona));
+    if (career.legends) add(LG.effects(career.legends));
     return fx;
   }
   // ---------- Persona: traits and playstyles (rules in persona.js) ----------
@@ -701,6 +711,7 @@ const StrikerLogic = (() => {
       cup.won = true; career.sp += 2;
       career.trophies.push(`${cup.name} ${seasonLabel(career.season)}`);
       message(career, `${cup.name} winners!`, `You lift the ${cup.name}. +2 skill points.`);
+      legendNews(career, LG.trophy(career, 'cup'));
     }
     return out;
   }
@@ -918,6 +929,7 @@ const StrikerLogic = (() => {
       out.progress = 'won'; career.sp += 3;
       career.trophies.push(`${euro.name} ${seasonLabel(euro.season)}`);
       message(career, `${euro.name} winners!`, `You lift the ${euro.name}. +3 skill points.`);
+      legendNews(career, LG.trophy(career, 'euro'));
     }
     return out;
   }
@@ -1252,10 +1264,13 @@ const StrikerLogic = (() => {
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
     if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
     const persona = career.persona ? PE.afterMatch(career.persona, plan, outcome, rating) : { amounts: {}, urges: [] };
+    const legends = career.legends ? LG.afterMatch(career, plan, outcome, rating) : { xp: 0, levels: [], opened: [] };
+    legendNews(career, legends.opened);
+    for (const up of legends.levels) message(career, `${LG.LEGEND[up.id].short} mastery level ${up.lv}`, `${up.name}: ${LG.levelText(up.id, up.lv, PE.words ? fx => PE.words(fx).join(', ') : () => '')}.`);
     if (!plan.intl) (s.log ||= []).push({ week: career.week, rating, goals: outcome.goals });
     const disc = discipline(career, plan, outcome);
     const injury = outcome.injury != null ? injure(career, outcome.injury, rng, outcome.injuryId) : null;
-    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, disc, injury };
+    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, legends, disc, injury };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -1361,6 +1376,7 @@ const StrikerLogic = (() => {
     const summary = seasonSummary(career);
     career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos, cup: summary.cup?.status || null, euro: summary.euro?.status || null });
     if (summary.champion) { career.trophies.push(`${career.league.name} ${seasonLabel(career.season)}`); career.sp += 3; }
+    const opened = summary.champion ? LG.trophy(career, 'league') : [];
     // The top of the table, and the continent's champions, play in it next season.
     const def = continental(career);
     career.qualified = def ? { season: career.season + 1, league: career.league.id, clubs: summary.table.slice(0, def.slots[career.league.id]).map(r => r.team.id), holder: career.euro?.winner != null && career.euro.season === career.season ? career.euro.teams[career.euro.winner].id : null } : null;
@@ -1369,6 +1385,10 @@ const StrikerLogic = (() => {
     summary.top = topScorers(career, 3);
     summary.cards = { yellows: career.seasonStats.yellows || 0, reds: career.seasonStats.reds || 0 };
     if (summary.awards.list.length) career.history[career.history.length - 1].awards = summary.awards.list;
+    // A title, a Golden Boot or a season's average can open a specialty (D42).
+    summary.legends = [...opened, ...LG.check(career)];
+    legendNews(career, summary.legends.filter(id => !opened.includes(id)));
+    if (opened.length) legendNews(career, opened);
     return summary;
   }
   // Interest depends on ability, reputation and, above all at first, where you are from.
@@ -1695,6 +1715,12 @@ const StrikerLogic = (() => {
       if (!POSITIONS[career.playPos] || ![career.position, ...career.learned].includes(career.playPos)) career.playPos = career.position;
       // Saves from before personalities get a persona point for every level already reached.
       career.persona = PE.normalize(career.persona, career.level);
+      // Saves from before specialties (D42): the counters start from the trophies already won.
+      if (!career.legends) {
+        career.legends = LG.normalize(null, { trophies: career.trophies, leagueTitles: career.trophies.filter(t => Object.values(LEAGUES).some(l => t.startsWith(l.name + ' '))).length });
+        career.legends.prog.euros = career.trophies.filter(t => Object.values(CONTINENTAL).some(c => t.startsWith(c.name + ' '))).length;
+      }
+      else career.legends = LG.normalize(career.legends);
       // Saves from before injuries, cards and awards (D41).
       if (career.injury && !(INJURY[career.injury.id] && Number.isFinite(career.injury.days) && career.injury.days > 0)) career.injury = null;
       career.injury ??= null;
@@ -1718,7 +1744,7 @@ const StrikerLogic = (() => {
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
-    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona,
+    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews,
     INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards
   };
 })();

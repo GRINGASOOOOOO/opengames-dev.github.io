@@ -17,7 +17,7 @@ const StrikerMatch = (() => {
   const rnd = Math.random;
   const GROUND = 1.15, AIR = .4, GRAV = 620;
   // The penalty area (inBox), the penalty spot, and how far a wall stands back from a free kick.
-  const BOX_X = 206, BOX_Y = 252, SPOT = 139, WALL = 100;
+  const BOX_X = 206, BOX_Y = 252, SPOT = 139, WALL = 115;
   const REFS = ['A. Kovač', 'P. Lindahl', 'R. Mendes', 'J. Hartley', 'S. Okoye', 'T. Brunner', 'L. Ferraro', 'D. Ashcombe', 'M. Varela', 'K. Sato', 'E. Novik', 'C. Duarte'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -74,7 +74,10 @@ const StrikerMatch = (() => {
     // The referee on the pitch: black, or yellow when a side plays in a dark kit.
     const dark = [kitUs[0], kitThem[0]].some(c => close(c, '#1d1f22'));
     m.refP = { x: PL / 2, y: PWD / 2 - 90, vx: 0, vy: 0, dir: 'down', anim: 0, speed: 150, look: { ...StrikerWorld.randomLook(rng), number: null }, kit: dark ? ['#e8d44a', '#1d1f22'] : ['#1d1f22', '#1d1f22'] };
-    Object.assign(m.out, { yellow: 0, red: null, injury: null, fouled: 0, fouls: 0, pens: 0, penGoals: 0, offsides: 0 });
+    Object.assign(m.out, { yellow: 0, red: null, injury: null, fouled: 0, fouls: 0, pens: 0, penGoals: 0, offsides: 0, fkGoals: 0, fkShots: 0 });
+    // Free-kick styles beyond Curl and Driven come from specialties (D42).
+    m.fkExtra = [fx.fkKnuckle && 'knuckle', fx.fkUnder && 'under'].filter(Boolean);
+    m.crunchT = 0; m.crunchR = 0; m.onsideT = 0;
     if (entry) m.shots = [score[0] + Math.round(rng() * 5 * entry / 90), score[1] + Math.round(rng() * 5 * entry / 90)];
     // Evening and night matches are played under floodlights.
     const hour = S.wd ? S.wd().hour : 15;
@@ -90,7 +93,9 @@ const StrikerMatch = (() => {
     const { L } = S, p = S.career && S.career()?.persona;
     if (!p || !L.PE) return;
     const plan = m.plan;
-    const live = L.PE.live(p, { minute: minute(m), diff: m.score[0] - m.score[1], home: !!plan.isHome, stronger: m.themR > m.usR + 1, big: L.PE.isBig(plan), passDone: m.out.passDone, talk: m.talk, contribAgo: minute(m) - m.lastContrib });
+    const st = { minute: minute(m), diff: m.score[0] - m.score[1], home: !!plan.isHome, stronger: m.themR > m.usR + 1, big: L.PE.isBig(plan), passDone: m.out.passDone, talk: m.talk, contribAgo: minute(m) - m.lastContrib };
+    const live = L.PE.live(p, st), lg = L.LG && S.career().legends ? L.LG.live(S.career().legends, st) : null;
+    if (lg) { for (const k in lg.fx) live.fx[k] = (live.fx[k] || 0) + lg.fx[k]; live.on.push(...lg.on); }
     const fx = { ...m.baseFx };
     for (const k in live.fx) fx[k] = (fx[k] || 0) + live.fx[k];
     m.fx = fx;
@@ -156,6 +161,8 @@ const StrikerMatch = (() => {
       camera(m, dt);
       return null;
     }
+    // A direct free kick being lined up (D42): the clock is stopped.
+    if (m.phase === 'fk') { fkStep(m, dt, inp); camera(m, dt); return null; }
     // Injured or sent off: you leave the pitch, and the rest of the match is simulated (game.js asks).
     if (m.phase === 'off') { m.wait -= dt; camera(m, dt); return null; }
     if (m.phase !== 'live') { camera(m, dt); return null; }
@@ -171,6 +178,7 @@ const StrikerMatch = (() => {
     const zk = m.zoneT > 0 ? m.zoneK : 1;
     ai(m, dt * zk);
     ballStep(m, dt * zk);
+    fkWatch(m);
     penaltyStep(m, dt);
     m.passPlan = m.ball.owner === m.me ? previewPass(m) : null;
     camera(m, dt);
@@ -225,7 +233,7 @@ const StrikerMatch = (() => {
     const p = m.me, b = m.ball, has = b.owner === p;
     m.callT -= dt; m.skillCd -= dt; m.tackleCd -= dt; m.inv -= dt; m.burst -= dt; m.skillT -= dt; p.stun -= dt; m.lostT -= dt; m.giveGoT -= dt;
     for (const k in m.specCd) m.specCd[k] -= dt;
-    m.holdT -= dt; m.foulT -= dt; m.sambaT -= dt; m.dozeT -= dt; m.zoneT -= dt; m.dashT -= dt;
+    m.holdT -= dt; m.foulT -= dt; m.sambaT -= dt; m.dozeT -= dt; m.zoneT -= dt; m.dashT -= dt; m.crunchT -= dt; m.onsideT -= dt;
     const len = Math.hypot(inp.x, inp.y);
     if (len > .2) m.aim = { x: inp.x / len, y: inp.y / len };
     const sprint = (inp.sprint || (!has && inp.shoot) || len > .95) && m.stamina > .04;
@@ -299,6 +307,7 @@ const StrikerMatch = (() => {
   // PASS button: pass with the ball, call for it when a teammate has it, tackle otherwise.
   function action(m) {
     if (m.cine) { skipCine(m); return; }
+    if (m.phase === 'fk') { fkShort(m); return; }
     if (m.phase !== 'live') return;
     const p = m.me, b = m.ball;
     if (b.owner === p && m.pen && !m.pen.taken) { popup(m, 'Penalty: hold SHOOT, aim up or down', '#cfe0ea'); return; }
@@ -306,17 +315,18 @@ const StrikerMatch = (() => {
     if (b.owner && b.owner.team === 0) { m.callT = 1.8; popup(m, 'Calling for it!', '#cfe0ea'); return; }
     if (m.tackleCd > 0 || p.stun > 0) return;
     // Snapback: just lost the ball, so your tackles come quicker and surer.
-    const snap = m.lostT > 0 ? m.fx.counterTackle || 0 : 0, reach = m.fx.tackleReach || 0;
-    m.tackleCd = snap ? .3 : .45;
+    const snap = m.lostT > 0 ? m.fx.counterTackle || 0 : 0, reach = (m.fx.tackleReach || 0) + (m.crunchT > 0 ? m.crunchR : 0);
+    m.tackleCd = snap || m.crunchT > 0 ? .3 : .45;
     const opp = b.owner && b.owner.team === 1 ? b.owner : null;
     if (opp && opp.holding) return;
     if (opp && dist(p, opp) < 26 + reach) {
       const chance = clamp(.3 + m.my.tackle * .45 + (m.fx.tackleWindow || 0) + snap - (opp.r - 62) * .01, .15, .92);
       // Through the back of him, or lunging and missing, gives a foul away (D41).
-      const back = behindOf(p, opp), won = rnd() < chance;
+      // Crunch (Ramos's specialty): for a few seconds every tackle wins it, cleanly.
+      const back = behindOf(p, opp), won = m.crunchT > 0 || rnd() < chance;
       // Booked, you go in more carefully.
       const foulP = ((won ? (back ? .1 : .015) : (back ? .25 : .08)) * (1.3 - .6 * m.my.tackle) + (m.wet ? .03 : 0)) * (inBox(0, opp.x, opp.y) ? .45 : 1) * (m.out.yellow ? .6 : 1);
-      if (rnd() < foulP) { myFoul(m, opp, back); return; }
+      if (m.crunchT <= 0 && rnd() < foulP) { myFoul(m, opp, back); return; }
       if (won) { give(m, p); opp.stun = .7 * (1 + (m.fx.tackleStun || 0)); m.out.stops++; popup(m, 'Won it!', '#9fd0a8'); OGAudio.play('hit'); if (rnd() < .5) say(m, `${Math.floor(minute(m))}' Great tackle by ${p.name}.`); }
       else { p.stun = m.wet ? .8 : .55; popup(m, m.wet ? 'Slid past him' : 'Missed tackle', '#f3dcd6'); }
       return;
@@ -439,7 +449,7 @@ const StrikerMatch = (() => {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
     const off = (rnd() * 2 - 1) * (1 - clamp(acc, 0, 1)) * d * .16;
     const ex = tx + -dy / d * off, ey = ty + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
-    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0;
+    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0; b.curve = b.wobble = null; b.dip = 0; b.skid = false; b.slow = 0; b.safeT = 0;
     if (p.human) zoneOff(m);
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type; b.kickT = m.t;
     b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human; b.offside = false; m.noOff = false;
@@ -512,17 +522,27 @@ const StrikerMatch = (() => {
   // Special moves from playstyles (persona.js): the special shots (Power Shot, Curve Shot, Chip Shot and
   // Knuckleball) and the skill-move specials (trick below). Returns whether it was played.
   const SHOTS = { power: 1, curve: 1, chip: 1, knuckle: 1 };
+  // A special move's data: a playstyle's (persona.js) or, for 'lg:' keys, a specialty's (legends.js, D42).
+  function specOf(key) {
+    const { L } = S, c = S.career && S.career();
+    if (!c) return null;
+    if (key.startsWith('lg:')) {
+      const r = L.LG && c.legends && L.LG.special(c.legends, key.slice(3));
+      return r ? { sp: r.sp, lv: r.tier, color: r.color, name: r.legend.short } : null;
+    }
+    const ps = L.PE && L.PE.PLAYSTYLE[key], lv = ps && ps.special ? L.PE.level(c.persona, key) : 0;
+    return lv ? { sp: ps.special, lv, color: L.PE.TRAIT[ps.trait].color, trait: ps.trait } : null;
+  }
   function special(m, key) {
-    const { L } = S, p = m.me, b = m.ball, c = S.career && S.career();
-    const ps = L.PE && L.PE.PLAYSTYLE[key], lv = c && ps && ps.special ? L.PE.level(c.persona, key) : 0;
+    const { L } = S, p = m.me, b = m.ball, info = specOf(key), lv = info ? info.lv : 0;
     if (m.cine || m.phase !== 'live' || !lv || (m.specCd[key] || 0) > 0) return false;
-    const sp = ps.special, at = v => v[lv - 1], c0 = PWD / 2;
+    const sp = info.sp, at = v => v[lv - 1], c0 = PWD / 2;
     // At a penalty only a special shot will do.
     if (m.pen && !m.pen.taken && !SHOTS[sp.kind]) return false;
     if (!SHOTS[sp.kind]) {
-      // Shoulder Barge is played without the ball; the rest with it.
-      if ((sp.offBall ? b.owner === p : b.owner !== p) || p.stun > 0) return false;
-      const r = trick(m, sp, at, S.A ? S.A.mix(L.PE.TRAIT[ps.trait].color, '#ffffff', .35) : '#f2c94c');
+      // Shoulder Barge and Crunch are played without the ball, In Behind either way; the rest with it.
+      if ((sp.any ? false : sp.offBall ? b.owner === p : b.owner !== p) || p.stun > 0) return false;
+      const r = trick(m, sp, at, S.A ? S.A.mix(info.color, '#ffffff', .35) : '#f2c94c');
       if (!r) return false;
       m.specCd[key] = at(sp.cd);
       if (typeof r === 'string') popup(m, r, '#f3dcd6'); // first, so it sits above the name
@@ -569,17 +589,17 @@ const StrikerMatch = (() => {
     }
     b.slow = at(sp.slow);
     m.shots[0]++; m.myShot = true;
-    if (!cineStart(m, key, ps, sp)) { popup(m, sp.name + '!', '#f2c94c', true); OGAudio.play('success'); }
+    if (!cineStart(m, key, info, sp)) { popup(m, sp.name + '!', '#f2c94c', true); OGAudio.play('success'); }
     return true;
   }
   // The full-screen scene for a special shot (D40). The shot is already struck; the match waits,
   // and goes on with the ball in flight once the scene ends or is skipped.
-  function cineStart(m, key, ps, sp) {
+  function cineStart(m, key, info, sp) {
     if (typeof StrikerCine === 'undefined' || !StrikerCine.has(sp.kind)) return false;
-    const { L, A } = S, tc = L.PE.TRAIT[ps.trait].color;
+    const { A } = S, tc = info.color;
     const still = !!(typeof OG !== 'undefined' && OG.reducedMotion && OG.reducedMotion.matches);
     m.charging = false;
-    m.cine = { id: key, kind: sp.kind, name: sp.name, trait: ps.trait, tc, color: A && A.mix ? A.mix(tc, '#ffffff', .2) : tc, t: 0, T: StrikerCine.length(still), still };
+    m.cine = { id: key, kind: sp.kind, name: sp.name, trait: info.trait, tc, color: A && A.mix ? A.mix(tc, '#ffffff', .2) : tc, t: 0, T: StrikerCine.length(still), still };
     return true;
   }
   function cineStep(m, dt) {
@@ -688,6 +708,28 @@ const StrikerMatch = (() => {
         return true;
       }
       case 'zone': { const T = at(sp.dur); m.zoneT = T; m.zoneK = at(sp.slow); timed('zone', T); return true; }
+      // ---------- Specialty moves (D42) ----------
+      case 'elastico': {
+        // Outside, then inside: the man in front lunges the wrong way and you go past him, ball at your feet.
+        let o = null, od = 1e9;
+        for (const q of opps) if (ahead(q, at(sp.range), .2) && dist(q, p) < od) { od = dist(q, p); o = q; }
+        if (!o) return hint(m, 'No defender close');
+        const side = Math.abs(ay) > .3 ? Math.sign(ay) : p.y < o.y ? -1 : 1;
+        o.stun = at(sp.stun); o.vx = -ax * 40; o.vy = -side * 90;
+        p.y = clamp(p.y + side * 12, 4, PWD - 4);
+        m.inv = .8; m.burst = Math.max(m.burst, boost(.9)); m.skillT = .35; m.out.skills++;
+        return true;
+      }
+      case 'voom': { const T = at(sp.dur); m.dashT = T; m.dashK = at(sp.dash); m.onsideT = T + .6; timed('voom', T); return true; }
+      case 'crunch': { const T = at(sp.dur); m.crunchT = T; m.crunchR = at(sp.reach); m.tackleCd = 0; timed('crunch', T); return true; }
+      case 'roulette': {
+        // A full turn on the ball: everyone close is left behind.
+        const beat = opps.filter(o => dist(o, p) < at(sp.range));
+        if (!beat.length) return hint(m, 'No defender close');
+        for (const o of beat) { o.stun = at(sp.stun); o.vx = o.vy = 0; }
+        m.inv = .9; m.burst = Math.max(m.burst, boost(.7)); m.skillT = .5; m.out.skills++;
+        return beat.length > 1 ? `Away from ${beat.length} of them` : true;
+      }
     }
     return false;
   }
@@ -843,6 +885,7 @@ const StrikerMatch = (() => {
   }
   // Offside: in their half, ahead of the ball and beyond the second-last defender (the keeper counts) as a teammate passes.
   function offsideAt(m, p) {
+    if (p.human && m.onsideT > 0) return false;
     const f = p.team ? -1 : 1, b = m.ball;
     if ((p.x - PL / 2) * f <= 0 || (p.x - b.x) * f <= 2) return false;
     const deep = m.players.filter(o => o.team !== p.team && !o.sentOff).map(o => o.x * f).sort((a, c) => c - a);
@@ -860,6 +903,244 @@ const StrikerMatch = (() => {
     restart(m, 1 - p.team, clamp(p.x, 12, PL - 12), clamp(p.y, 6, PWD - 6), 'Offside');
   }
   // The lift a shot needs to be at height h when it has gone d (air drag on the way).
+  // ---------- Free kicks (D42) ----------
+  // In shooting range and not too wide, a free kick is a set piece of its own: a wall of two to
+  // five, the keeper off-centre on the open side, and the taker aiming from behind the ball. You
+  // pick a style, aim at a point in the goal and set the power; the flight is real (it clears the
+  // wall or it does not), and the keeper only reads it once it is past the wall.
+  const FK_RANGE = 420, WALL_TOP = 17, WALL_JUMP = 5, WALL_GAP = 6.5;
+  const FK_STYLES = {
+    curl: { name: 'Curl', about: 'Bends round or over the wall', speed: [300, 560], bend: 1, err: 1 },
+    driven: { name: 'Driven', about: 'Hit hard and flat', speed: [380, 700], bend: 0, err: 1.5 },
+    knuckle: { name: 'Knuckle', about: 'No spin: it dips and wobbles', speed: [400, 660], bend: 0, dip: 260, wobble: 420, err: 1.15, slow: .25 },
+    under: { name: 'Under', about: 'Low, under the jumping wall', speed: [340, 560], bend: 0, low: true, err: .9 }
+  };
+  const fkStyles = m => ['curl', 'driven', ...(m.fkExtra || [])];
+  // Wall players leave the ground as it is struck: up to 6 px, for half a second.
+  const jumpAt = t => Math.max(0, Math.sin(Math.PI * clamp((t - .1) / .5, 0, 1)));
+  function fkDirect(m, team, x, y) {
+    const gx = team ? 0 : PL, f = team ? -1 : 1, D = Math.hypot(gx - x, PWD / 2 - y);
+    return D <= FK_RANGE && (gx - x) * f > 60 && Math.abs(y - PWD / 2) < (gx - x) * f * 1.15 + 30 && !inBox(1 - team, x, y);
+  }
+  function fkSetup(m, team, x, y) {
+    const gx = team ? 0 : PL, f = team ? -1 : 1, c = PWD / 2, b = m.ball, def = 1 - team;
+    const D = Math.hypot(gx - x, c - y), taker = team === 0 ? m.me : m.players.filter(p => p.team === 1 && !p.gk && !p.sentOff).sort((a, q) => q.r - a.r)[0];
+    if (!taker) return false;
+    // The wall covers the near post: lined up on a point a little inside it (the middle when central).
+    const near = Math.abs(y - c) < 24 ? (rnd() < .5 ? -1 : 1) : Math.sign(y - c);
+    const aimY = Math.abs(y - c) < 24 ? c + near * GOAL * .2 : c + near * GOAL * .45;
+    const wl = Math.hypot(gx - x, aimY - y), w = { x: (gx - x) / wl, y: (aimY - y) / wl }, pw = { x: -w.y, y: w.x };
+    const wc = { x: x + w.x * WALL, y: y + w.y * WALL }, n = D < 230 ? 5 : D < 300 ? 4 : D < 360 ? 3 : 2;
+    const pool = m.players.filter(p => p.team === def && !p.gk && !p.human && !p.sentOff).sort((a, q) => dist(a, wc) - dist(q, wc));
+    const members = pool.slice(0, n).map((p, i) => {
+      const l = (i - (n - 1) / 2) * WALL_GAP;
+      p.x = wc.x + pw.x * l; p.y = wc.y + pw.y * l; p.vx = p.vy = 0; p.stun = 0; p.jz = 0; p.dir = team ? 'right' : 'left';
+      return { p, l, jump: rnd() < .85 };
+    });
+    // Everyone else: four attackers on the edge of the box, each marked from the goal side; the rest stand back.
+    const spots = [[150, -110], [138, -40], [150, 40], [138, 110]];
+    const att = m.players.filter(p => p.team === team && !p.gk && p !== taker && !p.sentOff && !p.human).sort((a, q) => Math.abs(a.x - gx) - Math.abs(q.x - gx));
+    const mark = pool.slice(n);
+    spots.forEach(([dx, dy], i) => {
+      const a = att[i], d = mark[i];
+      if (a) { a.x = gx - f * dx; a.y = c + dy; a.vx = a.vy = 0; }
+      if (d) { d.x = gx - f * (dx - 16); d.y = c + dy + (i < 2 ? 6 : -6); d.vx = d.vy = 0; }
+    });
+    for (const p of m.players) if (!p.gk && p !== taker && !members.some(q => q.p === p) && dist(p, { x, y }) < WALL) { const d = dist(p, { x, y }) || 1; p.x = clamp(x + (p.x - x) / d * WALL, 4, PL - 4); p.y = clamp(y + (p.y - y) / d * WALL, 4, PWD - 4); }
+    // The keeper on his line, a step towards the side the wall leaves open.
+    const k = m.players.find(p => p.gk && p.team === def);
+    if (k) { gkReset(k); k.x = gx - f * 8; k.y = c - near * GOAL * .14; k.vx = k.vy = 0; k.act = k.y; }
+    for (const p of m.players) if (p.gk && p !== k) gkReset(p);
+    // The taker a few steps behind the ball.
+    const ux = (gx - x) / D, uy = (c - y) / D;
+    Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, owner: taker, curve: null, wobble: null, dip: 0, skid: false, slow: 0, safeT: 0, intended: null, offside: false });
+    b.last = taker; b.lastTeam = team;
+    taker.x = x - ux * 16; taker.y = y - uy * 16; taker.fx = ux; taker.fy = uy; taker.off = 16; taker.vx = taker.vy = 0; taker.stun = 0;
+    m.fk = { team, direct: true, x, y, gx, f, D, w, pw, wc, near, half: (n - 1) / 2 * WALL_GAP + 3.5, members, k, taker, style: 'curl', aim: { u: -near * .55, v: .72 }, charge: 0, charging: false, t: 0, band: null, bandKey: '' };
+    m.pen = null; m.phase = 'fk'; m.charging = false; m.charge = 0;
+    camera(m, 1); // a cut to the free kick, as on television
+    popup(m, `Free kick · ${Math.round(D / 12.6)}m`, '#f4f2e8', true);
+    say(m, `${Math.floor(minute(m)) + 1}' A free kick ${Math.round(D / 12.6)} metres out${team ? ` for ${m.plan.them.name}` : ''}. ${n} in the wall.`);
+    return true;
+  }
+  const fkAcc = (m, p) => p.human ? clamp(m.my.long * .45 + m.my.shoot * .25 + m.my.flair * .15 + m.my.power * .15 + (m.fx.fkSkill || 0), .1, 1) : clamp((p.r - 52) / 60, .15, .75);
+  const fkBendK = (m, p, st) => !st.bend ? 0 : p.human ? 140 + 160 * (m.my.flair * .5 + m.my.long * .5) * (1 + (m.fx.fkSkill || 0)) : 200;
+  // Fly a free kick exactly as ballStep would (curl, dip, wobble, bounces and drag), noting where it
+  // crosses the wall's line (sideways from the wall's middle, height, time) and the goal line.
+  function fkFly(m, fk, v, o, from) {
+    let x = from ? from.x : fk.x, y = from ? from.y : fk.y, z = from ? from.z : 0, vx = v.vx, vy = v.vy, vz = v.vz, t = 0, ct = o.ct ?? 2.5, ph = o.wob ? o.wob.ph : 0;
+    const dt = 1 / 60, r = { wall: null, goal: null, pts: o.pts ? [] : null };
+    let s0 = (x - fk.x) * fk.w.x + (y - fk.y) * fk.w.y;
+    for (let i = 0; i < 150; i++) {
+      if (o.ay && ct > 0) { vy += o.ay * dt; ct -= dt; }
+      if (o.wob) vy += Math.sin(ph += o.wob.f * dt) * o.wob.amp * dt;
+      x += vx * dt; y += vy * dt;
+      if (o.dip && z > 0) vz -= o.dip * dt;
+      vz -= GRAV * dt; z += vz * dt; t += dt;
+      if (z < 0) { z = 0; vz = Math.abs(vz) > 60 ? -vz * (m.wet ? .32 : .45) : 0; }
+      const k = Math.exp(-(z > 0 ? AIR : o.skid ? .45 : GROUND) * dt); vx *= k; vy *= k;
+      if (r.pts) r.pts.push({ x, y, z, t });
+      const s1 = (x - fk.x) * fk.w.x + (y - fk.y) * fk.w.y;
+      if (!r.wall && s0 < WALL && s1 >= WALL) r.wall = { l: (x - fk.wc.x) * fk.pw.x + (y - fk.wc.y) * fk.pw.y, z, t };
+      s0 = s1;
+      if ((x - fk.gx) * fk.f >= 0) { r.goal = { y, z, t }; return r; }
+    }
+    return r;
+  }
+  // The man in the wall a ball at sideways offset l and height z meets at time t, if any (over the
+  // top, past the end, or under the feet of a jumping wall all get through).
+  function wallHit(fk, l, z, t) {
+    if (Math.abs(l) > fk.half) return null;
+    let best = null;
+    for (const w of fk.members) if (!best || Math.abs(w.l - l) < Math.abs(best.l - l)) best = w;
+    if (!best || best.p.sentOff) return null;
+    const lift = best.jump ? WALL_JUMP * jumpAt(t) : 0;
+    return z < WALL_TOP + lift && z + 2.5 >= lift ? best : null;
+  }
+  // The line of the strike: the marker (u across, ±1 at the posts; v up, 1 at the bar) is where the
+  // ball goes when it is hit at the middle of the power bar, curl included. Harder rises higher and
+  // bends less; softer drops sooner (into the wall) and bends more.
+  const FK_REF = .55;
+  function fkLine(m, fk, st, u, v, bendK) {
+    const c = PWD / 2, ty = c + u * GOAL, tz = st.low ? 0 : clamp(v, .04, 1.6) * BAR;
+    const sRef = st.speed[0] + (st.speed[1] - st.speed[0]) * FK_REF, dip = st.dip || 0;
+    const d = Math.hypot(fk.gx - fk.x, ty - fk.y), q = AIR * d / sRef, T = q < .97 ? -Math.log(1 - q) / AIR : 4;
+    const vz = st.low ? 30 : (tz + (GRAV + dip) * T * T / 2) / T;
+    const side = Math.sign(ty - fk.y) || -fk.near, ay = bendK ? side * bendK : 0;
+    const dirAt = a => { const dx = fk.gx - fk.x, dy = ty + a - fk.y, l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; };
+    const o = { ay, dip, skid: !!st.low };
+    let a = 0;
+    if (ay) {
+      // Aim off the target by the bend, found by trying it.
+      const fly = a => { const w = dirAt(a); return fkFly(m, fk, { vx: w.x * sRef, vy: w.y * sRef, vz }, o).goal?.y; };
+      let a0 = -side * Math.min(60, d * .15), a1 = a0 * .5, y0 = fly(a0), y1 = fly(a1);
+      for (let i = 0; i < 6 && y0 != null && y1 != null && Math.abs(y1 - y0) > .01; i++) {
+        const a2 = clamp(a1 + (ty - y1) * (a1 - a0) / (y1 - y0), -200, 200);
+        a0 = a1; y0 = y1; a1 = a2; y1 = fly(a1);
+      }
+      a = a1;
+    }
+    return { dir: dirAt(a), r: vz / sRef, ay, dip, o, d };
+  }
+  function fkAim(m, fk, st, u, v, power, bendK, line) {
+    const L0 = line || fkLine(m, fk, st, u, v, bendK);
+    const speed = st.speed[0] + (st.speed[1] - st.speed[0]) * clamp(power, 0, 1), q = AIR * L0.d / speed;
+    return { vx: L0.dir.x * speed, vy: L0.dir.y * speed, vz: st.low ? 30 : L0.r * speed, ay: L0.ay, dip: L0.dip, speed, T: q < .97 ? -Math.log(1 - q) / AIR : 4, o: L0.o };
+  }
+  // Which powers put the planned shot on target (clearing the wall, under the bar): the meter's green.
+  function fkBand(m, fk) {
+    const st = FK_STYLES[fk.style], key = `${fk.style}|${fk.aim.u.toFixed(2)}|${fk.aim.v.toFixed(2)}`;
+    if (fk.bandKey === key) return fk.band;
+    const bk = fkBendK(m, fk.taker, st), band = [], line = fkLine(m, fk, st, fk.aim.u, fk.aim.v, bk);
+    for (let i = 0; i <= 20; i++) {
+      const L0 = fkAim(m, fk, st, fk.aim.u, fk.aim.v, i / 20, bk, line), r = fkFly(m, fk, L0, L0.o);
+      const blocked = r.wall && fk.members.some(w => w.jump || !st.low) && wallHit({ ...fk, members: fk.members.map(w => ({ ...w, jump: true })) }, r.wall.l, r.wall.z, r.wall.t);
+      band.push(!blocked && !!r.goal && Math.abs(r.goal.y - PWD / 2) < GOAL - 2 && r.goal.z < BAR - 1);
+    }
+    fk.band = band; fk.bandKey = key;
+    return band;
+  }
+  function fkStep(m, dt, inp) {
+    const fk = m.fk;
+    fk.t += dt;
+    for (const p of m.players) { p.vx = p.vy = 0; if (p.gk) gkEase(p, dt, p === fk.k ? .75 : 0); }
+    if (fk.team === 0) {
+      // Aim from behind the ball: right on the stick is right in the goal, up is higher.
+      const st = FK_STYLES[fk.style];
+      fk.aim.u = clamp(fk.aim.u + inp.x * dt * 1.1, -1.5, 1.5);
+      fk.aim.v = st.low ? .04 : clamp(fk.aim.v - inp.y * dt * 1.1, .04, 1.6);
+      if (inp.shoot) { fk.charging = true; fk.charge = Math.min(1, fk.charge + dt / 1.1); }
+      else if (fk.charging) { fkStrike(m, Math.max(.05, fk.charge)); return; }
+      return;
+    }
+    // Their taker: a curler at the side the keeper leaves, or over the wall at the near post.
+    if (fk.t < 1.6) return;
+    const options = [['curl', -fk.near * (.55 + rnd() * .25), .55 + rnd() * .35], ['curl', fk.near * (.6 + rnd() * .2), .75 + rnd() * .15], ['driven', -fk.near * (.4 + rnd() * .3), .35 + rnd() * .3]];
+    let pick = null;
+    for (const [style, u, v] of options.sort(() => rnd() - .5)) {
+      fk.style = style; fk.aim = { u, v };
+      const band = fkBand(m, fk), on = band.map((ok, i) => ok ? i : -1).filter(i => i >= 0);
+      if (on.length) { pick = on[Math.floor(on.length * (.45 + rnd() * .5))] / 20; break; }
+    }
+    // Not every taker judges it: a third of the time the power is a guess.
+    fkStrike(m, pick != null && rnd() < .67 ? pick : .2 + rnd() * .7);
+  }
+  function fkStrike(m, power) {
+    const fk = m.fk, st = FK_STYLES[fk.style], p = fk.taker, b = m.ball;
+    // Your aim is only as true as your technique; more power, longer range and some styles miss more.
+    const acc = fkAcc(m, p), spread = (.08 + (1 - acc) * .35) * st.err * (.75 + .5 * power) * (.6 + fk.D / 600) * (p.human ? 1 : 1.25);
+    const tri = () => rnd() + rnd() - 1;
+    // The strike itself is never quite the power you meant, either.
+    power = clamp(power + tri() * (.02 + (1 - acc) * .06), 0, 1);
+    const L0 = fkAim(m, fk, st, fk.aim.u + tri() * spread * 1.4, fk.aim.v + tri() * spread * 1.2, power, fkBendK(m, p, st));
+    b.x = fk.x; b.y = fk.y; b.z = 0; b.owner = p; b.vz = L0.vz;
+    burst(m, b.x, b.y, 8, ['#9fc78a', '#f4f2e8'], 'turf');
+    kick(m, p, b.x + L0.vx, b.y + L0.vy, L0.speed, 'shot', null, 1);
+    b.curve = L0.ay ? { ay: L0.ay, t: 2.5 } : null; b.dip = st.dip || 0; b.skid = !!st.low; b.slow = st.slow || 0;
+    b.wobble = st.wobble ? { amp: st.wobble, f: 9 + rnd() * 3, ph: rnd() * 6.28 } : null;
+    // Only the keepers can touch it until it reaches the goal line; the wall is checked on its own.
+    b.safeT = Math.min(2, L0.T + .05); b.safeFor = null;
+    m.fkShot = { kickT: b.kickT, fk, k: fk.k, passed: false, read: false, readAt: 0 };
+    if (fk.k) { fk.k.plan = b.kickT; fk.k.act = fk.k.y; }
+    m.shots[fk.team]++;
+    if (p.human) { m.myShot = true; m.out.fkShots = (m.out.fkShots || 0) + 1; popup(m, `${st.name}!`, '#f2c94c'); }
+    else say(m, `${Math.floor(minute(m)) + 1}' ${m.plan.them.name} go for goal from the free kick.`);
+    m.fk = null; m.phase = 'live';
+  }
+  // Take it short instead: a normal restart, with you on the ball.
+  function fkShort(m) {
+    const fk = m.fk;
+    if (!fk || fk.team !== 0) return;
+    m.fk = { team: 0 }; m.phase = 'restart'; m.wait = .15;
+    give(m, m.me);
+    popup(m, 'Short free kick', '#cfe0ea');
+  }
+  function fkStyle(m, i) {
+    const fk = m.fk, ids = fkStyles(m);
+    if (!fk || fk.team !== 0 || !ids[i]) return false;
+    fk.style = ids[i];
+    if (FK_STYLES[fk.style].low) fk.aim.v = .04; else if (fk.aim.v < .2) fk.aim.v = .6;
+    return true;
+  }
+  // In flight: the wall jumps, the ball gets past it or not, and the keeper reads it once it is through.
+  function fkWatch(m) {
+    const s = m.fkShot;
+    if (!s) return;
+    const b = m.ball, fk = s.fk, t = m.t - s.kickT;
+    for (const w of fk.members) w.p.jz = w.jump ? WALL_JUMP * jumpAt(t) : 0;
+    if (t > 2.4 || b.owner || b.kickT !== s.kickT) { for (const w of fk.members) w.p.jz = 0; m.fkShot = null; return; }
+    if (!s.passed && (b.x - fk.x) * fk.w.x + (b.y - fk.y) * fk.w.y >= WALL) {
+      s.passed = true;
+      const l = (b.x - fk.wc.x) * fk.pw.x + (b.y - fk.wc.y) * fk.pw.y, hit = wallHit(fk, l, b.z, t);
+      if (hit) {
+        // Into the wall: it breaks loose.
+        b.vx = -b.vx * (.12 + rnd() * .2) + (rnd() - .5) * 60; b.vy = (rnd() - .5) * 220; b.vz = 40 + rnd() * 90; b.z = Math.max(b.z, 2);
+        b.curve = b.wobble = null; b.dip = 0; b.skid = false; b.slow = 0; b.safeT = 0; b.type = 'block'; b.last = hit.p; b.lastTeam = hit.p.team; b.kickT = m.t;
+        popup(m, 'Into the wall!', '#f3dcd6'); OGAudio.play('hit');
+        for (const w of fk.members) w.p.jz = 0;
+        m.fkShot = null;
+        return;
+      }
+      // Over the wall he is unsighted for a moment longer.
+      s.readAt = m.t + (s.k ? gkReact(m, s.k) : 0) + (Math.abs(l) < fk.half + 10 ? (b.z < 6 ? .16 : .1) : .03);
+    }
+    if (s.passed && !s.read && m.t >= s.readAt) { s.read = true; if (s.k) fkKeeper(m, s.k); }
+  }
+  // The keeper's read: where the real (curling, dipping) flight crosses in front of him.
+  function fkKeeper(m, k) {
+    const b = m.ball, c = PWD / 2, f = k.team ? -1 : 1, gx = k.team ? PL : 0;
+    if (k.gs !== 'guard' || k.holding || k.stun > 0) return;
+    const r = fkFly(m, m.fkShot.fk, { vx: b.vx, vy: b.vy, vz: b.vz }, { ay: b.curve ? b.curve.ay : 0, ct: b.curve ? b.curve.t : 0, dip: b.dip, skid: b.skid, wob: b.wobble ? { ...b.wobble } : null, pts: true }, b);
+    if (!r.goal || Math.abs(r.goal.y - c) > GOAL + 5 || r.goal.z > BAR + 5) return; // going wide or over: he leaves it
+    let at = null, bd = 1e9;
+    for (const q of r.pts) { const d = Math.hypot(q.x - k.x, q.y - k.y); if ((q.x - k.x) * f < 12 && d < bd) { bd = d; at = q; } }
+    at = at || { x: gx, y: r.goal.y, z: r.goal.z, t: r.goal.t };
+    const err = (rnd() - .5) * 2 * clamp(4 - (k.r - 60) * .12, 1, 5) * (1 + (b.slow || 0) * 3) * (b.wobble ? 1.8 : 1);
+    const ty = at.y + err, dy = ty - k.y;
+    if (Math.abs(dy) <= 6 && at.z <= 20) { k.act = ty; k.arms = at.z < 5 ? 'ready' : 'chest'; }
+    else if (Math.abs(dy) <= 9 && at.z > 20) { gkState(k, 'jump', { vz: clamp(Math.sqrt(2 * GK_G * Math.max(2, at.z - 21)), 90, 230), arms: 'up', legs: 'jump' }); k.vy = dy / Math.max(.1, at.t); }
+    else gkDive(m, k, ty, at.z, at.t, at.x);
+  }
   function riseTo(d, speed, h) {
     const t = -Math.log(Math.max(.05, 1 - AIR * d / speed)) / AIR;
     return (h + GRAV * t * t / 2) / t;
@@ -1318,6 +1599,7 @@ const StrikerMatch = (() => {
     }
     // Guarding the goal.
     p.legs = 'stand'; p.tiltT = 0; p.pitchT = 0;
+    if (m.fkShot && m.fkShot.k === p && !b.owner && !idle) { gkEase(p, dt, .8); p.arms = 'ready'; steer(p, { x: p.x, y: p.act ?? p.y }, .7); move(m, p, dt); return; }
     if (b.owner === p) {
       // The ball at his feet (a goal kick or a back-pass): look up, then play it.
       p.vx = p.vy = 0; p.think -= dt; gkEase(p, dt, 0); p.arms = 'down';
@@ -1403,6 +1685,8 @@ const StrikerMatch = (() => {
     if (b.curve) { b.vy += b.curve.ay * dt; if ((b.curve.t -= dt) <= 0) b.curve = null; }
     if (b.wobble) b.vy += Math.sin(b.wobble.ph += b.wobble.f * dt) * b.wobble.amp * dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
+    // Topspin (a dipping free kick) pulls it down faster.
+    if (b.dip && b.z > 0) b.vz -= b.dip * dt;
     b.vz -= 620 * dt; b.z += b.vz * dt;
     if (b.z < 0) {
       b.z = 0;
@@ -1411,7 +1695,8 @@ const StrikerMatch = (() => {
       if (m.wet && b.vz < -60) burst(m, b.x, b.y, 5, ['#cfe0ea', '#f4f2e8'], 'turf');
       b.vz = Math.abs(b.vz) > 60 ? -b.vz * (m.wet ? .32 : .45) : 0;
     }
-    const f = Math.exp(-(b.z > 0 ? .4 : 1.15) * dt); b.vx *= f; b.vy *= f;
+    // A free kick under the wall skids on across the grass.
+    const f = Math.exp(-(b.z > 0 ? .4 : b.skid ? .45 : 1.15) * dt); b.vx *= f; b.vy *= f;
     b.noPickT -= dt; b.safeT -= dt;
     // The ball against the keepers' gloves, arms, bodies and legs.
     for (const k of m.players) if (k.gk && gkTouch(m, k, from)) { if (b.owner) return; break; }
@@ -1464,12 +1749,14 @@ const StrikerMatch = (() => {
     m.pen = null; m.fk = /^Free kick/.test(label) ? { team } : null; m.noOff = /^(Throw-in|Corner|Goal kick)/.test(label);
     for (const p of m.players) if (p.gk) gkReset(p);
     taker.x = clamp(x, -6, PL + 6); taker.y = clamp(y, -4, PWD + 4);
-    Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, passTeam: null, passHuman: false, curve: null, wobble: null, slow: 0, safeT: 0 });
+    Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, passTeam: null, passHuman: false, curve: null, wobble: null, dip: 0, skid: false, slow: 0, safeT: 0 });
+    m.fkShot = null;
     m.wall = null;
     give(m, taker);
     taker.think = .9;
     m.phase = 'restart'; m.wait = .8;
     if (m.fk) setPiece(m);
+    if (m.fk && fkDirect(m, team, x, y) && fkSetup(m, team, x, y)) return;
     popup(m, label, '#f4f2e8');
   }
   function goal(m, team) {
@@ -1477,6 +1764,7 @@ const StrikerMatch = (() => {
     m.score[team]++;
     const own = scorer && scorer.team !== team;
     if (team === 0) {
+      if (scorer && scorer.human && m.fkShot && b.kickT === m.fkShot.kickT) { m.out.fkGoals = (m.out.fkGoals || 0) + 1; popup(m, 'Free-kick goal!', '#f2e3a0'); }
       if (scorer && scorer.human) { m.out.goals++; m.lastContrib = minute(m); popup(m, 'GOAL!', '#f2c94c', true); say(m, `${min}' GOAL! ${scorer.name} scores! ${S.career().look.celebration || 'Knee slide'}!`); }
       else {
         if (!own && m.assistArm && m.t - m.assistArm.t < 8 + (m.fx.assistBoost ? 4 : 0)) { m.out.assists++; m.lastContrib = minute(m); popup(m, 'Assist!', '#9fd0a8'); }
@@ -1499,8 +1787,8 @@ const StrikerMatch = (() => {
     move(m, r, dt);
   }
   function camera(m, dt) {
-    const b = m.ball, me = m.me;
-    const fx = (b.owner ? b.owner.x : b.x) * .7 + me.x * .3, fy = (b.owner ? b.owner.y : b.y) * .7 + me.y * .3;
+    const b = m.ball, me = m.me, fk = m.phase === 'fk' && m.fk;
+    const fx = fk ? fk.x * .55 + fk.gx * .45 : (b.owner ? b.owner.x : b.x) * .7 + me.x * .3, fy = fk ? fk.y * .7 + PWD / 2 * .3 : (b.owner ? b.owner.y : b.y) * .7 + me.y * .3;
     const tx = clamp(fx + M - 320, 0, FW - 640), ty = clamp(fy + M - 190, 0, FH - 360);
     const k = Math.min(1, dt * 4);
     m.cam.x += (tx - m.cam.x) * k; m.cam.y += (ty - m.cam.y) * k;
@@ -1737,7 +2025,7 @@ const StrikerMatch = (() => {
         const f = p.team ? -1 : 1, q = gkPose(p);
         gkShadow(g, sx, sy, q, f, m.night);
         A.goalie(g, sx, sy - q.lift, q.key, q.J, p.look, p.kit, f);
-      } else A.walker(g, sx + shimmy, sy, p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
+      } else A.walker(g, sx + shimmy, sy - Math.round(p.jz || 0), p.look, p.kit, p.acc || {}, p.dir, moving ? Math.floor(p.anim) % 4 : 0, m.nation);
       if (p.stun > 0 && !p.human && !p.gk) { g.fillStyle = '#f2c94c'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 31, 2, 2); g.fillRect(Math.round(sx) + 3, Math.round(sy) - 33, 2, 2); }
       if (p.human) {
         const bob = still ? 0 : Math.round(Math.sin(m.t * 6) * 1.5);
@@ -1853,8 +2141,119 @@ const StrikerMatch = (() => {
       if (icon) StrikerPsIcons.draw(g, o.id, x + 3, y + 1, 1, o.color);
       S.text(o.name, icon ? x + 21 : x + w / 2, y + 12, { size: 8, color: '#f8f7f2', align: icon ? 'left' : 'center' });
     });
-    if (m.phase === 'live' || m.phase === 'restart' || m.phase === 'goal') controls(m, o);
+    if (m.phase === 'fk' && m.fk) fkHud(m, o);
+    else if (m.phase === 'live' || m.phase === 'restart' || m.phase === 'goal') controls(m, o);
     if (o.overlay) o.overlay(m);
+  }
+  // ---------- The free-kick screen (D42) ----------
+  // A view from behind the ball: goal, keeper and wall in perspective, the aim marker in the goal,
+  // and a power meter whose green part is the power that clears the wall and dips under the bar.
+  const FKV = { x: 166, y: 70, w: 308, h: 172 };
+  function fkProject(fk) {
+    // A camera 70 px behind the ball, a little above head height, looking at the middle of the goal; the goal is
+    // always drawn 192 px wide. Right on screen is the taker's right.
+    const back = 70, eye = 20, depth = fk.D + back, f = 96 * depth / GOAL, cx = FKV.x + FKV.w / 2, hy = FKV.y + 40;
+    const ux = (fk.gx - fk.x) / fk.D, uy = (PWD / 2 - fk.y) / fk.D;
+    return (x, y, z) => {
+      const dx = x - fk.x, dy = y - fk.y, s = Math.max(8, dx * ux + dy * uy + back), k = f / s;
+      return { x: cx + (dy * ux - dx * uy) * k, y: hy + (eye - z) * k, k, s };
+    };
+  }
+  function fkHud(m, o) {
+    const { C, L } = S, g = S.ctx(), fk = m.fk, ours = fk.team === 0;
+    if (!ours) {
+      S.panel(220, 300, 200, 36, { fill: '#23352de6', stroke: 'transparent', radius: 8 });
+      S.text(`${m.plan.them.short || m.plan.them.name} free kick`, 320, 316, { size: 10, color: C.chalk, align: 'center' });
+      S.text(`${Math.round(fk.D / 12.6)}m out · ${fk.members.length} in your wall`, 320, 329, { size: 8, color: '#f4f2e8aa', align: 'center' });
+      return;
+    }
+    const st = FK_STYLES[fk.style], P = fkProject(fk), c = PWD / 2, f = fk.f, A = S.A;
+    // The view: a dark frame, the stand and its crowd, advertising boards, striped grass.
+    S.panel(FKV.x - 3, FKV.y - 3, FKV.w + 6, FKV.h + 6, { fill: '#23352d', stroke: 'transparent', radius: 6 });
+    g.save(); g.beginPath(); g.rect(FKV.x, FKV.y, FKV.w, FKV.h); g.clip();
+    const base = P(fk.gx, c, 0), edge = Math.round(base.y - 4 * base.k), top = FKV.y;
+    g.fillStyle = m.night ? '#262b33' : '#5d6a73'; g.fillRect(FKV.x, top, FKV.w, edge - top);
+    for (let i = 0; i < 140; i++) { const cx = FKV.x + (i * 37 + (i >> 3) * 11) % FKV.w, cy = top + 2 + (i * 29) % Math.max(4, edge - top - 12); g.fillStyle = ['#e0483a', '#f2c94c', '#f4f2e8', '#cfe0ea', '#252921', '#d94f8a'][i % 6]; g.fillRect(cx, cy, 2, 2); }
+    g.fillStyle = '#23352d'; g.fillRect(FKV.x, edge - 8, FKV.w, 8);
+    for (let x = FKV.x; x < FKV.x + FKV.w; x += 44) { g.fillStyle = m.kits[(x >> 4) & 1][0]; g.fillRect(x + 2, edge - 7, 40, 6); }
+    g.fillStyle = m.night ? '#2f5a32' : '#4f8f4a'; g.fillRect(FKV.x, edge, FKV.w, FKV.h);
+    for (let i = 0; i < 8; i += 2) { const a = P(fk.gx - f * i * 40, c, 0), b2 = P(fk.gx - f * (i + 1) * 40, c, 0); g.fillStyle = '#ffffff12'; g.fillRect(FKV.x, Math.round(a.y), FKV.w, Math.max(1, Math.round(b2.y - a.y))); }
+    // The goal: net, posts and bar.
+    const gl = P(fk.gx, c - GOAL, 0), gr = P(fk.gx, c + GOAL, 0), tl = P(fk.gx, c - GOAL, BAR), tr = P(fk.gx, c + GOAL, BAR);
+    const x0 = Math.min(gl.x, gr.x), x1 = Math.max(gl.x, gr.x), yb = Math.round((gl.y + gr.y) / 2), yt = Math.round((tl.y + tr.y) / 2);
+    g.fillStyle = '#f4f2e822'; g.fillRect(x0, yt, x1 - x0, yb - yt);
+    g.strokeStyle = '#f4f2e844'; g.lineWidth = 1;
+    for (let x = x0; x < x1; x += 5) { g.beginPath(); g.moveTo(x + .5, yt); g.lineTo(x + .5, yb); g.stroke(); }
+    for (let y = yt; y < yb; y += 5) { g.beginPath(); g.moveTo(x0, y + .5); g.lineTo(x1, y + .5); g.stroke(); }
+    g.fillStyle = '#f8f7f2'; const pw2 = Math.max(2, Math.round(base.k * 1.2));
+    g.fillRect(x0 - pw2, yt - pw2, pw2, yb - yt + pw2); g.fillRect(x1, yt - pw2, pw2, yb - yt + pw2); g.fillRect(x0 - pw2, yt - pw2, x1 - x0 + pw2 * 2, pw2);
+    // The keeper and the wall, far to near, as figures in their kits: boots, socks, legs, shorts, shirt, head and hair.
+    const figs = [];
+    if (fk.k) figs.push({ p: fk.k, h: 19, kit: fk.k.kit });
+    for (const w of fk.members) figs.push({ p: w.p, h: WALL_TOP, kit: w.p.kit });
+    figs.map(q => ({ ...q, at: P(q.p.x, q.p.y, 0) })).sort((a, b2) => b2.at.s - a.at.s).forEach(q => {
+      const a = q.at, k = a.k, hw = 2.6 * k, h = q.h * k, x = a.x, y = a.y - (q.p.jz || 0) * k, look = q.p.look || {};
+      const box = (x0, y0, w, hh, col) => { g.fillStyle = col; g.fillRect(Math.round(x0), Math.round(y0), Math.max(1, Math.round(w)), Math.max(1, Math.round(hh))); };
+      g.fillStyle = '#00000030'; g.beginPath(); g.ellipse(x, a.y, hw * 1.3, k * 1.2, 0, 0, Math.PI * 2); g.fill();
+      const skin = A.SKIN[look.skin] || A.SKIN[1], hair = (A.HAIR[look.hairColor] || A.HAIR[0]).slice(0, 7), sock = q.p.gk ? q.kit[0] : q.kit[1] || '#f4f2e8';
+      for (const sx of [-1, 1]) {
+        box(x + sx * hw * .45 - hw * .28, y - h * .06, hw * .56, h * .06, '#252921');
+        box(x + sx * hw * .45 - hw * .25, y - h * .22, hw * .5, h * .16, sock);
+        box(x + sx * hw * .45 - hw * .22, y - h * .34, hw * .44, h * .12, skin);
+      }
+      box(x - hw * .9, y - h * .5, hw * 1.8, h * .18, q.kit[1] || '#252921');
+      box(x - hw, y - h * .84, hw * 2, h * .36, q.kit[0]);
+      // Arms: down in front for the wall, out wide for the keeper.
+      if (q.p.gk) { box(x - hw * 1.9, y - h * .82, hw * .9, h * .1, q.kit[0]); box(x + hw, y - h * .82, hw * .9, h * .1, q.kit[0]); box(x - hw * 2.1, y - h * .84, hw * .35, h * .12, '#f4f2e8'); box(x + hw * 1.75, y - h * .84, hw * .35, h * .12, '#f4f2e8'); }
+      else { box(x - hw * 1.2, y - h * .82, hw * .3, h * .3, skin); box(x + hw * .9, y - h * .82, hw * .3, h * .3, skin); box(x - hw * .5, y - h * .54, hw, h * .06, skin); }
+      g.fillStyle = skin; g.beginPath(); g.arc(x, y - h * .92, hw * .5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = hair; g.beginPath(); g.arc(x, y - h * .94, hw * .52, Math.PI, Math.PI * 2); g.fill();
+    });
+    // The aim marker: where in the goal you are going for.
+    const A0 = P(fk.gx, c + fk.aim.u * GOAL, fk.aim.v * BAR);
+    g.strokeStyle = '#f2c94c'; g.lineWidth = 2; g.beginPath(); g.arc(A0.x, A0.y, 5, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(A0.x - 9, A0.y); g.lineTo(A0.x - 4, A0.y); g.moveTo(A0.x + 4, A0.y); g.lineTo(A0.x + 9, A0.y); g.moveTo(A0.x, A0.y - 9); g.lineTo(A0.x, A0.y - 4); g.moveTo(A0.x, A0.y + 4); g.lineTo(A0.x, A0.y + 9); g.stroke();
+    // The ball at your feet, at the bottom of the view.
+    A.ball(g, FKV.x + FKV.w / 2, FKV.y + FKV.h - 10, 7);
+    g.restore();
+    S.text(`Free kick · ${Math.round(fk.D / 12.6)}m · ${fk.members.length} in the wall`, FKV.x + 6, FKV.y + 12, { size: 9, color: '#f8f7f2', shadow: '#23352d' });
+    // Power meter with the green band.
+    const band = fkBand(m, fk), mx = FKV.x + 24, my = FKV.y + FKV.h + 10, mw = FKV.w - 48;
+    S.panel(mx - 4, my - 3, mw + 8, 13, { fill: '#23352de6', stroke: 'transparent', radius: 4 });
+    for (let i = 0; i <= 20; i++) if (band[i]) { g.fillStyle = '#5fbf6a'; g.fillRect(Math.round(mx + (i - .5) / 20 * mw), my, Math.ceil(mw / 20) + 1, 7); }
+    g.fillStyle = fk.charge > .95 ? '#e0483a' : '#f2c94c'; g.fillRect(mx, my + 2, Math.round(mw * fk.charge), 3);
+    g.fillStyle = '#f8f7f2'; g.fillRect(Math.round(mx + mw * fk.charge) - 1, my - 2, 2, 11);
+    S.text('Power', mx - 8, my + 7, { size: 8, color: '#f4f2e8cc', align: 'right', shadow: '#23352d' });
+    S.text(`${st.name}: ${st.about}`, 320, my + 24, { size: 8, color: '#f4f2e8', align: 'center', shadow: '#23352d', max: 300 });
+    // Controls: the stick aims, SHOOT holds for power, PASS takes it short, the column picks the style.
+    const { C: CC } = S;
+    g.fillStyle = '#23352d66'; g.beginPath(); g.arc(JOY.x, JOY.y, JOY.r + 6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#f8f7f2cc'; g.lineWidth = 2; g.beginPath(); g.arc(JOY.x, JOY.y, JOY.r + 6, 0, Math.PI * 2); g.stroke();
+    const k = o.stick || { x: 0, y: 0 };
+    g.fillStyle = '#f8f7f2'; g.beginPath(); g.arc(JOY.x + k.x * JOY.r * .7, JOY.y + k.y * JOY.r * .7, 12, 0, Math.PI * 2); g.fill();
+    S.text('Aim', JOY.x, JOY.y - JOY.r - 10, { size: 9, color: CC.chalk, align: 'center', shadow: '#23352d' });
+    S.button('m-pass', PASS_BTN.x - PASS_BTN.r, PASS_BTN.y - PASS_BTN.r, PASS_BTN.r * 2, PASS_BTN.r * 2, 'SHORT', { control: true, radius: PASS_BTN.r, size: 9, onPress: () => action(m) });
+    S.button('m-shoot', SHOOT_BTN.x - SHOOT_BTN.r, SHOOT_BTN.y - SHOOT_BTN.r, SHOOT_BTN.r * 2, SHOOT_BTN.r * 2, 'SHOOT', { control: true, hold: 'shoot', radius: SHOOT_BTN.r, size: 10 });
+    if (o.keys) { S.text('Space', PASS_BTN.x, PASS_BTN.y + PASS_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); S.text('hold K', SHOOT_BTN.x, SHOOT_BTN.y + SHOOT_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); }
+    S.text('Style', 610, 130, { size: 9, color: CC.chalk, align: 'center', shadow: '#23352d' });
+    fkStyles(m).forEach((id, i) => {
+      const y = 140 + i * 40, on = fk.style === id, sty = FK_STYLES[id];
+      S.button('m-fk-' + id, 590, y, 40, 36, '', { control: true, radius: 5, onPress: () => fkStyle(m, i) });
+      if (on) { g.strokeStyle = '#f2c94c'; g.lineWidth = 2; S.rr(590, y, 40, 36, 5); g.stroke(); }
+      fkGlyph(g, id, 610, y + 13, on ? '#f2c94c' : '#f4f2e8');
+      S.text(sty.name, 610, y + 30, { size: 8, color: on ? '#f2c94c' : '#f4f2e8cc', align: 'center', max: 38 });
+      if (o.keys) S.text(String(i + 1), 594, y + 9, { size: 8, color: '#f8f7f299' });
+    });
+  }
+  // A small drawing of each style's flight.
+  function fkGlyph(g, id, x, y, col) {
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+    if (id === 'curl') { g.moveTo(x - 10, y + 6); g.quadraticCurveTo(x - 6, y - 10, x + 10, y - 2); }
+    else if (id === 'driven') { g.moveTo(x - 10, y + 4); g.lineTo(x + 10, y - 3); }
+    else if (id === 'knuckle') { g.moveTo(x - 10, y + 5); for (let i = 1; i <= 8; i++) g.lineTo(x - 10 + i * 2.5, y + 5 - i * 1.2 + (i % 2 ? -2 : 2)); }
+    else { g.moveTo(x - 10, y + 6); g.lineTo(x + 10, y + 6); g.moveTo(x - 4, y - 4); g.lineTo(x - 4, y + 2); g.moveTo(x + 1, y - 4); g.lineTo(x + 1, y + 2); }
+    g.stroke();
+    g.fillStyle = col; g.beginPath(); g.arc(id === 'under' ? x + 10 : x + 10, id === 'under' ? y + 6 : id === 'driven' ? y - 3 : y - 2, 2.5, 0, Math.PI * 2); g.fill();
   }
   // The on-screen controls from the sketch: joystick, PASS, SHOOT and the skill moves column.
   function controls(m, o) {
@@ -1887,11 +2286,13 @@ const StrikerMatch = (() => {
       if (!id) { S.rr(590, y, 40, 36, 5); g.strokeStyle = '#f8f7f255'; g.lineWidth = 1; g.stroke(); continue; }
       if (id.startsWith('sp:')) {
         // A special move: its own button, with a recharge count.
-        const key = id.slice(3), ps = L.PE.PLAYSTYLE[key], sp = ps.special, cd = m.specCd[key] || 0;
-        const theirs = m.ball.owner && m.ball.owner.team === 1 && !m.ball.owner.gk, ready = (sp.offBall ? theirs : has) && cd <= 0;
+        const key = id.slice(3), info = specOf(key);
+        if (!info) continue;
+        const sp = info.sp, cd = m.specCd[key] || 0;
+        const theirs = m.ball.owner && m.ball.owner.team === 1 && !m.ball.owner.gk, ready = (sp.any ? true : sp.offBall ? theirs : has) && cd <= 0;
         S.button('m-skill-' + id, 590, y, 40, 36, '', { control: true, radius: 5, disabled: !ready, onPress: () => special(m, key) });
-        // Its playstyle icon, greyed with the seconds left while it recharges.
-        if (typeof StrikerPsIcons !== 'undefined') StrikerPsIcons.draw(g, key, 602, y + 3, 1, L.PE.TRAIT[ps.trait].color, { dim: !ready });
+        // Its icon (a playstyle's, or a specialty's emblem), greyed with the seconds left while it recharges.
+        if (typeof StrikerPsIcons !== 'undefined') StrikerPsIcons.draw(g, key, 602, y + 3, 1, info.color, { dim: !ready });
         if (cd > 0) S.text(Math.ceil(cd) + 's', 610, y + 15, { size: 9, color: '#f8f7f2', align: 'center', shadow: '#23352d' });
         S.text(sp.short, 610, y + 29, { size: 8, color: ready ? '#f2c94c' : '#f4f2e877', align: 'center', max: 38 });
         if (o.keys) S.text(String(page * per + i + 1), 594, y + 9, { size: 8, color: '#f8f7f299' });
@@ -1907,6 +2308,6 @@ const StrikerMatch = (() => {
   }
   const inJoystick = p => Math.hypot(p.x - JOY.x, p.y - JOY.y) < JOY.r + 30 || (p.x < 200 && p.y > 200);
   const stickFrom = p => { const dx = p.x - JOY.x, dy = p.y - JOY.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / JOY.r); return { x: dx / d * k, y: dy / d * k }; };
-  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, PL, PWD, HALF, SLOT, SPOT };
+  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, fkStyle, FK_STYLES, fkStyles, fkDirect, fkBand, freeKick: (m, team, x, y) => restart(m, team, x, y, 'Free kick'), PL, PWD, HALF, SLOT, SPOT, WALL };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerMatch;

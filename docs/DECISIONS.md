@@ -1325,6 +1325,8 @@ career gains a persona. The rules live in a new pure module,
   - changed: `logic.js`, `matchplay.js`, `game.js`, `phone.js`, `index.html`
     (script order: `persona.js` before `logic.js`), `source.html` and
     `tests/logic.test.cjs` (two new tests).
+- **Later change:** D42 adds Specialties, a persona-like system of five
+  legends with their own live effects, shown as badges beside the instincts.
 
 ## D37 — Football Striker: playstyles as football abilities, with special shots (added 2026-12-20)
 
@@ -1422,6 +1424,8 @@ with a real match mechanic.
   trait now has eight playstyles and the Persona list has eight compact rows.
 - **Later change:** D40 gives each special shot a full-screen cinematic in
   place of its name popup; the shots themselves play exactly as described here.
+- **Later change:** D42 adds one signature move per legend specialty (Elastico,
+  In Behind, Rocket, Crunch, Roulette) to the specials column.
 
 ## D38 — Football Striker: an icon for every playstyle (added 2026-12-20)
 
@@ -1551,6 +1555,8 @@ has at least two match buttons.
 - **Later change:** D41 brings in a referee. A Draw the Foul tackle is a
   free kick with the other side 100 px back (was 70 px), and the fouler is
   booked more often than for an ordinary foul.
+- **Later change:** D42 puts the active specialty's signature move first in the
+  specials column, with its emblem.
 
 ## D40 — Football Striker: full-screen cinematics for the special shots (added 2026-12-20)
 
@@ -1614,6 +1620,8 @@ plays its own full-screen cinematic when fired in a match.
 - **Files:** new `football-striker/cinematics.js` (`StrikerCine`); changed
   `matchplay.js` (`m.cine`, the freeze, `skipCine`), `game.js` (tap to skip),
   `index.html`, `source.html` and `tests/logic.test.cjs` (one new test).
+- **Later change:** D42's Rocket (CR7's specialty) uses the cinematic with the
+  legend's colour and emblem.
 
 ## D41 — Football Striker: a more realistic game (added 2026-12-27)
 
@@ -1760,6 +1768,118 @@ a top-scorer race and individual awards.
     sitting out, locks, HUD, league scorers, season awards, trophy cabinet) and
     `phone.js` (Fitness app medical section and cards);
   - `tests/logic.test.cjs`: three new tests.
+- **Later change:** D42 moves the wall to 9.15 m (115 px) and makes a free kick
+  within about 33 m of goal a direct free kick with its own aim view.
+
+## D42 — Football Striker: direct free kicks and five legends' specialties (added 2026-12-28)
+
+**Decision:** At the user's request ("Add a free kick system / And also add
+another branch called speciality's … 5 footballers: ronaldinho, Henry, cr7,
+Ramos, and zidane … initially blocked … When a speciality is unlocked they
+will unlock another skill branch and another system kind of like the persona
+system"), matches have a direct free-kick mode, and the career has a
+Specialty system: five legends, each locked behind three career challenges,
+each with a row in a new ninth skill tree and five mastery levels.
+- **When a free kick is direct:** a foul within 420 px (about 33 m) of goal,
+  not too wide and outside the box. Anything else is the D41 free kick (a
+  short restart). The wall now stands 9.15 m back (`WALL` 115 px, was 100).
+- **The set-up:**
+  - The wall has 5 players under 230 px, 4 under 300, 3 under 360, else 2. It
+    lines up on a point near the near post.
+  - Four attackers go to the box with markers.
+  - The keeper stands on his line, shaded 14% of the goal's half-width to the
+    side the wall leaves open.
+  - The clock stops while you line it up, and the camera cuts to the ball.
+- **Your free kick** opens a behind-the-ball view: a perspective goal with
+  net, crowd and boards, the keeper and the wall as kit-coloured figures, and
+  an aim marker in the goal.
+  - The stick moves the marker.
+  - Pick a style: 1 Curl (bends round or over the wall) or 2 Driven (fast and
+    straight). With specialties, 3 Knuckle (dips and wobbles; CR7 level 4)
+    and 4 Under (low, under the jumping wall; Ronaldinho level 4).
+  - Hold SHOOT to charge (1.1 s) and let go. The meter shows a green band:
+    the powers that clear the wall (if everyone jumps) and stay under the
+    bar. The line is solved so mid power hits the marker; harder rises,
+    softer drops.
+  - PASS takes it short instead.
+- **Accuracy:**
+  - Aim error grows with distance, power and style, and shrinks with your
+    long shots, shooting, flair and power, plus `fkSkill` from perks and
+    specialties. There is a small power wobble.
+  - The wall jumps as you strike. A ball that crosses the wall below its top
+    (17 px, +5 px when jumping) is deflected: "Into the wall!".
+  - The keeper reads it late: his reaction +0.1 s, +0.16 s for a low ball,
+    +0.03 s when it is struck wide of the wall. He predicts the real flight
+    and stands, jumps or dives.
+- **Their free kicks:** the other team lines up for 1.6 s, then picks a power
+  in the green band two times in three. Their aim error is ×1.25 of yours.
+  You see a small "X free kick" panel.
+- **Balance** (headless simulation): good choices score about 20–40% (curl
+  over the wall at the near post, knuckle, under); poor ones 0–15%. Theirs
+  score about 17%. Free-kick goals and shots are counted (`fkGoals`,
+  `fkShots`), and the full-time screen notes a free-kick goal.
+- **Specialties (`legends.js`):**
+  - **Ronaldinho, The Magician:** 30 skill moves, 15 assists and a direct
+    free-kick goal. Moves: Elastico (beats the defender in front within 4 m,
+    and the ball stays with you). Levels: Joga Bonito, Elastico, Samba Smile
+    (when winning), Under the Wall, The Magician.
+  - **Thierry Henry, The King:** 50 goals, 20 assists and a league title.
+    Moves: In Behind (22% faster for 2 s, with or without the ball, and never
+    offside while it lasts). Levels: Finesse, In Behind, Big Night (big
+    games), Far Corner, The King.
+  - **Cristiano Ronaldo, The Machine:** 100 goals, a Golden Boot and three
+    direct free-kick goals. Moves: Rocket (a special shot with the D40
+    cinematic in green). Levels: Power Training, Rocket, Clutch (from 75'
+    if not winning), Knuckleball, The Machine.
+  - **Sergio Ramos, The Warrior:** win the ball 80 times, three penalties and
+    a cup or continental final. Moves: Crunch (off the ball, every tackle
+    wins it for 2.5 s, with no foul). Levels: Iron, Crunch, Stoppage Time
+    (from 80'), Organise, The Warrior.
+  - **Zinedine Zidane, The Maestro:** 30 assists, a season averaging 7.5 (10
+    or more matches) and a continental final. Moves: Roulette (beats
+    everyone within 3 m). Levels: Velvet Touch, Roulette, Final Stage (big
+    games), Conductor, The Maestro.
+- **How a specialty works:**
+  - Challenges count career totals, awards, history and new counters
+    (`career.legends.prog`: skill moves, free-kick goals, penalties, league
+    titles, finals and continental titles).
+  - A specialty opens after a match or at season end once all three are done.
+    It sends a message and news. The first one opened becomes active.
+  - Only the active specialty earns mastery XP and uses its levels. XP comes
+    from what fits the legend (Ronaldinho: skill moves, assists, free-kick
+    goals). Mastery levels are at 50, 140, 280, 480 and 760 XP.
+  - Level 1 is a passive; 2 the signature move (a button in matches, tiered
+    up at levels 4 and 5); 3 a live effect with a condition, shown as a badge
+    like the D36 instincts; 4 a passive and, for two legends, a free-kick
+    style; 5 a legend perk that stays once mastered, whichever specialty is
+    active.
+  - The Specialty skill tree has a row of five perks per legend (1 to 3 SP,
+    from level 4 to 20). Each row is locked until that specialty opens.
+  - Each legend has an original 16×16 emblem (a ball and star, a crown, a
+    fiery ball, a shield, a spinning ball), not a likeness.
+- **Screens:**
+  - a Specialty phone app with a badge for newly opened legends;
+  - the Specialties screen: five cards and a detail panel with challenges and
+    bars, or mastery and levels, "Make X active" and the skill-tree row;
+  - a "Specialties ★" button on the Persona screen;
+  - the help screen describes free kicks and specialties.
+- **Save:** `career.legends` {prog, open, active, xp, seen}. Older saves get
+  their title, final and continental counts from their trophies, so a
+  league title already won counts towards Henry.
+- **Why:** free kicks are the set piece players most want to take
+  themselves, and the D41 free kick was only a restart. The specialties give
+  long-term goals that reward a style of play, the way the five named players
+  are remembered. They add a skill branch and a persona-like system without
+  replacing either.
+- **Files:**
+  - new: `legends.js`;
+  - changed: `matchplay.js` (free kicks, wall, legend moves), `logic.js`
+    (save, challenges, mastery after matches and trophies, effects, tree
+    locks), `trees.js` (Specialty tree), `persona.js` (phrases), `psicons.js`
+    (emblems), `phone.js` (app), `game.js` (Specialties screen, free-kick
+    keys, full-time notes, help), `treeview.js` (back to Specialties),
+    `index.html`, `source.html`;
+  - `tests/logic.test.cjs`: three new tests and the icon test extended.
 
 ## Maintaining this record
 

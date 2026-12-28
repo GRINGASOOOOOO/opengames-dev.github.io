@@ -776,10 +776,73 @@
     else return false;
     return true;
   }
+  // ---------- Specialties (D42) ----------
+  // Five legends. Locked: the three challenges and how far you are. Unlocked: the mastery meter,
+  // its five levels, and the button that makes it your active specialty.
+  function drawLegends() {
+    const LG = L.LG, lg = career.legends, open = LG.IDS.filter(id => lg.open[id]).length;
+    menuBg();
+    header('Specialties', () => scr.back === 'persona' ? go('persona', { back: scr.back0 }) : scr.back === 'world' ? go('world') : go('phone', { focus: 'app-legends' }), `${open} of 5 unlocked`);
+    const sel = LG.LEGEND[scr.sel] ? scr.sel : lg.active || LG.IDS[0], l = LG.LEGEND[sel], isOpen = !!lg.open[sel];
+    if (isOpen && !lg.seen[sel]) { lg.seen[sel] = true; save(); }
+    LG.LEGENDS.forEach((x, i) => {
+      const y = 48 + i * 61, on = !!lg.open[x.id], lv = LG.level(lg, x.id), act = lg.active === x.id;
+      button('legend-' + x.id, 12, y, 236, 57, '', { selected: sel === x.id, onPress: () => { scr.sel = x.id; } });
+      rr(16, y + 4, 4, 49, 2); ctx.fillStyle = on ? x.color : '#c9cabf'; ctx.fill();
+      PSI.draw(ctx, 'lg:' + x.id, 26, y + 12, 2, x.color, { dim: !on });
+      text(x.name, 64, y + 17, { size: 11, max: 150, color: on ? C.ink : C.muted });
+      text(x.title, 64, y + 29, { size: 8, color: on ? x.color : C.muted, max: 150 });
+      if (act) { panel(196, y + 7, 46, 13, { fill: x.color, stroke: 'transparent', radius: 6 }); text('ACTIVE', 219, y + 17, { size: 8, color: C.chalk, align: 'center' }); }
+      if (on) {
+        const mt = LG.meter(lg, x.id);
+        text(lv ? `Mastery ${lv}/5` : 'Mastery 0/5', 64, y + 43, { size: 8, color: C.muted });
+        bar(130, y + 38, 106, 5, lv >= 5 ? 1 : mt.into, x.color);
+      } else {
+        const ch = LG.challenges(career, x.id), done = ch.filter(c => c.done).length;
+        text(`Locked · ${done}/3`, 64, y + 43, { size: 8, color: '#8a6416' });
+        bar(130, y + 38, 106, 5, ch.reduce((a, c) => a + Math.min(1, c.have / c.need), 0) / 3, '#d9a441');
+      }
+    });
+    // The selected legend.
+    panel(256, 48, 372, 304);
+    PSI.draw(ctx, 'lg:' + l.id, 266, 58, 3, l.color, { dim: !isOpen });
+    text(l.name, 322, 74, { size: 15, max: 290 });
+    text(`${l.title} · ${isOpen ? (lg.active === l.id ? 'your active specialty' : 'unlocked') : 'locked'}`, 322, 90, { size: 9, color: isOpen ? l.color : '#8a6416', max: 290 });
+    wrap(l.blurb, 322, 104, 296, 11, { size: 9, color: C.muted, maxLines: 2 });
+    if (!isOpen) {
+      text('Complete all three to unlock:', 268, 140, { size: 10 });
+      LG.challenges(career, l.id).forEach((c, i) => {
+        const y = 152 + i * 40;
+        panel(266, y, 352, 34, { fill: c.done ? '#e3efe6' : '#f6f4ec', radius: 6 });
+        text(`${c.done ? '✓ ' : ''}${c.label}`, 276, y + 14, { size: 10, color: c.done ? C.good : C.ink, max: 260 });
+        text(c.key === 'bestAvg' ? `${c.have ? c.have.toFixed(1) : '–'} / ${c.need}` : `${Math.min(c.have, c.need)} / ${c.need}`, 608, y + 14, { size: 10, align: 'right', color: c.done ? C.good : C.muted });
+        bar(276, y + 22, 332, 4, c.have / c.need, c.done ? C.good : '#d9a441');
+      });
+      wrap(`Unlocking opens ${l.short}'s row in the Specialty skill tree and its mastery: five levels with a signature move, ${l.special.name}.`, 268, 290, 350, 12, { size: 9, color: C.muted });
+      button('legend-tree', 268, 318, 160, 26, 'Specialty skill tree', { size: 10, onPress: () => go('trees', { tab: 'legends', back: 'legends' }) });
+      return;
+    }
+    const mt = LG.meter(lg, l.id), lv = mt.lv, act = lg.active === l.id;
+    text(`Mastery ${lv}/5`, 268, 140, { size: 10 });
+    bar(340, 134, 200, 6, lv >= 5 ? 1 : mt.into, l.color);
+    text(lv >= 5 ? 'mastered' : `${mt.span} XP to level ${lv + 1}`, 618, 141, { size: 8, color: C.muted, align: 'right' });
+    text(act ? `Earns mastery from ${l.feeds}.` : 'Only your active specialty earns mastery and uses its levels.', 268, 153, { size: 8, color: act ? C.accent : '#8a6416', max: 350 });
+    const phrase = fx => L.PE.words(fx).join(', ');
+    l.levels.forEach((step, i) => {
+      const y = 160 + i * 31, got = lv > i;
+      ctx.fillStyle = got ? l.color : '#d8d9cf'; ctx.beginPath(); ctx.arc(276, y + 10, 8, 0, Math.PI * 2); ctx.fill();
+      text(String(i + 1), 276, y + 14, { size: 9, color: got ? C.chalk : C.muted, align: 'center' });
+      text(step.name + (step.move ? ' · signature move' : step.legend ? ' · legend perk' : ''), 290, y + 8, { size: 9, color: got ? C.ink : C.muted, max: 326 });
+      wrap(LG.levelText(l.id, i + 1, phrase), 290, y + 18, 328, 9, { size: 8, color: got ? C.muted : '#a4a69c', maxLines: 2 });
+    });
+    button('legend-active', 268, 318, 170, 26, act ? 'Active specialty' : `Make ${l.short} active`, { size: 10, primary: !act, disabled: act, onPress: () => { if (L.setLegend(career, l.id)) { save(); toast(`${l.short} is your active specialty`); } } });
+    button('legend-tree', 446, 318, 172, 26, 'Specialty skill tree', { size: 10, onPress: () => go('trees', { tab: 'legends', back: 'legends' }) });
+  }
   function drawPersona() {
     const PE = L.PE, p = career.persona, who = PE.persona(p);
     menuBg();
     header('Persona', () => scr.back === 'world' ? go('world') : go('phone', { focus: 'app-persona' }), `${p.pp} PP to spend`);
+    button('persona-legends', 404, 7, 120, 26, 'Specialties ★', { size: 10, dark: true, onPress: () => go('legends', { back: 'persona', back0: scr.back }) });
     const sel = PE.TRAIT[scr.trait] ? scr.trait : who.core || 'rebel', T = PE.TRAIT[sel];
     // Traits
     PE.TRAITS.forEach((t, i) => {
@@ -2330,9 +2393,9 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Special playstyles (shots and skill moves) add their own buttons beside your skill moves in matches.'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app).'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
-      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. Sprinting knocks the ball further; a sharp turn wrong-foots a defender. Skill moves: 1–5.']
+      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot; skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
     ];
     blocks.forEach(([title, body], i) => {
       const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
@@ -2402,7 +2465,8 @@
     else { const len = Math.hypot(x, y); if (len) { x /= len; y /= len; } }
     return { x, y, sprint: held.run, shoot: held.shoot };
   }
-  const matchLive = () => scr.name === 'match' && match && match.phase === 'live' && !paused;
+  // A direct free kick (D42) is aimed with the same stick and buttons as open play.
+  const matchLive = () => scr.name === 'match' && match && (match.phase === 'live' || match.phase === 'fk') && !paused;
   function finishMatch() {
     const m = match;
     const formBefore = career.form;
@@ -2452,7 +2516,7 @@
     return 'First leg done: the tie is decided in the second';
   }
   // The match skill column: special shots from playstyles first, then your equipped skill moves.
-  const matchMoves = () => [...L.PE.specials(career.persona).map(id => 'sp:' + id), ...career.equipped.filter(id => L.movePool(career).has(id))];
+  const matchMoves = () => [...L.LG.specials(career.legends).map(id => 'sp:lg:' + id), ...L.PE.specials(career.persona).map(id => 'sp:' + id), ...career.equipped.filter(id => L.movePool(career).has(id))];
   function drawMatch() {
     const m = match;
     MT.draw(m, { stick: mjoy ? MT.stickFrom(mjoy) : matchInput(), keys: keyboardMode, moves: matchMoves(), overlay: matchOverlay });
@@ -2523,6 +2587,12 @@
       else if (d.yellow) notes.push([`Booked · ${d.yellows} this season${d.ban ? ': banned next match' : ` (${L.YELLOW_LIMIT} = a ban)`}`, '#8a6416', 10]);
       if (r.injury) notes.push([`Injured: ${r.injury.name.toLowerCase()}, ${r.injury.days} day${r.injury.days > 1 ? 's' : ''} out`, C.bad, 10]);
       r.levels.forEach(lv => notes.push([`Level up! Level ${lv.level} · +${lv.points} SP · +${lv.pp} PP`, C.orange, 10]));
+      // Free kicks and specialties (D42).
+      if (m.out.fkGoals) notes.push([m.out.fkGoals > 1 ? `${m.out.fkGoals} free-kick goals!` : 'A free-kick goal!', '#8a6416', 10]);
+      const lgr = r.legends || {};
+      (lgr.opened || []).forEach(id => notes.push([`Specialty unlocked: ${L.LG.LEGEND[id].name}!`, '#a8781f', 10]));
+      (lgr.levels || []).forEach(up => notes.push([`${L.LG.LEGEND[up.id].short} mastery ${up.lv}: ${up.name}`, L.LG.LEGEND[up.id].color, 9]));
+      if (lgr.xp && !(lgr.levels || []).length) notes.push([`${L.LG.LEGEND[lgr.id].short} mastery +${lgr.xp} XP`, C.muted, 9]);
       const urges = r.persona?.urges || [];
       if (urges.length) notes.push([`${[...new Set(urges)].map(id => L.PE.TRAIT[id].name).join(' and ')} urge${urges.length > 1 ? 's' : ''}: open Persona`, C.accent, 9]);
       notes.slice(0, 4).forEach(([t, color, size], i) => text(t, 160, 290 + i * 13, { size, color, max: 190 }));
@@ -2530,7 +2600,7 @@
     }
   }
 
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), persona: drawPersona, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {
@@ -2800,7 +2870,8 @@
     } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
     if (matchLive() && !event.repeat) {
       if (key === 'j') MT.action(match);
-      if (/^[1-9]$/.test(key)) { const moves = matchMoves(); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) id.startsWith('sp:') ? MT.special(match, id.slice(3)) : MT.skill(match, id); }
+      if (/^[1-9]$/.test(key) && match.phase === 'fk') MT.fkStyle(match, Number(key) - 1);
+      else if (/^[1-9]$/.test(key)) { const moves = matchMoves(); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) id.startsWith('sp:') ? MT.special(match, id.slice(3)) : MT.skill(match, id); }
     }
     if (scr.name === 'trees' && !event.repeat && (key === 'q' || key === 'e' || key === '[' || key === ']')) { keyboardMode = true; TV.cycle(key === 'q' || key === '[' ? -1 : 1); view.draw(); }
     if (/^[1-9]$/.test(key) && !event.repeat && !paused && scr.name === 'drill' && scr.drill.phase === 'play' && scr.drill.key) { scr.drill.key(Number(key)); keyboardMode = true; }

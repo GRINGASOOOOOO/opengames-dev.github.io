@@ -8,7 +8,7 @@ const StrikerPhone = S => {
   // [id, label, colour, tier, opens]
   const APPS = [
     ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['jobs', 'Activities', '#e07b39', 0, 'in'], ['map', 'Map', '#2f5f8a', 0, 'map'],
-    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['persona', 'Persona', '#7a3b6e', 0, 'persona'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['europe', 'Champions', '#1f3b73', 0, 'europe'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
+    ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['persona', 'Persona', '#7a3b6e', 0, 'persona'], ['legends', 'Specialty', '#a8781f', 0, 'legends'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['europe', 'Champions', '#1f3b73', 0, 'europe'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
     ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'],
     ['social', 'Pitchgram', '#d94f8a', 1, 'in'], ['news', 'News', '#b8483a', 1, 'in'], ['camera', 'Camera', '#252921', 1, 'in'], ['gallery', 'Gallery', '#e8a0b8', 1, 'in'],
     ['flights', 'Flights', '#4a8bc2', 1, 'in'], ['fitness', 'Fitness', '#2fb38a', 2, 'in'], ['weather', 'Weather', '#8fc1e3', 2, 'in'], ['scout', 'Scout', '#7a6a4a', 3, 'in'],
@@ -123,6 +123,7 @@ const StrikerPhone = S => {
     S.rr(x, y, s, s, 8 * k); g.fillStyle = tier() === 0 ? '#5f6b4a' : a[2]; g.fill();
     const r = A.grid(g, x + 8 * k, y + 8 * k, k), w = '#f8f7f2';
     const p = { europe: () => { r(7, 1, 2, 2, w); r(5, 3, 6, 2, w); r(1, 5, 14, 2, w); r(3, 7, 10, 2, w); r(4, 9, 8, 2, w); r(3, 11, 4, 2, w); r(9, 11, 4, 2, w); r(2, 13, 3, 2, w); r(11, 13, 3, 2, w); }, cup: () => { r(3, 1, 10, 7, w); r(1, 2, 2, 4, w); r(13, 2, 2, 4, w); r(5, 3, 2, 3, a[2]); r(7, 8, 2, 3, w); r(4, 11, 8, 2, w); r(3, 13, 10, 2, w); }, jobs: () => { r(2, 1, 12, 14, w); for (const y of [4, 8, 12]) { r(4, y - 1, 2, 2, a[2]); r(7, y - 1, 5, 1, a[2]); } }, messages: () => { r(1, 3, 14, 9, w); r(3, 12, 3, 3, w); }, contacts: () => { r(5, 1, 6, 6, w); r(2, 9, 12, 6, w); }, calendar: () => { r(1, 2, 14, 13, w); r(1, 2, 14, 4, '#b8483a'); r(4, 8, 2, 2, a[2]); r(8, 8, 2, 2, a[2]); r(4, 11, 2, 2, a[2]); }, map: () => { r(5, 1, 6, 8, w); r(7, 9, 2, 6, w); r(7, 3, 2, 2, a[2]); },
+      legends: () => { r(7, 1, 2, 3, w); r(1, 5, 14, 3, w); r(3, 8, 10, 2, w); r(4, 10, 8, 2, w); r(3, 12, 3, 3, w); r(10, 12, 3, 3, w); r(6, 6, 4, 1, a[2]); },
       persona: () => { r(2, 2, 12, 8, w); r(4, 4, 3, 2, a[2]); r(9, 4, 3, 2, a[2]); r(5, 7, 6, 1, a[2]); r(3, 10, 10, 2, w); r(5, 12, 6, 2, w); r(7, 14, 2, 1, w); },
       player: () => { r(5, 1, 6, 6, w); r(3, 8, 10, 7, w); r(7, 9, 2, 4, a[2]); }, skills: () => { r(7, 1, 2, 2, w); r(2, 12, 3, 3, w); r(11, 12, 3, 3, w); r(7, 3, 2, 5, w); r(3, 8, 10, 2, w); r(3, 10, 2, 2, w); r(11, 10, 2, 2, w); }, league: () => { r(1, 8, 4, 7, w); r(6, 2, 4, 13, w); r(11, 5, 4, 10, w); }, transfers: () => { r(1, 4, 11, 2, w); r(9, 2, 2, 6, w); r(4, 10, 11, 2, w); r(5, 8, 2, 6, w); },
       mentors: () => { r(7, 1, 2, 3, w); r(2, 5, 12, 3, w); r(4, 8, 8, 3, w); r(3, 11, 3, 4, w); r(10, 11, 3, 4, w); }, bank: () => { r(1, 5, 14, 2, w); r(7, 1, 2, 4, w); r(2, 8, 2, 5, w); r(7, 8, 2, 5, w); r(12, 8, 2, 5, w); r(1, 13, 14, 2, w); }, wardrobe: () => { r(3, 2, 10, 2, w); r(1, 4, 14, 3, w); r(3, 7, 10, 8, w); }, garage: () => { r(1, 7, 14, 5, w); r(3, 4, 10, 3, w); r(2, 12, 3, 2, '#252921'); r(11, 12, 3, 2, '#252921'); },
@@ -136,6 +137,8 @@ const StrikerPhone = S => {
     if (id === 'messages') return unread();
     if (id === 'skills') return c.sp;
     if (id === 'persona') return (c.persona?.urges.length || 0) + (c.persona?.pp || 0);
+    // A specialty unlocked and not yet looked at (D42).
+    if (id === 'legends') return c.legends ? Object.keys(c.legends.open).filter(k => !c.legends.seen[k]).length : 0;
     if (id === 'transfers') return c.offers.length;
     return 0;
   }

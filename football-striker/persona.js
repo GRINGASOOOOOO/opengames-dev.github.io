@@ -304,7 +304,9 @@ const StrikerPersona = (() => {
     touchTight: v => `ball ${pct(v)} closer at a sprint`, cutChance: v => `sharp turns +${pct(v)} to wrong-foot`, skillStun: v => `beaten defenders down ${pct(v)} longer`,
     tackleStun: v => `tackled players down ${pct(v)} longer`, staminaRegen: v => `stamina back ${pct(v)} faster`, interceptReach: v => `+${v} reach to cut out passes`,
     tackleReach: v => `+${v} tackle reach`, blockChance: v => `${pct(v)} chance to block shots near you`, boxAim: v => `shots in the box ${pct(v)} steadier`,
-    longShot: v => `distance costs ${pct(v)} less accuracy`
+    longShot: v => `distance costs ${pct(v)} less accuracy`,
+    // Specialties (D42)
+    fkSkill: v => `free kicks ${pct(v)} truer`, fkUnder: () => 'the Under free kick (low, under the jumping wall)', fkKnuckle: () => 'the Knuckle free kick (no spin, it dips and wobbles)'
   };
   const SPECIAL_WORDS = { power: 'a rising rocket', curve: 'bends in round the keeper', chip: 'lofted over a keeper off his line', knuckle: 'wobbles and dips' };
   // Skill-move specials: what each does at a level (match distances in metres, about 12.6 px each).

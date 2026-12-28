@@ -702,7 +702,93 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker realism: referee, injuries, weather and awards (2026-12-27, latest)
+## Football Striker free kicks and legends' specialties (2026-12-28, latest)
+
+**Changes** (D42):
+- `matchplay.js`:
+  - direct free kicks within about 33 m, outside the box: a wall of 2 to 5 at
+    9.15 m (`WALL` 115, was 100), four attackers with markers, and the keeper
+    shaded to the open side;
+  - your free kick: a behind-the-ball view with an aim marker, styles (Curl,
+    Driven, and Knuckle and Under from specialties), a power meter with a
+    green band, a jumping wall, a keeper who reads it late, and SHORT;
+  - their free kicks, with a small panel;
+  - the legends' signature moves: Elastico, In Behind (never offside while
+    it lasts), Rocket, Crunch and Roulette, and their live badges;
+  - exports added: `fkStyle`, `FK_STYLES`, `fkStyles`, `fkDirect`, `fkBand`,
+    `freeKick`, `WALL`.
+- `legends.js` (new): five legends with challenges, mastery XP and levels,
+  effects, live effects, moves and a five-perk tree row each.
+- `logic.js`: the save field and its upgrade, challenge counters, mastery
+  after matches, specialties opened after matches, trophies and seasons,
+  effects, and tree locks.
+- `trees.js`, `persona.js`, `psicons.js`, `phone.js`, `game.js`,
+  `treeview.js`: the Specialty tree, phrases, five emblems, the Specialty
+  app, the Specialties screen, free-kick keys, full-time notes and help.
+
+Docs: D42, plus "later change" notes on D36, D37, D39, D40 and D41.
+GAME_DEVELOPMENT.md lists `legends.js` and the new save field. Asset token
+`2026-12-28.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 57 passed (54 before plus 3 new), three
+  runs in a row. The new tests cover these points:
+  - free kicks: too far out or in the box is not direct; at 22 m a wall of
+    four 9.15 m back, everyone else back too, the keeper on his line to the
+    open side; the clock waits; only two styles without a specialty; the
+    green band is a band, and a strike in it clears the wall and is on
+    target or reaches the keeper; soft and low goes into the wall; PASS takes
+    it short; their free kick is lined up and struck;
+  - specialties: five legends, three challenges, five levels and five tree
+    perks each; locked rows and their reason; two of three challenges is not
+    enough; a free-kick goal opens Ronaldinho, makes him active and sends a
+    message; mastery levels give the passive, the move and its tier, the
+    Under style and the live effect; a league title opens Henry; a mastered
+    perk stays when another specialty is active; a locked one cannot be
+    active; an older save gets its counts from its trophies;
+  - in a match: only the active specialty's move works; Elastico beats the
+    man in front and keeps the ball; In Behind speeds you up and you are
+    never offside; Crunch wins the ball; Roulette beats everyone close;
+    Rocket is a shot;
+  - the icon test now also covers the five emblems.
+- Free-kick simulations in Node (the real flight, wall and keeper code, 200
+  kicks each at the best power ±0.04):
+  - curl over the wall at the near post, knuckle and under score about 20 to
+    40%; poor choices 0 to 15%; under and driven at the near post hit the
+    wall most;
+  - their free kicks score about 17%.
+  - Fixes from these: the green band first covered the whole meter (every
+    power was aimed at the marker), and the curl solver diverged; the first
+    balance was too easy (curl at the near post scored 80%), so aim error,
+    a power wobble and the keeper's position were added; theirs first scored
+    29%.
+- Chromium, debug copy, screenshots: our free kick (aim, power, flight, after),
+  the Under style, their free kick and its flight; Elastico, the live badge,
+  the Rocket cinematic, In Behind, Crunch and Roulette; the full-time notes;
+  the phone with the Specialty app and badge; the Specialties screen (active,
+  and Henry and Ramos locked); the Specialty tree (open and locked); the
+  Persona button. No page errors. Fixes made from them:
+  - the wall and keeper are drawn as players with legs, socks and boots, and
+    the camera sits lower;
+  - the camera cuts to the free kick at once;
+  - the level rows wrap to two lines and the locked bars are wider;
+  - Ronaldinho's emblem is redrawn; two descriptions are reworded.
+- `SKIP_FIREFOX=1 node tests/browser.cjs` failed 2 of 7 runs at "holding and
+  releasing K shoots". The cause was already there before D42: a D41 foul on
+  you while charging stops the shot. The last commit's match code, run with
+  the same inputs in Node, lost the shot to a foul just as often. The check
+  now moves the defenders away first; 3 runs after that passed.
+  `SKIP_FIREFOX=1 node tests/focus-browser.cjs` and `node
+  tests/input-browser.cjs` passed.
+- Built single file: 1214 KB, with the new code present. Smoke test: no
+  errors.
+
+**Limitations:** checked in headless Chromium and Node only, not on a physical
+phone. Free-kick rates come from scripted kicks, not real players. How long a
+specialty takes to open and master over a real career is estimated, not
+played through.
+
+## Football Striker realism: referee, injuries, weather and awards (2026-12-27)
 
 **Changes** (D41):
 - `matchplay.js`:
