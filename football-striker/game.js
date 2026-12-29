@@ -339,7 +339,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { office: "Manager's office", title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', legendtree: 'Legend skill tree', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
+    const spoken = { worldcup: career?.wc ? `World Cup ${career.wc.year}` : '', gala: "Ballon d'Or night", office: "Manager's office", title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', legendtree: 'Legend skill tree', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -1358,10 +1358,15 @@
     [['Apps', sum.apps], ['Goals', sum.goals], ['Assists', sum.assists], ['Stops', sum.tackles], ['Avg rating', sum.avg || '–']].forEach(([label, value], i) => {
       text(label, 28, 144 + i * 18, { size: 11, color: C.muted }); text(value, 246, 144 + i * 18, { size: 13, align: 'right' });
     });
-    const lines = [];
-    // Awards first (D41): the Golden Boot, Player and Young Player of the Season, the World Player vote.
-    for (const a of sum.awards?.list || []) lines.push([`★ ${a}`, '#8a6416']);
-    if (sum.awards?.vote > 3) lines.push([`World Player of the Year vote: ${L.ord(sum.awards.vote)}`, C.muted]);
+    const lines = [], su = L.summer(career), last = career.history[career.history.length - 1];
+    // The biggest news first (D49): the Ballon d'Or and the World Cup, then the season's awards (D41).
+    const awards = (last?.season === career.season ? last.awards : sum.awards?.list) || [];
+    const bd = awards.find(a => a.startsWith("Ballon d'Or")), wcAwards = awards.filter(a => a.startsWith('World Cup '));
+    if (bd && su?.gala?.seen) lines.push([`★ ${bd}`, '#8a6416']);
+    else if (su?.gala?.seen && su.gala.place) lines.push([`Ballon d'Or: ${L.ord(su.gala.place)}`, C.muted]);
+    if (su?.wc && !su.wcLeft) lines.push([`${su.wc.winner === career.country ? '★ ' : ''}World Cup ${su.wc.year}: ${L.wcStatus(career)}`, su.wc.winner === career.country ? '#8a6416' : C.muted]);
+    if (wcAwards.length) lines.push([`★ World Cup ${wcAwards.map(a => a.replace(/^World Cup /, '').replace(/ \(.*\)$/, '')).join(', ')}`, '#8a6416']);
+    for (const a of awards) if (a !== bd && !wcAwards.includes(a)) lines.push([`★ ${a}`, '#8a6416']);
     if (sum.cup?.status) lines.push([`${sum.cup.name}: ${sum.cup.status}`, sum.cup.status === 'Winners' ? '#8a6416' : C.muted]);
     if (sum.euro?.status && sum.euro.status !== 'Not in it') lines.push([`${sum.euro.name}: ${sum.euro.status}`, sum.euro.status === 'Winners' ? '#8a6416' : C.muted]);
     if (sum.qualify) lines.push([`Next season: ${sum.qualify}!`, C.accent]);
@@ -1369,6 +1374,7 @@
     text(`Overall ${L.ovr(career)} · Level ${career.level} · ${L.repTitle(career.rep)}`, 28, 290, { size: 10, max: 220 });
     text(`Trophies: ${career.trophies.length} · ${money(career.money)}`, 28, 308, { size: 10, color: C.muted, max: 220 });
     text(career.youth ? 'Pick your first professional club →' : 'Sign for a new club or stay →', 28, 334, { size: 10, color: C.accent, max: 220 });
+    if (su && (su.wcLeft || su.galaLeft)) { summerCards(su); return; }
     text('Summer transfer window', 276, 66, { size: 13 });
     const finish = (clubId, terms) => {
       if (clubId) L.joinClub(career, clubId, Math.random, terms);
@@ -1397,6 +1403,35 @@
     const canStay = !career.youth || !career.offers.length;
     button('season-talk', 276, y, canStay ? 172 : 352, 30, career.offers.length > 3 ? `All ${career.offers.length} offers and talks ▶` : 'Talk to any club ▶', { size: 11, onPress: () => go('clubs', { from: { name: 'season' }, page: 0 }) });
     if (canStay) button('stay', 456, y, 172, 30, career.youth ? 'Stay in the academy' : `Stay at ${myTeam().name}`, { size: 11, onPress: () => finish(null) });
+  }
+
+  // The summer before the window (D49): the World Cup in its years, then the Ballon d'Or night.
+  function summerCards(su) {
+    text('Summer', 276, 66, { size: 13 });
+    let y = 76;
+    const me = career.country, name = L.COUNTRY[me].name;
+    if (su.wc) {
+      const wc = su.wc, gi = wc.groups.findIndex(g => g.includes(me));
+      panel(276, y, 352, 122, { fill: su.wcLeft ? '#f5ecd3' : C.card });
+      A.flag(ctx, me, 290, y + 12, 30, 21);
+      text(`World Cup ${wc.year}`, 330, y + 22, { size: 14 });
+      text(L.hostNames(wc.year), 330, y + 36, { size: 9, color: C.muted, max: 284 });
+      text(gi < 0 ? `${name} did not qualify: watch it on TV.` : su.wcLeft ? `${name} are in Group ${L.GROUP_LETTERS[gi]} · ${wc.squad ? 'you are in the squad!' : 'you are not in the squad'}` : `${name}: ${L.wcStatus(career)}`, 290, y + 58, { size: 10, max: 324 });
+      if (su.wcLeft) text(gi < 0 || !wc.squad ? 'Follow it, or simulate it to the final.' : `First match ${L.wcDate(wc, 0)}: ${L.wcFixture(career)?.them.name ? `against ${L.wcFixture(career).them.name}` : ''}`, 290, y + 74, { size: 9, color: C.muted, max: 324 });
+      button('to-wc', 290, y + 82, su.wcLeft && (gi < 0 || !wc.squad) ? 210 : 324, 32, su.wcLeft ? (gi >= 0 && wc.squad ? 'To the World Cup' : 'Watch the World Cup') : 'Results', { primary: su.wcLeft, size: 11, onPress: () => go('worldcup', {}) });
+      if (su.wcLeft && (gi < 0 || !wc.squad)) button('wc-skip', 506, y + 82, 108, 32, 'Skip it', { size: 10, onPress: () => { L.wcSimulate(career, true); save(); } });
+      y += 130;
+    }
+    panel(276, y, 352, 110, { fill: su.gala ? '#1d1428' : C.card, stroke: su.gala ? '#d9a441' : C.line });
+    SU.trophy(ctx, 306, y + 40, .9);
+    text("Ballon d'Or night", 334, y + 24, { size: 14, color: su.gala ? '#d9a441' : C.ink });
+    if (!su.gala) text('After the World Cup.', 334, y + 40, { size: 10, color: C.muted });
+    else {
+      text(su.gala.place ? 'You are one of the 30 nominees!' : career.youth ? 'Academy players are not nominated yet: watch it on TV.' : 'You are not nominated this year: watch it on TV.', 334, y + 40, { size: 10, color: '#f4f2e8', max: 280 });
+      text('Paris · the world\'s best player of the season', 334, y + 54, { size: 9, color: '#f4f2e8aa', max: 280 });
+      button('to-gala', 290, y + 66, 210, 32, su.gala.place ? 'Go to the gala' : 'Watch on TV', { primary: true, size: 11, onPress: () => { SU.reset(); go('gala', { focus: su.gala.place ? 'gala-in' : 'gala-next' }); } });
+      button('gala-skip-all', 506, y + 66, 108, 32, 'Skip it', { size: 10, dark: true, onPress: () => { su.gala.seen = true; save(); } });
+    }
   }
 
   // ---------- Open world ----------
@@ -2018,7 +2053,7 @@
       const what = efx ? `${efx.short} ${efx.code.startsWith('MD') ? efx.code.replace('MD', 'matchday ') : efx.stage.split(',')[0].toLowerCase()}` : tie ? `${tie.cupName} ${tie.roundName.toLowerCase()}` : win === 'mid' ? 'Midweek match' : 'Match weekend';
       return { text: lastChance() ? `${tie || efx ? what : 'Match'} today: press Match when you are ready` : `${what}: play it today or tomorrow (Match button)`, target: atHome ? gate : null };
     }
-    if (intlToday()) return { text: 'International duty today: press Match to join the squad' };
+    if (intlToday()) return { text: `${intlToday().wcq ? intlToday().label : 'International duty'} today: press Match to join the squad` };
     if (w.energy < 15) return { text: atHome ? 'Tired: go home and sleep' : 'Tired: sleep at the hotel', target: atHome ? world.spawn.home : world.spawn.hotel };
     // A job pinned on the phone comes first, then any job already under way.
     const list = jobs(), pin = pinned && (pinned.startsWith('game:') ? gameSpot(pinned.slice(5)) : list.find(j => j.key === pinned && j.state !== 'done' && j.target));
@@ -2231,6 +2266,8 @@
   const ST = StrikerStores(S);
   S.startTalks = (club, from) => startTalks(club, from);
   const OF = StrikerOffice(S);
+  S.startWcMatch = fx => startWorldCupMatch(fx);
+  const SU = StrikerSummer(S);
 
   function drawMap() {
     menuBg();
@@ -2447,6 +2484,7 @@
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
       ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees (one of them for goal celebrations), and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
+      ['World Cup and Ballon d\'Or', 'A World Cup every four years, in the summers of 2030, 2034 and on: with Call-Up you play the qualifiers in the two seasons before it, then the tournament. After every season, the Ballon d\'Or night: be one of the 30 nominees and walk the red carpet.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot; skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
     ];
     blocks.forEach(([title, body], i) => {
@@ -2468,6 +2506,15 @@
     const hour = wd().hour, hot = !!L.CITY[world.city.id].warm && hour >= 11 && hour < 17.5;
     match = MT.create({ plan, career, kitUs: fx.intl ? country().kit : clubKit(), difficulty: ui.difficulty, nation: nation(), weather: weather(), hot, fit: clamp(wd().energy / maxE() * 1.25, 0, 1) });
     match.slot = fx.intl ? null : matchWindow();
+    go('match', { focus: 'kickoff' });
+  }
+  // A World Cup match (D49): played from the tournament screen, in the summer, mostly under floodlights.
+  function startWorldCupMatch(fx) {
+    dialog = null;
+    const plan = L.planMatch(career, fx);
+    match = MT.create({ plan, career, kitUs: country().kit, difficulty: ui.difficulty, nation: nation(), weather: 'sun', hot: fx.wc.day === 0, fit: 1 });
+    match.night = fx.wc.day > 0;
+    match.slot = 'wc';
     go('match', { focus: 'kickoff' });
   }
   // Injured or suspended on a match day: watch from the stands (no penalty), now or by letting the day pass.
@@ -2539,7 +2586,8 @@
   function leaveMatch() {
     const m = match, w = wd();
     match = null; mjoy = null;
-    if (m.plan.intl) { spend(3); save(); go('world'); toast('Back from international duty'); return; }
+    if (m.plan.wc) { save(); go('worldcup', { tab: m.result.wc?.progress === 'group' || m.result.wc?.place ? 'group' : 'ko' }); toast(m.result.wc ? m.result.wc.text : 'Back to the camp'); return; }
+    if (m.plan.intl) { spend(3); save(); go('world'); toast(m.result.wcq ? qualLine(m.result.wcq) : 'Back from international duty'); return; }
     if (m.slot === 'mid' || m.slot === 'cup' || m.slot === 'euro') {
       spend(2); w.energy = clamp(w.energy - 30, 0, maxE()); save(); go('world');
       const c = m.result.cup, e = m.result.euro;
@@ -2558,6 +2606,13 @@
     weekNews(events);
     if (events.includes('moved')) { toast(`The window is open: you are a ${myTeam().name} player! Welcome to ${world.city.name}.`); return; }
     toast(events.includes('window') ? 'Transfer window open: check your phone' : `Rest up. Next match on ${L.euroWeek(career) || L.weekRounds(career).length > 1 ? 'Tuesday or Wednesday' : 'Saturday or Sunday'}.`);
+  }
+  // What a qualifier meant (D49).
+  function qualLine(q) {
+    const st = q.status;
+    if (q.round === 3) return q.playoff.win ? 'Through to the World Cup!' : 'Out in the play-off: no World Cup this time';
+    if (!st.done) return `${L.ord(st.place)} in the qualifying group`;
+    return st.place <= 2 ? 'Qualified for the World Cup!' : st.place === 3 ? 'Third: a World Cup play-off is next' : 'Out of the World Cup';
   }
   // What a continental result means: the table, the aggregate, or the next round.
   function euroLine(e, plan) {
@@ -2579,7 +2634,7 @@
     if (m.phase === 'pre') {
       ctx.fillStyle = '#23352d88'; ctx.fillRect(0, 0, W, H);
       panel(150, 56, 340, 260);
-      text(plan.intl ? 'International friendly' : plan.euro ? `${plan.short} · ${plan.stage}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`}${plan.first ? ` · first leg ${plan.first[0]}–${plan.first[1]}` : ''}` : plan.cup ? `${plan.cupName} · ${plan.roundName}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`} · penalties if level` : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange, max: 300 });
+      text(plan.intl ? plan.label || 'International friendly' : plan.euro ? `${plan.short} · ${plan.stage}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`}${plan.first ? ` · first leg ${plan.first[0]}–${plan.first[1]}` : ''}` : plan.cup ? `${plan.cupName} · ${plan.roundName}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`} · penalties if level` : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange, max: 300 });
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
       const gp = !plan.intl && career.office?.club === career.club && career.office.plan, gpName = gp && gp.season === career.season && career.week - gp.week <= 1 ? L.GAME_PLANS[gp.id]?.name : '';
       text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}${gpName ? ` · plan: ${gpName}` : ''}`, 170, 118, { size: 9, color: C.muted, max: 300 });
@@ -2622,12 +2677,14 @@
       const r = m.result, total = m.poss[0] + m.poss[1];
       ctx.fillStyle = '#23352d99'; ctx.fillRect(0, 0, W, H);
       panel(140, 54, 360, 294);
-      const cup = r.cup, eu = r.euro, pens = cup?.pens || eu?.pens, decided = cup || (eu && eu.agg);
-      const wonIt = cup ? cup.through : eu?.agg ? eu.progress !== 'out' : r.win;
+      const cup = r.cup, eu = r.euro, wcr = r.wc, wq = r.wcq, pens = cup?.pens || eu?.pens || (plan.wc?.ko && wcr?.pens) || wq?.pens, decided = cup || (eu && eu.agg) || plan.wc?.ko || wq?.round === 3;
+      const wonIt = cup ? cup.through : eu?.agg ? eu.progress !== 'out' : plan.wc?.ko && wcr ? ['through', 'won', 'third'].includes(wcr.progress) : wq?.round === 3 ? !!wq.playoff?.win : r.win;
       text(pens ? (wonIt ? 'Won on penalties' : 'Lost on penalties') : r.win ? 'Victory' : r.draw ? 'Draw' : 'Defeat', 160, 86, { size: pens ? 17 : 20, color: wonIt ? C.good : r.draw && !decided ? C.ink : C.bad, max: 230 });
       text(`${us.name} ${m.score[0]} – ${m.score[1]} ${them.name}${pens ? ` · pens ${pens[0]}–${pens[1]}` : ''}`, 160, 106, { size: 10, max: 230 });
       if (cup) text(cup.won ? `${plan.cupName} winners!` : cup.through ? `Through to the ${cup.next.toLowerCase()}` : `Out of the ${plan.cupName}`, 160, 122, { size: 9, color: cup.through ? C.orange : C.muted, max: 230 });
       if (eu) text(euroLine(eu, plan), 160, 122, { size: 9, color: eu.progress === 'out' ? C.muted : C.orange, max: 230 });
+      if (wcr) text(wcr.text, 160, 122, { size: 9, color: wcr.out || wcr.progress === 'runners-up' || wcr.progress === 'fourth' ? C.muted : C.orange, max: 230 });
+      if (wq) text(qualLine(wq), 160, 122, { size: 9, color: wq.status.place <= 2 || wq.playoff?.win ? C.orange : C.muted, max: 230 });
       panel(400, 68, 84, 58, { fill: C.night, stroke: 'transparent', radius: 6 });
       text(r.rating.toFixed(1), 442, 104, { size: 24, color: r.rating >= 8 ? C.gold : C.chalk, align: 'center' });
       text(r.rating >= 8.5 ? 'star player' : 'rating', 442, 120, { size: 9, color: C.chalk, align: 'center' });
@@ -2636,7 +2693,7 @@
       });
       // Cards and injuries first (D41), then level-ups and urges.
       const notes = [], d = r.disc || {};
-      if (d.red) notes.push([`Sent off: banned for ${d.ban} club match${d.ban > 1 ? 'es' : ''}`, C.bad, 10]);
+      if (d.red) notes.push([d.ban ? `Sent off: banned for ${d.ban} club match${d.ban > 1 ? 'es' : ''}` : plan.wc && career.wc?.ban ? 'Sent off: you miss the next World Cup match' : 'Sent off', C.bad, 10]);
       else if (d.yellow) notes.push([`Booked · ${d.yellows} this season${d.ban ? ': banned next match' : ` (${L.YELLOW_LIMIT} = a ban)`}`, '#8a6416', 10]);
       if (r.injury) notes.push([`Injured: ${r.injury.name.toLowerCase()}, ${r.injury.days} day${r.injury.days > 1 ? 's' : ''} out`, C.bad, 10]);
       r.levels.forEach(lv => notes.push([`Level up! Level ${lv.level} · +${lv.points} SP · +${lv.pp} PP`, C.orange, 10]));
@@ -2655,7 +2712,7 @@
 
   // The Skills app's trees, or a legend's own tree (D43): both pan and switch with Q and E.
   const treeScreen = () => scr.name === 'trees' || scr.name === 'legendtree';
-  const SCREENS = { office: () => OF.draw(), title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), legendtree: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { worldcup: () => SU.drawWorldCup(), gala: () => SU.drawGala(), office: () => OF.draw(), title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), legendtree: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {

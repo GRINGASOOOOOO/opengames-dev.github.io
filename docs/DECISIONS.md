@@ -1787,6 +1787,9 @@ a top-scorer race and individual awards.
 - **Later change:** D48 replaces the invented forwards in the Golden Boot race
   with real players from each club; your own club's two stay made-up
   team-mates, and the academies' U18 leagues keep invented names.
+- **Later change:** D49 replaces the World Player of the Year vote with the
+  Ballon d'Or night after the season (same place formula, plus the World
+  Cup); old awards are renamed when a save loads.
 
 ## D42 — Football Striker: direct free kicks and five legends' specialties (added 2026-12-28)
 
@@ -2295,6 +2298,109 @@ leagues") the other clubs now have real people, from a new data file,
   `matchplay.js` (names, commentary, `out.theirs`, penalty taker);
   `font.js` (ı); `index.html`, `source.html`; `tests/logic.test.cjs` (one
   test rewritten, three new).
+
+## D49 — Football Striker: a World Cup every four years and the Ballon d'Or night (added 2026-12-29)
+
+**Decision:** At the user's request ("Add a Ballon d'Or awards night and a
+World Cup") the career has a World Cup in the summers of 2030, 2034, 2038…
+(after seasons 4, 8, 12…, as season 1 is 2026/27), with qualifiers in the
+two seasons before it, and an awards night after every season. Before this
+there were only one-off international friendlies and a "World Player of the
+Year" line on the season review.
+- **64 nations:** the 18 you can play for, plus 46 others (`WC_EXTRA` in
+  `logic.js`: name, region, rating and kit) so the draw is full. Every nation
+  has a simple flag in `art.js`.
+- **Hosts:** 2030 Spain, Portugal and Morocco, and 2034 Saudi Arabia, as
+  announced (the three opening matches planned in South America for 2030 are
+  left out). Later hosts are the game's pick: a different region each time,
+  one of that region's top four, the same in every career.
+- **Qualifying** (only with Call-Up, the Country tree node that already gave
+  the internationals):
+  - your nation and three others from its region (one from the top, middle
+    and bottom thirds) play one match each: matchdays 1 and 2 in the
+    international windows of the season before the World Cup, matchday 3 in
+    the first window of the World Cup season;
+  - first and second qualify; third plays a one-match play-off in the second
+    window against a nation of similar strength from outside the group
+    (penalties if level); fourth is out;
+  - qualifiers replace the friendlies in those windows and are labelled
+    ("World Cup 2030 qualifier · matchday 1 of 3", "World Cup 2030
+    play-off", then "Warm-up friendly");
+  - a host nation qualifies without playing;
+  - matches you miss (no Call-Up, injured, or you let the week pass) are
+    played without you, so your nation can still qualify.
+- **The tournament** (the real 2026 format):
+  - 48 nations: the hosts, your group's qualifiers, then each region's
+    quota (Europe 16, South America 6, North and Central America 5, Africa
+    9, Asia 8, Oceania 1) by rating with a little luck, then the best three
+    left from anywhere. A quota leaves room for the two nations knocked out of
+    your group, which never come back in.
+  - The draw: four pots by rating, the hosts placed first in groups A, B and
+    C; at most one nation per region in a group (two from Europe).
+  - Three group matchdays, then the top two of each group and the best eight
+    third-placed teams go into a round of 32 (no tie between two teams from
+    the same group), the round of 16, quarter-finals, semi-finals, and the
+    final with the third-place match the same day. Eight days, 13 June to
+    19 July. Hosts get a small boost; the other grounds are neutral.
+  - **You play** your nation's matches if you have Call-Up and are not
+    injured or banned: kick off from the World Cup screen, in your nation's
+    kit, in the summer evening. A red card bans you from your nation's next
+    match. Otherwise you watch: each match is simulated, one day at a time
+    or straight to the final. The camp before the tournament heals two weeks
+    of an injury, and four or five days pass between matchdays.
+  - **What it gives:** a share of your wage for each round won (six weeks'
+    wages for the title); winning it in the squad adds "World Cup 2030" to
+    your trophies, +80 reputation, 5 skill points and 20,000 followers.
+    Tournament awards: the Golden Boot (at least 5 to 8 goals, set per
+    tournament), the Golden Ball (a finalist with at least five matches and
+    an average of 7.8 or more) and the Best Young Player (21 or under, three
+    matches, 7.3 or more).
+- **The Ballon d'Or night** (every summer, after the World Cup when there is
+  one; in real life the ceremony is in the autumn, but here it closes the
+  season so it never interrupts one):
+  - **Your place** uses the formula of the old World Player vote (D41:
+    average rating, goals, assists, titles, reputation; professionals with
+    at least 40% of the league matches), now counting World Cup goals and
+    assists and a World Cup won as three titles. Thirtieth or better is a
+    nomination. The top three get awards: the Ballon d'Or (+60 reputation),
+    or 2nd or 3rd (+20).
+  - **The other 29 nominees are real players** from `people.js` (D48),
+    ranked by their club's strength, role, age, a little luck that changes
+    each year, their league goals when they play in your league, and +4 for
+    your league's champions. Your own club's real players are left out (your
+    squad stays made up). Coaching legends (Haaland, Mbappé, Kane and the
+    others of D48) are not in club squads, so they are not nominated.
+  - **The scene:** nominees walk the red carpet outside a Paris theatre in
+    their best suit from the clothes shop (the Tuxedo first, which is now
+    what its "Ballon d'Or gala" description meant), with photographers'
+    flashes. In the hall: curtains, spotlights, a big screen and the trophy;
+    the nominees from 30th to 4th, three pages; then 3rd, 2nd, a pause and
+    the winner, with gold confetti. A winner chooses a speech (thank the
+    team: +8 office trust; the fans: +15,000 followers; the family: +10
+    reputation; "I want more": +10 form; each also +10,000 followers).
+    Players who are not nominated, and academy players, watch it live on TV
+    at home. Any part can be skipped.
+- **The summer:** when the season ends, the review's right side shows a
+  Summer panel before the transfer window: the World Cup card (in its
+  years) and the Ballon d'Or card, each with a way to skip. The transfer
+  window opens when both are done. The review lists the Ballon d'Or and the
+  World Cup first. An unfinished World Cup is played out when the new
+  season starts.
+- **Names:** "World Cup" and "Ballon d'Or" are used as names only, as the
+  user asked: no official logos or emblems, and the trophies are drawn as
+  the game's own (a gold ball on a plinth; a plain gold cup with two
+  handles). The unofficial-fan-game notice of D16 still applies.
+- **Saves:** new fields `wcq` (qualifying), `wc` (the tournament) and
+  `gala` (the night), checked on load and dropped if broken; old "World
+  Player of the Year" awards become "Ballon d'Or".
+- **Not included:** continental tournaments (the Euros, the Copa América and
+  others) between World Cups; a possible follow-up.
+- **Files:** new `football-striker/summer.js` (`StrikerSummer`: the World
+  Cup screen and the Ballon d'Or night, loaded before `game.js`); `logic.js`
+  (nations, qualifying, the tournament, the Ballon d'Or, `summer`, saves);
+  `game.js` (the Summer panel, World Cup matches, labels and result lines,
+  help); `art.js` (43 new flags); `index.html`, `source.html`;
+  `tests/logic.test.cjs` (one test changed, eleven new).
 
 ## Maintaining this record
 

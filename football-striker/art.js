@@ -1099,6 +1099,8 @@ const StrikerArt = (() => {
     const rect = (a, b, c, d, color) => { ctx.fillStyle = color; ctx.fillRect(x + Math.round(a * w), y + Math.round(b * h), Math.ceil(c * w), Math.ceil(d * h)); };
     const vert = colors => colors.forEach((c, i) => rect(i / 3, 0, 1 / 3, 1, c));
     const horiz = (colors, sizes = [1, 1, 1]) => { const total = sizes.reduce((a, b) => a + b); let at = 0; colors.forEach((c, i) => { rect(0, at / total, 1, sizes[i] / total, c); at += sizes[i]; }); };
+    const tri = (pts, color) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([a, b]) => ctx.lineTo(x + a * w, y + b * h)); ctx.fill(); };
+    const line = (a, b, c, d, color, t) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, t * h); ctx.beginPath(); ctx.moveTo(x + a * w, y + b * h); ctx.lineTo(x + c * w, y + d * h); ctx.stroke(); };
     const circle = (cx, cy, rr, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + cx * w, y + cy * h, rr * h, 0, Math.PI * 2); ctx.fill(); };
     const star = (cx, cy, rr, color) => {
       ctx.fillStyle = color; ctx.beginPath();
@@ -1127,6 +1129,54 @@ const StrikerArt = (() => {
       case 'NOR': rect(0, 0, 1, 1, R); rect(.26, 0, .2, 1, W); rect(0, .38, 1, .24, W); rect(.3, 0, .12, 1, B); rect(0, .44, 1, .12, B); break;
       case 'EGY': horiz([R, W, K]); circle(.5, .5, .1, '#c9a84c'); break;
       case 'KOR': rect(0, 0, 1, 1, W); ctx.fillStyle = R; ctx.beginPath(); ctx.arc(x + w * .5, y + h * .5, h * .24, Math.PI, 0); ctx.fill(); ctx.fillStyle = B; ctx.beginPath(); ctx.arc(x + w * .5, y + h * .5, h * .24, 0, Math.PI); ctx.fill(); [[.15, .2], [.79, .2], [.15, .66], [.79, .66]].forEach(([a, b]) => rect(a, b, .07, .14, K)); break;
+      // The other World Cup nations (D49): simple, recognisable versions at small sizes.
+      case 'SUI': rect(0, 0, 1, 1, R); rect(.42, .2, .16, .6, W); rect(.27, .4, .46, .2, W); break;
+      case 'DEN': rect(0, 0, 1, 1, R); rect(.3, 0, .12, 1, W); rect(0, .42, 1, .16, W); break;
+      case 'SWE': rect(0, 0, 1, 1, '#2f6aa8'); rect(.3, 0, .14, 1, Y); rect(0, .41, 1, .18, Y); break;
+      case 'AUT': horiz([R, W, R]); break;
+      case 'TUR': rect(0, 0, 1, 1, R); circle(.38, .5, .27, W); circle(.44, .5, .22, R); star(.62, .5, .14, W); break;
+      case 'UKR': horiz(['#2f6aa8', Y], [1, 1]); break;
+      case 'SRB': horiz([R, B, W]); break;
+      case 'POL': horiz([W, R], [1, 1]); break;
+      case 'SCO': rect(0, 0, 1, 1, '#2f6aa8'); line(0, 0, 1, 1, W, .14); line(0, 1, 1, 0, W, .14); break;
+      case 'CZE': horiz([W, R], [1, 1]); tri([[0, 0], [.5, .5], [0, 1]], B); break;
+      case 'HUN': horiz([R, W, G]); break;
+      case 'WAL': horiz([W, G], [1, 1]); rect(.3, .3, .4, .3, R); rect(.62, .22, .1, .12, R); rect(.24, .58, .08, .14, R); rect(.6, .58, .08, .14, R); break;
+      case 'GRE': for (let i = 0; i < 9; i++) rect(0, i / 9, 1, 1 / 9, i % 2 ? W : '#4a78c0'); rect(0, 0, .38, 5 / 9, '#4a78c0'); rect(.15, 0, .08, 5 / 9, W); rect(0, 2 / 9, .38, 1 / 9, W); break;
+      case 'IRL': vert([G, W, '#e07b39']); break;
+      case 'URU': for (let i = 0; i < 9; i++) rect(0, i / 9, 1, 1 / 9, i % 2 ? '#4a78c0' : W); rect(0, 0, .4, 5 / 9, W); circle(.2, .28, .16, Y); break;
+      case 'COL': horiz([Y, B, R], [2, 1, 1]); break;
+      case 'ECU': horiz([Y, B, R], [2, 1, 1]); circle(.5, .45, .12, '#8a5a2b'); break;
+      case 'PAR': horiz([R, W, B]); circle(.5, .5, .1, Y); break;
+      case 'CHI': horiz([W, R], [1, 1]); rect(0, 0, .34, .5, B); star(.17, .25, .14, W); break;
+      case 'PER': vert([R, W, R]); break;
+      case 'VEN': horiz([Y, B, R]); for (let i = 0; i < 7; i++) { const a = Math.PI * (1.1 + i * .8 / 6); rect(.5 + Math.cos(a) * .2 - .02, .62 + Math.sin(a) * .3 - .03, .04, .06, W); } break;
+      case 'BOL': horiz([R, Y, G]); break;
+      case 'CAN': rect(0, 0, 1, 1, W); rect(0, 0, .26, 1, R); rect(.74, 0, .26, 1, R); star(.5, .48, .3, R); rect(.48, .6, .04, .22, R); break;
+      case 'PAN': rect(0, 0, 1, 1, W); rect(.5, 0, .5, .5, R); rect(0, .5, .5, .5, B); star(.25, .25, .16, B); star(.75, .75, .16, R); break;
+      case 'CRC': horiz([B, W, R, W, B], [1, 1, 2, 1, 1]); break;
+      case 'JAM': rect(0, 0, 1, 1, Y); tri([[.08, 0], [.92, 0], [.5, .4]], G); tri([[.08, 1], [.92, 1], [.5, .6]], G); tri([[0, .1], [0, .9], [.42, .5]], K); tri([[1, .1], [1, .9], [.58, .5]], K); break;
+      case 'HON': horiz(['#4a9ad8', W, '#4a9ad8']); for (const [a, b] of [[.5, .5], [.38, .42], [.62, .42], [.38, .58], [.62, .58]]) rect(a - .02, b - .03, .04, .06, '#4a9ad8'); break;
+      case 'ALG': rect(0, 0, .5, 1, G); rect(.5, 0, .5, 1, W); circle(.5, .5, .26, R);
+        for (const [cx, col] of [[.5, W], [0, G]]) { ctx.save(); ctx.beginPath(); ctx.rect(x + w * cx, y, w * .5, h); ctx.clip(); circle(.57, .5, .21, col); ctx.restore(); }
+        star(.62, .5, .1, R); break;
+      case 'CMR': vert([G, R, Y]); star(.5, .5, .16, Y); break;
+      case 'GHA': horiz([R, Y, G]); star(.5, .5, .16, K); break;
+      case 'MLI': vert([G, Y, R]); break;
+      case 'TUN': rect(0, 0, 1, 1, R); circle(.5, .5, .3, W); circle(.5, .5, .2, R); circle(.55, .5, .17, W); star(.56, .5, .1, R); break;
+      case 'RSA': horiz([R, W, B], [2, 1, 2]); rect(0, .4, 1, .2, G); tri([[0, .08], [.42, .5], [0, .92]], Y); tri([[0, .2], [.3, .5], [0, .8]], K); break;
+      case 'BFA': horiz([R, G], [1, 1]); star(.5, .5, .16, Y); break;
+      case 'IRN': horiz([G, W, R]); circle(.5, .5, .1, R); break;
+      case 'AUS': case 'NZL': rect(0, 0, 1, 1, '#1f3a78'); rect(0, 0, .5, .5, '#1f3a78'); line(0, 0, .5, .5, W, .1); line(0, .5, .5, 0, W, .1); rect(.21, 0, .08, .5, W); rect(0, .21, .5, .08, W); rect(.23, 0, .04, .5, R); rect(0, .23, .5, .04, R);
+        if (id === 'AUS') { star(.25, .76, .14, W); star(.78, .25, .08, W); star(.7, .55, .08, W); star(.86, .65, .08, W); star(.78, .85, .08, W); }
+        else { star(.78, .25, .09, R); star(.68, .52, .09, R); star(.88, .48, .09, R); star(.78, .8, .09, R); }
+        break;
+      case 'KSA': rect(0, 0, 1, 1, '#1f6b3a'); rect(.22, .3, .56, .14, W); rect(.25, .62, .5, .05, W); break;
+      case 'UZB': horiz(['#2fa0c8', W, G]); rect(0, .32, 1, .04, R); rect(0, .64, 1, .04, R); circle(.14, .17, .1, W); break;
+      case 'QAT': rect(0, 0, 1, 1, '#7a1f3a'); rect(0, 0, .3, 1, W); for (let i = 0; i < 9; i++) tri([[.3, i / 9], [.4, (i + .5) / 9], [.3, (i + 1) / 9]], W); break;
+      case 'IRQ': horiz([R, W, K]); rect(.32, .42, .36, .14, G); break;
+      case 'JOR': horiz([K, W, G]); tri([[0, 0], [.45, .5], [0, 1]], R); star(.15, .5, .09, W); break;
+      case 'UAE': horiz([G, W, K]); rect(0, 0, .26, 1, R); break;
       default: rect(0, 0, 1, 1, '#9aa092');
     }
     ctx.strokeStyle = '#25292140'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);

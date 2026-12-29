@@ -702,7 +702,84 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker real managers and players (2026-12-29, latest)
+## Football Striker World Cup and Ballon d'Or night (2026-12-29, latest)
+
+**Changes** (D49):
+- `logic.js`: 64 nations (46 new, with regions, ratings and kits); a World
+  Cup in the summers of 2030, 2034…; qualifying in the international windows
+  of the two seasons before (a group of four, a play-off for third), played
+  without you when you are not called up; the 48-team tournament (draw,
+  groups, round of 32 to the final, bans, prizes, trophy, Golden Boot,
+  Golden Ball, Best Young Player); the Ballon d'Or night after every season
+  (30 nominees, the other 29 real players from `people.js`), replacing the
+  World Player vote; speeches; `summer`; save checks and the rename of old
+  awards. The North and Central America quota is 5, so it can always be
+  met after two of its nations are knocked out of your group.
+- New `summer.js`: the World Cup screen (your group, all groups, knockout
+  rounds, next match, your tournament) and the night (red carpet, hall,
+  nominees, reveal, speech; on TV for others).
+- `game.js`: the Summer panel on the season review, World Cup matches,
+  match labels for qualifiers and the World Cup, result lines, a red card's
+  note in internationals ("Sent off" no longer says "banned for 0 club
+  matches"), help text.
+- `art.js`: 43 new flags.
+
+Docs: D49, plus a "later change" note on D41. Asset token `2026-12-29.5`.
+The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 89 passed (78 before, one changed,
+  eleven new). The tests check that:
+  - World Cups are in 2030, 2034, 2038 with qualifying in the two seasons
+    before; hosts are Spain, Portugal and Morocco, then Saudi Arabia, then a
+    North or Central American nation; 64 unique nations;
+  - qualifiers fill both windows with their labels, then a warm-up
+    friendly; a host nation (Spain) plays friendlies; third place gets a
+    play-off against a nation from outside the group, and winning it
+    qualifies; missed qualifiers and the play-off are played without you;
+  - for England, Brazil, Japan, Nigeria and the USA: 48 unique nations, the
+    hosts first in groups A to C, every region's quota, your group's
+    qualifiers in and the others out;
+  - a whole tournament: 16 round-of-32 ties with no repeat of a group, every
+    group's top two through and fourth out, eight thirds, a winner and a
+    third place; no trophy without playing; the night comes after it;
+  - eight matches played and won in the squad give the trophy, the Golden
+    Boot, World Cup awards and a prize; a red card bans you from the next
+    match, served by letting it pass;
+  - the Ballon d'Or list has 30 unique real nominees, none from your club;
+    a great season is first, awarded once with +60 reputation; one speech
+    only; no nomination for an ordinary season, an academy player or too
+    few league matches;
+  - the summer outside a World Cup year, a new season clearing it, an
+    unfinished World Cup played out; broken `wc`, `wcq` and `gala` dropped
+    on load, and the old vote renamed.
+- A four-season simulation (not committed): England, called up, qualified
+  first in its group, won the 2030 World Cup, the Golden Boot and the Golden
+  Ball, and finished first at the Ballon d'Or.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, a debug copy of the game with a test hook (screenshots looked
+  at, no console errors):
+  - a Chelsea striker in the 2030 summer: the Summer panel, the World Cup
+    screen (group, all groups, knockouts), a group match and a round of 16
+    match from the World Cup screen with their labels and result lines, the
+    tournament won, the review's lines, the red carpet in a Tuxedo, the
+    nominees, 3rd and 2nd, the winner on stage with confetti, a speech, and
+    the transfer window after it;
+  - a player without Call-Up: "Not in the squad", watching one match,
+    simulating to the final, the night on TV driven by the keyboard;
+  - a qualifier against Switzerland from the international window, with
+    "1st in the qualifying group" after it;
+  - a sheet of all 64 flags.
+- The single-file builds (plain and `--claude`, the latter loaded inside a
+  page body as claude.ai does) have `StrikerSummer` and load with no
+  console errors.
+
+Not checked: a World Cup played by hand with the controls (matches were
+simulated from the pre-match screen); a penalty shoot-out in a World Cup
+knockout on screen (the logic is the cup's); screen-reader output.
+
+## Football Striker real managers and players (2026-12-29)
 
 **Changes** (D48):
 - New `people.js` (`StrikerPeople`): for each of the 100 first-team clubs,

@@ -1041,11 +1041,458 @@ const StrikerLogic = (() => {
     const c = COUNTRY[career.country];
     const key = career.season + ':' + career.week;
     if (!career.intl.called || !intlWeeks(career).includes(career.week) || career.intl.done[key]) return null;
+    // In the two seasons before a World Cup the windows hold qualifiers (D49).
+    const q = wcQual(career), round = q && !q.host ? qualRound(career, q) : null;
+    if (round != null) {
+      const opp = round === 3 ? q.poOpp : null;
+      if (round < 3) {
+        const pair = Q_ROUNDS[round].find(p => p.includes(0)), home = nationSide(q.group[pair[0]]), away = nationSide(q.group[pair[1]]), isHome = pair[0] === 0;
+        return { home, away, isHome, us: isHome ? home : away, them: isHome ? away : home, intl: true, key, wcq: { round }, label: `World Cup ${q.year} qualifier · matchday ${round + 1} of 3` };
+      }
+      const home = nationSide(c.id), them = nationSide(opp);
+      return { home, away: them, isHome: true, us: home, them, intl: true, key, wcq: { round: 3 }, label: `World Cup ${q.year} play-off` };
+    }
     const others = COUNTRIES.filter(item => item.id !== c.id);
     const opp = others[Math.floor(seeded(career.season * 31 + career.week)() * others.length)];
     const mine = { id: c.id, name: c.name, short: c.id, colors: c.kit, rating: c.nat };
     const them = { id: opp.id, name: opp.name, short: opp.id, colors: opp.kit, rating: opp.nat };
-    return { home: mine, away: them, isHome: true, us: mine, them, intl: true, key };
+    return { home: mine, away: them, isHome: true, us: mine, them, intl: true, key, label: q && !q.host && wcqStatus(q).done ? 'Warm-up friendly' : 'International friendly' };
+  }
+
+  // ---------- World Cup and Ballon d'Or (D49) ----------
+  // A World Cup every four years, in the summers of 2030, 2034, … (after seasons 4, 8, 12…, as season 1
+  // is 2026/27): 48 nations, 12 groups of four, then a round of 32. Your nation qualifies in a group of
+  // four over the two seasons before it. After every season, the Ballon d'Or night.
+  // Nations that you cannot play for, there to fill the draw: [id, name, region, rating, kit].
+  const WC_EXTRA = [
+    ['SUI', 'Switzerland', 'europe', 77, ['#c8102e', '#f4f2e8']], ['DEN', 'Denmark', 'europe', 77, ['#c8102e', '#f4f2e8']],
+    ['NOR', 'Norway', 'europe', 77, ['#c8102e', '#26365e']], ['AUT', 'Austria', 'europe', 76, ['#c8102e', '#f4f2e8']],
+    ['TUR', 'Türkiye', 'europe', 76, ['#c8102e', '#f4f2e8']], ['SWE', 'Sweden', 'europe', 75, ['#f2c230', '#2f5f8a']],
+    ['UKR', 'Ukraine', 'europe', 75, ['#f2c230', '#2f5f8a']], ['SRB', 'Serbia', 'europe', 74, ['#c8102e', '#26365e']],
+    ['POL', 'Poland', 'europe', 74, ['#f4f2e8', '#c8102e']], ['SCO', 'Scotland', 'europe', 73, ['#26365e', '#f4f2e8']],
+    ['CZE', 'Czechia', 'europe', 73, ['#c8102e', '#f4f2e8']], ['HUN', 'Hungary', 'europe', 73, ['#c8102e', '#3c7a4a']],
+    ['WAL', 'Wales', 'europe', 72, ['#c8102e', '#3c7a4a']], ['GRE', 'Greece', 'europe', 72, ['#f4f2e8', '#2f5f8a']],
+    ['IRL', 'Republic of Ireland', 'europe', 71, ['#3c7a4a', '#f4f2e8']],
+    ['URU', 'Uruguay', 'samerica', 79, ['#8fc1e3', '#252921']], ['COL', 'Colombia', 'samerica', 78, ['#f2c230', '#26365e']],
+    ['ECU', 'Ecuador', 'samerica', 77, ['#f2c230', '#26365e']], ['PAR', 'Paraguay', 'samerica', 74, ['#c8102e', '#f4f2e8']],
+    ['CHI', 'Chile', 'samerica', 72, ['#c8102e', '#26365e']], ['PER', 'Peru', 'samerica', 71, ['#f4f2e8', '#c8102e']],
+    ['VEN', 'Venezuela', 'samerica', 71, ['#8a2f3c', '#f4f2e8']], ['BOL', 'Bolivia', 'samerica', 67, ['#3c7a4a', '#f4f2e8']],
+    ['CAN', 'Canada', 'namerica', 74, ['#c8102e', '#f4f2e8']], ['PAN', 'Panama', 'namerica', 71, ['#c8102e', '#26365e']],
+    ['CRC', 'Costa Rica', 'namerica', 70, ['#c8102e', '#26365e']], ['JAM', 'Jamaica', 'namerica', 69, ['#f2c230', '#3c7a4a']],
+    ['HON', 'Honduras', 'namerica', 68, ['#f4f2e8', '#2f5f8a']],
+    ['CIV', "Côte d'Ivoire", 'africa', 76, ['#e07b39', '#f4f2e8']], ['EGY', 'Egypt', 'africa', 75, ['#c8102e', '#f4f2e8']],
+    ['ALG', 'Algeria', 'africa', 75, ['#f4f2e8', '#3c7a4a']], ['CMR', 'Cameroon', 'africa', 74, ['#3c7a4a', '#c8102e']],
+    ['GHA', 'Ghana', 'africa', 74, ['#f4f2e8', '#252921']], ['MLI', 'Mali', 'africa', 73, ['#f2c230', '#3c7a4a']],
+    ['TUN', 'Tunisia', 'africa', 72, ['#c8102e', '#f4f2e8']], ['RSA', 'South Africa', 'africa', 71, ['#f2c230', '#3c7a4a']],
+    ['BFA', 'Burkina Faso', 'africa', 71, ['#3c7a4a', '#c8102e']],
+    ['IRN', 'Iran', 'asia', 75, ['#f4f2e8', '#c8102e']], ['AUS', 'Australia', 'asia', 74, ['#f2c230', '#3c7a4a']],
+    ['KSA', 'Saudi Arabia', 'asia', 72, ['#f4f2e8', '#3c7a4a']], ['UZB', 'Uzbekistan', 'asia', 72, ['#f4f2e8', '#2f5f8a']],
+    ['QAT', 'Qatar', 'asia', 71, ['#8a2f3c', '#f4f2e8']], ['IRQ', 'Iraq', 'asia', 70, ['#3c7a4a', '#f4f2e8']],
+    ['JOR', 'Jordan', 'asia', 70, ['#f4f2e8', '#c8102e']], ['UAE', 'United Arab Emirates', 'asia', 69, ['#f4f2e8', '#c8102e']],
+    ['NZL', 'New Zealand', 'oceania', 68, ['#f4f2e8', '#252921']]
+  ];
+  const NATIONS = [...COUNTRIES.map(c => ({ id: c.id, name: c.name, region: c.region, nat: c.nat, kit: c.kit })), ...WC_EXTRA.map(([id, name, region, nat, kit]) => ({ id, name, region, nat, kit }))];
+  const NATION = Object.fromEntries(NATIONS.map(n => [n.id, n]));
+  const nationSide = id => { const n = NATION[id]; return { id, name: n.name, short: id, colors: n.kit, rating: n.nat }; };
+  // Places per region (45), and three more from the intercontinental play-offs. Each quota leaves room for
+  // the two nations knocked out of your qualifying group (North and Central America has only seven nations here).
+  const WC_QUOTA = { europe: 16, samerica: 6, namerica: 5, africa: 9, asia: 8, oceania: 1 };
+  const WC_TEAMS = 48, GROUP_LETTERS = 'ABCDEFGHIJKL';
+  // The summer a season ends in; a World Cup in the summers of 2030, 2034…
+  const summerOf = season => 2026 + season;
+  const isWcSummer = season => summerOf(season) % 4 === 2;
+  // The World Cup a season's internationals lead to, and whether they are its qualifiers (the two seasons before).
+  function wcCycle(season) {
+    const end = summerOf(season), year = end + (6 - end % 4) % 4;
+    return { year, qual: year - end <= 1 };
+  }
+  // Hosts: 2030 and 2034 as announced; later ones are the game's pick, a different region each time.
+  const WC_HOSTS = { 2030: ['ESP', 'POR', 'MAR'], 2034: ['KSA'] };
+  function wcHosts(year) {
+    if (WC_HOSTS[year]) return WC_HOSTS[year];
+    const regions = ['namerica', 'europe', 'asia', 'samerica', 'africa'], region = regions[((year - 2038) / 4 % 5 + 5) % 5];
+    const top = NATIONS.filter(n => n.region === region).sort((a, b) => b.nat - a.nat).slice(0, 4);
+    return [top[Math.floor(seeded(year * 13)() * top.length)].id];
+  }
+  const andList = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '';
+  const hostNames = year => andList(wcHosts(year).map(id => NATION[id].name));
+  // Qualifying: your nation (0) and three others; matchday k is played in the international windows.
+  const Q_ROUNDS = [[[0, 1], [2, 3]], [[2, 0], [1, 3]], [[0, 3], [1, 2]]];
+  // Where a qualifying round falls: matchdays 1–2 in the windows of the season before the World Cup,
+  // matchday 3 and the play-off in the World Cup season.
+  const qualAt = (q, k) => ({ season: q.year - 2026 - (k < 2 ? 1 : 0), idx: k === 3 ? 1 : k % 2 });
+  function wcQual(career) {
+    const { year, qual } = wcCycle(career.season);
+    if (!qual) return null;
+    const me = career.country;
+    if (career.wcq && career.wcq.year === year && career.wcq.nation === me) return career.wcq;
+    const hosts = wcHosts(year);
+    if (hosts.includes(me)) {
+      career.wcq = { year, nation: me, host: true };
+      message(career, `World Cup ${year}: ${NATION[me].name} are hosts`, `${hostNames(year)} host the World Cup in the summer of ${year}, so ${NATION[me].name} qualify without playing. The international windows are friendlies.`);
+      return career.wcq;
+    }
+    const rng = seeded(year * 41 + idHash(me));
+    const pool = NATIONS.filter(n => n.region === NATION[me].region && n.id !== me && !hosts.includes(n.id)).sort((a, b) => b.nat - a.nat);
+    // One rival from the top of the region, one from the middle and one from the bottom.
+    const third = Math.max(1, Math.floor(pool.length / 3)), pick = list => list.length ? list[Math.floor(rng() * list.length)].id : null;
+    const others = [pick(pool.slice(0, third)), pick(pool.slice(third, third * 2)), pick(pool.slice(third * 2))].filter(Boolean);
+    for (const n of pool) if (others.length < 3 && !others.includes(n.id)) others.push(n.id);
+    career.wcq = { year, nation: me, host: false, group: [me, ...others], res: [null, null, null], poOpp: null, playoff: null };
+    message(career, `World Cup ${year} qualifying`, `${NATION[me].name} are in a group with ${andList(others.map(id => NATION[id].name))}: one match against each in the international windows of ${seasonLabel(year - 2027)} and ${seasonLabel(year - 2026)}. The top two go to the World Cup; third place plays a play-off.`);
+    wcqCatchUp(career, seeded(year * 43));
+    return career.wcq;
+  }
+  // The qualifying round played in this week's window, if any: 0–2, or 3 for the play-off.
+  function qualRound(career, q) {
+    const idx = intlWeeks(career).indexOf(career.week);
+    if (idx < 0) return null;
+    for (let k = 0; k < 3; k++) { const at = qualAt(q, k); if (at.season === career.season && at.idx === idx) return q.res[k] ? null : k; }
+    const st = wcqStatus(q);
+    return career.season === q.year - 2026 && idx === 1 && st.done && st.place === 3 && !q.playoff ? 3 : null;
+  }
+  function wcqTable(q) {
+    const rows = q.group.map(id => ({ id, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+    q.res.forEach((round, k) => round && round.forEach((r, j) => {
+      const [a, b] = Q_ROUNDS[k][j], h = rows[a], x = rows[b];
+      h.p++; x.p++; h.gf += r.hg; h.ga += r.ag; x.gf += r.ag; x.ga += r.hg;
+      if (r.hg > r.ag) { h.w++; x.l++; h.pts += 3; } else if (r.hg < r.ag) { x.w++; h.l++; x.pts += 3; } else { h.d++; x.d++; h.pts++; x.pts++; }
+    }));
+    return rows.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || NATION[b.id].nat - NATION[a.id].nat);
+  }
+  // Where qualifying stands: done (all three matchdays), your place, who is through, and the play-off.
+  function wcqStatus(q) {
+    if (!q || q.host) return { done: true, place: 0, qualified: q ? [q.nation] : [], host: !!q };
+    const table = wcqTable(q), done = q.res.every(Boolean), place = table.findIndex(r => r.id === q.nation) + 1;
+    const qualified = done ? table.slice(0, 2).map(r => r.id) : [];
+    if (done && place === 3 && q.playoff?.win) qualified.push(q.nation);
+    return { done, place, qualified, table, playoff: done && place === 3 ? (q.playoff ? (q.playoff.win ? 'won' : 'lost') : 'pending') : null };
+  }
+  function playQualRound(career, k, mine, rng) {
+    const q = career.wcq, rate = id => NATION[id].nat;
+    q.res[k] = Q_ROUNDS[k].map(([a, b]) => {
+      if (mine && (a === 0 || b === 0)) return { hg: mine.hg, ag: mine.ag };
+      const [hg, ag] = simScore(rate(q.group[a]), rate(q.group[b]), rng);
+      return { hg, ag };
+    });
+    if (k < 2) return;
+    const st = wcqStatus(q), name = NATION[q.nation].name;
+    if (st.place <= 2) message(career, `${name} qualify for the World Cup!`, `${ord(st.place)} in the group: ${name} are going to the World Cup ${q.year} in ${hostNames(q.year)}.`);
+    else if (st.place === 3) {
+      const rival = NATIONS.filter(n => !q.group.includes(n.id) && !wcHosts(q.year).includes(n.id)).sort((a, b) => Math.abs(a.nat - rate(q.nation)) - Math.abs(b.nat - rate(q.nation)) || (a.region === NATION[q.nation].region) - (b.region === NATION[q.nation].region));
+      q.poOpp = rival[Math.floor(rng() * Math.min(4, rival.length))].id;
+      message(career, 'World Cup play-off', `${name} finished third in the group. One match against ${NATION[q.poOpp].name} decides it: win and ${name} go to the World Cup.`);
+    } else message(career, `${name} miss the World Cup`, `Last in the qualifying group: no World Cup ${q.year} for ${name}. You can still watch it in the summer.`);
+  }
+  function playPlayoff(career, mine, rng) {
+    const q = career.wcq, me = NATION[q.nation], opp = NATION[q.poOpp];
+    const [hg, ag] = mine ? [mine.hg, mine.ag] : simScore(me.nat, opp.nat, rng);
+    const t = settleTie([q.nation, q.poOpp], hg, ag, rng, mine ? mine.edge : [0, 0]);
+    q.playoff = { hg, ag, pens: t.pens, win: t.win === q.nation };
+    message(career, q.playoff.win ? `${me.name} qualify for the World Cup!` : `${me.name} miss the World Cup`, `The play-off: ${me.name} ${hg}–${ag} ${opp.name}${t.pens ? `, ${t.pens[0]}–${t.pens[1]} on penalties` : ''}. ${q.playoff.win ? `See you in ${hostNames(q.year)}.` : 'No World Cup this time.'}`);
+  }
+  // Qualifying matches whose window has passed are played without you (not called up, injured or away).
+  function wcqCatchUp(career, rng = Math.random, all = false) {
+    const q = career.wcq;
+    if (!q || q.host) return;
+    const past = k => { const at = qualAt(q, k); return at.season < career.season || (at.season === career.season && (all || career.week > intlWeeks(career)[at.idx])); };
+    for (let k = 0; k < 3; k++) if (!q.res[k] && (k === 0 || q.res[k - 1]) && past(k)) playQualRound(career, k, null, rng);
+    if (wcqStatus(q).playoff === 'pending' && past(3)) playPlayoff(career, null, rng);
+  }
+  // A qualifier you played (from finishMatch).
+  function wcqRecord(career, plan, outcome, rng) {
+    const q = career.wcq, k = plan.wcq.round, edge = clamp((ovr(career) - 70) / 300, -.05, .05);
+    if (!q || q.host) return null;
+    const hg = plan.isHome ? outcome.for : outcome.against, ag = plan.isHome ? outcome.against : outcome.for;
+    if (k === 3) { if (q.playoff || wcqStatus(q).playoff !== 'pending') return null; playPlayoff(career, { hg, ag, edge: [edge, 0] }, rng); return { round: 3, playoff: q.playoff, pens: q.playoff.pens, status: wcqStatus(q) }; }
+    if (q.res[k]) return null;
+    playQualRound(career, k, { hg, ag }, rng);
+    return { round: k, status: wcqStatus(q) };
+  }
+
+  // The tournament. Days: three group matchdays, then the round of 32 to the final (third place the same day).
+  const WC_DAYS = [['Group stage, matchday 1', 5, 13], ['Group stage, matchday 2', 5, 18], ['Group stage, matchday 3', 5, 23], ['Round of 32', 5, 28], ['Round of 16', 6, 3], ['Quarter-finals', 6, 8], ['Semi-finals', 6, 13], ['Final', 6, 19]];
+  const WC_KO = ['Round of 32', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Third place'];
+  const GROUP_MD = [[[0, 1], [2, 3]], [[0, 2], [3, 1]], [[3, 0], [1, 2]]];
+  // Seeds 1–32 (group winners, runners-up, the best eight third-placed teams) in bracket order.
+  const R32_ORDER = [[1, 32], [16, 17], [8, 25], [9, 24], [4, 29], [13, 20], [5, 28], [12, 21], [2, 31], [15, 18], [7, 26], [10, 23], [3, 30], [14, 19], [6, 27], [11, 22]];
+  const wcDate = (wc, d) => { const [, m, day] = WC_DAYS[Math.min(d, WC_DAYS.length - 1)]; return `${day} ${MONTHS[m]} ${wc.year}`; };
+  const wcRating = (wc, id) => NATION[id].nat + (wc.hosts.includes(id) ? 2 : 0);
+  // A match at a neutral ground: which side counts as "home" is a coin toss.
+  function wcScore(wc, a, b, rng) {
+    if (rng() < .5) return simScore(wcRating(wc, a), wcRating(wc, b), rng);
+    const [y, x] = simScore(wcRating(wc, b), wcRating(wc, a), rng);
+    return [x, y];
+  }
+  // Who goes: the hosts, your qualifying group's top two (and a play-off winner), the best of each region by
+  // its quota, and two from the play-offs. Then the draw: four pots by rating, hosts first, at most one
+  // team per region in a group (two from Europe).
+  function newWorldCup(career, rng) {
+    const year = summerOf(career.season), hosts = wcHosts(year), q = career.wcq?.year === year ? career.wcq : null;
+    rng ||= seeded(year * 7 + idHash(career.country));
+    const inSet = new Set(hosts), out = new Set();
+    if (q && !q.host) { const st = wcqStatus(q); for (const id of q.group) (st.qualified.includes(id) ? inSet : out).add(id); }
+    const noisy = Object.fromEntries(NATIONS.map(n => [n.id, n.nat + rng() * 8 - 4]));
+    const best = list => list.sort((a, b) => noisy[b.id] - noisy[a.id]);
+    for (const [region, quota] of Object.entries(WC_QUOTA)) {
+      let have = [...inSet].filter(id => NATION[id].region === region).length;
+      for (const n of best(NATIONS.filter(x => x.region === region && !inSet.has(x.id) && !out.has(x.id)))) { if (have >= quota) break; inSet.add(n.id); have++; }
+    }
+    for (const n of best(NATIONS.filter(x => !inSet.has(x.id) && !out.has(x.id)))) { if (inSet.size >= WC_TEAMS) break; inSet.add(n.id); }
+    const ordered = [...hosts, ...[...inSet].filter(id => !hosts.includes(id)).sort((a, b) => NATION[b].nat - NATION[a].nat || a.localeCompare(b))];
+    const groups = Array.from({ length: 12 }, () => []);
+    for (let p = 0; p < 4; p++) {
+      const pot = ordered.slice(p * 12, p * 12 + 12), list = p ? shuffled(pot, rng) : [...hosts, ...shuffled(pot.filter(id => !hosts.includes(id)), rng)];
+      for (const id of list) {
+        const region = NATION[id].region, open = groups.map((_, i) => i).filter(i => groups[i].length === p);
+        const ok = open.filter(i => groups[i].filter(x => NATION[x].region === region).length < (region === 'europe' ? 2 : 1));
+        const from = ok.length ? ok : open;
+        groups[from[p === 0 && hosts.includes(id) ? 0 : Math.floor(rng() * from.length)]].push(id);
+      }
+    }
+    const me = career.country, squad = inSet.has(me) && !!career.intl?.called;
+    const wc = { year, season: career.season, hosts, teams: ordered, groups, gres: groups.map(() => [null, null, null]), ko: WC_KO.map(name => ({ name, ties: null, res: null })), day: 0, squad, ban: 0, boot: 5 + Math.floor(rng() * 4), stats: { apps: 0, goals: 0, assists: 0, ratingSum: 0 }, winner: null, third: null, awards: [] };
+    // The camp before the tournament: two weeks to heal.
+    if (squad && career.injury) { career.injury.days = Math.max(0, career.injury.days - 14); if (!career.injury.days) career.injury = null; }
+    const name = NATION[me].name, gi = groups.findIndex(g => g.includes(me));
+    if (gi >= 0) message(career, `World Cup ${year}: the draw`, `${name} are in Group ${GROUP_LETTERS[gi]} with ${andList(groups[gi].filter(id => id !== me).map(id => NATION[id].name))}. ${squad ? 'You are in the squad!' : 'You are not in the squad: unlock Call-Up in the Country tree to play for your country.'}`);
+    else message(career, `World Cup ${year}`, `${name} did not qualify. The World Cup in ${hostNames(year)} is on TV all summer.`);
+    return wc;
+  }
+  function wcTable(wc, g) {
+    const rows = wc.groups[g].map(id => ({ id, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+    wc.gres[g].forEach((md, d) => md && md.forEach((r, j) => {
+      const [a, b] = GROUP_MD[d][j], h = rows[a], x = rows[b];
+      h.p++; x.p++; h.gf += r.hg; h.ga += r.ag; x.gf += r.ag; x.ga += r.hg;
+      if (r.hg > r.ag) { h.w++; x.l++; h.pts += 3; } else if (r.hg < r.ag) { x.w++; h.l++; x.pts += 3; } else { h.d++; x.d++; h.pts++; x.pts++; }
+    }));
+    return rows.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || NATION[b.id].nat - NATION[a.id].nat);
+  }
+  const rankRows = rows => [...rows].sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || NATION[b.id].nat - NATION[a.id].nat);
+  // The best eight third-placed teams, and the round of 32 drawn so no tie repeats a group.
+  function drawR32(wc) {
+    const tables = wc.groups.map((_, g) => wcTable(wc, g));
+    const thirds = rankRows(tables.map(t => t[2])).slice(0, 8);
+    wc.thirds = thirds.map(r => r.id);
+    const seeds = [...rankRows(tables.map(t => t[0])), ...rankRows(tables.map(t => t[1])), ...thirds].map(r => r.id);
+    const ties = R32_ORDER.map(([a, b]) => [seeds[a - 1], seeds[b - 1]]);
+    const groupOf = id => wc.groups.findIndex(g => g.includes(id));
+    for (let i = 0; i < ties.length; i++) {
+      if (groupOf(ties[i][0]) !== groupOf(ties[i][1])) continue;
+      for (let j = 1; j < ties.length; j++) {
+        const k = (i + j) % ties.length;
+        if (groupOf(ties[i][0]) !== groupOf(ties[k][1]) && groupOf(ties[k][0]) !== groupOf(ties[i][1])) { [ties[i][1], ties[k][1]] = [ties[k][1], ties[i][1]]; break; }
+      }
+    }
+    wc.ko[0].ties = ties;
+  }
+  // Your nation's match on the current day, if it is still in.
+  function wcFixture(career) {
+    const wc = career.wc, me = career.country;
+    if (!wc || wc.day >= WC_DAYS.length || !wc.teams.includes(me)) return null;
+    let pair = null, label = '';
+    if (wc.day < 3) {
+      const gi = wc.groups.findIndex(g => g.includes(me)), g = wc.groups[gi], p = GROUP_MD[wc.day].find(([a, b]) => g[a] === me || g[b] === me);
+      pair = [g[p[0]], g[p[1]]]; label = `Group ${GROUP_LETTERS[gi]}, matchday ${wc.day + 1}`;
+    } else for (const r of wc.day - 3 < 4 ? [wc.day - 3] : [4, 5]) {
+      const t = wc.ko[r].ties?.find(x => x.includes(me));
+      if (t) { pair = t; label = wc.ko[r].name; break; }
+    }
+    if (!pair) return null;
+    const home = nationSide(pair[0]), away = nationSide(pair[1]), isHome = pair[0] === me;
+    return { home, away, isHome, us: isHome ? home : away, them: isHome ? away : home, intl: true, key: `wc${wc.year}:${wc.day}`, wc: { day: wc.day, ko: wc.day >= 3, final: label === 'Final' }, label: `World Cup ${wc.year} · ${label}`, stage: label, date: wcDate(wc, wc.day) };
+  }
+  // Plays the current day: your nation's match with your score (or simulated), every other match simulated.
+  function wcPlayDay(career, mine, rng = Math.random) {
+    const wc = career.wc, d = wc.day, me = career.country;
+    if (!wc || d >= WC_DAYS.length) return null;
+    const fx = wcFixture(career);
+    if (d < 3) {
+      wc.groups.forEach((g, gi) => {
+        wc.gres[gi][d] = GROUP_MD[d].map(([a, b]) => {
+          if (mine && (g[a] === me || g[b] === me)) return { hg: mine.hg, ag: mine.ag };
+          const [hg, ag] = wcScore(wc, g[a], g[b], rng);
+          return { hg, ag };
+        });
+      });
+      if (d === 2) drawR32(wc);
+    } else {
+      const k = d - 3;
+      for (const r of k < 4 ? [k] : [4, 5]) {
+        const round = wc.ko[r];
+        round.res = round.ties.map(pair => {
+          if (mine && pair.includes(me)) return settleTie(pair, mine.hg, mine.ag, rng, mine.edge);
+          const [hg, ag] = wcScore(wc, pair[0], pair[1], rng);
+          return settleTie(pair, hg, ag, rng, [0, 0]);
+        });
+      }
+      const win = r => wc.ko[r].res.map(x => x.win), lose = r => wc.ko[r].res.map((x, i) => wc.ko[r].ties[i].find(id => id !== x.win));
+      if (k < 3) { const w = win(k); wc.ko[k + 1].ties = Array.from({ length: w.length / 2 }, (_, i) => [w[i * 2], w[i * 2 + 1]]); }
+      else if (k === 3) { wc.ko[4].ties = [win(3)]; wc.ko[5].ties = [lose(3)]; }
+      else { wc.winner = wc.ko[4].res[0].win; wc.third = wc.ko[5].res[0].win; }
+    }
+    wc.day++;
+    // A ban is served by a match your nation plays without you; four or five days pass between matchdays.
+    if (fx && !mine && wc.ban) wc.ban = 0;
+    for (let i = 0; i < 5 && career.injury; i++) healDay(career);
+    const res = fx ? wcResult(career, d, fx) : null;
+    if (res?.out) message(career, `${NATION[me].name} are out of the World Cup`, `${res.text}. ${wc.squad ? 'Head up: you gave everything.' : ''}`.trim());
+    if (wc.day >= WC_DAYS.length) wcFinish(career);
+    return res;
+  }
+  // What a day meant for your nation.
+  function wcResult(career, d, fx) {
+    const wc = career.wc, me = career.country, name = NATION[me].name;
+    const out = { label: fx.stage, date: wcDate(wc, d), us: fx.us.name, them: fx.them.name, pens: null, out: false, progress: null, text: '' };
+    if (d < 3) {
+      const gi = wc.groups.findIndex(g => g.includes(me)), j = GROUP_MD[d].findIndex(([a, b]) => wc.groups[gi][a] === me || wc.groups[gi][b] === me);
+      const r = wc.gres[gi][d][j], home = wc.groups[gi][GROUP_MD[d][j][0]] === me;
+      out.score = home ? [r.hg, r.ag] : [r.ag, r.hg];
+      if (d === 2) {
+        const place = wcTable(wc, gi).findIndex(x => x.id === me) + 1;
+        out.place = place;
+        const through = wc.ko[0].ties.some(t => t.includes(me));
+        out.progress = through ? 'through' : 'out'; out.out = !through;
+        out.text = through ? `${ord(place)} in Group ${GROUP_LETTERS[gi]}: through to the round of 32` : `${ord(place)} in Group ${GROUP_LETTERS[gi]}: out`;
+      } else { out.progress = 'group'; out.place = wcTable(wc, gi).findIndex(x => x.id === me) + 1; out.text = `${ord(out.place)} in Group ${GROUP_LETTERS[gi]} after matchday ${d + 1}`; }
+      return out;
+    }
+    const k = d - 3, r = k < 4 ? k : wc.ko[4].ties[0].includes(me) ? 4 : 5, round = wc.ko[r], i = round.ties.findIndex(t => t.includes(me)), res = round.res[i], home = round.ties[i][0] === me;
+    out.score = home ? [res.hg, res.ag] : [res.ag, res.hg];
+    out.pens = res.pens && (home ? res.pens : [res.pens[1], res.pens[0]]);
+    const won = res.win === me;
+    if (r === 4) { out.progress = won ? 'won' : 'runners-up'; out.text = won ? `${name} are world champions!` : 'Runners-up: beaten in the final'; }
+    else if (r === 5) { out.progress = won ? 'third' : 'fourth'; out.text = won ? 'Third place' : 'Fourth place'; }
+    else if (r === 3) { out.progress = won ? 'through' : 'semi'; out.next = won ? 'Final' : 'Third place'; out.text = won ? 'Through to the final!' : 'Beaten in the semi-final: the third-place match is next'; }
+    else { out.progress = won ? 'through' : 'out'; out.out = !won; out.next = won ? WC_KO[r + 1] : null; out.text = won ? `Through to the ${WC_KO[r + 1].toLowerCase()}` : `Out in the ${WC_KO[r].toLowerCase()}`; }
+    return out;
+  }
+  // Where your nation finished (or stands).
+  function wcStatus(career, wc = career.wc) {
+    const me = career.country;
+    if (!wc) return null;
+    if (!wc.teams.includes(me)) return 'Did not qualify';
+    if (wc.winner === me) return 'World champions';
+    if (wc.ko[4].res && wc.ko[4].ties[0].includes(me)) return 'Runners-up';
+    if (wc.ko[5].res && wc.ko[5].ties[0].includes(me)) return wc.third === me ? 'Third place' : 'Fourth place';
+    for (let r = 3; r >= 0; r--) {
+      const round = wc.ko[r];
+      if (!round.ties?.some(t => t.includes(me))) continue;
+      if (!round.res) return `In the ${round.name.toLowerCase()}`;
+      return round.res.some(x => x.win === me) ? `In the ${(r === 3 ? 'final' : WC_KO[r + 1]).toLowerCase()}` : `Out in the ${round.name.toLowerCase()}`;
+    }
+    return wc.day >= 3 ? 'Out in the group stage' : 'Group stage';
+  }
+  // A World Cup match you played (from finishMatch): your stats, a ban for a red card, then the day.
+  function wcRecord(career, plan, outcome, rating, rng) {
+    const wc = career.wc, edge = clamp((ovr(career) - 70) / 300, -.05, .05);
+    if (!wc || plan.wc.day !== wc.day) return null;
+    Object.assign(wc.stats, { apps: wc.stats.apps + 1, goals: wc.stats.goals + outcome.goals, assists: wc.stats.assists + outcome.assists, ratingSum: wc.stats.ratingSum + rating });
+    const res = wcPlayDay(career, { hg: plan.isHome ? outcome.for : outcome.against, ag: plan.isHome ? outcome.against : outcome.for, edge: plan.isHome ? [edge, 0] : [0, edge] }, rng);
+    if (outcome.red && wc.day < WC_DAYS.length && !res?.out) { wc.ban = 1; message(career, 'Banned for the next World Cup match', 'A red card at the World Cup means you miss your nation\'s next match.'); }
+    res.prize = res.progress === 'won' ? Math.round(weeklyIncome(career).wage * 6) : res.progress === 'through' ? Math.round(weeklyIncome(career).wage) : 0;
+    return res;
+  }
+  // Simulate days (without you) until your nation plays next, or to the end.
+  function wcSimulate(career, toEnd = false, rng = Math.random) {
+    const wc = career.wc;
+    while (wc && wc.day < WC_DAYS.length) {
+      wcPlayDay(career, null, rng);
+      if (!toEnd && wcFixture(career)) break;
+    }
+  }
+  // The end of the tournament: the trophy, the awards and the news.
+  function wcFinish(career) {
+    const wc = career.wc, me = career.country, st = wc.stats, name = NATION[me].name, h = career.history[career.history.length - 1];
+    const status = wcStatus(career);
+    const add = (award, rep) => { wc.awards.push(award); career.awards.push({ season: career.season, name: award, league: `World Cup ${wc.year}` }); career.rep = Math.min(1000, career.rep + rep); if (h && h.season === career.season) (h.awards ||= []).push(award); };
+    if (wc.winner === me && st.apps) {
+      career.trophies.push(`World Cup ${wc.year}`); career.sp += 5; career.rep = Math.min(1000, career.rep + 80);
+      if (career.life) career.life.followers += 20000;
+      legendNews(career, LG.trophy(career, 'wc'));
+    }
+    if (st.apps) {
+      const avg = st.ratingSum / st.apps;
+      if (st.goals >= wc.boot) add(`World Cup Golden Boot (${st.goals} goal${st.goals > 1 ? 's' : ''})`, 25);
+      if ((status === 'World champions' || status === 'Runners-up') && st.apps >= 5 && avg >= 7.8) add('World Cup Golden Ball', 35);
+      if (career.age <= 21 && st.apps >= 3 && avg >= 7.3) add('World Cup Best Young Player', 15);
+      if (h && h.season === career.season) h.wc = { year: wc.year, status, apps: st.apps, goals: st.goals };
+    }
+    message(career, `${NATION[wc.winner].name} win the World Cup ${wc.year}`, `They beat ${NATION[wc.ko[4].ties[0].find(id => id !== wc.winner)].name} in the final. ${wc.teams.includes(me) ? `${name}: ${status.toLowerCase()}.` : ''}`.trim());
+  }
+
+  // The Ballon d'Or: your place comes from your season (and the World Cup); the other 29 nominees are real
+  // players (people.js) ranked by their club, role, age and a little luck, with their league goals and
+  // title when they play in your league. Your own club's real players are left out (D48: your squad is made up).
+  function ballonList(career, place) {
+    const season = career.season, lg = career.league, champ = !career.youth && standings(lg)[0]?.team.id;
+    const goals = Object.fromEntries((lg.scorers || []).map(r => [r.name, r.goals]));
+    const pool = [];
+    for (const [clubId, cl] of Object.entries(PP.CLUB)) {
+      if (clubId === career.club || !CLUBS[clubId]) continue;
+      cl.players.forEach((p, i) => {
+        const age = ageIn(p.born, season);
+        if (age != null && (age < 17 || age > 35)) return;
+        const score = clubRating(CLUBS[clubId]) - i * 1.5 + { ST: 3, W: 2.5, CAM: 2, CM: 0 }[p.pos] - (age == null ? 1 : Math.max(0, Math.abs(age - 27) - 2) * .7)
+          + (hash01(idHash(p.name) ^ (season * 7919)) - .5) * 10 + (goals[p.name] || 0) * .4 + (clubId === champ ? 4 : 0);
+        pool.push({ name: p.name, club: clubId, score });
+      });
+    }
+    pool.sort((a, b) => b.score - a.score);
+    const nominated = place && place <= 30, list = pool.slice(0, nominated ? 29 : 30).map(r => ({ name: r.name, club: r.club }));
+    if (nominated) list.splice(place - 1, 0, { name: career.name, club: career.youth ? null : career.club, me: true });
+    return list;
+  }
+  // The night after the season (and after a World Cup): computed once, then shown.
+  function ballon(career) {
+    if (career.gala?.season === career.season) return career.gala;
+    const sum = career.pendingSeason || seasonSummary(career), s = career.seasonStats;
+    const rounds = career.league.fixtures.length, lgApps = s.lgApps ?? s.apps;
+    const wc = career.wc?.season === career.season ? career.wc : null, w = wc?.stats || { goals: 0, assists: 0 };
+    let place = null;
+    if (!career.youth && lgApps >= rounds * .4) {
+      const titles = (sum.champion ? 1 : 0) + (sum.cup?.status === 'Winners' ? 1 : 0) + (sum.euro?.status === 'Winners' ? 2 : 0) + (wc && wc.winner === career.country && w.apps ? 3 : 0);
+      const score = (sum.avg || 0) * 10 + (s.goals + w.goals) * 1.2 + (s.assists + w.assists) * .6 + titles * 8 + career.rep / 50;
+      const p = Math.round(30 - (score - 80) / 2.5);
+      if (p <= 30) place = Math.max(1, p);
+    }
+    const year = summerOf(career.season), list = ballonList(career, place), winner = list[0];
+    career.gala = { season: career.season, year, list, place, seen: false, speech: null };
+    if (place && place <= 3 && !(career.awards || []).some(a => a.season === career.season && /^(Ballon d'Or|World Player of the Year)/.test(a.name))) {
+      const name = place === 1 ? "Ballon d'Or" : `Ballon d'Or: ${ord(place)}`, h = career.history[career.history.length - 1];
+      (career.awards ||= []).push({ season: career.season, name, league: "Ballon d'Or" });
+      career.rep = Math.min(1000, career.rep + (place === 1 ? 60 : 20));
+      if (h && h.season === career.season) (h.awards ||= []).push(name);
+    }
+    message(career, `Ballon d'Or ${year}`, place === 1 ? 'You won the Ballon d\'Or! The best player in the world.' : `${winner.name}${winner.club ? ` (${CLUBS[winner.club].name})` : ''} won it. ${place ? `You finished ${ord(place)}.` : 'You were not among the 30 nominees this time.'}`);
+    return career.gala;
+  }
+  // The winner's speech: what you say has a small effect.
+  const SPEECHES = {
+    team: { label: 'Thank my team-mates', line: 'This is for the lads in the dressing room. Every pass, every run. It is ours.', fx: 'Your team-mates and manager loved it (+trust)' },
+    fans: { label: 'Thank the fans', line: 'To the fans who sing every week, home and away: this one is yours.', fx: 'The fans loved it (+followers)' },
+    family: { label: 'Thank my family', line: 'To my family, who drove me to every training session when I was small. Thank you.', fx: 'A moving speech (+reputation)' },
+    more: { label: 'I want more', line: 'One is not enough. I am coming back next year for another.', fx: 'Hungry for more (+form)' }
+  };
+  function ballonSpeech(career, id) {
+    const g = career.gala;
+    if (!g || g.place !== 1 || g.speech || !SPEECHES[id]) return null;
+    g.speech = id;
+    if (id === 'team' && career.office?.club === career.club) career.office.trust = clamp(career.office.trust + 8, 0, 100);
+    if (id === 'fans' && career.life) career.life.followers += 15000;
+    if (id === 'family') career.rep = Math.min(1000, career.rep + 10);
+    if (id === 'more') career.form = clamp((career.form ?? 60) + 10, 0, 100);
+    if (career.life) career.life.followers += 10000;
+    return SPEECHES[id];
+  }
+  // What is left of the summer before the transfer window: the World Cup (in its years), then the Ballon d'Or night.
+  function summer(career) {
+    if (career.week <= seasonLength(career)) return null;
+    let wc = career.wc?.season === career.season ? career.wc : null;
+    if (!wc && isWcSummer(career.season)) { wcQual(career); wcqCatchUp(career, seeded(career.season * 59), true); wc = career.wc = newWorldCup(career); }
+    const wcLeft = !!wc && wc.day < WC_DAYS.length;
+    const gala = wcLeft ? null : ballon(career);
+    return { wc, wcLeft, gala, galaLeft: !!gala && !gala.seen };
   }
   const formEdge = career => ((career.form ?? 60) - 60) / 10;
   function squadRole(career, rating) {
@@ -1077,7 +1524,7 @@ const StrikerLogic = (() => {
     const span = (88 - first) / count;
     for (let i = 0; i < count; i++) events.push({ minute: Math.round(first + span * i + rng() * span * .8), side: 'me', type: 'moment', moment: pool[Math.floor(rng() * pool.length)] });
     events.sort((a, b) => a.minute - b.minute || (a.side === 'me' ? -1 : 1));
-    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, cup: !!fx.cup, round: fx.round, roundName: fx.roundName, cupName: fx.cupName, final: !!fx.final, euro: !!fx.euro, day: fx.day, stage: fx.stage, code: fx.code, leg: fx.leg, first: fx.first, compName: fx.compName, short: fx.short, difficulty: clamp((them - us + 8) / 24, 0, 1) };
+    return { role, events, us: fx.us, them: fx.them, isHome: fx.isHome, intl: !!fx.intl, key: fx.key, cup: !!fx.cup, round: fx.round, roundName: fx.roundName, cupName: fx.cupName, final: !!fx.final, euro: !!fx.euro, day: fx.day, stage: fx.stage, code: fx.code, leg: fx.leg, first: fx.first, compName: fx.compName, short: fx.short, wc: fx.wc || null, wcq: fx.wcq || null, label: fx.label || null, difficulty: clamp((them - us + 8) / 24, 0, 1) };
   }
   function rateMatch(career, outcome, plan) {
     const fx = effects(career);
@@ -1280,8 +1727,8 @@ const StrikerLogic = (() => {
     message(career, name, `${career.league.name}: ${games.length} matches, ${games.reduce((a, g) => a + g.goals, 0)} goals, an average rating of ${avg.toFixed(1)}. +10 reputation.`);
     return { name, avg: Math.round(avg * 10) / 10, games: games.length };
   }
-  // End-of-season awards: the Golden Boot, Player and Young Player of the Season, and (in the pro game)
-  // where you finished in the World Player of the Year vote.
+  // End-of-season awards: the Golden Boot, Player and Young Player of the Season. The world's best
+  // player is voted at the Ballon d'Or night after the season (D49).
   function seasonAwards(career, summary) {
     const s = career.seasonStats, rounds = career.league.fixtures.length, lgApps = s.lgApps ?? s.apps;
     const list = [], top = topScorers(career, 1)[0];
@@ -1291,31 +1738,23 @@ const StrikerLogic = (() => {
     if (top?.me && top.goals > 0) add(`Golden Boot (${top.goals} goals)`, 20);
     if (summary.avg >= 7.5 && lgApps >= rounds * .5) add('Player of the Season', 25);
     if (career.age <= 21 && summary.avg >= 7 && lgApps >= rounds * .4) add('Young Player of the Season', 12);
-    let vote = null;
-    if (!career.youth && lgApps >= rounds * .4) {
-      const titles = (summary.champion ? 1 : 0) + (summary.cup?.status === 'Winners' ? 1 : 0) + (summary.euro?.status === 'Winners' ? 2 : 0);
-      const score = summary.avg * 10 + s.goals * 1.2 + s.assists * .6 + titles * 8 + career.rep / 50;
-      const place = Math.round(30 - (score - 80) / 2.5);
-      if (place <= 30) {
-        vote = Math.max(1, place);
-        if (vote === 1) add('World Player of the Year', 60);
-        else if (vote <= 3) add(`World Player of the Year: ${ord(vote)}`, 20);
-      }
-    }
-    return { list, vote };
+    return { list, vote: null };
   }
   function finishMatch(career, plan, outcome, rng = Math.random) {
     const rating = rateMatch(career, outcome, plan);
     const win = outcome.for > outcome.against, draw = outcome.for === outcome.against;
     const fxs = effects(career);
-    const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0) + (plan.euro ? 6 : 0)) * (1 + (fxs.repBoost || 0))));
+    const repGain = Math.max(1, Math.round(((rating - 5.5) * 6 + (win ? 4 : 0) + outcome.goals * 4 + (plan.intl ? 10 : 0) + (plan.euro ? 6 : 0) + (plan.wc ? 8 : 0)) * (1 + (fxs.repBoost || 0))));
     career.rep = Math.min(1000, career.rep + repGain);
     const s = career.seasonStats, t = career.totals;
-    let cup = null, euro = null;
+    let cup = null, euro = null, wc = null, wcq = null;
     if (plan.intl) {
       career.intl.done[plan.key] = true;
       career.intl.caps++;
       career.intl.goals += outcome.goals;
+      // A World Cup qualifier or a World Cup match (D49).
+      if (plan.wcq) wcq = wcqRecord(career, plan, outcome, rng);
+      if (plan.wc) wc = wcRecord(career, plan, outcome, rating, rng);
     } else {
       s.apps++; s.goals += outcome.goals; s.assists += outcome.assists; s.tackles += outcome.stops; s.ratingSum += rating;
       career.apps++;
@@ -1342,12 +1781,12 @@ const StrikerLogic = (() => {
       simulateOthers(career.league, fx.round, career.club, rng);
       career.league.next++;
     }
-    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0) + (cup?.through ? 10 : 0) + (cup?.won ? 60 : 0) + (plan.euro ? 15 : 0) + (euro?.progress === 'qualified' || euro?.progress === 'through' ? 20 : 0) + (euro?.progress === 'won' ? 100 : 0));
+    const levels = addXP(career, 30 + rating * 8 + (win ? 20 : draw ? 8 : 0) + (plan.intl ? 25 : 0) + (cup?.through ? 10 : 0) + (cup?.won ? 60 : 0) + (plan.euro ? 15 : 0) + (euro?.progress === 'qualified' || euro?.progress === 'through' ? 20 : 0) + (euro?.progress === 'won' ? 100 : 0) + (wc?.progress === 'through' ? 20 : 0) + (wc?.progress === 'won' ? 150 : 0));
     t.apps++; t.goals += outcome.goals; t.assists += outcome.assists; t.tackles += outcome.stops;
     if (rating >= 8.5) t.motm++;
-    const bonus = plan.cup ? cup.prize : plan.euro ? euro.prize : win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0;
+    const bonus = plan.cup ? cup.prize : plan.euro ? euro.prize : (win ? Math.round(weeklyIncome(career).wage * (plan.intl ? .5 : .25)) : 0) + (wc?.prize || 0);
     career.money += bonus;
-    if (bonus) logMoney(career, plan.cup ? `${plan.cupName} prize` : plan.euro ? `${plan.short} prize money` : `Win bonus vs ${plan.them.short}`, bonus);
+    if (bonus) logMoney(career, plan.cup ? `${plan.cupName} prize` : plan.euro ? `${plan.short} prize money` : plan.wc ? 'World Cup bonus' : `Win bonus vs ${plan.them.short}`, bonus);
     if (cup?.won) career.rep = Math.min(1000, career.rep + 25);
     if (euro?.progress === 'won') career.rep = Math.min(1000, career.rep + 40);
     const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
@@ -1361,7 +1800,7 @@ const StrikerLogic = (() => {
     const boss = plan.intl ? null : officeAfterMatch(career, outcome, rating);
     const disc = discipline(career, plan, outcome);
     const injury = outcome.injury != null ? injure(career, outcome.injury, rng, outcome.injuryId) : null;
-    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, legends, disc, injury, boss };
+    return { rating, repGain, levels, win, draw, bonus, cup, euro, wc, wcq, persona, legends, disc, injury, boss };
   }
   // After a club match: the game plan is used up, trust follows your rating, and promises count down
   // or are earned (D46).
@@ -1483,6 +1922,7 @@ const StrikerLogic = (() => {
     career.week++;
     cupCatchUp(career, rng);
     euroCatchUp(career, rng);
+    if (wcQual(career)) wcqCatchUp(career, rng);
     const events = [];
     // A move agreed before the window happens as it opens, at the start of the week.
     if (career.deal?.at === 'mid' && career.week >= windowWeek(career)) {
@@ -1523,6 +1963,7 @@ const StrikerLogic = (() => {
     return { place, table, apps: s.apps, goals: s.goals, assists: s.assists, tackles: s.tackles, avg: s.apps ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0, champion: place === 1, clubName: team(career.league, career.club).name, cup: career.cup ? { name: career.cup.name, status: cupStatus(career) } : null, euro: career.euro ? { name: career.euro.name, status: euroStatus(career) } : null, qualify: qualifySlots(career) >= place ? continental(career).name : null };
   }
   function endSeason(career, rng = Math.random) {
+    if (wcQual(career)) wcqCatchUp(career, rng, true);
     const summary = seasonSummary(career);
     career.history.push({ season: career.season, age: career.age, club: summary.clubName, apps: summary.apps, goals: summary.goals, assists: summary.assists, avg: summary.avg, place: summary.place, pos: career.playPos, cup: summary.cup?.status || null, euro: summary.euro?.status || null });
     if (summary.champion) { career.trophies.push(`${career.league.name} ${seasonLabel(career.season)}`); career.sp += 3; }
@@ -1757,6 +2198,8 @@ const StrikerLogic = (() => {
     message(career, `Signed for ${club.name}`, `${fromYouth ? 'Your first professional contract' : 'A new chapter'} in ${LEAGUES[club.league].name}: ${SH.money(terms.wage)} a week until ${seasonLabel(career.contract.until)}. You move to ${CITY[club.city].name}. Expected role: ${roleFor(ovr(career), clubRating(club))}.`);
   }
   function startSeason(career) {
+    // A World Cup left unfinished is played out first (D49).
+    if (career.wc && career.wc.season === career.season && career.wc.day < WC_DAYS.length) wcSimulate(career, true);
     career.season++;
     career.age++;
     career.week = 1;
@@ -1777,6 +2220,9 @@ const StrikerLogic = (() => {
     } else if (!career.youth && deal && deal.until === career.season) message(career, 'Final year of your contract', 'Other clubs know you could leave: they are keener to talk. Or ask your club for a new deal.');
     career.cup = newCup(career);
     career.euro = newEuro(career);
+    // The summer is over (D49): the World Cup and the awards night are cleared; a qualifying season draws its group.
+    career.wc = null; career.gala = null;
+    wcQual(career);
   }
   function seeded(seed) {
     let s = seed >>> 0 || 1;
@@ -1891,6 +2337,16 @@ const StrikerLogic = (() => {
       career.injury ??= null;
       career.ban = Number.isFinite(career.ban) ? clamp(Math.round(career.ban), 0, 5) : 0;
       if (!Array.isArray(career.awards)) career.awards = [];
+      // D49: the World Player of the Year became the Ballon d'Or; the World Cup, its qualifiers and the awards night.
+      const renamed = n => typeof n === 'string' ? n.replace(/^World Player of the Year/, "Ballon d'Or") : n;
+      career.awards.forEach(a => { if (a && a.name) a.name = renamed(a.name); });
+      (career.history || []).forEach(h => { if (Array.isArray(h?.awards)) h.awards = h.awards.map(renamed); });
+      const q = career.wcq;
+      if (q != null && (typeof q !== 'object' || !Number.isFinite(q.year) || !NATION[q.nation] || (!q.host && (!Array.isArray(q.group) || q.group.length !== 4 || !q.group.every(id => NATION[id]) || !Array.isArray(q.res) || q.res.length !== 3)))) career.wcq = null;
+      const wc = career.wc;
+      if (wc != null && (typeof wc !== 'object' || !Number.isFinite(wc.year) || !Number.isFinite(wc.day) || !Array.isArray(wc.teams) || wc.teams.length !== WC_TEAMS || !wc.teams.every(id => NATION[id]) || !Array.isArray(wc.groups) || wc.groups.length !== 12 || !Array.isArray(wc.gres) || !Array.isArray(wc.ko) || wc.ko.length !== WC_KO.length || typeof wc.stats !== 'object' || !wc.stats)) career.wc = null;
+      const gala = career.gala;
+      if (gala != null && (typeof gala !== 'object' || !Array.isArray(gala.list) || !Number.isFinite(gala.season))) career.gala = null;
       const ss = career.seasonStats;
       if (ss) { ss.lgApps ??= ss.apps; ss.lgGoals ??= ss.goals; ss.yellows ??= 0; ss.reds ??= 0; if (!Array.isArray(ss.log)) ss.log = []; }
       if (!Array.isArray(career.league.scorers)) career.league.scorers = rivalScorers(career.league, { team: career.club, goals: ss?.lgGoals || 0 });
@@ -1911,7 +2367,7 @@ const StrikerLogic = (() => {
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
     PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations, celebrationFor, MIX, CELEB_SETTINGS,
-    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, leagueScorers, clubScorers, PEOPLE: PP, yearOf, ageIn, playerOfMonth, seasonAwards,
+    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, leagueScorers, clubScorers, PEOPLE: PP, yearOf, ageIn, NATIONS, NATION, nationSide, ballonList, WC_DAYS, WC_KO, GROUP_MD, GROUP_LETTERS, summerOf, isWcSummer, wcCycle, wcHosts, hostNames, wcQual, wcqTable, wcqStatus, wcFixture, wcPlayDay, wcSimulate, wcTable, wcStatus, wcDate, newWorldCup, ballon, ballonSpeech, SPEECHES, summer, playerOfMonth, seasonAwards,
     GAME_PLANS, office, trust, trustWord, officeBoost, officeAfterMatch, officeWindow, officeSeason, round50
   };
 })();

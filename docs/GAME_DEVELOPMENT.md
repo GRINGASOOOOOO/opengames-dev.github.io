@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-29.4`, on every page (homepage and source page included). When any
+`?v=2026-12-29.5`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -111,7 +111,14 @@ for a broken save, and D47 adds the optional office fields `ctx` (this
 week's talk: topic, who it was about, what "yes" and "no" mean) and `dream`
 (a club id), both ignored when malformed; D48 adds no field: `validate`
 renames an older save's pro-league `scorers` to the clubs' real players from
-`people.js`, keeping their goals), plus
+`people.js`, keeping their goals; D49 adds `wcq` (World Cup qualifying:
+{year, nation, host} plus, when not a host, {group (4 nation ids, yours
+first), res (3 matchdays), poOpp, playoff}), `wc` (the tournament: {year,
+season, hosts, teams (48), groups (12 × 4), gres, ko (6 rounds of {name,
+ties, res}), day (0–8), squad, ban, boot, stats, winner, third, awards}) and
+`gala` (the Ballon d'Or night: {season, year, list (30 nominees, `me` on
+yours), place, seen, speech}), each set to null when malformed, and renames
+"World Player of the Year" awards to "Ballon d'Or"), plus
 `opengames:football-striker:career-backup` (the career last replaced by a new
 career or a loaded save code) and `opengames:football-striker:career-unreadable`
 (a save this version could not read, kept untouched; see D18). Football
@@ -144,7 +151,25 @@ club's rows replaced by `clubScorers(career)` team-mates, marked `mate`),
 not `career.league.scorers`. A live match's result passes
 `theirs` (the other side's scorers' full names, from `m.out.theirs`) to
 `finishMatch`, which credits those goals to the named rows first. Your
-team-mates and the academies' U18 scorers stay invented. Choose a unique slug and document any new persisted key,
+team-mates and the academies' U18 scorers stay invented.
+
+The World Cup and the Ballon d'Or (D49): `StrikerLogic.NATIONS` (64 nations
+{id, name, region, nat, kit}) and `NATION[id]`; `summerOf(season)` (2026 +
+season), `isWcSummer`, `wcCycle(season)` ({year, qual}), `wcHosts(year)`,
+`hostNames(year)`; `wcQual(career)` makes or returns `career.wcq` in a
+qualifying season (null otherwise), `wcqStatus(q)` {done, place, qualified,
+table, playoff}; `intlFixture` returns qualifiers with `wcq: {round}` and a
+`label`, and `planMatch` passes `wc`, `wcq` and `label` on. `summer(career)`
+(null until the season's last week has passed) makes the World Cup in its
+summer and the Ballon d'Or night after it: {wc, wcLeft, gala, galaLeft}.
+`wcFixture(career)` is your nation's next match (null when out or done);
+play it through `planMatch`/`finishMatch` (result `wc`: {text, progress,
+score, pens, out, prize}) or let it pass with `wcPlayDay(career, null)` or
+`wcSimulate(career, toEnd)`. `ballon(career)` computes the night once a
+season; `ballonSpeech(career, id)` (ids in `SPEECHES`) only for a winner.
+`summer.js` (`StrikerSummer(S)`, loaded after `office.js` and before
+`game.js`) draws the `worldcup` and `gala` screens; `game.js` gives it
+`S.startWcMatch(fx)`. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
 Settings/fullscreen lifecycle is owned by createUI. Do not add competing

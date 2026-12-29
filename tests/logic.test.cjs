@@ -1716,17 +1716,17 @@ test('Realism: the Golden Boot race, Player of the Month, season awards and olde
   c.seasonStats.log.forEach(g => { g.rating = 6; });
   c.awards = []; c.week = w - 1;
   assert.equal(Striker.playerOfMonth(c), null, 'not for an ordinary month');
-  // Season awards: top scorer, a great season at 20, and the world vote.
+  // Season awards: top scorer and a great season at 20 (the world's best player is the Ballon d'Or night now, D49).
   const s = c.seasonStats;
   s.lgGoals = 60; s.goals = 60; s.assists = 20; s.lgApps = c.league.fixtures.length; c.age = 20;
   const rep = c.rep;
   const a = Striker.seasonAwards(c, { avg: 8.4, champion: true });
-  assert.deepEqual(a.list, ['Golden Boot (60 goals)', 'Player of the Season', 'Young Player of the Season', 'World Player of the Year']);
-  assert.equal(a.vote, 1); assert.equal(c.rep, Math.min(1000, rep + 20 + 25 + 12 + 60));
+  assert.deepEqual(a.list, ['Golden Boot (60 goals)', 'Player of the Season', 'Young Player of the Season']);
+  assert.equal(a.vote, null); assert.equal(c.rep, Math.min(1000, rep + 20 + 25 + 12));
   // An ordinary season wins nothing.
   s.lgGoals = 0; s.goals = 2; s.assists = 1; c.age = 26;
   const none = Striker.seasonAwards(c, { avg: 6.4 });
-  assert.deepEqual(none.list, []); assert.ok(none.vote == null || none.vote > 3);
+  assert.deepEqual(none.list, []); assert.equal(none.vote, null);
   // Older saves: no injury, ban, awards or scorers yet.
   const save = JSON.parse(JSON.stringify(c));
   delete save.injury; delete save.ban; delete save.awards; delete save.league.scorers;
@@ -2697,4 +2697,229 @@ test('Old and broken office saves load', () => {
   const odd = JSON.parse(JSON.stringify(c)); Striker.office(odd); odd.office.trust = 140; odd.office.plan = { id: 'nope', week: 1, season: 1 }; odd.office.promise = { kind: 'forever' };
   const ok = Striker.validate(odd).office;
   assert.deepEqual([ok.trust, ok.plan, ok.promise], [100, null, null]);
+});
+
+// ---------- D49: the World Cup and the Ballon d'Or night ----------
+const wcCareer = (country = 'ENG', club = 'ENG3', called = true, stat = 80) => {
+  const c = Striker.newCareer({ name: 'Cup Test', country, position: 'ST', look: { skin: 0, hair: 0, hairColor: 0, boots: 0, number: 9, foot: 'Right' } });
+  if (club) Striker.joinClub(c, club, seeded(2));
+  for (const k of Object.keys(c.stats)) c.stats[k] = stat;
+  c.intl.called = called;
+  return c;
+};
+const playIntl = (c, fx, outcome, rng = seeded(9)) => Striker.finishMatch(c, Striker.planMatch(c, fx, rng), { goals: 0, assists: 0, stops: 0, misses: 0, for: 1, against: 1, ...outcome }, rng);
+// The summer of a World Cup season, its qualifying played, the tournament drawn.
+const wcSummer = (country = 'ENG', called = true) => {
+  const c = wcCareer(country, 'ENG3', called);
+  c.season = 4; c.week = Striker.seasonLength(c) + 1;
+  const su = Striker.summer(c);
+  return { c, su, wc: c.wc };
+};
+
+test('World Cups fall every four years from the summer of 2030, with qualifying in the two seasons before', () => {
+  assert.equal(Striker.summerOf(1), 2027);
+  assert.deepEqual([1, 2, 3, 4, 5, 8, 12].map(Striker.isWcSummer), [false, false, false, true, false, true, true]);
+  assert.deepEqual(Striker.wcCycle(1), { year: 2030, qual: false });
+  assert.deepEqual(Striker.wcCycle(3), { year: 2030, qual: true });
+  assert.deepEqual(Striker.wcCycle(4), { year: 2030, qual: true });
+  assert.deepEqual(Striker.wcCycle(5), { year: 2034, qual: false });
+  assert.deepEqual(Striker.wcCycle(7), { year: 2034, qual: true });
+  assert.deepEqual(Striker.wcHosts(2030), ['ESP', 'POR', 'MAR']);
+  assert.equal(Striker.hostNames(2030), 'Spain, Portugal and Morocco');
+  assert.deepEqual(Striker.wcHosts(2034), ['KSA']);
+  const later = Striker.wcHosts(2038);
+  assert.equal(later.length, 1); assert.equal(Striker.NATION[later[0]].region, 'namerica');
+  assert.deepEqual(Striker.wcHosts(2038), later, 'the same host every time');
+  assert.equal(Striker.NATIONS.length, 64);
+  assert.equal(new Set(Striker.NATIONS.map(n => n.id)).size, 64);
+});
+
+test('Qualifiers fill the international windows, labelled, and a host nation plays friendlies', () => {
+  const c = wcCareer();
+  assert.equal(Striker.wcQual(c), null, 'season 1 is not a qualifying season');
+  let fx = (c.week = Striker.intlWeeks(c)[0], Striker.intlFixture(c));
+  assert.equal(fx.wcq, undefined); assert.equal(fx.label, 'International friendly');
+  c.season = 3;
+  const q = Striker.wcQual(c);
+  assert.equal(q.year, 2030); assert.equal(q.group.length, 4); assert.equal(q.group[0], 'ENG');
+  assert.ok(q.group.slice(1).every(id => Striker.NATION[id].region === 'europe' && !['ESP', 'POR'].includes(id)));
+  assert.ok(c.inbox.some(m => /World Cup 2030 qualifying/.test(m.title)));
+  const weeks = Striker.intlWeeks(c);
+  c.week = weeks[0]; fx = Striker.intlFixture(c);
+  assert.deepEqual(fx.wcq, { round: 0 }); assert.equal(fx.label, 'World Cup 2030 qualifier · matchday 1 of 3');
+  const r0 = playIntl(c, fx, { goals: 2, for: 3, against: 0 });
+  assert.equal(r0.wcq.round, 0); assert.equal(r0.wcq.status.done, false);
+  assert.equal(Striker.wcqTable(q).find(r => r.id === 'ENG').pts, 3);
+  assert.equal(Striker.intlFixture(c), null, 'played once');
+  c.week = weeks[1]; fx = Striker.intlFixture(c);
+  assert.equal(fx.wcq.round, 1); playIntl(c, fx, { for: 2, against: 0 });
+  c.season = 4; c.week = Striker.intlWeeks(c)[0]; fx = Striker.intlFixture(c);
+  assert.equal(fx.label, 'World Cup 2030 qualifier · matchday 3 of 3');
+  const r2 = playIntl(c, fx, { for: 2, against: 1 });
+  assert.equal(r2.wcq.status.done, true); assert.equal(r2.wcq.status.place, 1);
+  assert.ok(r2.wcq.status.qualified.includes('ENG'));
+  c.week = Striker.intlWeeks(c)[1]; fx = Striker.intlFixture(c);
+  assert.equal(fx.wcq, undefined); assert.equal(fx.label, 'Warm-up friendly');
+  // Spain host 2030: no qualifiers.
+  const s = wcCareer('ESP', 'ESP0'); s.season = 3;
+  assert.equal(Striker.wcQual(s).host, true);
+  assert.deepEqual(Striker.wcqStatus(s.wcq), { done: true, place: 0, qualified: ['ESP'], host: true });
+  s.week = Striker.intlWeeks(s)[0];
+  assert.equal(Striker.intlFixture(s).wcq, undefined);
+});
+
+test('Third in the qualifying group means a one-match play-off', () => {
+  const c = wcCareer(); c.season = 3;
+  const q = Striker.wcQual(c);
+  // Two heavy defeats, then a big win over the group's last team: third.
+  q.res[0] = [{ hg: 0, ag: 5 }, { hg: 5, ag: 0 }];
+  q.res[1] = [{ hg: 5, ag: 0 }, { hg: 5, ag: 0 }];
+  c.season = 4; c.week = Striker.intlWeeks(c)[0];
+  const r = playIntl(c, Striker.intlFixture(c), { for: 9, against: 0 });
+  assert.equal(r.wcq.status.place, 3); assert.equal(r.wcq.status.playoff, 'pending');
+  assert.ok(q.poOpp && !q.group.includes(q.poOpp));
+  c.week = Striker.intlWeeks(c)[1];
+  const fx = Striker.intlFixture(c);
+  assert.equal(fx.label, 'World Cup 2030 play-off'); assert.equal(fx.wcq.round, 3); assert.equal(fx.them.id, q.poOpp);
+  const p = playIntl(c, fx, { for: 2, against: 0 });
+  assert.equal(p.wcq.playoff.win, true);
+  assert.equal(Striker.wcqStatus(q).playoff, 'won'); assert.ok(Striker.wcqStatus(q).qualified.includes('ENG'));
+});
+
+test('Qualifiers you miss are played without you, and the play-off too', () => {
+  const c = wcCareer('ENG', 'ENG3', false);
+  c.season = 4; c.week = Striker.seasonLength(c) + 1;
+  const q = Striker.wcQual(c);
+  Striker.endSeason(c, seeded(4));
+  assert.ok(q.res.every(Boolean));
+  assert.notEqual(Striker.wcqStatus(q).playoff, 'pending');
+});
+
+test('The World Cup: 48 nations by region, 12 groups of four, hosts drawn first', () => {
+  for (const country of ['ENG', 'BRA', 'JPN', 'NGA', 'USA']) {
+    const { c, su, wc } = wcSummer(country);
+    assert.equal(su.wcLeft, true); assert.equal(su.gala, null, 'the night comes after the World Cup');
+    assert.equal(wc.year, 2030); assert.equal(wc.teams.length, 48); assert.equal(new Set(wc.teams).size, 48);
+    for (const h of ['ESP', 'POR', 'MAR']) assert.ok(wc.teams.includes(h));
+    assert.deepEqual(wc.groups.slice(0, 3).map(g => g[0]), ['ESP', 'POR', 'MAR']);
+    assert.equal(wc.groups.length, 12); assert.ok(wc.groups.every(g => g.length === 4));
+    assert.deepEqual([...wc.groups.flat()].sort(), [...wc.teams].sort());
+    const count = r => wc.teams.filter(id => Striker.NATION[id].region === r).length;
+    for (const [r, n] of Object.entries({ europe: 16, samerica: 6, namerica: 5, africa: 9, asia: 8, oceania: 1 })) assert.ok(count(r) >= n, `${r} has ${count(r)}`);
+    const q = c.wcq, st = Striker.wcqStatus(q);
+    for (const id of q.group) assert.equal(wc.teams.includes(id), st.qualified.includes(id), `${id} follows qualifying`);
+    assert.equal(wc.squad, wc.teams.includes(country));
+  }
+});
+
+test('A whole World Cup: a round of 32 without repeat ties, a winner and a third place', () => {
+  const { c, wc } = wcSummer('ENG', false);
+  assert.equal(wc.squad, false);
+  Striker.wcPlayDay(c, null, seeded(3)); Striker.wcPlayDay(c, null, seeded(4)); Striker.wcPlayDay(c, null, seeded(5));
+  const r32 = wc.ko[0].ties, groupOf = id => wc.groups.findIndex(g => g.includes(id));
+  assert.equal(r32.length, 16); assert.equal(new Set(r32.flat()).size, 32);
+  assert.ok(r32.every(([a, b]) => groupOf(a) !== groupOf(b)));
+  for (let g = 0; g < 12; g++) { const t = Striker.wcTable(wc, g); assert.ok(r32.flat().includes(t[0].id) && r32.flat().includes(t[1].id)); assert.ok(!r32.flat().includes(t[3].id)); }
+  assert.equal(wc.thirds.length, 8);
+  Striker.wcSimulate(c, true, seeded(6));
+  assert.equal(wc.day, Striker.WC_DAYS.length);
+  assert.ok(wc.winner && wc.third);
+  assert.deepEqual(wc.ko.map(r => r.ties.length), [16, 8, 4, 2, 1, 1]);
+  assert.ok(wc.ko[4].ties[0].includes(wc.winner));
+  assert.ok(c.inbox.some(m => m.title === `${Striker.NATION[wc.winner].name} win the World Cup 2030`));
+  assert.equal(c.trophies.includes('World Cup 2030'), false, 'not without playing');
+  const su = Striker.summer(c);
+  assert.equal(su.wcLeft, false); assert.ok(su.gala); assert.equal(su.galaLeft, true);
+});
+
+test('Winning the World Cup in the squad: matches, the trophy, the awards and a prize', () => {
+  const { c, wc } = wcSummer('ENG');
+  assert.equal(wc.squad, true);
+  const rng = seeded(12), money = c.money;
+  let fx, played = 0;
+  while ((fx = Striker.wcFixture(c))) {
+    assert.match(fx.label, /^World Cup 2030 · /);
+    const r = playIntl(c, fx, { goals: 2, assists: 1, for: 3, against: 0 }, rng);
+    assert.ok(r.wc); played++;
+    if (wc.day < 3) assert.equal(r.wc.progress, 'group');
+  }
+  assert.equal(played, 8, 'three group matches and five knockouts');
+  assert.equal(wc.winner, 'ENG'); assert.equal(Striker.wcStatus(c), 'World champions');
+  assert.ok(c.trophies.includes('World Cup 2030'));
+  assert.deepEqual(wc.stats.apps, 8); assert.equal(wc.stats.goals, 16);
+  assert.ok(wc.awards.some(a => a.startsWith('World Cup Golden Boot')));
+  assert.ok(c.awards.some(a => a.league === 'World Cup 2030'));
+  assert.ok(c.money > money);
+});
+
+test('A red card at the World Cup bans you from the next match, served by watching it', () => {
+  const { c, wc } = wcSummer('ENG');
+  const r = playIntl(c, Striker.wcFixture(c), { for: 1, against: 1, red: 70 });
+  assert.equal(r.wc.progress, 'group'); assert.equal(wc.ban, 1);
+  assert.ok(Striker.wcFixture(c), 'the next match is there');
+  Striker.wcPlayDay(c, null, seeded(2));
+  assert.equal(wc.ban, 0); assert.equal(wc.day, 2);
+});
+
+test("The Ballon d'Or: 30 real nominees, your place from your season, awarded once", () => {
+  const c = wcCareer('ENG', 'ENG3'); c.season = 2; c.week = Striker.seasonLength(c) + 1;
+  const list = Striker.ballonList(c, null);
+  assert.equal(list.length, 30); assert.equal(new Set(list.map(n => n.name)).size, 30);
+  assert.ok(list.every(n => n.club && n.club !== 'ENG3' && Striker.CLUBS[n.club]));
+  const mine = Striker.ballonList(c, 5);
+  assert.equal(mine.length, 30); assert.equal(mine[4].me, true); assert.equal(mine[4].name, 'Cup Test');
+  // A great season: first.
+  const s = c.seasonStats; s.apps = s.lgApps = c.league.fixtures.length; s.goals = 50; s.assists = 15;
+  c.pendingSeason = { avg: 8.4, champion: true };
+  const rep = c.rep, g = Striker.ballon(c);
+  assert.equal(g.place, 1); assert.equal(g.year, 2028); assert.equal(g.list[0].me, true); assert.equal(g.seen, false);
+  assert.ok(c.awards.some(a => a.name === "Ballon d'Or" && a.season === 2));
+  assert.equal(c.rep, Math.min(1000, rep + 60));
+  assert.equal(Striker.ballon(c), g, 'the same night when asked again');
+  assert.equal(c.awards.filter(a => a.name === "Ballon d'Or").length, 1);
+  // The speech, once, for the winner.
+  const followers = c.life.followers;
+  assert.equal(Striker.ballonSpeech(c, 'fans').label, 'Thank the fans');
+  assert.equal(c.life.followers, followers + 25000);
+  assert.equal(Striker.ballonSpeech(c, 'team'), null);
+  // An ordinary season, a youth player or too few league games: not nominated.
+  const o = wcCareer('ENG', 'ENG3'); o.season = 2; o.week = Striker.seasonLength(o) + 1;
+  o.seasonStats.apps = o.seasonStats.lgApps = o.league.fixtures.length; o.pendingSeason = { avg: 6.5 };
+  assert.equal(Striker.ballon(o).place, null); assert.ok(Striker.ballon(o).list.every(n => !n.me));
+  const y = wcCareer('ENG', null); y.season = 2; y.week = Striker.seasonLength(y) + 1; y.pendingSeason = { avg: 9 };
+  assert.equal(Striker.ballon(y).place, null);
+  const few = wcCareer('ENG', 'ENG3'); few.season = 2; few.week = Striker.seasonLength(few) + 1;
+  Object.assign(few.seasonStats, { apps: 5, lgApps: 5, goals: 30 }); few.pendingSeason = { avg: 9.5, champion: true };
+  assert.equal(Striker.ballon(few).place, null);
+});
+
+test('The summer: no World Cup outside its years, and a new season clears the summer', () => {
+  const c = wcCareer(); c.season = 2;
+  assert.equal(Striker.summer(c), null, 'not during the season');
+  c.week = Striker.seasonLength(c) + 1;
+  c.pendingSeason = Striker.endSeason(c, seeded(3));
+  const su = Striker.summer(c);
+  assert.equal(su.wc, null); assert.equal(su.wcLeft, false); assert.ok(su.gala); assert.equal(su.galaLeft, true);
+  su.gala.seen = true;
+  assert.equal(Striker.summer(c).galaLeft, false);
+  delete c.pendingSeason; Striker.startSeason(c);
+  assert.equal(c.gala, null); assert.equal(c.wc, null);
+  // An unfinished World Cup is played out before the new season.
+  const { c: d, wc } = wcSummer('ENG', false);
+  d.pendingSeason = Striker.endSeason(d, seeded(3)); delete d.pendingSeason;
+  Striker.startSeason(d);
+  assert.equal(wc.day, Striker.WC_DAYS.length); assert.ok(wc.winner); assert.equal(d.wc, null);
+});
+
+test("Saves: broken World Cup data is dropped, and the old world vote becomes the Ballon d'Or", () => {
+  const { c } = wcSummer('ENG');
+  c.awards.push({ season: 1, name: 'World Player of the Year', league: 'Premier League' });
+  c.history.push({ season: 1, awards: ['World Player of the Year: 2nd'] });
+  const ok = Striker.validate(JSON.stringify(c));
+  assert.equal(ok.wc.teams.length, 48); assert.equal(ok.wcq.year, 2030);
+  assert.ok(ok.awards.some(a => a.name === "Ballon d'Or")); assert.deepEqual(ok.history.at(-1).awards, ["Ballon d'Or: 2nd"]);
+  const bad = JSON.parse(JSON.stringify(c));
+  bad.wc.teams.pop(); bad.wcq.group = ['ENG']; bad.gala = { season: 4 };
+  const v = Striker.validate(JSON.stringify(bad));
+  assert.equal(v.wc, null); assert.equal(v.wcq, null); assert.equal(v.gala, null);
 });
