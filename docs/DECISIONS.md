@@ -551,6 +551,10 @@ The single-file build is the only build step and is not needed for the site.
 Save codes stay for moving a career anywhere else; the claude.ai page hides
 "Save as file" because its viewer blocks downloads.
 
+- **Later change:** D47 adds a second claude.ai-only file to this build,
+  `tools/claude-manager-brain.js`, which lets Claude answer typed questions
+  in the manager's office through the page's `sample` capability.
+
 ## D21 — Football Striker: a dribbling course for the dribbling lessons (added 2026-12-02)
 
 **Decision:** At the user's request ("make the dribbling training better"),
@@ -2148,6 +2152,79 @@ who talks with you about your career and can change it.
   building), `game.js` (the door, the screen, the text box, talks and the
   clubs list returning to the office, the pre-match plan), `style.css`,
   `index.html`, `source.html`; `tests/logic.test.cjs`: eight new tests.
+- **Later change:** D47 makes the built-in manager understand much more
+  (typos, follow-ups, several questions at once, direct answers) and, on
+  the claude.ai page only, lets Claude answer typed questions.
+
+## D47 — Football Striker: a smarter manager (added 2026-12-29)
+
+**Decision:** At the user's request ("Make the ai more intelligent") the
+manager in the office understands far more, in two layers.
+- **A sharper built-in manager (everywhere, offline):** still rules and
+  phrase lists in `manager.js`, with no network, now with:
+  - Typos: a word the manager does not know is read as the nearest word
+    he does (one letter off, two for words of 8 letters or more), from the
+    topics' phrases, team-mates, the league's scorers, the legends and club
+    names; common English words are left alone ("contarct", "Haland").
+  - Memory of the talk this week (`career.office.ctx`): "why?" explains the
+    last answer with its reasons (the overall gap to the first eleven,
+    form, rating and trust; the opponent's strength behind a plan; the
+    captain's requirements; the board's valuation…); "yes" takes the
+    manager's suggestion (the recommended plan, signing the player he
+    mentioned, opening contract talks, confirming a transfer request), "no"
+    takes the way out, "tell me more" moves to the next useful topic, and
+    "he/him/that player" means whoever was just discussed.
+  - Several questions in one message (split on question marks, full stops,
+    "also", "but", "and" + a question word): up to two answered; rudeness
+    anywhere in it is answered as rudeness.
+  - Direct answers by the shape of the question: your numbers (goals,
+    assists, matches, rating, overall, wage, contract end, age, followers,
+    caps), "do you trust me?", "will I start?" (yes, maybe or no, with the
+    gap in overall points), predictions (the league from the table and the
+    squads' ratings, the next match, the cup, Europe, relegation),
+    comparisons (you, team-mates, the league's scorers, the legends, clubs),
+    advice (what to train, naming the weakest detail of your weakest main
+    stat and a legend who teaches it; how to score more; whether to leave;
+    whether to join a club, from its level, your likely role there, the
+    money and the manager's view), feelings (nervous, down, angry, happy:
+    an answer in the manager's style and, for a worry shared, +1 trust once
+    a week), the legends who coach in the game, your dream club (remembered
+    in `career.office.dream` and mentioned later), a little football
+    knowledge (offside, penalties, free kicks, formations, the best ever),
+    bragging about a goal, and apologies.
+- **Claude on claude.ai (optional):** on the claude.ai page, typed
+  questions go to Claude through the artifact's `sample` capability; the
+  first one asks the player to allow it and each answer uses the player's
+  own Claude usage. Claude plays the manager from a prompt built in
+  `manager.js` (`brainTurns`): the manager's character and style, rules for
+  short spoken answers, the facts of the career right now (`brief`: stats,
+  role, season, contract, interest and offers, promises and plans, the
+  table, the next opponent, the squad, the league's scorers, fitness, the
+  national team, the game plans, the legends) and the last 12 lines of the
+  talk. Club decisions stay with the game's rules: Claude may call one tool,
+  `office_decision` (playing time, game plan, season target, captaincy,
+  transfer request or withdrawal, suggested signing, contract talks), which
+  runs the same code as the buttons and returns the result and any buttons
+  to show; a transfer request still needs the player's own press of "Yes,
+  I want to leave". The answer streams into the manager's bubble, cleaned
+  for the pixel font (`tidy`: plain quotes, no markdown or emoji, at most
+  about 420 characters); a Stop button cancels it. A strip at the top of
+  the chat says who answers and switches between Claude and the built-in
+  manager (remembered in `localStorage` under `football-striker:brain`).
+  Topic buttons always use the built-in manager (instant and free).
+  Rudeness and a dream club are still noticed by the built-in ear.
+- **Fallbacks:** without a claude.ai host (the GitHub Pages site, a
+  downloaded file), when the player declines, when Claude is unavailable,
+  busy, at the usage limit, refuses or fails, the built-in manager answers
+  and a short notice says why; a decision Claude already made stands and is
+  shown. The site stays static: nothing runs outside claude.ai.
+- **Files:** `football-striker/manager.js` (the new understanding and
+  answers, `brief`, `DECIDE`, `decide`, `brainTurns`, `tidy`, `notice`),
+  `football-striker/office.js` (streaming bubble, the strip, Stop,
+  fallbacks), new `tools/claude-manager-brain.js` (`StrikerOfficeBrain`),
+  `tools/build-single-file.py` (includes it), `game.js` (help text),
+  `tests/logic.test.cjs` (three new tests, two updated expectations). The
+  artifact now declares `sample` alongside `db` and `user`.
 
 ## Maintaining this record
 

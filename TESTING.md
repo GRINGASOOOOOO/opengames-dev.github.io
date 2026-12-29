@@ -702,7 +702,65 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker manager's office (2026-12-29, latest)
+## Football Striker smarter manager (2026-12-29, latest)
+
+**Changes** (D47):
+- `manager.js`: typo reading, this week's talk remembered (`office.ctx`) for
+  "why?", "yes", "no", "tell me more" and "he/him", up to two questions per
+  message, and direct answers (numbers, trust, "will I start?",
+  predictions, comparisons, advice including offers, feelings, the legends,
+  a dream club, football knowledge, bragging, apologies); `brief`,
+  `brainTurns`, `DECIDE`/`decide`, `tidy` and `notice` for Claude.
+- `office.js`: Claude's answers stream into the bubble, a Stop button, the
+  "who answers" strip with a switch, and fallbacks to the built-in manager.
+- New `tools/claude-manager-brain.js`, included only in the claude.ai build.
+
+Docs: D47, plus "later change" notes on D20 and D46. Asset token
+`2026-12-29.3`. The artifact declares `sample` (with `db` and `user`) and
+the claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 75 passed (72 before plus 3 new; two
+  D46 expectations changed: "Why am I always on the bench?" is now an
+  explanation, "Will we win the league?" a prediction). The new tests check
+  typos, pronouns, "yes" taking the recommended plan, "why?" naming it,
+  "no" withdrawing a transfer request, a broken memory in a save; the
+  numbers, starting-place, prediction, comparison, advice (weakest detail
+  and a legend who teaches it), feelings (+1 trust once a week), dream club,
+  football-knowledge and multi-question answers; and for Claude: the turns
+  start and end with the player, hold the facts and the tool rule (or the
+  no-tool rule), trim history, the tool makes the same decisions as the
+  buttons, refuses unknown decisions and team-mates as signings, `tidy`
+  cleans markdown, emoji, curly quotes and other scripts and cuts long
+  answers, and `notice` still charges rudeness and keeps a dream club.
+- A Node script asked about 60 typed questions of a test career and the
+  answers were read by hand; misreadings found that way ("and him?",
+  "them" read as a player, "thanks boss", repeated contract facts, trait
+  grammar) were fixed.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium with a debug copy: on the normal page there is no Claude strip
+  and the built-in manager answers two questions in one message, "why?" and
+  a misspelt legend. On a copy with a stand-in claude.ai host (a fake
+  `sample` that streams canned text and calls the tool): the strip shows,
+  the answer streams into the bubble, the prompt has the facts and the
+  tool, "Should we press high?" ran `office_decision` and set the plan,
+  with the words written before the decision dropped and the markdown,
+  emoji and curly quote cleaned; a transfer request showed the confirmation
+  buttons without listing the player; Stop cancelled an answer; the switch
+  sent the next question to the built-in manager (no Claude call); a usage
+  limit and a refusal fell back to the built-in manager with a notice, and
+  after the refusal the strip went away. Also an emulated iPhone 13 in
+  landscape; no console errors.
+- The single-file claude.ai build (`tools/build-single-file.py --claude`)
+  loads with no errors and, with the stand-in host, finds Claude ready with
+  tools.
+
+**Not tested:** real answers from Claude on claude.ai (the consent prompt,
+the answers' quality and speed, usage limits): only the stand-in host was
+used here.
+
+## Football Striker manager's office (2026-12-29)
 
 **Changes** (D46):
 - New `manager.js` (`StrikerManager`): a made-up manager for every club (an

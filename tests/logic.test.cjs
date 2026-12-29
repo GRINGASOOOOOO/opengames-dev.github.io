@@ -2353,7 +2353,8 @@ test('The manager understands questions typed in your own words', () => {
   const topic = q => Boss.understand(c, q).act?.topic;
   assert.equal(topic('Can I get a pay rise?'), 'contract');
   assert.equal(topic('I want to extend my contract'), 'contract');
-  assert.equal(topic('Why am I always on the bench?'), 'minutes');
+  assert.deepEqual(Boss.understand(c, 'Why am I always on the bench?').act, { topic: 'why', arg: 'role' });
+  assert.equal(topic('Give me more playing time'), 'minutes');
   assert.equal(topic('I want to leave this club'), 'leave');
   assert.equal(topic("I don't want to leave"), 'stay');
   assert.equal(topic('What do you think of Novak?'), 'mate');
@@ -2366,7 +2367,8 @@ test('The manager understands questions typed in your own words', () => {
   assert.deepEqual(Boss.understand(c, 'Can we sign a striker?').act, { topic: 'pitch', arg: 'ST' });
   assert.deepEqual(Boss.understand(c, 'I will score 25 goals this season').act, { topic: 'target', arg: 25 });
   assert.equal(topic('Can I be captain?'), 'captain');
-  assert.equal(topic('Will we win the league?'), 'table');
+  assert.deepEqual(Boss.understand(c, 'Will we win the league?').act, { topic: 'predict', arg: 'league' });
+  assert.equal(topic('How is the season going?'), 'table');
   assert.equal(topic('Am I in the right position? I could play winger'), 'position');
   assert.equal(topic('when do I get called up by england'), 'country');
   assert.equal(topic('tell me a joke'), 'joke');
@@ -2380,6 +2382,110 @@ test('The manager understands questions typed in your own words', () => {
   // Rudeness costs trust; accents in club names are fine.
   const before = c.office.trust; Boss.hear(c, 'you are an idiot'); assert.equal(c.office.trust, before - 3);
   assert.ok(Boss.understand(c, 'what about atletico madrid').act.topic === 'club');
+});
+
+test('The manager reads typos, remembers the talk and follows up (D47)', () => {
+  const c = officeCareer('ENG3');
+  const act = q => Boss.understand(c, q).act;
+  assert.equal(act('can we tlak about my contarct').topic, 'contract');
+  assert.deepEqual(act('What do you think of Haland?'), { topic: 'legend', arg: 'haaland' });
+  assert.match(Boss.hear(c, 'What do you think of Haland?').says, /Erling Haaland\? .*Manchester/);
+  // Pronouns go to whoever we were just talking about.
+  Boss.hear(c, 'What do you think of Novak?');
+  assert.deepEqual(act('and him?'), { topic: 'mate', arg: 'Novak' });
+  assert.deepEqual(act('is he better than messi'), { topic: 'compare', arg: [{ kind: 'mate', id: 'Novak' }, { kind: 'legend', id: 'messi' }] });
+  // "Yes" takes the manager's suggestion; "why?" explains the last answer; "no" takes the way out.
+  const plan = Boss.hear(c, 'How do we beat the next team?');
+  const rec = plan.options.find(o => o.primary).act.arg;
+  assert.equal(Boss.hear(c, 'yes').topic, 'match');
+  assert.equal(c.office.plan.id, rec);
+  const why = Boss.hear(c, 'why?');
+  assert.equal(why.topic, 'why'); assert.match(why.says, new RegExp(Striker.GAME_PLANS[rec].name));
+  Boss.hear(c, 'I want to leave');
+  assert.equal(Boss.hear(c, 'no').topic, 'stay'); assert.equal(c.office.listed, false);
+  assert.match(Boss.hear(c, 'tell me more').says, /window/);
+  assert.deepEqual(act('yes'), { topic: 'ack' }); assert.equal(Boss.hear(c, 'ok').topic, 'ack');
+  // A broken memory from an old or edited save is ignored.
+  c.office.ctx = 'nonsense';
+  assert.deepEqual(act('why'), { topic: 'why', arg: null }); assert.equal(Boss.hear(c, 'why').topic, 'why');
+});
+
+test('Direct answers: numbers, starting places, predictions, comparisons, advice and feelings (D47)', () => {
+  const c = officeCareer('ENG3');
+  c.seasonStats.apps = 5; c.seasonStats.goals = 4; c.seasonStats.assists = 2; c.seasonStats.ratingSum = 36;
+  assert.match(Boss.hear(c, 'How many goals do I have?').says, /^4 goals this season in 5 matches\./);
+  const money = Boss.hear(c, 'How much do I earn and when does my contract end?');
+  assert.equal(money.topic, 'facts'); assert.match(money.says, new RegExp(Striker.seasonLabel(c.contract.until).replace('/', '\\/')));
+  assert.match(Boss.hear(c, 'do you trust me?').says, /out of 100/);
+  // Will I start? The answer follows the squad role.
+  const role = Striker.squadRole(c, Striker.team(c.league, c.club).rating);
+  assert.match(Boss.hear(c, 'Will I start on Saturday?').says, role === 'Starter' ? /^Yes/ : role === 'Rotation' ? /^Maybe/ : /^No/);
+  assert.equal(Boss.understand(c, 'Can we beat them on Saturday?').act.arg, 'match');
+  assert.deepEqual(Boss.understand(c, 'Will we go down?').act, { topic: 'predict', arg: 'drop' });
+  assert.match(Boss.hear(c, 'Can we win the league?').says, /favourites|We can|surprise|Survival/);
+  // Comparisons use the real numbers.
+  const novak = Boss.squad(c).find(p => p.name === 'Novak');
+  assert.match(Boss.hear(c, 'Am I better than Novak?').says, new RegExp(`you ${Striker.ovr(c)}, Novak ${novak.rating}`));
+  // Advice names the weakest detail and a legend who teaches it.
+  for (const k of Object.keys(c.stats)) c.stats[k] = 70;
+  c.stats.vision = 40;
+  const tip = Boss.hear(c, 'What should I work on?');
+  assert.equal(tip.topic, 'advice'); assert.match(tip.says, /Vision/); assert.match(tip.says, /(Andrea Pirlo|Xavi Hernández|Luka Modrić|Kevin De Bruyne)/);
+  const liverpool = Object.values(Striker.CLUBS).find(x => x.name === 'Liverpool').id;
+  assert.deepEqual(Boss.understand(c, 'Should I join Liverpool?').act, { topic: 'advice', arg: liverpool });
+  assert.match(Boss.hear(c, 'should i leave?').says, /^(Honestly|Not yet|I will be honest|I do not like)/);
+  // Feelings: the manager listens, and that is worth a little trust once a week.
+  const t0 = c.office.trust;
+  assert.equal(Boss.hear(c, "I'm nervous about the next match").topic, 'feel');
+  assert.equal(c.office.trust, t0 + 1);
+  Boss.hear(c, 'I feel so nervous'); assert.equal(c.office.trust, t0 + 1);
+  // A dream club is remembered and mentioned later.
+  Boss.hear(c, 'My dream is to play for Real Madrid');
+  const madrid = Object.values(Striker.CLUBS).find(x => x.name === 'Real Madrid').id;
+  assert.equal(c.office.dream, madrid);
+  assert.match(Boss.talk(c, { topic: 'club', arg: madrid }).says, /Your dream club/);
+  assert.match(Boss.hear(c, 'what is offside?').says, /second-last defender/);
+  // Several questions: up to two answers; rudeness anywhere is rudeness.
+  const two = Boss.hear(c, 'Can I be captain? And what about the transfer window?');
+  assert.equal(two.topic, 'captain+transfers');
+  const before = c.office.trust;
+  assert.equal(Boss.hear(c, 'hello. you are useless. will i start?').topic, 'rude'); assert.equal(c.office.trust, before - 3);
+});
+
+test('What Claude reads on claude.ai, and the one tool it may use (D47)', () => {
+  const c = officeCareer('ENG3');
+  c.seasonStats.apps = 3; c.seasonStats.goals = 2; c.seasonStats.ratingSum = 21;
+  const mgr = Boss.manager(c);
+  const turns = Boss.brainTurns(c, [{ who: 'boss', text: 'Come in.' }, { who: 'me', text: 'Can I start?' }], { tools: true });
+  assert.equal(turns[0].role, 'user'); assert.equal(turns[turns.length - 1].role, 'user');
+  assert.deepEqual(turns.slice(1).map(t => t.role), ['assistant', 'user']);
+  assert.match(turns[0].content, new RegExp(`You are ${mgr.name}, the manager of ${Striker.team(c.league, c.club).name}`));
+  assert.match(turns[0].content, /3 matches, 2 goals/);
+  assert.match(turns[0].content, /office_decision/);
+  assert.doesNotMatch(turns[0].content, /cannot make club decisions/);
+  assert.match(Boss.brainTurns(c, [{ who: 'me', text: 'hi' }], { tools: false })[0].content, /cannot make club decisions/);
+  assert.ok(turns[0].content.length < 12000);
+  // History is trimmed and a talk that ends on the manager still ends on a user turn.
+  const long = Array.from({ length: 30 }, (_, i) => ({ who: i % 2 ? 'me' : 'boss', text: `line ${i}` }));
+  const t2 = Boss.brainTurns(c, long.slice(0, 29));
+  assert.ok(t2.length <= 14); assert.equal(t2[t2.length - 1].role, 'user');
+  // The tool makes the same decisions as the buttons.
+  const p = Boss.decide(c, { decision: 'game_plan', plan: 'counter' });
+  assert.equal(c.office.plan.id, 'counter'); assert.match(p.forClaude.decision, /Hit them on the break/);
+  const leave = Boss.decide(c, { decision: 'transfer_request' });
+  assert.equal(c.office.listed, false); assert.deepEqual(leave.forClaude.buttons, ['Yes, I want to leave', 'No, I will stay']);
+  assert.equal(leave.options[0].act.arg, 'yes');
+  assert.throws(() => Boss.decide(c, { decision: 'give_me_money' }), /must be one of/);
+  assert.throws(() => Boss.decide(c, { decision: 'suggest_signing', player: 'Novak' }), /already plays for us/);
+  const tg = Boss.decide(c, { decision: 'season_target', target: 'fair' });
+  assert.equal(c.office.target.bold, false); assert.match(tg.says, /Done:/);
+  // Claude's words are made safe for the pixel font and the chat bubble.
+  assert.equal(Boss.tidy('**Look**, kid — “you’re” good 👍\n- really 😀 Já está ótimo. Привет'), 'Look, kid — "you\'re" good really Já está ótimo.');
+  const cut = Boss.tidy('This is a sentence. '.repeat(40));
+  assert.ok(cut.length <= 420); assert.match(cut, /\.$/);
+  // What the built-in ear still does when Claude answers.
+  const t0 = c.office.trust; Boss.notice(c, 'you are useless'); assert.equal(c.office.trust, t0 - 3);
+  Boss.notice(c, 'I grew up supporting Liverpool'); assert.equal(c.office.dream, Object.values(Striker.CLUBS).find(x => x.name === 'Liverpool').id);
 });
 
 test('A game plan from the office changes the next match, then expires', () => {

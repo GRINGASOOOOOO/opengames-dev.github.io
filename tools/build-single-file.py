@@ -5,8 +5,9 @@
     python3 tools/build-single-file.py OUT.html --claude   # the claude.ai page (body content only)
 
 Stylesheets and scripts from football-striker/index.html are inlined in their order, and
-tools/claude-cloud-save.js is added after them (it does nothing outside claude.ai). The site
-itself has no build step; this only packages the game for places that need a single file.
+tools/claude-cloud-save.js and tools/claude-manager-brain.js are added after them (they do
+nothing outside claude.ai). The site itself has no build step; this only packages the game for
+places that need a single file.
 """
 import pathlib, re, sys
 
@@ -21,7 +22,7 @@ def build(claude):
     src = re.sub(r'\s*<link rel="icon"[^>]*>', '', src)
     src = re.sub(r'<link rel="stylesheet" href="([^"]+)">', lambda m: '<style>\n' + path(m.group(1)).read_text() + '\n  </style>', src)
     src = re.sub(r'<a class="back-link" href="[^"]*">[^<]*</a>', '<span class="back-link">OpenGames</span>', src)
-    code = [path(s).read_text() for s in scripts] + [(ROOT / 'tools' / 'claude-cloud-save.js').read_text()]
+    code = [path(s).read_text() for s in scripts] + [(ROOT / 'tools' / name).read_text() for name in ('claude-cloud-save.js', 'claude-manager-brain.js')]
     body = ''.join('\n  <script>\n' + c.replace('</script', '<\\/script') + '\n  </script>' for c in code)
     assert src.count('</body>') == 1
     src = src.replace('</body>', body + '\n</body>')

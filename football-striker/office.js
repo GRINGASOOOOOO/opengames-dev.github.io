@@ -1,7 +1,9 @@
 /* Football Striker manager's office screen (D46): the room, the manager behind the desk, the talk so
    far, topic buttons and a box to type a question in your own words. The manager's answers and their
    effects come from StrikerManager; the text box itself is a real input that game.js places over the
-   canvas (see placeAskInput). */
+   canvas (see placeAskInput). On claude.ai, tools/claude-manager-brain.js may let Claude answer typed
+   questions (D47): the answer streams into the bubble, the club's decisions still follow the game's
+   rules, and the built-in manager answers whenever Claude is off, not allowed or fails. */
 const StrikerOffice = S => {
   const { L, A, C } = S;
   const M = StrikerManager;
@@ -13,10 +15,16 @@ const StrikerOffice = S => {
   const ROWS = [300, 328];
   const keyOf = c => `${c.club}:${c.season}:${c.week}`;
   const think = () => (OG.reducedMotion.matches ? 0 : .45);
+  const brain = () => (typeof window !== 'undefined' && window.StrikerOfficeBrain) || null;
+  const BRAIN_ERR = {
+    not_granted: 'Claude is not allowed here, so the built-in manager answers.', sampling_disabled: 'Claude is not available here, so the built-in manager answers.',
+    rate_limited: 'Claude is busy right now: the built-in manager answered.', session_expired: 'Sign in to Claude again to use it. The built-in manager answered.',
+    refused: 'Claude would not answer that: the built-in manager did.'
+  };
 
   function enter() {
     const c = career(), key = keyOf(c);
-    if (key !== talkKey) { talkKey = key; items = []; choices = null; page = 0; pending = null; }
+    if (key !== talkKey) { if (pending?.live) pending.ctl?.abort(); talkKey = key; items = []; choices = null; page = 0; pending = null; }
     if (!items.length) push('boss', M.open(c).says);
     else if (c.renewed === c.season && congratulated !== key && !c.talks) { congratulated = key; push('boss', 'New contract signed. Good. Now repay it on the pitch.'); }
     S.save();
@@ -35,9 +43,14 @@ const StrikerOffice = S => {
     S.save();
   }
   function settle() {
-    if (!pending || S.now() < pending.at) return;
+    if (!pending) return;
+    if (pending.live) return settleLive();
+    if (S.now() < pending.at) return;
     const r = pending.r;
     pending = null;
+    finish(r);
+  }
+  function finish(r) {
     push('boss', r.says);
     choices = r.options && r.options.length ? r.options : null;
     page = 0;
@@ -51,10 +64,41 @@ const StrikerOffice = S => {
   }
   const ask = act => run(M.talk(career(), act));
   function send(text) {
-    const clean = String(text || '').trim();
+    const clean = String(text || '').trim().slice(0, 140);
     if (!clean || pending) return false;
-    run(M.hear(career(), clean));
+    if (brain()?.usable()) askClaude(clean);
+    else run(M.hear(career(), clean));
     return true;
+  }
+  // Claude's answer arrives as it is written; a decision it asked for is already made.
+  function askClaude(text) {
+    const c = career(), job = { live: true, asked: text, text: '', done: false, decided: null, ctl: typeof AbortController === 'function' ? new AbortController() : null };
+    push('me', text);
+    choices = null;
+    pending = job;
+    brain().ask(c, items.slice(-12), { signal: job.ctl?.signal, onText: t => { job.text = t; }, onDecision: r => { job.decided = r; S.save(); } }).then(({ text: says }) => {
+      M.notice(c, text);
+      job.result = { says, options: job.decided?.options || [], action: job.decided?.action || null };
+      job.done = true;
+    }, e => {
+      job.decided = e?.decided || job.decided;
+      if (e?.code === 'cancelled') job.stopped = true;
+      else job.error = e || { code: 'upstream_error' };
+      job.done = true;
+    });
+    S.save();
+  }
+  function settleLive() {
+    const job = pending;
+    if (!job.done) return;
+    pending = null;
+    if (job.result) return finish(job.result);
+    // Stopped or failed: a decision already made stands; otherwise the built-in manager answers.
+    if (job.error) S.toast(job.error.code === 'rate_limited' && job.error.reason === 'usage_limit' ? 'You have reached your Claude limit for now: the built-in manager answered.' : BRAIN_ERR[job.error.code] || 'Claude did not answer: the built-in manager did.');
+    if (job.decided) return finish({ says: job.decided.says, options: job.decided.options, action: job.decided.action });
+    if (job.stopped) { S.focus(null); return; }
+    const r = M.hear(career(), job.asked);
+    if (r) finish({ says: r.says, options: r.options, action: r.action });
   }
 
   // ---------- The room ----------
@@ -118,11 +162,12 @@ const StrikerOffice = S => {
     const { x, y, w, h } = PANEL;
     S.panel(x, y, w, h, { fill: '#fffdf7' });
     g.save(); S.rr(x, y, w, h, 8); g.clip();
-    const size = 10, lh = 12, maxW = 300, pad = 7;
+    const size = 10, lh = 12, maxW = 300, pad = 7, B = brain(), strip = B && B.state === 'ready';
+    if (strip) { g.restore(); g.save(); S.rr(x, y + 22, w, h - 22, 8); g.clip(); }
     const list = items.slice();
-    if (pending) list.push({ who: 'boss', text: null });
+    if (pending) list.push({ who: 'boss', text: pending.live && pending.text ? pending.text : null });
     let by = y + h - 8;
-    for (let i = list.length - 1; i >= 0 && by > y; i--) {
+    for (let i = list.length - 1; i >= 0 && by > y + (strip ? 22 : 0); i--) {
       const it = list[i], boss = it.who === 'boss';
       const rows = it.text == null ? ['…'] : S.lines(it.text, maxW - pad * 2, size);
       const bw = it.text == null ? 40 : Math.min(maxW, Math.max(...rows.map(r => S.measure(r, size))) + pad * 2 + 2);
@@ -139,12 +184,21 @@ const StrikerOffice = S => {
       by -= 6;
     }
     g.restore();
+    if (strip) {
+      g.fillStyle = C.line; g.fillRect(x + 6, y + 21, w - 12, 1);
+      S.text(B.on ? (pending?.live ? 'Claude is answering…' : 'Claude answers what you type') : 'The built-in manager answers what you type', x + 10, y + 15, { size: 8, color: B.on ? C.accent : C.muted, max: w - 140 });
+      S.button('office-brain', x + w - 112, y + 4, 106, 15, B.on ? 'Use built-in' : 'Use Claude', { size: 8, disabled: !!pending, onPress: () => { const on = B.toggle(); S.toast(on ? 'Claude will answer typed questions.' : 'The built-in manager will answer typed questions.'); } });
+    }
   }
   const TOPIC_PAGES = [['form', 'minutes', 'contract', 'transfers', 'players', 'match', 'target'], ['captain', 'table', 'position', 'fitness', 'country', 'boss']];
   function chips() {
     const x = PANEL.x, w = PANEL.w, n = 4, gap = 4, cw = (w - gap * (n - 1)) / n, ch = 24;
     const cell = (i, id, label, o) => S.button(id, x + (i % n) * (cw + gap), ROWS[Math.floor(i / n)], cw, ch, label, { size: 9, ...o });
-    if (pending) { S.text('…', x + w / 2, ROWS[0] + 30, { size: 12, color: C.muted, align: 'center' }); return; }
+    if (pending) {
+      if (pending.live) S.button('office-stop', x + w / 2 - 50, ROWS[0] + 6, 100, ch, 'Stop', { size: 9, onPress: () => { if (pending?.live) pending.ctl?.abort(); } });
+      else S.text('…', x + w / 2, ROWS[0] + 30, { size: 12, color: C.muted, align: 'center' });
+      return;
+    }
     if (choices) {
       const list = choices.slice(0, 7);
       list.forEach((o, i) => cell(i, 'office-opt-' + i, o.label, { primary: o.primary, onPress: () => ask(o.act) }));
@@ -180,6 +234,6 @@ const StrikerOffice = S => {
     if (!S.askShown()) S.button('office-type', INPUT.x, INPUT.y, INPUT.w, INPUT.h, 'Type a question…', { size: 10, align: 'left', onPress: () => S.askFocus() });
     chips();
   }
-  return { draw, send, ask, INPUT, reset: () => { talkKey = ''; items = []; pending = null; choices = null; }, log: () => items.slice(), waiting: () => !!pending };
+  return { draw, send, ask, INPUT, reset: () => { if (pending?.live) pending.ctl?.abort(); talkKey = ''; items = []; pending = null; choices = null; }, log: () => items.slice(), waiting: () => !!pending, live: () => pending?.live ? pending.text : null };
 };
 if (typeof module !== 'undefined') module.exports = StrikerOffice;

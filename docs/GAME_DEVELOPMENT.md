@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-29.2`, on every page (homepage and source page included). When any
+`?v=2026-12-29.3`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -107,7 +107,9 @@ adds `settings` {celebrate: full, short or off}, filled in for older saves,
 and `validate` resets a celebration the career no longer has; D46 adds
 `office` {club, trust, log, asked, promise, plan, target, pitch, signings,
 listed, captain}, made on the first visit to the manager's office and reset
-for a broken save), plus
+for a broken save, and D47 adds the optional office fields `ctx` (this
+week's talk: topic, who it was about, what "yes" and "no" mean) and `dream`
+(a club id), both ignored when malformed), plus
 `opengames:football-striker:career-backup` (the career last replaced by a new
 career or a loaded save code) and `opengames:football-striker:career-unreadable`
 (a save this version could not read, kept untouched; see D18). Football
@@ -120,7 +122,11 @@ event with the saved JSON; a host can answer with `football-striker:load`
 (`{ json }`, taken only when newer and on the title or creation screen) and
 report its state with `football-striker:cloud` (`checking`, `on`, `saving`,
 `saved`, `off`). Only the claude.ai build (`tools/build-single-file.py
---claude`, see D20) listens. Helpers do not
+--claude`, see D20) listens. That build also adds `window.StrikerOfficeBrain`
+(D47, `tools/claude-manager-brain.js`): `state` (`checking`, `ready`, `off`),
+`on`, `usable()`, `toggle()` and `ask(career, history, { onText, onDecision,
+signal })`, which the office uses for typed questions when it is usable;
+`football-striker:brain` in `localStorage` keeps the player's choice. Helpers do not
 save game sessions. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
