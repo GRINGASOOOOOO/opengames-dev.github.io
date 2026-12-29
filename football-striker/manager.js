@@ -1,6 +1,8 @@
-/* Football Striker manager's office (D46). Every club has its own manager, a made-up person: a name,
-   a face, an age, a coaching style, a favourite formation and a way of talking, all built from the
-   club's id (an academy has a director instead). You talk in the office next to the training ground:
+/* Football Striker manager's office (D46). Every club has its own manager: the club's real manager
+   by name, with a coaching style and age from people.js (D48), and a face, a favourite formation
+   and a way of talking built from the club's id. Where the job was empty when the data was written,
+   a made-up caretaker sits in; an academy has a made-up director. The manager is the game's version
+   of the person: football in this game only, nothing about their real life. You talk in the office next to the training ground:
    pick a topic, or type a question in your own words and the manager works out what you mean from
    keywords and from the names in it (team-mates, the league's scorers, clubs, positions, game plans).
    The answers come from your career: ratings, role, contract, offers, the table, the next opponent.
@@ -9,7 +11,7 @@
    Trust (0–100) decides how far the manager goes for you; good matches raise it. The rules for those
    effects live in logic.js; this file is the talk. No network and no language model: rules and
    phrase lists, so it works offline and in tests, and the same question in the same week gets the
-   same answer. The manager's words are invented. */
+   same answer. The manager's words are invented, never quotes. */
 const StrikerManager = (() => {
   const node = typeof module !== 'undefined' && typeof require !== 'undefined';
   const L = node ? require('./logic.js') : StrikerLogic, SH = node ? require('./shop.js') : StrikerShop;
@@ -19,7 +21,7 @@ const StrikerManager = (() => {
   const FIRST = ['Marco', 'Jens', 'Luis', 'Pieter', 'Alain', 'Hugo', 'Rui', 'Stefan', 'Tomas', 'Gareth', 'Viktor', 'Paolo', 'Henrik', 'Joaquin', 'Emre', 'Kenji',
     'Oscar', 'Dario', 'Felix', 'Andres', 'Niels', 'Rafael', 'Callum', 'Matteo', 'Yannick', 'Anders', 'Lukas', 'Samuel', 'Ivo', 'Teodor'];
   const LAST = ['Albers', 'Moreau', 'Lindqvist', 'Caruso', 'Okonkwo', 'Salgado', 'Holm', 'Ferrante', 'Duarte', 'Kovac', 'Ashworth', 'Leclerc', 'Vos', 'Ibanez', 'Sorensen',
-    'Mertens', 'Calloway', 'Ostrowski', 'Delgado', 'Fontaine', 'Hagen', 'Brennan', 'Marchetti', 'Aksoy', 'Nakamura', 'Valente', 'Strand', 'Keller', 'Dalton', 'Quaresma'];
+    'Mertel', 'Calloway', 'Ostrowski', 'Delgado', 'Fontaine', 'Hagen', 'Brennan', 'Marchetti', 'Aksoy', 'Nakamura', 'Valente', 'Strand', 'Keller', 'Dalton', 'Quill'];
   const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3', '4-1-4-1'];
   const STYLES = {
     tactician: { name: 'Tactician', about: 'Plans every match down to the last pass.', motto: 'Structure sets you free.', plan: 'keep', suit: true,
@@ -45,17 +47,28 @@ const StrikerManager = (() => {
   const aw = c => c.season * 100 + c.week;
   const teamOf = c => L.team(c.league, c.club) || { id: c.club, name: 'the club', short: '', rating: 60, colors: ['#3c7a4a', '#f4f2e8'] };
   const first = c => String(c.name || 'kid').split(' ')[0];
+  // Made-up surnames for caretakers and academy directors: none that a real person in people.js has.
+  let LAST_OK = null;
+  const madeUpLast = () => LAST_OK || (LAST_OK = (() => {
+    const real = new Set(Object.values(L.PEOPLE.CLUB).flatMap(cl => [cl.manager?.name, ...cl.players.map(p => p.name)]).filter(Boolean)
+      .flatMap(n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[ -]/)));
+    return LAST.filter(n => !real.has(n.toLowerCase()));
+  })());
+  // The club's real manager (people.js), unless the job is empty or this is the academy.
+  const realBoss = (c, clubId) => !c.youth && L.PEOPLE.club(clubId)?.manager || null;
   function manager(c, clubId = c.club) {
-    const h = hash(String(clubId) + (c.youth ? ':academy' : ':first'));
-    const style = STYLE_IDS[h % STYLE_IDS.length], st = STYLES[style];
-    const age = 36 + (h >>> 3) % 30;
+    const h = hash(String(clubId) + (c.youth ? ':academy' : ':first')), real = realBoss(c, clubId);
+    const style = real && STYLES[real.style] ? real.style : STYLE_IDS[h % STYLE_IDS.length], st = STYLES[style];
+    const age = real ? L.ageIn(real.born, c.season) : 36 + (h >>> 3) % 30;
     const t = L.team(c.league, clubId) || teamOf(c);
-    const look = { skin: (h >>> 8) % 6, hair: [0, 1, 5, 7, 9, 2][(h >>> 11) % 6], hairColor: age >= 54 ? 5 : [0, 1, 2, 0, 1][(h >>> 14) % 5], beard: (h >>> 17) % 5, boots: 0 };
+    const look = { skin: (h >>> 8) % 6, hair: [0, 1, 5, 7, 9, 2][(h >>> 11) % 6], hairColor: (age ?? 50) >= 54 ? 5 : [0, 1, 2, 0, 1][(h >>> 14) % 5], beard: (h >>> 17) % 5, boots: 0 };
     const outfit = { top: st.suit ? { color: ['#2c3440', '#34302b', '#2b3a4f'][(h >>> 19) % 3], trim: '#e8e4da' } : { color: t.colors?.[0] || '#3c7a4a', trim: t.colors?.[1] || '#f4f2e8' },
       glasses: style === 'tactician' || (h >>> 21) % 4 === 0 ? { look: 'specs', color: '#3d4246' } : null, hat: null };
     return {
-      club: clubId, name: `${FIRST[(h >>> 4) % FIRST.length]} ${LAST[(h >>> 9) % LAST.length]}`, title: c.youth ? 'Academy director' : 'Manager',
-      style, styleName: st.name, about: st.about, motto: st.motto, age, years: 1 + (h >>> 23) % 7, formation: FORMATIONS[(h >>> 26) % FORMATIONS.length], look, outfit, kit: t.colors || ['#3c7a4a', '#f4f2e8']
+      club: clubId, name: real ? real.name : `${FIRST[(h >>> 4) % FIRST.length]} ${madeUpLast()[(h >>> 9) % madeUpLast().length]}`,
+      title: c.youth ? 'Academy director' : real || !L.PEOPLE.club(clubId) ? 'Manager' : 'Caretaker manager', real: !!real,
+      style, styleName: st.name, about: st.about, motto: st.motto, age, years: real ? Math.max(1, L.yearOf(c.season) - real.since + 1) : 1 + (h >>> 23) % 7,
+      formation: FORMATIONS[(h >>> 26) % FORMATIONS.length], look, outfit, kit: t.colors || ['#3c7a4a', '#f4f2e8']
     };
   }
   // The same question in the same week gets the same answer.
@@ -96,28 +109,61 @@ const StrikerManager = (() => {
     const t = teamOf(c), rng = L.seeded(hash(`${c.club}:squad:${c.season}`) || 1);
     const pos = SQUAD_POS.slice();
     for (let i = pos.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pos[i], pos[j]] = [pos[j], pos[i]]; }
+    // The two mates the league lists as the club's scorers play up front (D48).
+    const goal = L.clubScorers(c);
+    goal.forEach((name, k) => {
+      const i = L.TEAMMATES.indexOf(name), ok = k ? ['W', 'ST'] : ['ST'];
+      if (i < 0 || ok.includes(pos[i])) return;
+      const j = pos.findIndex((p, jj) => ok.includes(p) && !goal.includes(L.TEAMMATES[jj]));
+      if (j >= 0) [pos[i], pos[j]] = [pos[j], pos[i]];
+    });
     return L.TEAMMATES.map((name, i) => {
       const age = 18 + Math.floor(rng() * 16), rating = Math.round(t.rating - 5 + rng() * 10 + (age >= 24 && age <= 30 ? 1 : 0));
       return { name, pos: pos[i], age, rating, trait: pick(TRAITS[pos[i]], rng), form: Math.round(5.8 + rng() * 2.2 + (hash(`${name}:${aw(c)}`) % 10) / 20) };
     });
   }
   const PARTNER = { ST: ['CAM', 'W'], W: ['FB', 'CM'], CAM: ['ST', 'W'], CM: ['CDM', 'CAM'], CDM: ['CB', 'CM'], FB: ['W', 'CB'], CB: ['CDM', 'CB'] };
-  const scorers = c => { L.topScorers(c, 1); return c.league.scorers || []; };
+  const scorers = c => L.leagueScorers(c);
+  // The word people use for a player ("Vinícius", "Lautaro"), and their real position and age when known.
+  const keyOf = name => words(L.PEOPLE.player(name)?.key || String(name).split(' ').pop()).trim();
+  const realPos = name => L.PEOPLE.player(name)?.pos || null;
+  const realAge = (c, name) => L.ageIn(L.PEOPLE.player(name)?.born, c.season);
+  // How many named players share each key, across every club (a shared key needs the full name abroad).
+  let KEYS = null;
+  const keyCount = k => {
+    if (!KEYS) { KEYS = new Map(); for (const cl of Object.values(L.PEOPLE.CLUB)) for (const p of cl.players) { const x = words(p.key).trim(); KEYS.set(x, (KEYS.get(x) || 0) + 1); } }
+    return KEYS.get(k) || 0;
+  };
+  // Everyone the manager can talk about by name (D48): the named players at the other clubs in your
+  // league, with their league goals; your own club's (not in this squad: `gone`); and, abroad, the
+  // named players at every other club (`far`), known by full name or by a key nobody else has.
+  function known(c) {
+    const rows = scorers(c), goals = new Map(rows.map(r => [r.name, r.goals])), here = new Set(c.league.teams.map(t => t.id)), out = [];
+    const add = (name, team, key, extra) => out.push({ name, team, goals: goals.get(name) ?? 0, key, full: words(name).trim(), ...extra });
+    for (const t of c.league.teams) for (const p of c.league.id === 'youth' ? [] : L.PEOPLE.players(t.id)) add(p.name, t.id, words(p.key).trim(), t.id === c.club ? { gone: true } : {});
+    for (const r of rows) if (!r.mate && !out.some(x => x.name === r.name)) add(r.name, r.team, keyOf(r.name), {});
+    for (const [id, cl] of Object.entries(L.PEOPLE.CLUB)) if (!here.has(id) || c.league.id === 'youth') for (const p of cl.players) {
+      const k = words(p.key).trim();
+      add(p.name, id, k, { far: true, goals: null, loose: k.length >= 5 && !COMMON.has(k) && keyCount(k) === 1 });
+    }
+    return out;
+  }
+  // Where a player is named in the (normalised) text, or -1.
+  const namedAt = (t, p) => { const i = t.indexOf(` ${p.full} `); return i >= 0 ? i : p.far && !p.loose ? -1 : t.indexOf(` ${p.key} `); };
+  const findKnown = (c, name) => { const n = words(name).trim(); return known(c).find(p => p.name === name || p.full === n) || known(c).find(p => p.key === n && !p.far) || null; };
   const teamName = (c, id) => L.team(c.league, id)?.name || L.CLUBS[id]?.name || 'their club';
   // A short list of players the club could sign, from the league's scorers at other clubs.
   const LIST_POS = ['ST', 'W', 'CAM', 'CM', 'ST', 'W'];
-  const listPos = name => LIST_POS[hash(name) % LIST_POS.length];
+  const listPos = name => realPos(name) || LIST_POS[hash(name) % LIST_POS.length];
+  const listAge = (c, name) => realAge(c, name) ?? (L.PEOPLE.player(name) ? null : 20 + hash(name) % 12);
   function shortlist(c, want = null) {
     const rng = L.seeded(hash(`${c.club}:list:${c.season}:${c.week > L.windowWeek(c) ? 2 : 1}`) || 1);
-    const rows = scorers(c).filter(r => r.team !== c.club && !(c.office?.signings || []).some(s => s.name === r.name));
+    const rows = scorers(c).filter(r => r.team !== c.club && !r.mate && !(c.office?.signings || []).some(s => s.name === r.name));
     rows.sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name));
     let top = rows.slice(0, 12);
     if (want) top = top.filter(r => listPos(r.name) === want);
     for (let i = top.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [top[i], top[j]] = [top[j], top[i]]; }
-    return top.slice(0, 3).map(r => {
-      const h = hash(r.name);
-      return { name: r.name, from: r.team, club: teamName(c, r.team), pos: listPos(r.name), age: 20 + h % 12, goals: r.goals };
-    });
+    return top.slice(0, 3).map(r => ({ name: r.name, from: r.team, club: teamName(c, r.team), pos: listPos(r.name), age: listAge(c, r.name), goals: r.goals }));
   }
   function needFor(c) {
     const h = hash(`${c.club}:need:${c.season}`);
@@ -220,13 +266,13 @@ const StrikerManager = (() => {
     if (o.pitch) return reply(`One at a time. I am already asking about ${o.pitch.name}.`);
     const list = shortlist(c, want);
     if (arg && typeof arg === 'object' && arg.name) {
-      const p = list.find(x => x.name === arg.name) || { name: arg.name, from: arg.from, club: teamName(c, arg.from), pos: listPos(arg.name), age: 20 + hash(arg.name) % 12 };
+      const p = list.find(x => x.name === arg.name) || { name: arg.name, from: arg.from, club: teamName(c, arg.from), pos: listPos(arg.name), age: listAge(c, arg.name) };
       o.pitch = { name: p.name, from: p.from, club: p.club, pos: p.pos, season: c.season, week: c.week };
       const odds = clamp(.4 + (o.trust - 50) / 100, .15, .85);
       return reply(`${p.name} from ${p.club}? ${odds >= .6 ? 'Good eye. I like that player.' : odds >= .4 ? 'Interesting. I will make the call.' : 'Hmm. I will ask, but the board do not listen to me much about you.'} If ${p.club} will sell, ${p.name} joins us when the window opens.`);
     }
     if (!list.length) return reply(want ? `A ${POS_WORD[want]}? Nobody on my list. I will tell the scouts to look.` : 'I have nobody on my list right now. Ask me again later in the season.', want ? [opt('Show me the list', 'pitch')] : []);
-    return reply(`Who would you bring in${want ? ` as a ${POS_WORD[want]}` : ''}? My scouts like these: ${list.map(p => `${p.name} (${p.club}, ${p.pos}, ${p.age}${p.goals ? `, ${plural(p.goals, 'goal')}` : ''})`).join('; ')}.`,
+    return reply(`Who would you bring in${want ? ` as a ${POS_WORD[want]}` : ''}? My scouts like these: ${list.map(p => `${p.name} (${p.club}, ${p.pos}${p.age ? `, ${p.age}` : ''}${p.goals ? `, ${plural(p.goals, 'goal')}` : ''})`).join('; ')}.`,
       [...list.map(p => opt(`${p.name} · ${p.pos}`, 'pitch', { name: p.name, from: p.from })), opt('Never mind', 'later')]);
   }
   function topicOffers(c) {
@@ -284,18 +330,36 @@ const StrikerManager = (() => {
     if (mine && mine.goals) { const rank = L.topScorers(c, 99).findIndex(r => r.me) + 1; parts.push(`You are ${L.ord(rank)} with ${plural(mine.goals, 'league goal')}.`); }
     return reply(parts.join(' '), rest.slice(0, 3).map(r => opt(`About ${r.name}`, 'rival', r.name)));
   }
+  // How the manager sizes up a player at another club, by position (the game's words, about football only).
+  const RIVAL_WORDS = {
+    ST: ['Lives on the shoulder of the last defender.', 'Gives our centre-backs no rest.', 'Half a chance is enough for that one.', 'Strong, and hard to knock off the ball.'],
+    W: ['Quick feet, quicker head.', 'Our full-back will need help.', 'Loves to cut inside and shoot.', 'Two good feet and no fear.'],
+    CAM: ['Finds the pass nobody else sees.', 'Dangerous from outside the box.', 'Drifts into the pockets between our lines.', 'Makes the whole team play.'],
+    CM: ['Covers every blade of grass.', 'Arrives late in the box: track the runs.', 'Wins it, keeps it, gives it.', 'Never hides from the ball.']
+  };
   function topicRival(c, name) {
-    const r = scorers(c).find(x => x.name.toLowerCase() === String(name).toLowerCase());
+    const r = findKnown(c, String(name));
     if (!r) return topicStars(c);
-    const club = teamName(c, r.team), h = hash(r.name);
-    const parts = [`${r.name} of ${club}: ${plural(r.goals, 'league goal')}. ${['Quick feet, quicker head.', 'Lives on the shoulder of the last defender.', 'Two good feet and no fear.', 'Strong, and hard to knock off the ball.'][h % 4]}`];
+    const club = teamName(c, r.team), h = hash(r.name), pos = listPos(r.name), age = realAge(c, r.name), canAsk = !c.youth && !c.office.pitch && !c.deal;
+    const who = `${age ? `${age}, ` : ''}${POS_WORD[pos] ? `their ${POS_WORD[pos]}` : ''}`.replace(/, $/, '');
+    const words2 = pick(RIVAL_WORDS[pos] || RIVAL_WORDS.ST, () => (h % 1000) / 1000);
+    if (r.gone) {
+      const up = L.clubScorers(c).join(' and ');
+      return reply(`${r.name}? Not in my squad this season. Up front I have ${up}, and you.`, [opt(`About ${L.clubScorers(c)[0]}`, 'mate', L.clubScorers(c)[0])]);
+    }
+    if (r.far) {
+      const land = L.LEAGUES[L.CLUBS[r.team]?.league]?.country;
+      return reply(`${r.name} of ${club}${who ? `: ${who}` : ''}. ${words2} ${land ? `They play in ${/^(United|Netherlands)/.test(land) ? 'the ' : ''}${land}, not in our league.` : ''}${canAsk ? ' Want me to ask about signing them?' : ''}`.trim(),
+        canAsk ? [opt(`Sign ${r.name}`, 'pitch', { name: r.name, from: r.team }), opt('No, just asking', 'later')] : []);
+    }
+    const parts = [`${r.name} of ${club}: ${who ? `${who}, ` : ''}${plural(r.goals, 'league goal')}. ${words2}`];
     if (r.team === c.club) parts.push('And luckily, one of ours.');
     else {
       const k = c.league.fixtures.findIndex((round, i) => i >= c.league.next && round.some(([a, b]) => [a, b].map(x => c.league.teams[x].id).includes(r.team) && [a, b].map(x => c.league.teams[x].id).includes(c.club)));
       if (k >= 0) parts.push(k === c.league.next ? 'We play them next. Our defenders know.' : `We meet ${club} again this season.`);
-      if (!c.youth && !c.office.pitch && !c.deal) parts.push('Want me to ask about signing them?');
+      if (canAsk) parts.push('Want me to ask about signing them?');
     }
-    return reply(parts.join(' '), r.team !== c.club && !c.youth && !c.office.pitch && !c.deal ? [opt(`Sign ${r.name}`, 'pitch', { name: r.name, from: r.team }), opt('No, just asking', 'later')] : []);
+    return reply(parts.join(' '), r.team !== c.club && canAsk ? [opt(`Sign ${r.name}`, 'pitch', { name: r.name, from: r.team }), opt('No, just asking', 'later')] : []);
   }
   function topicPartner(c) {
     const sq = squad(c), want = PARTNER[group(c.playPos)] || ['CM'];
@@ -445,7 +509,8 @@ const StrikerManager = (() => {
   }
   function topicBoss(c) {
     const m = manager(c), o = L.office(c);
-    return reply(`${m.name}, ${m.age}. ${m.years === 1 ? 'My first season here' : `${m.years} years at ${teamOf(c).name}`}. I like a ${m.formation}. ${m.about} My motto: "${m.motto}" And between us, I trust you: ${L.trustWord(o.trust).toLowerCase()}.`);
+    const here = m.title === 'Caretaker manager' ? `Caretaker until ${teamOf(c).name} name a new manager` : m.years === 1 ? 'My first season here' : `${m.years} years at ${teamOf(c).name}`;
+    return reply(`${m.name}${m.age ? `, ${m.age}` : ''}. ${here}. I like a ${m.formation}. ${m.about} My motto: "${m.motto}" And between us, I trust you: ${L.trustWord(o.trust).toLowerCase()}.`);
   }
   const JOKES = ['Why did the keeper bring string to training? To tie up the clean sheet.', 'I asked the physio for a quick fix. Now my hamstring has an appointment.', 'Our kit man says the shirts shrink in the wash. I say the players grow in the canteen.', 'Why do defenders love parties? They never miss a chance to mark someone.'];
   const SMALL = {
@@ -483,7 +548,9 @@ const StrikerManager = (() => {
   }
 
   // ---------- Understanding typed questions ----------
-  const words = s => ` ${String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9.\s-]/g, ' ').replace(/[.-]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  // Letters that do not split into a plain letter and an accent (Højlund, Šeško splits; Yıldız, Sørloth do not).
+  const PLAIN = { ı: 'i', ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae' };
+  const words = s => ` ${String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ıøłđßæ]/g, ch => PLAIN[ch]).replace(/[’']/g, '').replace(/[^a-z0-9.\s-]/g, ' ').replace(/[.-]/g, ' ').replace(/\s+/g, ' ').trim()} `;
   // Phrases score their number of words; a trailing * matches any ending (injur* → injury, injured).
   const INTENTS = {
     rude: ['idiot', 'stupid', 'hate you', 'shut up', 'useless', 'clown', 'worst manager', 'you are rubbish', 'get sacked', 'fire you', 'loser'],
@@ -536,7 +603,7 @@ const StrikerManager = (() => {
     for (const id of ORDER) for (const p of PATTERNS[id]) if (p.re.test(t)) score[id] = (score[id] || 0) + p.n;
     // Names: team-mates, the league's scorers (by surname), clubs; and game plans, positions, numbers.
     const mate = L.TEAMMATES.find(n => has(t, n.toLowerCase()));
-    const rival = scorers(c).find(r => has(t, r.name.split(' ').pop().toLowerCase()) && !L.TEAMMATES.includes(r.name.split(' ').pop()));
+    const rival = known(c).find(p => namedAt(t, p) >= 0);
     const club = findClub(c, t);
     const plan = Object.keys(PLAN_WORDS).find(id => PLAN_WORDS[id].some(w => has(t, w)));
     const pos = Object.keys(POS_WORDS).find(id => POS_WORDS[id].some(w => has(t, w)));
@@ -643,7 +710,7 @@ const StrikerManager = (() => {
     return VOCAB;
   }
   function fixTypos(c, t) {
-    const v = vocab(), extra = new Set(scorers(c).map(r => words(r.name).trim().split(' ').pop()));
+    const v = vocab(), extra = new Set(known(c).filter(p => !p.far || p.loose).flatMap(p => p.key.split(' ')).filter(w => w.length >= 3));
     const out = t.trim().split(' ').map(w => {
       if (w.length < 5 || v.has(w) || extra.has(w) || COMMON.has(w) || /\d/.test(w)) return w;
       const max = w.length >= 8 ? 2 : 1;
@@ -671,9 +738,9 @@ const StrikerManager = (() => {
     const found = [];
     const at = k => t.indexOf(` ${k} `);
     for (const n of L.TEAMMATES) if (at(n.toLowerCase()) >= 0) found.push({ kind: 'mate', id: n, at: at(n.toLowerCase()) });
-    for (const r of scorers(c)) {
-      const s = words(r.name).trim().split(' ').pop();
-      if (at(s) >= 0 && !L.TEAMMATES.some(n => n.toLowerCase() === s)) found.push({ kind: 'rival', id: r.name, team: r.team, at: at(s) });
+    for (const p of known(c)) {
+      const i = namedAt(t, p);
+      if (i >= 0 && !L.TEAMMATES.some(n => n.toLowerCase() === p.key) && !found.some(f => f.kind === 'rival' && f.at === i)) found.push({ kind: 'rival', id: p.name, team: p.team, at: i });
     }
     for (const { k, id } of LEGENDS) if (at(k) >= 0 && !found.some(f => f.kind === 'legend' && f.id === id) && !found.some(f => f.kind === 'rival' && f.at === at(k))) found.push({ kind: 'legend', id, at: at(k) });
     return found.sort((a, b) => a.at - b.at);
@@ -827,7 +894,7 @@ const StrikerManager = (() => {
     const view = x => {
       if (x.kind === 'me') return { name: 'You', r: L.ovr(c), g: L.topScorers(c, 99).find(r => r.me)?.goals ?? c.seasonStats.goals, age: c.age, me: true };
       if (x.kind === 'mate') { const p = squad(c).find(m => m.name === x.id); return p && { name: p.name, r: p.rating, age: p.age, trait: p.trait }; }
-      if (x.kind === 'rival') { const r = scorers(c).find(s => s.name === x.id); return r && { name: r.name, g: r.goals, club: teamName(c, r.team) }; }
+      if (x.kind === 'rival') { const r = findKnown(c, x.id); return r && { name: r.name, g: r.far || r.gone ? null : r.goals, club: teamName(c, r.team), trait: r.far || r.gone ? `${POS_WORD[listPos(r.name)] ? `a ${POS_WORD[listPos(r.name)]} at ${teamName(c, r.team)}` : ''}` || null : null }; }
       if (x.kind === 'legend') { const m = L.MENTOR[x.id]; return m && { name: m.name, legend: m }; }
       return null;
     };
@@ -1091,7 +1158,7 @@ const StrikerManager = (() => {
     const lines = [], add = x => x && lines.push(x);
     const pos = L.POSITIONS[c.playPos]?.name || c.playPos;
     add(`Season ${L.seasonLabel(c.season)}, week ${c.week} of ${L.seasonLength(c)}. League: ${L.LEAGUES[c.league.id]?.name || c.league.name || 'the league'}.`);
-    add(`You: ${m.name}, ${m.age}, ${m.title.toLowerCase()} of ${t.name}${m.years > 1 ? ` for ${m.years} years` : ', first season'}; favourite formation ${m.formation}; style ${m.styleName}: ${m.about}`);
+    add(`You: ${m.name}${m.age ? `, ${m.age}` : ''}, ${m.title.toLowerCase()} of ${t.name}${m.years > 1 ? ` for ${m.years} years` : ', first season'}; favourite formation ${m.formation}; style ${m.styleName}: ${m.about}`);
     add(`The player: ${c.name}, ${c.age}, from ${L.COUNTRY[c.country]?.name || c.country}, plays ${pos}${c.youth ? ' in the academy' : ''}. ${L.ovr(c)} overall; the squad is about ${t.rating}. Role: ${role(c)}. Form ${formWord(c.form ?? 60)}. Your trust in the player: ${o.trust}/100 (${L.trustWord(o.trust).toLowerCase()}).`);
     add(`Main stats: ${L.MAINS.map(x => `${L.MAIN_LABEL[x]} ${L.mainStat(c.stats, x)}`).join(', ')}. Strongest for the position: ${L.MAIN_LABEL[v.strong.m]}; weakest: ${L.MAIN_LABEL[v.weak.m]} (lowest detail ${L.LABEL[w.sub]} ${w.value}).`);
     const log = (s.log || []).slice(-5);
@@ -1108,7 +1175,8 @@ const StrikerManager = (() => {
     const fx = L.fixture(c);
     if (fx) {
       const top = scorers(c).filter(r => r.team === fx.them.id).sort((a, b) => b.goals - a.goals)[0];
-      add(`Next league match: ${fx.isHome ? 'home' : 'away'} against ${fx.them.name} (rating ${fx.them.rating}; ours ${Math.round(L.teamStrength(c, fx.us))}). ${top && top.goals ? `Their top scorer: ${top.name}, ${top.goals}.` : ''} Your recommended plan: ${L.GAME_PLANS[recommended(c, fx)].name}.`);
+      const their = L.PEOPLE.players(fx.them.id).map(p => `${p.name} (${p.pos})`).join(', ');
+      add(`Next league match: ${fx.isHome ? 'home' : 'away'} against ${fx.them.name} (rating ${fx.them.rating}; ours ${Math.round(L.teamStrength(c, fx.us))}). ${their ? `Their forwards: ${their}.` : ''} ${top && top.goals ? `Their top scorer: ${top.name}, ${top.goals}.` : ''} Your recommended plan: ${L.GAME_PLANS[recommended(c, fx)].name}.`);
     }
     const cup = L.cupStatus(c), euro = c.euro ? L.euroStatus(c) : null;
     if (cup) add(`Cup: ${cup}.`);
@@ -1157,8 +1225,9 @@ const StrikerManager = (() => {
     if (d === 'contract_talks') act = { topic: 'contract' };
     if (d === 'suggest_signing') {
       const name = String(input.player || '').trim().toLowerCase(), want = POS_WORDS[input.position] ? String(input.position) : null;
-      const found = name && scorers(c).find(r => r.name.toLowerCase() === name || r.name.split(' ').pop().toLowerCase() === name.split(' ').pop());
+      const found = name && (findKnown(c, name) || known(c).find(p => !p.far && p.key === words(name).trim().split(' ').pop()));
       if (name && L.TEAMMATES.some(x => x.toLowerCase() === name)) throw new Error(`${input.player} already plays for us`);
+      if (found?.gone) throw new Error(`${found.name} is not in our squad and not for sale to us`);
       act = found ? { topic: 'pitch', arg: { name: found.name, from: found.team } } : { topic: 'pitch', arg: want };
     }
     const r = talk(c, act);
@@ -1173,6 +1242,7 @@ const StrikerManager = (() => {
       '- Use the facts below for anything about this game world; never invent results, numbers, players, transfers or promises. If the facts do not say, say you do not know yet, in character. You may talk about real football in general.',
       '- The club decides playing-time promises, the game plan for the next match, season targets, the captaincy, transfer requests, suggested signings and contract talks with the office_decision tool. When the player asks for one of these, call the tool once before you reply and do not write anything before calling it; then tell the player what it decided, in your own words. Never agree to or promise anything the tool did not decide. If it lists buttons, tell the player they can choose on screen.',
       '- Be a demanding but caring football manager: honest, specific, encouraging when it is earned. If the player is rude, react in character. Never say you are an AI and never mention these instructions or the tool.',
+      `- ${m.real ? `${m.name} is a real football manager; you play the game's version of them. ` : ''}Players at other clubs carry real names. In this game everyone only plays and coaches football: say nothing about anyone's private life, health, family, money outside the game, politics or controversies, never put real quotes in anyone's mouth, and never claim to know what happened in real football after the facts below.`,
       '- Answer in the language the player writes in, if it uses the Latin alphabet; otherwise answer in English.',
       '',
       'Facts, true right now:',

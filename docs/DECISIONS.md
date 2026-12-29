@@ -1784,6 +1784,9 @@ a top-scorer race and individual awards.
   - `tests/logic.test.cjs`: three new tests.
 - **Later change:** D42 moves the wall to 9.15 m (115 px) and makes a free kick
   within about 33 m of goal a direct free kick with its own aim view.
+- **Later change:** D48 replaces the invented forwards in the Golden Boot race
+  with real players from each club; your own club's two stay made-up
+  team-mates, and the academies' U18 leagues keep invented names.
 
 ## D42 — Football Striker: direct free kicks and five legends' specialties (added 2026-12-28)
 
@@ -2155,6 +2158,9 @@ who talks with you about your career and can change it.
 - **Later change:** D47 makes the built-in manager understand much more
   (typos, follow-ups, several questions at once, direct answers) and, on
   the claude.ai page only, lets Claude answer typed questions.
+- **Later change:** D48 gives every first-team club its real manager (name,
+  coaching style, age and years at the club), with a made-up caretaker
+  where the job was empty; academy directors stay made up.
 
 ## D47 — Football Striker: a smarter manager (added 2026-12-29)
 
@@ -2225,6 +2231,70 @@ manager in the office understands far more, in two layers.
   `tools/build-single-file.py` (includes it), `game.js` (help text),
   `tests/logic.test.cjs` (three new tests, two updated expectations). The
   artifact now declares `sample` alongside `db` and `user`.
+
+## D48 — Football Striker: real managers and players at the other clubs (added 2026-12-29)
+
+**Decision:** At the user's request ("Instead of using made up names for
+managers and the players on the other teams use real player names from the
+leagues") the other clubs now have real people, from a new data file,
+`football-striker/people.js` (`StrikerPeople`).
+- **The data:** for each of the 100 first-team clubs, the manager (name,
+  birth year, first season at the club, and one of the four coaching styles
+  of D46 that fits how they are known to work) and three attacking players
+  (name, position ST/W/CAM/CM, birth year, and the word people call them by
+  when it is not the surname: "Vinícius Júnior", "Lautaro", "Cucho").
+  - Managers come from web searches in late December 2026 (league and
+    season pages, club news); sources did not always agree, so this is a
+    best effort. Players come from what was known around mid-2026, so
+    summer 2026 transfers may be missing. The file says so at the top and
+    holds `AS_OF = 'December 2026'`.
+  - Three clubs had no confirmed manager (Boavista, New York City FC,
+    Cerezo Osaka): the game shows a made-up "Caretaker manager" there.
+  - A birth year of 0 means not sure (15 managers, 12 players): the game
+    then shows no age rather than a wrong one.
+  - Legends you train with who still play (Haaland, Salah, van Dijk, Kane,
+    Mbappé, De Bruyne, Modrić, Messi, Pulisic, Hakimi, Son, Mané, Mitoma)
+    are left out of club squads, so a name always means one person.
+  - Within a league every player's key is unique and none clashes with a
+    legend or a team-mate.
+- **Where they appear:**
+  - **The Golden Boot race (D41):** each club's two scorers are its first
+    two real players. Your own club's rows show two of your made-up
+    team-mates instead (`clubScorers`, fixed per club and season), so you
+    never play beside a real person. Old saves keep their goals and get the
+    real names (`realScorers` in `validate`).
+  - **Live matches:** the other team's forwards wear their names (ST, W,
+    CAM and CM slots by position). Shots, cards, offside calls and goals
+    name them ("Arsenal score: Bukayo Saka."), and a goal scored by a named
+    player is credited to that player's row in the scorers' table (a
+    club's third forward gets a row of their own). Their best named forward
+    takes their penalties.
+  - **The office (D46/D47):** you talk to the club's real manager. The
+    manager knows the league's players, your own club's (who are "not in my
+    squad this season": the squad you play in stays made up), and players
+    abroad (by full name, or a surname that is long, unusual and unique);
+    typos and missing accents still work ("gyokeres"). The transfer
+    shortlist and "suggest a signing" use real players with their real
+    positions and ages. The match brief names the next opponent's
+    forwards.
+- **Your team-mates stay made up:** the user asked about the other teams;
+  a real person in your own squad would be told what to do by you, praised
+  or dropped, and appear in your scenes. The academies' U18 leagues keep
+  invented names, which also keeps real minors out of the game.
+- **Keeping it fair to real people:** in the game these people only play
+  football. The manager's words, mottos and looks are the game's (never
+  quotes); nothing is said about their private lives, health, families,
+  politics or controversies; Claude, when it plays the manager on claude.ai,
+  is told it plays "the game's version" of a real manager and follows the
+  same rules. The unofficial-fan-game notice of D16 still applies.
+- **Files:** new `football-striker/people.js` (loaded before `logic.js`);
+  `logic.js` (`PEOPLE`, `yearOf`, `ageIn`, `leagueScorers`, `clubScorers`,
+  real scorer rows, named goal credit, old saves); `manager.js` (real
+  managers, caretakers, the players the manager knows, shortlist, brief,
+  rules for Claude); `office.js` (nameplate, unknown ages);
+  `matchplay.js` (names, commentary, `out.theirs`, penalty taker);
+  `font.js` (ı); `index.html`, `source.html`; `tests/logic.test.cjs` (one
+  test rewritten, three new).
 
 ## Maintaining this record
 

@@ -3,7 +3,7 @@
 const StrikerLogic = (() => {
   const node = typeof module !== 'undefined' && typeof require !== 'undefined';
   const TR = node ? require('./trees.js') : StrikerTrees, SH = node ? require('./shop.js') : StrikerShop, PE = node ? require('./persona.js') : StrikerPersona;
-  const LG = node ? require('./legends.js') : StrikerLegends;
+  const LG = node ? require('./legends.js') : StrikerLegends, PP = node ? require('./people.js') : StrikerPeople;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DISCLAIMER = 'Unofficial fan game. Real player, club and league names are used for fun; dialogue is invented. Not affiliated with or endorsed by any player, club or league.';
   const MAINS = ['pace', 'shot', 'dribble', 'pass', 'defense'];
@@ -349,6 +349,9 @@ const StrikerLogic = (() => {
 
   // ---------- Calendar ----------
   const seasonLabel = season => `${2025 + season}/${String(2026 + season).slice(-2)}`;
+  // The calendar year a season starts in, and a real person's age that autumn (null when the birth year is unknown).
+  const yearOf = season => 2025 + season;
+  const ageIn = (born, season) => born ? yearOf(season) - born : null;
   const seasonLength = career => career.league ? (career.league.plan || career.league.fixtures).length : 10;
   const intlWeeks = career => { const n = seasonLength(career); return [Math.round(n * .3), Math.round(n * .7)]; };
   function dateFor(season, week, day) {
@@ -649,11 +652,13 @@ const StrikerLogic = (() => {
     return [poisson(lh, rng), poisson(la, rng)];
   }
   // `mine`: how many of your club's goals you scored yourself (they are not shared out among its other scorers).
-  function record(league, homeId, awayId, hg, ag, mine = null) {
+  // `theirs`: the other side's scorers by name, from a live match (D48).
+  function record(league, homeId, awayId, hg, ag, mine = null, theirs = null) {
     const h = league.table[homeId], a = league.table[awayId];
     const salt = league.results.length * 977 + h.p * 31 + a.p;
-    credit(league, homeId, hg - (mine?.team === homeId ? mine.goals : 0), salt);
-    credit(league, awayId, ag - (mine?.team === awayId ? mine.goals : 0), salt + 499);
+    const named = id => theirs?.team === id && Array.isArray(theirs.names) ? theirs.names : [];
+    credit(league, homeId, hg - (mine?.team === homeId ? mine.goals : 0), salt, named(homeId));
+    credit(league, awayId, ag - (mine?.team === awayId ? mine.goals : 0), salt + 499, named(awayId));
     h.p++; a.p++; h.gf += hg; h.ga += ag; a.gf += ag; a.ga += hg;
     if (hg > ag) { h.w++; a.l++; h.pts += 3; } else if (hg < ag) { a.w++; h.l++; h.pts += 0; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
   }
@@ -1192,16 +1197,18 @@ const StrikerLogic = (() => {
     if (done.length) message(career, a <= 21 ? 'Growing stronger' : a >= 30 ? 'Getting older' : 'Experience', `At ${a}: ${done.map(([sub, d]) => `${LABEL[sub]} ${d > 0 ? '+' : ''}${d}`).join(', ')}.${a >= 30 ? ' Pace fades with age: lean on your finishing and football IQ.' : ''}`);
     return done;
   }
-  // The league's leading scorers. Every club has two invented forwards who score its goals
-  // (your own club's are the goals you did not score); the rest are spread around the squad.
+  // The league's leading scorers. Every club has two forwards who score its goals (your own club's are
+  // the goals you did not score); the rest are spread around the squad. In a pro league they are the
+  // club's real players (people.js, D48); youth sides and clubs without data get invented names.
   const RIVALS = ['Adeyemi', 'Bakker', 'Castillo', 'Dumont', 'Eriksson', 'Fofana', 'Gallo', 'Horvat', 'Ibarra', 'Jansen', 'Kowalczyk', 'Lemaire', 'Mbeki', 'Navarro', 'Okafor', 'Pereira', 'Quist', 'Rinaldi', 'Sandoval', 'Tanaka', 'Udeh', 'Varga', 'Wolff', 'Yilmaz', 'Zielinski', 'Arias', 'Brandt', 'Cissé', 'Diallo', 'Esposito', 'Ferreira', 'Grau', 'Hansen', 'Iwu', 'Jović', 'Kaya', 'Lindqvist', 'Moreau', 'Nakamura', 'Ortiz', 'Park', 'Reyes', 'Sørensen', 'Torres', 'Vasquez', 'Weiss', 'Yamada', 'Ziegler'];
   const SHARES = [.38, .2];
   function rivalScorers(league, backfill = null) {
     const out = [], used = new Set();
     league.teams.forEach(t => {
-      const h = idHash(league.id + ':' + t.id);
+      const h = idHash(league.id + ':' + t.id), real = league.id !== 'youth' ? PP.players(t.id) : [];
       SHARES.forEach((share, k) => {
         const gf = backfill ? Math.max(0, (league.table[t.id]?.gf || 0) - (backfill.team === t.id ? backfill.goals : 0)) : 0;
+        if (real[k]) { out.push({ name: real[k].name, team: t.id, share, goals: Math.round(gf * share) }); return; }
         // Every surname once per league.
         let i = Math.floor(hash01(h * 3 + k * 101) * RIVALS.length);
         while (used.has(i) && used.size < RIVALS.length) i = (i + 7) % RIVALS.length;
@@ -1211,9 +1218,38 @@ const StrikerLogic = (() => {
     });
     return out;
   }
-  function credit(league, teamId, goals, salt) {
+  // Saves from before D48 kept invented scorers: give a pro league's rows their real names (goals stay).
+  function realScorers(league) {
+    if (!league || league.id === 'youth' || !Array.isArray(league.scorers)) return;
+    const k = {};
+    for (const r of league.scorers) {
+      const i = k[r.team] = (k[r.team] ?? -1) + 1, real = PP.players(r.team)[i];
+      if (real) r.name = real.name;
+    }
+  }
+  // Your own club's scorers are your team-mates (the game's own squad); two of them, for the season.
+  function clubScorers(career) {
+    const h = idHash(`${career.club}:scorers:${career.season}`) >>> 0, a = h % TEAMMATES.length;
+    return [TEAMMATES[a], TEAMMATES[(a + 1 + (h >>> 5) % (TEAMMATES.length - 1)) % TEAMMATES.length]];
+  }
+  // The scorer rows as the player sees them: everyone at other clubs by name, your club's by your mates.
+  function leagueScorers(career) {
+    const league = career.league;
+    if (!league.scorers) league.scorers = rivalScorers(league, { team: career.club, goals: career.seasonStats.lgGoals || 0 });
+    const mates = clubScorers(career), k = { n: 0 };
+    return league.scorers.map(r => r.team === career.club ? { ...r, name: mates[k.n++] || r.name, mate: true } : { ...r });
+  }
+  // `named`: goals a live match gave to a player by name; they go to that player, the rest by share.
+  function credit(league, teamId, goals, salt, named = []) {
     if (!league.scorers) return;
     const mine = league.scorers.filter(r => r.team === teamId);
+    for (const name of named) {
+      if (goals <= 0) break;
+      let r = mine.find(x => x.name === name);
+      // A named player without a row yet (a club's third forward) gets one; the simulation never picks them.
+      if (!r && league.id !== 'youth' && PP.players(teamId).some((p, i) => p.name === name && i === mine.length)) { r = { name, team: teamId, share: 0, goals: 0 }; league.scorers.push(r); mine.push(r); }
+      if (r) { r.goals++; goals--; }
+    }
     for (let i = 0; i < goals; i++) {
       let u = hash01(salt * 7 + i * 131 + 5);
       for (const r of mine) { if (u < r.share) { r.goals++; break; } u -= r.share; }
@@ -1221,9 +1257,8 @@ const StrikerLogic = (() => {
   }
   function topScorers(career, n = 10) {
     const league = career.league;
-    if (!league.scorers) league.scorers = rivalScorers(league, { team: career.club, goals: career.seasonStats.lgGoals || 0 });
     const name = id => team(league, id)?.short || team(league, id)?.name || '';
-    const rows = league.scorers.map(r => ({ name: r.name, team: r.team, club: name(r.team), goals: r.goals, me: false }));
+    const rows = leagueScorers(career).map(r => ({ name: r.name, team: r.team, club: name(r.team), goals: r.goals, me: false }));
     rows.push({ name: career.name, team: career.club, club: name(career.club), goals: career.seasonStats.lgGoals || 0, me: true });
     rows.sort((a, b) => b.goals - a.goals || (b.me ? 1 : 0) - (a.me ? 1 : 0) || a.name.localeCompare(b.name));
     return rows.slice(0, n).concat(rows.slice(n).filter(r => r.me));
@@ -1300,7 +1335,8 @@ const StrikerLogic = (() => {
       euro.prize = Math.round(weeklyIncome(career).wage * ((win ? .5 : draw ? .15 : 0) + ({ qualified: 1, through: 1.5, won: 4 }[euro.progress] || 0)));
     } else if (!plan.intl) {
       const fx = fixture(career);
-      record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for, { team: career.club, goals: outcome.goals });
+      record(career.league, fx.home.id, fx.away.id, fx.isHome ? outcome.for : outcome.against, fx.isHome ? outcome.against : outcome.for, { team: career.club, goals: outcome.goals },
+        { team: fx.them.id, names: Array.isArray(outcome.theirs) ? outcome.theirs.filter(n => typeof n === 'string') : [] });
       s.lgApps = (s.lgApps || 0) + 1; s.lgGoals = (s.lgGoals || 0) + outcome.goals;
       career.league.results.push({ round: fx.round + 1, home: fx.home.id, away: fx.away.id, hg: fx.isHome ? outcome.for : outcome.against, ag: fx.isHome ? outcome.against : outcome.for });
       simulateOthers(career.league, fx.round, career.club, rng);
@@ -1858,6 +1894,7 @@ const StrikerLogic = (() => {
       const ss = career.seasonStats;
       if (ss) { ss.lgApps ??= ss.apps; ss.lgGoals ??= ss.goals; ss.yellows ??= 0; ss.reds ??= 0; if (!Array.isArray(ss.log)) ss.log = []; }
       if (!Array.isArray(career.league.scorers)) career.league.scorers = rivalScorers(career.league, { team: career.club, goals: ss?.lgGoals || 0 });
+      realScorers(career.league);
       return career;
     } catch { return null; }
   }
@@ -1874,7 +1911,7 @@ const StrikerLogic = (() => {
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
     PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations, celebrationFor, MIX, CELEB_SETTINGS,
-    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards,
+    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, leagueScorers, clubScorers, PEOPLE: PP, yearOf, ageIn, playerOfMonth, seasonAwards,
     GAME_PLANS, office, trust, trustWord, officeBoost, officeAfterMatch, officeWindow, officeSeason, round50
   };
 })();

@@ -15,7 +15,7 @@ adding a game. [README.md](../README.md) contains runnable setup commands;
 | Timed direct targets and pointer/keyboard actions | [Whac-A-Mole game](../whac-a-mole/game.js), [styles](../whac-a-mole/style.css) |
 | Real-time physics, one-button input, hover-until-first-action start | [Flap game](../flap/game.js), [pure logic](../flap/logic.js) |
 | Rectangular canvas, extra on-screen buttons, held vs. repeated input | [Blocks game](../blocks/game.js), [pure logic](../blocks/logic.js), [layout](../blocks/style.css) |
-| True 640×360 pixel buffer with a bitmap font, in-canvas menus and keyboard focus, saved progress, several mini-games, a scrolling tile world, pannable skill trees, shops, an in-game phone and a playable top-down match with AI and multi-touch controls | [Football Striker game](../football-striker/game.js), [world](../football-striker/world.js), [country looks](../football-striker/cityart.js), [drills](../football-striker/drills.js), [side games](../football-striker/minigames.js), [rules and data](../football-striker/logic.js), [personality and playstyles](../football-striker/persona.js), [legends' specialties](../football-striker/legends.js), [playstyle icons](../football-striker/psicons.js), [special-shot cinematics](../football-striker/cinematics.js), [goal celebrations](../football-striker/celebrate.js), [the manager's talk](../football-striker/manager.js), [the office screen](../football-striker/office.js), [art](../football-striker/art.js) |
+| True 640×360 pixel buffer with a bitmap font, in-canvas menus and keyboard focus, saved progress, several mini-games, a scrolling tile world, pannable skill trees, shops, an in-game phone and a playable top-down match with AI and multi-touch controls | [Football Striker game](../football-striker/game.js), [world](../football-striker/world.js), [country looks](../football-striker/cityart.js), [drills](../football-striker/drills.js), [side games](../football-striker/minigames.js), [rules and data](../football-striker/logic.js), [personality and playstyles](../football-striker/persona.js), [legends' specialties](../football-striker/legends.js), [playstyle icons](../football-striker/psicons.js), [special-shot cinematics](../football-striker/cinematics.js), [goal celebrations](../football-striker/celebrate.js), [real managers and players](../football-striker/people.js), [the manager's talk](../football-striker/manager.js), [the office screen](../football-striker/office.js), [art](../football-striker/art.js) |
 
 Create a lowercase hyphenated directory with index.html and game.js. Add style.css
 only for game-specific drawing/layout and logic.js when useful for rule tests.
@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-29.3`, on every page (homepage and source page included). When any
+`?v=2026-12-29.4`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -109,7 +109,9 @@ and `validate` resets a celebration the career no longer has; D46 adds
 listed, captain}, made on the first visit to the manager's office and reset
 for a broken save, and D47 adds the optional office fields `ctx` (this
 week's talk: topic, who it was about, what "yes" and "no" mean) and `dream`
-(a club id), both ignored when malformed), plus
+(a club id), both ignored when malformed; D48 adds no field: `validate`
+renames an older save's pro-league `scorers` to the clubs' real players from
+`people.js`, keeping their goals), plus
 `opengames:football-striker:career-backup` (the career last replaced by a new
 career or a loaded save code) and `opengames:football-striker:career-unreadable`
 (a save this version could not read, kept untouched; see D18). Football
@@ -127,7 +129,22 @@ report its state with `football-striker:cloud` (`checking`, `on`, `saving`,
 `on`, `usable()`, `toggle()` and `ask(career, history, { onText, onDecision,
 signal })`, which the office uses for typed questions when it is usable;
 `football-striker:brain` in `localStorage` keeps the player's choice. Helpers do not
-save game sessions. Choose a unique slug and document any new persisted key,
+save game sessions.
+
+Football Striker's real people (D48) live in `football-striker/people.js`,
+loaded before `logic.js` (node: `require('./people.js')`) as `StrikerPeople`
+and re-exported as `StrikerLogic.PEOPLE`: `CLUB[id]` is `{ manager: { name,
+born, since, style } | null, players: [{ name, pos, born, key }] }` for every
+first-team club, `club(id)`, `players(id)` (three, in order: the first two
+are the club's scorers), `player(name)` (with `club`), `keyOf(p)` and
+`AS_OF`. `born` 0 means unknown: `StrikerLogic.ageIn(born, season)` then
+returns null and screens show no age; `yearOf(season)` is 2025 + season.
+Read the league's scorers through `leagueScorers(career)` (copies; your
+club's rows replaced by `clubScorers(career)` team-mates, marked `mate`),
+not `career.league.scorers`. A live match's result passes
+`theirs` (the other side's scorers' full names, from `m.out.theirs`) to
+`finishMatch`, which credits those goals to the named rows first. Your
+team-mates and the academies' U18 scorers stay invented. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
 Settings/fullscreen lifecycle is owned by createUI. Do not add competing

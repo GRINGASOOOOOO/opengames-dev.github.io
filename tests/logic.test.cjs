@@ -2308,23 +2308,118 @@ const playClubMatch = (c, outcome, rng = seeded(5)) => {
   return { plan, res };
 };
 
-test('Every club has its own made-up manager, built from the club; academies have a director', () => {
+test('Every club has its real manager (D48), a caretaker where the job is empty; academies have a director', () => {
   const youth = officeCareer(null), a = officeCareer('ENG3'), b = officeCareer('ESP0');
   const ma = Boss.manager(a), again = Boss.manager(officeCareer('ENG3'));
   assert.deepEqual(ma, again, 'the same club, the same manager');
-  assert.notEqual(ma.name, Boss.manager(b).name);
-  assert.equal(Boss.manager(youth).title, 'Academy director'); assert.equal(ma.title, 'Manager');
-  const names = new Set(), styles = new Set();
+  assert.equal(ma.name, 'Xabi Alonso'); assert.equal(ma.real, true); assert.equal(Boss.manager(b).name, 'José Mourinho');
+  assert.equal(ma.age, 2026 - 1981, 'ages from the birth year, in the autumn the season starts');
+  assert.equal(Boss.manager(a, 'ENG2').years, 2026 - 2019 + 1, 'Arteta: years at the club from his first season');
+  assert.equal(Boss.manager(youth).title, 'Academy director'); assert.equal(Boss.manager(youth).real, false); assert.equal(ma.title, 'Manager');
+  const styles = new Set();
+  let caretakers = 0;
   for (const id of Object.keys(Striker.CLUBS)) {
-    const m = Boss.manager(a, id);
-    names.add(m.name); styles.add(m.style);
-    assert.ok(Boss.STYLES[m.style] && /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(m.name), m.name);
-    assert.ok(m.age >= 36 && m.age <= 65 && m.look.skin >= 0 && m.look.skin <= 5 && /^\d(-\d)+$/.test(m.formation));
-    // No real-player surnames from the game's own lists.
-    assert.ok(!Striker.TEAMMATES.includes(m.name.split(' ')[1]));
+    const m = Boss.manager(a, id), real = Striker.PEOPLE.club(id).manager;
+    styles.add(m.style);
+    assert.ok(Boss.STYLES[m.style] && /^\d(-\d)+$/.test(m.formation) && m.look.skin >= 0 && m.look.skin <= 5, id);
+    if (real) {
+      assert.equal(m.name, real.name); assert.equal(m.style, real.style); assert.equal(m.title, 'Manager');
+      assert.ok(m.age == null ? !real.born : m.age >= 30 && m.age <= 75, `${m.name} ${m.age}`);
+      assert.ok(m.years >= 1);
+    } else {
+      caretakers++;
+      assert.equal(m.title, 'Caretaker manager'); assert.match(m.name, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+      assert.ok(!Striker.TEAMMATES.includes(m.name.split(' ')[1]));
+    }
   }
-  assert.ok(names.size > Object.keys(Striker.CLUBS).length * .6, 'names vary');
+  assert.ok(caretakers <= 5, 'nearly every club has its real manager');
   assert.equal(styles.size, 4);
+  // A manager whose birth year is not known gives no age, rather than a wrong one.
+  const unsure = Object.keys(Striker.CLUBS).find(id => Striker.PEOPLE.club(id).manager && !Striker.PEOPLE.club(id).manager.born);
+  const mu = Boss.manager(officeCareer(unsure), unsure);
+  assert.equal(mu.age, null);
+  assert.doesNotMatch(Boss.hear(officeCareer(unsure), 'Tell me about yourself, boss.').says, /null|undefined|NaN/);
+});
+
+test('Real players at every club (D48): two scorers each, legends left out, unique names per league', () => {
+  const legends = new Set(Striker.MENTORS.map(m => m.name));
+  for (const [id, club] of Object.entries(Striker.CLUBS)) {
+    const list = Striker.PEOPLE.players(id);
+    assert.equal(list.length, 3, id);
+    for (const p of list) {
+      assert.ok(['ST', 'W', 'CAM', 'CM'].includes(p.pos) && p.key && p.name.includes(p.key.split(' ')[0].replace(/-.*/, '')), `${id} ${p.name}`);
+      assert.ok(!legends.has(p.name), `${p.name} is a legend you train with, not a club player here`);
+      assert.ok(!p.born || 2025 - p.born >= 18, `${p.name}: adults only`);
+    }
+  }
+  for (const lg of Object.values(Striker.LEAGUES)) {
+    const keys = lg.clubs.flatMap(cl => Striker.PEOPLE.players(cl.id).map(p => p.key.toLowerCase()));
+    assert.equal(new Set(keys).size, keys.length, `${lg.name}: one player per key`);
+  }
+  // The league's scorers: real players at the other clubs; your club's are your team-mates.
+  const c = officeCareer('ENG3'), rows = Striker.leagueScorers(c);
+  assert.equal(rows.length, c.league.teams.length * 2);
+  const arsenal = rows.filter(r => r.team === 'ENG2').map(r => r.name);
+  assert.deepEqual(arsenal, ['Viktor Gyökeres', 'Bukayo Saka']);
+  const ours = rows.filter(r => r.team === 'ENG3');
+  assert.deepEqual(ours.map(r => r.name), Striker.clubScorers(c));
+  assert.ok(ours.every(r => r.mate && Striker.TEAMMATES.includes(r.name)));
+  assert.ok(c.league.scorers.filter(r => r.team === 'ENG3').every(r => !Striker.TEAMMATES.includes(r.name)), 'stored rows keep the club\'s real names');
+  // The two mates play up front in the squad.
+  const sq = Boss.squad(c), [s1, s2] = Striker.clubScorers(c);
+  assert.equal(sq.find(p => p.name === s1).pos, 'ST'); assert.ok(['ST', 'W'].includes(sq.find(p => p.name === s2).pos));
+  assert.ok(Striker.topScorers(c, 99).some(r => r.name === 'Bukayo Saka' && r.club === 'ARS'));
+  // The academy's U18 league keeps invented names (no real minors).
+  const y = officeCareer(null);
+  assert.ok(Striker.leagueScorers(y).filter(r => !r.mate).every(r => /^[A-Z]\. [A-Z]/.test(r.name)));
+});
+
+test('Old saves get the real scorers (D48), goals kept; a live goal is credited to its named scorer', () => {
+  const c = officeCareer('ENG3');
+  c.league.scorers.forEach((r, i) => { r.name = `N. Old${i}`; r.goals = i; });
+  const v = Striker.validate(JSON.stringify(c));
+  const ars = v.league.scorers.filter(r => r.team === 'ENG2');
+  assert.deepEqual(ars.map(r => r.name), ['Viktor Gyökeres', 'Bukayo Saka']);
+  assert.deepEqual(ars.map(r => r.goals), [4, 5], 'goals stay');
+  // A live match: the other side's goals go to the players the commentary named.
+  const d = officeCareer('ENG3'), fx = Striker.fixture(d), them = Striker.PEOPLE.players(fx.them.id);
+  const res = playClubMatch(d, { for: 0, against: 3, theirs: [them[1].name, them[2].name, 'Somebody Else'] });
+  assert.ok(res.res);
+  const rows = d.league.scorers.filter(r => r.team === fx.them.id), goals = n => rows.find(r => r.name === n)?.goals || 0;
+  assert.equal(goals(them[1].name), 1); assert.equal(goals(them[2].name), 1, 'a third forward gets a row of their own');
+  assert.equal(rows.reduce((a, r) => a + r.goals, 0), 3, 'the unnamed goal goes by share');
+  assert.equal(Striker.validate(JSON.stringify(d)).league.scorers.filter(r => r.team === fx.them.id).length, 3);
+});
+
+test('The office knows real players by the names people use (D48)', () => {
+  const c = officeCareer('ENG3');
+  const act = q => Boss.understand(c, q).act;
+  assert.deepEqual(act('What do you think of Gyokeres?'), { topic: 'rival', arg: 'Viktor Gyökeres' }, 'accents optional');
+  assert.deepEqual(act('what about saka'), { topic: 'rival', arg: 'Bukayo Saka' });
+  assert.deepEqual(act('tell me about Foden'), { topic: 'rival', arg: 'Phil Foden' }, 'a club\'s third named player too');
+  assert.deepEqual(act('what about Vinicius'), { topic: 'rival', arg: 'Vinícius Júnior' }, 'by the name people use');
+  assert.deepEqual(act('what about Jonathan David'), { topic: 'rival', arg: 'Jonathan David' }, 'abroad, by full name');
+  assert.equal(act('what about david'), null, 'a common name alone is not someone abroad');
+  assert.deepEqual(act('What do you think of Haland?'), { topic: 'legend', arg: 'haaland' }, 'legends stay legends');
+  let says = Boss.hear(c, 'What do you think of Saka?').says;
+  assert.match(says, /^Bukayo Saka of Arsenal: 25, their winger, 0 league goals\./);
+  says = Boss.hear(c, 'tell me about Hojlund').says;
+  assert.match(says, /Rasmus Højlund of Napoli: 23, their striker\..*They play in Italy, not in our league\./);
+  says = Boss.hear(c, 'is palmer good').says;
+  assert.match(says, /^Cole Palmer\? Not in my squad this season\. Up front I have /);
+  // The shortlist: real positions and ages.
+  const list = Boss.shortlist(c);
+  assert.ok(list.length && list.every(p => p.from !== 'ENG3' && Striker.PEOPLE.player(p.name).pos === p.pos));
+  // Claude's rules: the game's version of a real manager, and nothing about real lives.
+  const rules = Boss.brainTurns(c, [{ who: 'me', text: 'hi' }])[0].content;
+  assert.match(rules, /You are Xabi Alonso, the manager of Chelsea/);
+  assert.match(rules, /Xabi Alonso is a real football manager; you play the game's version of them\./);
+  assert.match(rules, /say nothing about anyone's private life/);
+  assert.match(rules, /Their forwards: /);
+  // A suggested signing can name a player abroad, never one of the club's own real players.
+  assert.match(Boss.decide(c, { decision: 'suggest_signing', player: 'Lautaro Martínez' }).says, /Lautaro Martínez from Inter/);
+  const d = officeCareer('ENG3');
+  assert.throws(() => Boss.decide(d, { decision: 'suggest_signing', player: 'Cole Palmer' }), /not in our squad/);
 });
 
 test('Every topic answers from your career, for academy and first-team players', () => {

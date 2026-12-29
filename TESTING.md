@@ -702,7 +702,75 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker smarter manager (2026-12-29, latest)
+## Football Striker real managers and players (2026-12-29, latest)
+
+**Changes** (D48):
+- New `people.js` (`StrikerPeople`): for each of the 100 first-team clubs,
+  the real manager (97; Boavista, New York City FC and Cerezo Osaka get a
+  made-up caretaker) and three real attacking players, with positions,
+  birth years (0 when unsure) and the names people use for them.
+- `logic.js`: the league's scorers are real players (your club's rows show
+  two made-up team-mates), old saves renamed with goals kept, a live
+  match's named goals credited to their scorers, `yearOf` and `ageIn`.
+- `manager.js`, `office.js`: the club's real manager in the office; the
+  manager knows the league's players, your club's (not in "my squad") and
+  players abroad; real positions and ages in the shortlist; the brief names
+  the next opponent's forwards; Claude's rules say it plays the game's
+  version of a real manager and say nothing about private lives. The desk
+  nameplate shortens long names ("M. Allegri", "van den Brom").
+- `matchplay.js`: the other team's forwards carry their names into the
+  commentary (shots, cards, offside, goals, penalties).
+- `font.js`: dotless ı.
+
+Sources: managers from web searches on 2026-12-29 (league and season pages,
+club news), which sometimes disagreed; players from knowledge of mid-2026
+squads. Nothing here was checked against an official live source, so some
+people will have moved on.
+
+Docs: D48, plus "later change" notes on D41 and D46. Asset token
+`2026-12-29.4`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 78 passed (75 before, one rewritten,
+  three new). The tests check that:
+  - every club has its real manager (name, style, title, age 30–75 or none
+    when the birth year is unknown, years at the club), at most five
+    caretakers with made-up names, academies' directors made up, and all
+    four styles appear;
+  - every club has three real players with valid positions, no legend
+    among them, adults only, and one player per key in each league;
+  - the scorers' table shows Gyökeres and Saka for Arsenal, two team-mates
+    for your own club (who also play ST and W in the squad), invented
+    names in the U18 league; old saves get the real names with goals kept;
+  - a live match's goals go to the named players (a third forward gets a
+    row that survives a reload), the rest by share;
+  - the office understands "Gyokeres" (no accent), "saka", "Foden",
+    "Vinicius", "Jonathan David" (abroad), not "david" alone, and "Haland"
+    as the legend; it answers Saka's age and position, Højlund as abroad,
+    Palmer as "not in my squad"; the shortlist uses real positions;
+    Claude's rules name Xabi Alonso as the game's version of a real
+    manager; a suggested signing works for Lautaro and refuses Palmer.
+- A data check (not committed): 100 clubs, positions valid, keys unique
+  per league and clear of legends and team-mates, every name's characters
+  drawable by the pixel font.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, a debug copy of the game with a test hook: the Top scorers
+  view of a Chelsea career (Ekitiké, Woltemade, Marmoush, Gyökeres, Šeško
+  drawn with their accents; Vidal, a team-mate, for Chelsea); the office
+  with Xabi Alonso; nameplates for Napoli (M. Allegri), Twente (van den
+  Brom), New York City FC (a caretaker) and Sevilla; typed questions; a
+  simulated match against Manchester City with Foden, Semenyo and
+  Marmoush named on the pitch, "Marmoush" in the commentary and his goal
+  in `out.theirs`; no console errors.
+- The single-file builds (plain and `--claude`, the latter loaded inside a
+  page body as claude.ai does) load `StrikerPeople` before `StrikerLogic`
+  with no console errors.
+
+Not checked: a full season played by hand; the Claude manager on claude.ai
+with a real Claude answer (its prompt was checked in the tests).
+
+## Football Striker smarter manager (2026-12-29)
 
 **Changes** (D47):
 - `manager.js`: typo reading, this week's talk remembered (`office.ctx`) for

@@ -15,6 +15,12 @@ const StrikerOffice = S => {
   const ROWS = [300, 328];
   const keyOf = c => `${c.club}:${c.season}:${c.week}`;
   const think = () => (OG.reducedMotion.matches ? 0 : .45);
+  // The desk nameplate holds about 76 px: the full name, else "M. Allegri", else the surname ("van den Brom") (D48).
+  const plateName = name => {
+    const parts = String(name).split(' ');
+    for (const t of [name, parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : name, parts.slice(1).join(' '), parts[parts.length - 1]]) if (t && S.measure(t, 8) <= 76) return t;
+    return parts[parts.length - 1];
+  };
   const brain = () => (typeof window !== 'undefined' && window.StrikerOfficeBrain) || null;
   const BRAIN_ERR = {
     not_granted: 'Claude is not allowed here, so the built-in manager answers.', sampling_disabled: 'Claude is not available here, so the built-in manager answers.',
@@ -153,7 +159,7 @@ const StrikerOffice = S => {
     g.fillStyle = '#f4f2e8'; g.fillRect(x0 + 62, dy - 7, 7, 7); g.fillStyle = mgr.kit[0]; g.fillRect(x0 + 63, dy - 5, 5, 2);
     // Nameplate.
     g.fillStyle = '#d9a441'; g.fillRect(x0 + 74, dy + 18, 80, 13); g.fillStyle = '#7a5a1f'; g.fillRect(x0 + 74, dy + 30, 80, 1);
-    S.text(mgr.name, x0 + 114, dy + 28, { size: 8, color: '#3a2a10', align: 'center', max: 76 });
+    S.text(plateName(mgr.name), x0 + 114, dy + 28, { size: 8, color: '#3a2a10', align: 'center', max: 76 });
     g.restore();
   }
 
@@ -213,7 +219,7 @@ const StrikerOffice = S => {
     const x = 8, y = 262, w = 228, h = 90, o = L.office(c);
     S.panel(x, y, w, h);
     S.text(mgr.name, x + 10, y + 17, { size: 12, max: w - 20 });
-    S.text(`${mgr.title} · ${mgr.styleName} · ${mgr.age}`, x + 10, y + 30, { size: 9, color: C.muted, max: w - 20 });
+    S.text(`${mgr.title} · ${mgr.styleName}${mgr.age ? ` · ${mgr.age}` : ''}`, x + 10, y + 30, { size: 9, color: C.muted, max: w - 20 });
     S.text('Trust', x + 10, y + 46, { size: 9, color: C.muted });
     S.bar(x + 44, y + 40, 120, 7, o.trust / 100, o.trust >= 60 ? C.good : o.trust >= 35 ? C.gold : C.bad);
     S.text(L.trustWord(o.trust), x + 172, y + 47, { size: 9, max: 50 });

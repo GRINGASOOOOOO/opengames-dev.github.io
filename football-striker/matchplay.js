@@ -27,6 +27,17 @@ const StrikerMatch = (() => {
 
   // ---------- Setup ----------
   function init(s) { S = s; }
+  // Slot by position: a striker leads the line, wingers go wide, a playmaker sits behind (slots as in SLOT).
+  // The commentator says the name people use (Saka, Vinícius, João Pedro); the league credits the full name.
+  const NAMED_SLOTS = { ST: [9, 6, 8, 10], W: [8, 10, 6, 9], CAM: [6, 7, 9], CM: [7, 6, 5] };
+  function theirNames(list) {
+    const out = {};
+    for (const p of list) {
+      const slot = (NAMED_SLOTS[p.pos] || NAMED_SLOTS.CM).find(k => !out[k]);
+      if (slot != null) out[slot] = { say: p.key || p.name, full: p.name };
+    }
+    return out;
+  }
   function create({ plan, career, kitUs, difficulty, nation, weather = 'sun', hot = false, fit = 1 }) {
     const { L, A } = S;
     const fx = L.effects(career), s = k => L.norm(career.stats[k]);
@@ -38,6 +49,8 @@ const StrikerMatch = (() => {
     const gkThem = close('#e07b39', kitUs[0]) ? ['#d94f8a', '#252921'] : ['#e07b39', '#252921'];
     const rng = L.seeded([...String(plan.them.id) + plan.us.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
     const names = L.TEAMMATES.slice().sort(() => rng() - .5);
+    // The other side's named forwards (D48): real players in the slots that suit them; the rest go by number.
+    const theirs = theirNames(L.PEOPLE.players(plan.them.id));
     const mySlot = SLOT[career.playPos];
     const players = [];
     for (const team of [0, 1]) FORMATION.forEach((_, slot) => {
@@ -48,7 +61,7 @@ const StrikerMatch = (() => {
         speed: human ? (114 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 50) * (1 + (fx.tapPower || 0)) : 128 + (r - 60) * 1.5,
         look: human ? career.look : { ...StrikerWorld.randomLook(rng), number: SHIRT_NUMBERS[slot] }, acc: human ? S.equippedAcc() : {},
         kit: slot === 0 ? (team ? gkThem : gkUs) : team ? kitThem : kitUs,
-        name: human ? career.name.split(' ').pop() : team ? '' : names[slot]
+        name: human ? career.name.split(' ').pop() : team ? theirs[slot]?.say || '' : names[slot], full: team ? theirs[slot]?.full : undefined
       });
     });
     const me = players.find(p => p.human);
@@ -60,7 +73,7 @@ const StrikerMatch = (() => {
       my: { pass: (s('shortPass') * .6 + s('vision') * .4), shoot: s('finishing'), power: s('shotPower'), long: s('longShots'), drib: (s('ballControl') + s('flair') + s('agility')) / 3, ctrl: s('ballControl'), agility: s('agility'), flair: s('flair'), tackle: (s('tackling') + s('footballIQ')) / 2, strength: s('strength'), stamina: s('stamina'), cross: s('crossing') },
       ball: { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, lastTeam: -1, noPick: null, noPickT: 0, intended: null, type: '' },
       phase: 'pre', half: entry >= 45 ? 2 : 1, clock: entry ? (entry - (entry >= 45 ? 45 : 0)) / 45 * HALF : 0, t: 0,
-      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0 }, baseFx: fx, liveOn: [], psT: 0, specCd: {}, lostT: 0, giveGoT: 0, rushT: 0, lastContrib: -99,
+      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0, theirs: [] }, baseFx: fx, liveOn: [], psT: 0, specCd: {}, lostT: 0, giveGoT: 0, rushT: 0, lastContrib: -99,
       holdT: 0, holdPass: 0, foulT: 0, foulK: 0, sambaT: 0, lgShot: null, lgPass: null, lgGuardT: 0, lgGuardK: 1, lgTrail: null, dozeT: 0, zoneT: 0, zoneK: 1, dashT: 0, dashK: 1, wall: null, buff: null,
       stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
@@ -516,7 +529,7 @@ const StrikerMatch = (() => {
     m.shots[p.team]++;
     if (p.team === 1) blockShot(m, p);
     if (p.human) { m.myShot = true; popup(m, power > .9 ? 'Power shot!' : 'Shot!', '#f2c94c'); }
-    else if (rnd() < .5) say(m, `${Math.floor(minute(m))}' ${p.team ? m.plan.them.name : p.name} shoots!`);
+    else if (rnd() < .5) say(m, `${Math.floor(minute(m))}' ${p.team ? p.name || m.plan.them.name : p.name} shoots!`);
   }
   // How much your shot error shrinks: Clinical, Long Ranger, Poacher and Composure.
   function aimFactor(m, p, d) {
@@ -793,7 +806,7 @@ const StrikerMatch = (() => {
     const goalX = victim.team ? 0 : PL;
     return !m.players.some(q => q.team === fouler.team && q !== fouler && !q.gk && !q.sentOff && Math.abs(q.x - goalX) < Math.abs(victim.x - goalX));
   }
-  const cardName = (m, p) => p.human ? p.name : p.team ? `${m.plan.them.short || m.plan.them.name}'s number ${p.look.number || ''}`.trim() : p.name;
+  const cardName = (m, p) => p.human || p.name ? p.name : `${m.plan.them.short || m.plan.them.name}'s number ${p.look.number || ''}`.trim();
   // A card: two yellows make a red. A red card for you ends your match; another player leaves the pitch.
   function book(m, p, kind) {
     const min = Math.floor(minute(m)) + 1;
@@ -864,10 +877,10 @@ const StrikerMatch = (() => {
     restart(m, o.team, clamp(o.x, 12, PL - 12), clamp(o.y, 6, PWD - 6), 'Free kick');
   }
   // A penalty: the ball on the spot, everyone else out of the box, the keeper on his line.
-  // You take your team's; their best player takes theirs.
+  // You take your team's; their best named forward (D48), or else their best player, takes theirs.
   function penalty(m, team) {
     const x = team ? SPOT : PL - SPOT, y = PWD / 2, f = team ? -1 : 1;
-    const taker = team === 0 ? m.me : m.players.filter(p => p.team === 1 && !p.gk && !p.sentOff).sort((a, c) => c.r - a.r)[0];
+    const taker = team === 0 ? m.me : m.players.filter(p => p.team === 1 && !p.gk && !p.sentOff).sort((a, c) => (c.name ? 1 : 0) - (a.name ? 1 : 0) || c.r - a.r)[0];
     if (!taker) return;
     restart(m, team, x, y, 'PENALTY!', false, taker);
     taker.x = x - f * 8; taker.y = y; taker.fx = f; taker.fy = 0; taker.off = 8; taker.vx = taker.vy = 0;
@@ -929,7 +942,7 @@ const StrikerMatch = (() => {
   function callOffside(m, p) {
     m.offsides[p.team]++; if (p.human) m.out.offsides++;
     popup(m, 'Offside!', '#f3dcd6', true);
-    say(m, `${Math.floor(minute(m)) + 1}' Offside: ${p.name} was beyond the last defender.`);
+    say(m, `${Math.floor(minute(m)) + 1}' Offside: ${cardName(m, p)} was beyond the last defender.`);
     restart(m, 1 - p.team, clamp(p.x, 12, PL - 12), clamp(p.y, 6, PWD - 6), 'Offside');
   }
   // The lift a shot needs to be at height h when it has gone d (air drag on the way).
@@ -1935,7 +1948,12 @@ const StrikerMatch = (() => {
         popup(m, 'GOAL!', '#f2c94c', true); say(m, `${min}' GOAL! ${own ? 'An own goal' : `${scorer.name} scores`} for ${m.plan.us.name}.`);
       }
       OGAudio.play('success');
-    } else { popup(m, `${m.plan.them.short || 'They'} score`, '#f3dcd6', true); say(m, `${min}' ${m.plan.them.name} score.`); OGAudio.play('failure'); }
+    } else {
+      const by = !own && scorer && scorer.team === 1 && scorer.name ? scorer : null;
+      if (by) m.out.theirs.push(by.full || by.name);
+      popup(m, `${m.plan.them.short || 'They'} score`, '#f3dcd6', true);
+      say(m, `${min}' ${m.plan.them.name} score${by ? `: ${by.name}` : own ? ', an own goal' : ''}.`); OGAudio.play('failure');
+    }
     m.assistArm = null;
     burst(m, b.x, b.y, 70, m.kits[team], 'confetti');
     m.shake = .45; m.ripple = { side: team ? 0 : 1, t: .9, y: b.y };
