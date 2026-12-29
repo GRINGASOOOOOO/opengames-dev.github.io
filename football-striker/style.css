@@ -4,6 +4,7 @@
 .game-page[data-game="football-striker"] .board { aspect-ratio: 16 / 9; image-rendering: crisp-edges; image-rendering: pixelated; }
 .name-input { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 .6em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font-family: inherit; font-weight: 700; }
 .name-input:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.ask-input { font-weight: 400; padding: 0 .5em; }
 .save-panel { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; gap: .5em; font-family: inherit; }
 .save-panel[hidden] { display: none; }
 .save-code { flex: 1; min-height: 0; box-sizing: border-box; margin: 0; padding: .5em .6em; border: 2px solid var(--accent); border-radius: 8px; background: #fffdf7; color: var(--ink); font: inherit; font-size: .85em; line-height: 1.3; resize: none; word-break: break-all; }

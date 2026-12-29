@@ -702,7 +702,62 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker goal celebrations (2026-12-29, latest)
+## Football Striker manager's office (2026-12-29, latest)
+
+**Changes** (D46):
+- New `manager.js` (`StrikerManager`): a made-up manager for every club (an
+  academy director for youth players) with a name, face, age, formation and
+  one of four styles; 13 topics with follow-up choices; typed questions
+  understood from keywords and names (team-mates, the league's scorers,
+  clubs, positions, game plans, numbers); answers from the career.
+- New `office.js` (`StrikerOffice`): the office screen with the room, the
+  manager behind the desk, the talk as chat bubbles, topic buttons, and a
+  real text box placed over the canvas by `game.js`.
+- `logic.js`: `career.office` (trust, promises of starts, the next match's
+  game plan with match effects, season targets with a bonus, tipped
+  signings that strengthen the team, transfer requests that make offers
+  certain, the armband), `officeAfterMatch`, `officeWindow`, `officeSeason`,
+  old saves. `world.js`: the Office building at every training ground.
+  `game.js`: the door, the screen, talks and the clubs list returning to
+  the office, the plan on the pre-match screen, help text.
+
+Docs: D46, plus "later change" notes on D16 and D33. Asset token
+`2026-12-29.2`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 72 passed (64 before plus 8 new). The
+  new tests check that:
+  - each club keeps one made-up manager and academies have a director; all
+    four styles appear and names vary;
+  - every topic and every follow-up answers without gaps for an academy
+    player, a striker and a centre-back, and the facts (matches, goals,
+    rating, injury days, contract end, next opponent) are the career's;
+  - 22 typed questions reach the right topic, including names, a club with
+    an accent, a negation ("I don't want to leave"), a game plan, a
+    position and a number; nonsense gets a nudge; rudeness costs trust;
+  - a game plan adds its effects to the next club match only, expires after
+    it, and is overruled at low trust;
+  - promises: a chance moves a bench player to rotation, a goal earns three
+    starts, which are kept; high trust gives a straight promise, low trust a
+    no;
+  - a tipped signing joins at the window and makes the team 0.6 stronger; a
+    transfer request needs a confirmation, costs trust and makes offers
+    certain; staying undoes it; contract talks get the manager's word at
+    high trust; a new club brings a fresh office;
+  - season targets pay at the end (goals, or rating for defenders); the
+    armband needs matches and trust, and is lost below 40 trust;
+  - old and broken `office` saves load.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium screenshots of a debug copy: the Office building and its prompt
+  beside the training ground; the office screen; typed questions answered
+  after the thinking dots; the game plan, signing shortlist, contract,
+  captaincy and More pages; contract talks opened from the office and Back
+  returning to the office with the talk kept; keyboard focus on the topic
+  buttons; an emulated iPhone 13 in landscape (the text box sits over its
+  spot on the canvas); no console errors.
+
+## Football Striker goal celebrations (2026-12-29)
 
 **Changes** (D45):
 - New `celebrate.js` (`StrikerCelebrate`): 30 keyframed celebrations (8

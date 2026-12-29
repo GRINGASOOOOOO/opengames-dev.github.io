@@ -2293,3 +2293,207 @@ test('A goal you score plays your celebration: the match waits, a tap skips, Sho
     assert.equal(m.phase, 'goal'); assert.ok(!m.celeb);
   } finally { delete global.StrikerCelebrate; }
 });
+
+// ---------- The manager's office (D46) ----------
+const Boss = require('../football-striker/manager.js');
+const officeCareer = (club = 'ENG3', position = 'ST', stat = 70) => {
+  const c = Striker.newCareer({ name: 'Office Test', country: 'ENG', position, look: { skin: 0, hair: 0, hairColor: 0, boots: 0, number: 9, foot: 'Right' } });
+  if (club) Striker.joinClub(c, club, seeded(2));
+  for (const k of Object.keys(c.stats)) c.stats[k] = stat;
+  return c;
+};
+const playClubMatch = (c, outcome, rng = seeded(5)) => {
+  const plan = Striker.planMatch(c, Striker.fixture(c), rng);
+  const res = Striker.finishMatch(c, plan, { goals: 0, assists: 0, stops: 0, misses: 0, for: 1, against: 1, ...outcome }, rng);
+  return { plan, res };
+};
+
+test('Every club has its own made-up manager, built from the club; academies have a director', () => {
+  const youth = officeCareer(null), a = officeCareer('ENG3'), b = officeCareer('ESP0');
+  const ma = Boss.manager(a), again = Boss.manager(officeCareer('ENG3'));
+  assert.deepEqual(ma, again, 'the same club, the same manager');
+  assert.notEqual(ma.name, Boss.manager(b).name);
+  assert.equal(Boss.manager(youth).title, 'Academy director'); assert.equal(ma.title, 'Manager');
+  const names = new Set(), styles = new Set();
+  for (const id of Object.keys(Striker.CLUBS)) {
+    const m = Boss.manager(a, id);
+    names.add(m.name); styles.add(m.style);
+    assert.ok(Boss.STYLES[m.style] && /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(m.name), m.name);
+    assert.ok(m.age >= 36 && m.age <= 65 && m.look.skin >= 0 && m.look.skin <= 5 && /^\d(-\d)+$/.test(m.formation));
+    // No real-player surnames from the game's own lists.
+    assert.ok(!Striker.TEAMMATES.includes(m.name.split(' ')[1]));
+  }
+  assert.ok(names.size > Object.keys(Striker.CLUBS).length * .6, 'names vary');
+  assert.equal(styles.size, 4);
+});
+
+test('Every topic answers from your career, for academy and first-team players', () => {
+  for (const c of [officeCareer(null), officeCareer('ENG3'), officeCareer('ITA0', 'CB')]) {
+    assert.match(Boss.open(c).says, /Office|What is on your mind/);
+    for (const t of Boss.TOPICS) {
+      const r = Boss.talk(c, { topic: t.id });
+      assert.equal(r.you, t.you);
+      assert.ok(r.says.length > 10 && !/undefined|NaN|\[object|null/.test(r.says), `${t.id}: ${r.says}`);
+      for (const o of r.options) { const r2 = Boss.talk(c, o.act); assert.ok(r2.says && !/undefined|NaN|\[object/.test(r2.says), `${t.id} → ${o.label}: ${r2.says}`); }
+    }
+    assert.ok(c.office.log.length <= 16);
+  }
+  // Facts in the answers are the career's.
+  const c = officeCareer('ENG3');
+  c.seasonStats.apps = 4; c.seasonStats.goals = 3; c.seasonStats.assists = 1; c.seasonStats.ratingSum = 30;
+  assert.match(Boss.talk(c, { topic: 'form' }).says, /4 matches, 3 goals, 1 assist, an average of 7\.5/);
+  c.injury = { id: Striker.INJURIES[0].id, name: Striker.INJURIES[0].name, days: 3, total: 3 };
+  assert.match(Boss.talk(c, { topic: 'fitness' }).says, /3 days to go/);
+  assert.match(Boss.talk(c, { topic: 'contract' }).says, new RegExp(`until ${Striker.seasonLabel(c.contract.until).replace('/', '\\/')}`));
+  assert.match(Boss.talk(c, { topic: 'match' }).says, new RegExp(Striker.fixture(c).them.name));
+});
+
+test('The manager understands questions typed in your own words', () => {
+  const c = officeCareer('ENG3');
+  const topic = q => Boss.understand(c, q).act?.topic;
+  assert.equal(topic('Can I get a pay rise?'), 'contract');
+  assert.equal(topic('I want to extend my contract'), 'contract');
+  assert.equal(topic('Why am I always on the bench?'), 'minutes');
+  assert.equal(topic('I want to leave this club'), 'leave');
+  assert.equal(topic("I don't want to leave"), 'stay');
+  assert.equal(topic('What do you think of Novak?'), 'mate');
+  assert.equal(Boss.understand(c, 'what about novak').act.arg, 'Novak');
+  assert.equal(topic('Who is our best player?'), 'mates');
+  assert.equal(topic('Who are the best strikers in the league?'), 'stars');
+  assert.equal(topic('Is Liverpool interested in me?'), 'club');
+  assert.equal(Boss.understand(c, 'is liverpool watching me').act.arg, 'ENG1');
+  assert.deepEqual(Boss.understand(c, 'Should we press high on Saturday?').act, { topic: 'match', arg: 'press' });
+  assert.deepEqual(Boss.understand(c, 'Can we sign a striker?').act, { topic: 'pitch', arg: 'ST' });
+  assert.deepEqual(Boss.understand(c, 'I will score 25 goals this season').act, { topic: 'target', arg: 25 });
+  assert.equal(topic('Can I be captain?'), 'captain');
+  assert.equal(topic('Will we win the league?'), 'table');
+  assert.equal(topic('Am I in the right position? I could play winger'), 'position');
+  assert.equal(topic('when do I get called up by england'), 'country');
+  assert.equal(topic('tell me a joke'), 'joke');
+  assert.equal(topic('hello boss'), 'hello');
+  assert.equal(topic('you are useless'), 'rude');
+  assert.equal(topic('qwerty zxcv'), undefined);
+  // Typed questions go through the same answers; nonsense gets a polite nudge with topics.
+  const r = Boss.hear(c, 'qwerty zxcv');
+  assert.equal(r.you, 'qwerty zxcv'); assert.equal(r.topic, 'unknown'); assert.equal(r.options.length, 3);
+  assert.equal(Boss.hear(c, '   '), null);
+  // Rudeness costs trust; accents in club names are fine.
+  const before = c.office.trust; Boss.hear(c, 'you are an idiot'); assert.equal(c.office.trust, before - 3);
+  assert.ok(Boss.understand(c, 'what about atletico madrid').act.topic === 'club');
+});
+
+test('A game plan from the office changes the next match, then expires', () => {
+  const c = officeCareer('ENG3');
+  const base = Striker.effects(c);
+  const r = Boss.talk(c, { topic: 'match', arg: 'counter' });
+  assert.match(r.says, /Hit them on the break it is/);
+  assert.deepEqual(c.office.plan, { id: 'counter', week: c.week, season: c.season });
+  const fx = Striker.effects(c);
+  assert.equal((fx.burstBoost || 0) - (base.burstBoost || 0), .5);
+  assert.equal((fx.longPass || 0) - (base.longPass || 0), .2);
+  const { res } = playClubMatch(c, { goals: 1, for: 2, against: 0 });
+  assert.equal(c.office.plan, null); assert.ok(res.boss);
+  assert.equal(Striker.effects(c).burstBoost || 0, base.burstBoost || 0);
+  // Stale plans do not count; low trust means the manager's own plan.
+  c.office.plan = { id: 'press', week: c.week - 3, season: c.season };
+  assert.equal(Striker.effects(c).tackleWindow || 0, base.tackleWindow || 0);
+  c.office.trust = 20; c.office.plan = null;
+  const rec = Boss.talk(c, { topic: 'match' }).options.find(o => o.primary).act.arg;
+  const pick = Object.keys(Striker.GAME_PLANS).find(id => id !== rec);
+  assert.match(Boss.talk(c, { topic: 'match', arg: pick }).says, /We play my way/);
+  assert.equal(c.office.plan.id, rec, 'the manager overrules');
+});
+
+test('Playing time: promises of starts are kept, and chances can be earned', () => {
+  const c = officeCareer('ENG0', 'ST', 55);
+  assert.equal(Striker.squadRole(c, Striker.fixture(c).us.rating), 'Bench');
+  c.office = null; Striker.office(c).trust = 50;
+  const r = Boss.talk(c, { topic: 'minutes' });
+  assert.match(r.says, /Next match you get more minutes/);
+  assert.equal(c.office.promise.kind, 'chance');
+  assert.equal(Striker.planMatch(c, Striker.fixture(c), seeded(1)).role, 'Rotation', 'the chance comes off the bench earlier');
+  // Asking again the same week does not help.
+  const t = c.office.trust; Boss.talk(c, { topic: 'minutes' }); assert.ok(c.office.trust <= t);
+  playClubMatch(c, { goals: 1 });
+  assert.deepEqual(c.office.promise, { kind: 'start', left: 3 });
+  assert.ok(c.inbox.some(m => m.title === 'You earned your starts'));
+  for (let i = 0; i < 3; i++) { const { plan } = playClubMatch(c, {}); assert.equal(plan.role, 'Starter'); }
+  assert.equal(c.office.promise, null);
+  // High trust and good form: a straight promise. Low trust: a no, and a little less trust.
+  const d = officeCareer('ENG0', 'ST', 55); Striker.office(d).trust = 90; d.form = 80;
+  Boss.talk(d, { topic: 'minutes' }); assert.deepEqual(d.office.promise, { kind: 'start', left: 2 });
+  const e = officeCareer('ENG0', 'ST', 55); Striker.office(e).trust = 20;
+  Boss.talk(e, { topic: 'minutes' }); assert.equal(e.office.promise, null); assert.equal(e.office.trust, 18);
+});
+
+test('Transfer talk: tipped signings, transfer requests and contract backing', () => {
+  const c = officeCareer('ENG3');
+  const list = Boss.talk(c, { topic: 'pitch' });
+  assert.ok(list.options.length >= 2);
+  const tip = list.options[0].act;
+  Boss.talk(c, tip);
+  assert.equal(c.office.pitch.name, tip.arg.name);
+  assert.match(Boss.talk(c, { topic: 'pitch' }).says, /One at a time/);
+  const before = Striker.teamStrength(c, Striker.fixture(c).us);
+  c.office.trust = 100;
+  const out = Striker.officeWindow(c, () => 0);
+  assert.equal(out.done, true); assert.equal(c.office.pitch, null); assert.equal(c.office.signings.length, 1);
+  assert.ok(Math.abs(Striker.teamStrength(c, Striker.fixture(c).us) - before - .6) < 1e-9, 'the signing makes the team stronger');
+  assert.ok(c.inbox.some(m => m.title === `Signed: ${tip.arg.name}`));
+  // Asking to leave: a confirmation first, then the list, and offers are sure to come.
+  assert.equal(Boss.talk(c, { topic: 'leave' }).options.length, 2);
+  assert.equal(c.office.listed, false);
+  const trust = c.office.trust;
+  Boss.talk(c, { topic: 'leave', arg: 'yes' });
+  assert.equal(c.office.listed, true); assert.equal(c.office.trust, trust - 12);
+  assert.ok(Striker.transferOffers(c, seeded(3), true).length >= 2);
+  Boss.talk(c, { topic: 'stay' }); assert.equal(c.office.listed, false);
+  // Contract: the manager sends you to the board, and trust buys patience.
+  const r = Boss.talk(c, { topic: 'contract' });
+  assert.ok(r.options.some(o => o.act.topic === 'talks'));
+  assert.equal(Boss.talk(c, { topic: 'talks' }).action, 'talks');
+  const talks = Boss.backTalks(c);
+  assert.equal(talks.renew, true); assert.equal(talks.backed, true); assert.equal(talks.patience, talks.start); assert.match(talks.line, /put in a word/);
+  // A new club means a new manager and a fresh office.
+  Striker.joinClub(c, 'ESP0', seeded(4));
+  assert.equal(Striker.office(c).club, 'ESP0'); assert.equal(c.office.trust, 50); assert.equal(c.office.signings.length, 0);
+});
+
+test('Season targets pay a bonus at the end; the armband needs matches, a place and trust', () => {
+  const c = officeCareer('ENG3', 'ST', 80);
+  const offer = Boss.talk(c, { topic: 'target' });
+  assert.equal(offer.options.length, 3);
+  Boss.talk(c, { topic: 'target', arg: 'bold' });
+  const t = c.office.target;
+  assert.equal(t.kind, 'goals'); assert.equal(t.bold, true); assert.ok(t.value >= 3);
+  c.seasonStats.goals = t.value;
+  const money = c.money, rep = c.rep;
+  const res = Striker.officeSeason(c);
+  assert.equal(res.met, true); assert.ok(c.money > money); assert.equal(c.rep, rep + 15); assert.equal(c.office.target, null);
+  // Defenders get an average-rating target.
+  const d = officeCareer('ENG3', 'CB', 80);
+  Boss.talk(d, { topic: 'target', arg: 'safe' });
+  assert.deepEqual([d.office.target.kind, d.office.target.value], ['rating', 6.8]);
+  d.seasonStats.apps = 10; d.seasonStats.ratingSum = 60;
+  assert.equal(Striker.officeSeason(d).met, false);
+  // Captaincy.
+  const k = officeCareer('ENG3', 'ST', 90);
+  assert.match(Boss.talk(k, { topic: 'captain' }).says, /10 more matches/);
+  k.apps = 12; k.office.trust = 80; k.office.asked = {};
+  assert.match(Boss.talk(k, { topic: 'captain' }).says, /armband is yours/);
+  assert.equal(k.office.captain, 'ENG3');
+  k.office.trust = 39; Striker.officeAfterMatch(k, { goals: 0 }, 6.5);
+  assert.equal(k.office.captain, null, 'losing trust costs the armband');
+  assert.ok(k.inbox.some(m => m.title === 'Armband gone'));
+});
+
+test('Old and broken office saves load', () => {
+  const c = officeCareer('ENG3');
+  const old = JSON.parse(JSON.stringify(c)); delete old.office;
+  const v = Striker.validate(old); assert.equal(v.office, undefined); assert.equal(Striker.office(v).trust, 50);
+  const bad = JSON.parse(JSON.stringify(c)); bad.office = { trust: 'lots' };
+  assert.equal(Striker.validate(bad).office, null);
+  const odd = JSON.parse(JSON.stringify(c)); Striker.office(odd); odd.office.trust = 140; odd.office.plan = { id: 'nope', week: 1, season: 1 }; odd.office.promise = { kind: 'forever' };
+  const ok = Striker.validate(odd).office;
+  assert.deepEqual([ok.trust, ok.plan, ok.promise], [100, null, null]);
+});

@@ -289,7 +289,10 @@ const StrikerWorld = (() => {
       building(b.x0 + 2, b.y0 + 12, 8, 4, { door: 4, kind: 'training', sign: 'Training Ground', place: true, label: 'Training ground' });
       fill(b.x0 + 6, b.y0 + 16, b.x0 + 6, b.y1, PLAZA);
       for (let i = 0; i < 5; i++) prop(coneImg(), (b.x0 + 18) * T, (b.y0 + 2 + i * 2) * T, (b.y0 + 2 + i * 2) * T + 10);
-      tree(b.x1 - 1, b.y0 + 13); tree(b.x1 - 3, b.y1 - 1); bench(b.x0 + 13, b.y0 + 13);
+      // The manager's office (D46), beside the changing rooms.
+      building(b.x0 + 11, b.y0 + 12, 6, 4, { door: 3, kind: 'office', sign: 'Office', modern: true, place: true, label: "Manager's office" });
+      fill(b.x0 + 14, b.y0 + 16, b.x0 + 14, b.y1, PLAZA);
+      tree(b.x1 - 1, b.y0 + 13); tree(b.x1 - 3, b.y1 - 1); bench(b.x0 + 18, b.y0 + 14);
       spots.push({ kind: 'trainpitch', x: (b.x0 + 16) * T, y: (b.y0 + 6) * T, r: 0 });
     };
     B.park = b => {

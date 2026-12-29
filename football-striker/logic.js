@@ -317,7 +317,7 @@ const StrikerLogic = (() => {
     const home = HOME_CITY[country];
     const career = {
       v: 3, name, country, position, playPos: position,
-      look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats, settings: { celebrate: 'full' },
+      look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats, settings: { celebrate: 'full' }, office: null,
       money: 600, form: 60, boots: [0, 1, 2, 3, 4], world: freshWorld(home), life: freshLife(),
       level: 1, xp: 0, sp: 3, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
@@ -466,6 +466,31 @@ const StrikerLogic = (() => {
     if (pick === MIX && effects(career).celebMix) return list[Math.floor(rng() * list.length) % list.length];
     return list.includes(pick) ? pick : 'Knee slide';
   }
+  // ---------- The manager's office (D46; the talk itself is in manager.js) ----------
+  // trust 0–100; a promise of starts, or of a chance to earn them; the game plan for the next match;
+  // a goals target for the season; a player you tipped for the next window; signings made on your
+  // word; whether you asked to leave; the armband. A new club means a new manager: it all resets.
+  const freshOffice = club => ({ club, trust: 50, log: [], asked: {}, promise: null, plan: null, target: null, pitch: null, signings: [], listed: false, captain: null });
+  const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const GAME_PLANS = {
+    press: { name: 'High press', fx: { tackleWindow: .12, mateTackle: .08, staminaDrain: .12 }, about: 'Win it back high up the pitch: your tackles land more and team-mates harry, but you tire faster.' },
+    counter: { name: 'Hit them on the break', fx: { burstBoost: .5, passSpeed: .12, longPass: .2 }, about: 'Quick, direct balls into space: faster bursts, firmer passes and truer long balls.' },
+    keep: { name: 'Keep the ball', fx: { passWindow: .1, matePass: .08 }, about: 'Short passes and patience: your passes are truer and team-mates pass better.' },
+    compact: { name: 'Stay compact', fx: { blockChance: .12, interceptReach: 4, teamBoost: .5 }, about: 'Deep and narrow: more blocked shots and cut-out passes, and a sturdier team.' }
+  };
+  const TRUST_WORDS = [[90, 'Total'], [75, 'Strong'], [60, 'Good'], [45, 'Fair'], [30, 'Cool'], [0, 'Frosty']];
+  const trustWord = v => TRUST_WORDS.find(([at]) => v >= at)[1];
+  function office(career) {
+    if (!career.office || career.office.club !== career.club) career.office = freshOffice(career.club);
+    return career.office;
+  }
+  const trust = (career, d) => { const o = office(career); o.trust = clamp(Math.round(o.trust + d), 0, 100); return o.trust; };
+  // Signings made on your word in the last two seasons make the team around you stronger.
+  const officeBoost = career => {
+    const o = career.office;
+    if (!o || o.club !== career.club) return 0;
+    return Math.min(3, (o.signings || []).filter(x => x.club === career.club && x.season >= career.season - 1).length * .6) + (o.captain === career.club ? .5 : 0);
+  };
   function effects(career) {
     const fx = {};
     const add = more => { for (const key in more) fx[key] = (fx[key] || 0) + more[key]; };
@@ -477,6 +502,9 @@ const StrikerLogic = (() => {
     if (boot && boot.fx) add(boot.fx);
     if (career.persona) add(PE.effects(career.persona));
     if (career.legends) add(LG.effects(career.legends));
+    // The game plan agreed in the manager's office holds for the next match (D46).
+    const op = career.office?.club === career.club ? career.office.plan : null;
+    if (op && GAME_PLANS[op.id] && op.season === career.season && career.week - op.week <= 1) add(GAME_PLANS[op.id].fx);
     return fx;
   }
   // ---------- Persona: traits and playstyles (rules in persona.js) ----------
@@ -1022,11 +1050,15 @@ const StrikerLogic = (() => {
   function teamStrength(career, side) {
     const role = squadRole(career, side.rating);
     const share = role === 'Starter' ? .3 : role === 'Rotation' ? .15 : .06;
-    return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0) + formEdge(career) * .6;
+    return side.rating + clamp((ovr(career) - side.rating) * share, -3, 6) + (effects(career).teamBoost || 0) + formEdge(career) * .6 + officeBoost(career);
   }
   function planMatch(career, fx, rng = Math.random) {
     // Cup ties rest the regulars: squad players start.
-    const role = fx.cup && squadRole(career, fx.us.rating) === 'Bench' ? 'Rotation' : squadRole(career, fx.us.rating);
+    let role = fx.cup && squadRole(career, fx.us.rating) === 'Bench' ? 'Rotation' : squadRole(career, fx.us.rating);
+    // The manager promised you starts (D46).
+    const promise = !fx.intl && career.office?.club === career.club ? career.office.promise : null;
+    if (promise?.kind === 'start') role = 'Starter';
+    else if (promise?.kind === 'chance' && role === 'Bench') role = 'Rotation';
     const fxs = effects(career);
     const count = (role === 'Starter' ? 3 : role === 'Rotation' ? 2 : 1) + (fxs.extraMoment || 0);
     const first = role === 'Starter' ? 6 : role === 'Rotation' ? 56 : 72;
@@ -1290,9 +1322,68 @@ const StrikerLogic = (() => {
     legendNews(career, legends.opened);
     for (const up of legends.levels) message(career, `${LG.LEGEND[up.id].short} mastery level ${up.lv}`, `${up.name}: ${LG.levelText(up.id, up.lv, PE.words ? fx => PE.words(fx).join(', ') : () => '')}.`);
     if (!plan.intl) (s.log ||= []).push({ week: career.week, rating, goals: outcome.goals });
+    const boss = plan.intl ? null : officeAfterMatch(career, outcome, rating);
     const disc = discipline(career, plan, outcome);
     const injury = outcome.injury != null ? injure(career, outcome.injury, rng, outcome.injuryId) : null;
-    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, legends, disc, injury };
+    return { rating, repGain, levels, win, draw, bonus, cup, euro, persona, legends, disc, injury, boss };
+  }
+  // After a club match: the game plan is used up, trust follows your rating, and promises count down
+  // or are earned (D46).
+  function officeAfterMatch(career, outcome, rating) {
+    const o = career.office;
+    if (!o || o.club !== career.club) return null;
+    const out = { trust: 0 };
+    o.plan = null;
+    out.trust += rating >= 8 ? 3 : rating >= 7 ? 1 : rating < 5.5 ? -2 : 0;
+    const p = o.promise;
+    if (p?.kind === 'start') { p.left--; if (p.left <= 0) o.promise = null; }
+    else if (p?.kind === 'chance') {
+      if (outcome.goals > 0 || rating >= 7.5) {
+        o.promise = { kind: 'start', left: 3 }; out.trust += 5; out.earned = true;
+        message(career, 'You earned your starts', 'The manager kept the promise: you start the next three club matches.');
+      } else { o.promise = null; out.trust -= 2; out.missed = true; }
+    }
+    o.trust = clamp(o.trust + out.trust, 0, 100);
+    if (o.captain === career.club && o.trust < 40) {
+      o.captain = null; out.armband = true;
+      message(career, 'Armband gone', 'The manager has given the captaincy to someone else. Win back their trust.');
+    }
+    return out;
+  }
+  // When a window opens: the player you tipped is signed, or not (D46).
+  function officeWindow(career, rng = Math.random) {
+    const o = career.office;
+    if (!o || o.club !== career.club || !o.pitch) return null;
+    const p = o.pitch, from = CLUBS[p.from]?.name || p.club || 'his club';
+    o.pitch = null;
+    const chance = clamp(.4 + (o.trust - 50) / 100, .15, .85);
+    const done = rng() < chance;
+    if (done) {
+      o.signings.push({ name: p.name, from: p.from, club: career.club, season: career.season });
+      o.trust = clamp(o.trust + 3, 0, 100);
+      message(career, `Signed: ${p.name}`, `The manager backed your tip: ${p.name} joins from ${from}. The team around you is stronger.`);
+    } else message(career, `No deal for ${p.name}`, `${from} would not sell ${p.name}. The manager tried.`);
+    return { done, name: p.name };
+  }
+  // At the season's end: the target you agreed, goals or (for defenders) an average rating (D46).
+  function officeSeason(career) {
+    const o = career.office;
+    if (!o || o.club !== career.club || !o.target || o.target.season !== career.season) return null;
+    const t = o.target, s = career.seasonStats, rating = t.kind === 'rating';
+    const got = rating ? (s.apps >= 5 ? Math.round(s.ratingSum / s.apps * 10) / 10 : 0) : s.goals || 0, met = got >= t.value;
+    const said = v => rating ? `an average of ${v.toFixed(1)}` : `${v} goal${v === 1 ? '' : 's'}`;
+    o.target = null;
+    if (met) {
+      const bonus = career.youth ? 1500 : Math.max(1500, round50((career.contract?.wage || 1000) * (t.bold ? 4 : 2)));
+      career.money += bonus; logMoney(career, 'Target bonus', bonus);
+      career.rep = Math.min(1000, career.rep + (t.bold ? 15 : 8));
+      o.trust = clamp(o.trust + (t.bold ? 12 : 8), 0, 100);
+      message(career, 'Target met', `${cap1(said(got))} against a target of ${said(t.value)}. The manager's bonus: ${SH.money(bonus)}, and +${t.bold ? 15 : 8} reputation.`);
+    } else {
+      o.trust = clamp(o.trust - (t.bold ? 8 : 5), 0, 100);
+      message(career, 'Target missed', `${cap1(said(got))} against a target of ${said(t.value)}. The manager expected more.`);
+    }
+    return { met, got, value: t.value, kind: t.kind || 'goals' };
   }
   function simulateOthers(league, roundIndex, skipId, rng) {
     for (const [h, a] of league.fixtures[roundIndex]) {
@@ -1377,7 +1468,8 @@ const StrikerLogic = (() => {
     message(career, 'Payday', `+${pay.wage} wage${pay.sponsor ? `, +${pay.sponsor} sponsors` : ''}${pay.interest ? `, +${pay.interest} interest` : ''}${pay.agentFee ? `, −${pay.agentFee} agent` : ''}${pay.rent ? `, −${pay.rent} rent` : ''}.`);
     const open = Math.floor(n / 2) + 1;
     if (career.week === open && !events.includes('moved')) {
-      const offers = transferOffers(career, rng, false);
+      officeWindow(career, rng);
+      const offers = transferOffers(career, rng, !!(career.office?.listed && career.office.club === career.club));
       career.offers = offers.map(offer => ({ ...offer, window: 'mid' }));
       if (offers.length) { message(career, 'Transfer window open', `${offers.length} club${offers.length > 1 ? 's have' : ' has'} made an offer. The window closes after week ${open + 1}.`); events.push('window'); }
     }
@@ -1402,7 +1494,9 @@ const StrikerLogic = (() => {
     // The top of the table, and the continent's champions, play in it next season.
     const def = continental(career);
     career.qualified = def ? { season: career.season + 1, league: career.league.id, clubs: summary.table.slice(0, def.slots[career.league.id]).map(r => r.team.id), holder: career.euro?.winner != null && career.euro.season === career.season ? career.euro.teams[career.euro.winner].id : null } : null;
-    career.offers = transferOffers(career, rng, career.youth).map(offer => ({ ...offer, window: 'summer' }));
+    summary.boss = officeSeason(career);
+    officeWindow(career, rng);
+    career.offers = transferOffers(career, rng, career.youth || !!(career.office?.listed && career.office.club === career.club)).map(offer => ({ ...offer, window: 'summer' }));
     summary.awards = seasonAwards(career, summary);
     summary.top = topScorers(career, 3);
     summary.cards = { yellows: career.seasonStats.yellows || 0, reds: career.seasonStats.reds || 0 };
@@ -1598,6 +1692,7 @@ const StrikerLogic = (() => {
     career.youth = false;
     career.club = clubId;
     career.apps = 0;
+    career.office = freshOffice(clubId);
     career.offers = [];
     const club = CLUBS[clubId];
     const midSeason = career.week > 1 && career.week <= seasonLength(career);
@@ -1751,6 +1846,10 @@ const StrikerLogic = (() => {
       // Settings (D45): how your goal celebrations play: the full scene, a short card, or not at all.
       if (!career.settings || typeof career.settings !== 'object' || Array.isArray(career.settings)) career.settings = {};
       if (!CELEB_SETTINGS.includes(career.settings.celebrate)) career.settings.celebrate = 'full';
+      // The manager's office (D46): old saves have none; a broken one starts afresh.
+      const of = career.office;
+      if (of != null && (typeof of !== 'object' || typeof of.trust !== 'number' || !Array.isArray(of.log) || !Array.isArray(of.signings) || typeof of.asked !== 'object' || !of.asked)) career.office = null;
+      else if (of) { of.trust = clamp(Math.round(of.trust), 0, 100); if (of.plan && !GAME_PLANS[of.plan.id]) of.plan = null; if (of.promise && !['start', 'chance'].includes(of.promise.kind)) of.promise = null; }
       // Saves from before injuries, cards and awards (D41).
       if (career.injury && !(INJURY[career.injury.id] && Number.isFinite(career.injury.days) && career.injury.days > 0)) career.injury = null;
       career.injury ??= null;
@@ -1775,7 +1874,8 @@ const StrikerLogic = (() => {
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
     PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations, celebrationFor, MIX, CELEB_SETTINGS,
-    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards
+    INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards,
+    GAME_PLANS, office, trust, trustWord, officeBoost, officeAfterMatch, officeWindow, officeSeason, round50
   };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerLogic;

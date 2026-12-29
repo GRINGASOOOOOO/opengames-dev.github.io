@@ -31,7 +31,7 @@
   // What activities cost. Hours pass only when you do something; walking and driving are free.
   const COST = { lesson: [2, 30], training: [2, 20], pickup: [1, 15], gym: [1.5, 25], keepy: [.5, 8], crossbar: [.5, 8], volley: [1, 12], quiz: [1, 0], run: [.5, 12] };
   const TAXI = 20, HOTEL = 90;
-  const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
+  const PLACE = { home: 'Home', hotel: 'Hotel', stadium: 'Stadium', training: 'Training ground', office: "Manager's office", cafe: 'Café', sport: 'Pro Sport', barber: 'Barber', museum: 'Football Museum', airport: 'Airport', gym: 'Gym', trainpitch: 'training ground', park: 'park', track: 'running track', beach: 'beach', fashion: 'Atelier', jeweller: 'Lumière', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', restaurant: 'restaurant', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio' };
 
   // ---------- Saving ----------
   // The career's own content, without its save time (to tell a real change from a repeat save).
@@ -339,7 +339,7 @@
     focusId = data.focus || null;
     hoverId = null;
     if (name !== 'world') { joy = null; moveTarget = null; }
-    const spoken = { title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', legendtree: 'Legend skill tree', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
+    const spoken = { office: "Manager's office", title: 'Title screen', create: 'Create your player', world: career && world ? `${world.city.name}. ${dayName()} ${clock(wd().hour)}.` : '', phone: 'Phone', mentors: 'Mentors', mentor: 'Mentor', trees: 'Skill trees', legendtree: 'Legend skill tree', player: 'Player', league: 'League table', inbox: 'Transfers and inbox', clubs: 'Talk to clubs', talk: 'Contract talks', season: 'Season review', result: 'Training result', match: 'Match day', map: 'City map', calendar: 'Calendar', airport: 'Airport', shop: 'Shop', museum: 'Football Museum', help: 'How to play', home: 'Home', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', wardrobe: 'Wardrobe', savecode: 'Save code' }[name];
     if (spoken) ui.announce(spoken);
     syncStats();
   }
@@ -1237,7 +1237,7 @@
   // Every club, by league or by interest: talk to any of them, at any moment of the season.
   const LEVEL_COLOR = { keen: '#2f7d4a', interested: '#2f6b5e', doubtful: '#c0702a' };
   function backTo(from) {
-    if (from?.name === 'season' || from?.name === 'agency') go(from.name);
+    if (from?.name === 'season' || from?.name === 'agency' || from?.name === 'office') go(from.name);
     else if (from?.name === 'clubs') go('clubs', from.clubs);
     else go('inbox', { back: from?.back, page: 0 });
   }
@@ -1820,7 +1820,7 @@
     if (t.kind === 'restaurant') return t.spot.label;
     if (t.kind === 'selfie') return `Selfie at ${t.label}`;
     if (t.kind === 'cafe' && quizNight()) return 'Café · quiz night';
-    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', training: 'Training ground', cafe: 'Café', sport: 'Pro Sport', fashion: 'Atelier fashion', jeweller: 'Lumière jewellers', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', dogquest: 'Talk to the dog owner', tourist: 'Talk to the tourist', selfiequest: 'Talk to the influencer', runclub: 'Run club', freestyler: 'Keepy-uppy challenge', crossbar: 'Crossbar challenge', tennis: 'Football tennis', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat', mycar: `Drive your ${SH.carOf(career)?.name || 'car'}`, exitcar: 'Get out of the car' }[t.kind] || 'Look';
+    return { mentor: `Talk to ${t.npc ? L.MENTOR[t.npc.id]?.name : ''}`, home: 'Go home', hotel: 'Hotel', training: 'Training ground', office: "Manager's office", cafe: 'Café', sport: 'Pro Sport', fashion: 'Atelier fashion', jeweller: 'Lumière jewellers', tech: 'TechZone', cars: 'AutoCity Motors', estate: 'Prime Estates', market: 'FreshMart', physio: 'Physio clinic', bank: 'Bank', agency: 'Sports agency', tv: 'TV studio', barber: 'Barber', museum: 'Football Museum', airport: 'Airport · flights', gym: 'Gym', kidquest: 'Talk to the kid', shopquest: 'Talk to the shop owner', dogquest: 'Talk to the dog owner', tourist: 'Talk to the tourist', selfiequest: 'Talk to the influencer', runclub: 'Run club', freestyler: 'Keepy-uppy challenge', crossbar: 'Crossbar challenge', tennis: 'Football tennis', fan: 'Sign an autograph', pickup: 'Join the street game', chat: 'Chat', mycar: `Drive your ${SH.carOf(career)?.name || 'car'}`, exitcar: 'Get out of the car' }[t.kind] || 'Look';
   }
   function openDialog(d) { dialog = d; focusId = 'dialog-0'; changedAt = performance.now(); ui.announce(`${d.title}. ${d.text}`); }
   const closeDialog = () => { dialog = null; };
@@ -1854,6 +1854,11 @@
       case 'home': go('home', { focus: lastChance() ? 'home-leave' : 'home-sleep' }); return;
       case 'bank': go('bank'); return;
       case 'agency': go('agency'); return;
+      case 'office':
+        // Your manager works at your club's training ground (D46).
+        if (!atHome) openDialog({ title: "Manager's office", text: `A local club's offices. Your own manager works at the training ground in ${homeName()}.`, options: [leave()] });
+        else go('office');
+        return;
       case 'tv': go('tv'); return;
       case 'hotel': {
         const broke = career.money < HOTEL;
@@ -2224,6 +2229,8 @@
   S.phone = PH;
   const TV = StrikerTreeView(S);
   const ST = StrikerStores(S);
+  S.startTalks = (club, from) => startTalks(club, from);
+  const OF = StrikerOffice(S);
 
   function drawMap() {
     menuBg();
@@ -2436,7 +2443,7 @@
     header('How to play', () => scr.back === 'phone' ? go('phone', { focus: 'app-help' }) : go('world'));
     const blocks = [
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
-      ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
+      ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside. The manager\'s office is next to the training ground: ask about anything, or type your own question.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
       ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees (one of them for goal celebrations), and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
@@ -2574,7 +2581,8 @@
       panel(150, 56, 340, 260);
       text(plan.intl ? 'International friendly' : plan.euro ? `${plan.short} · ${plan.stage}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`}${plan.first ? ` · first leg ${plan.first[0]}–${plan.first[1]}` : ''}` : plan.cup ? `${plan.cupName} · ${plan.roundName}${plan.final ? '' : ` · ${plan.isHome ? 'home' : 'away'}`} · penalties if level` : `${plan.isHome ? 'Home' : 'Away'} · ${m.slot === 'mid' ? 'midweek' : 'weekend'} · matchday ${career.league.next + 1} of ${career.league.fixtures.length}`, 170, 80, { size: 11, color: C.orange, max: 300 });
       text(`${us.name} vs ${them.name}`, 170, 100, { size: 13, max: 300 });
-      text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}`, 170, 118, { size: 9, color: C.muted, max: 300 });
+      const gp = !plan.intl && career.office?.club === career.club && career.office.plan, gpName = gp && gp.season === career.season && career.week - gp.week <= 1 ? L.GAME_PLANS[gp.id]?.name : '';
+      text(`You play ${career.playPos} · ${plan.role}${m.entry ? ` · on at ${m.entry}'` : ''} · team ${Math.round(m.usR)} vs ${Math.round(m.themR)}${gpName ? ` · plan: ${gpName}` : ''}`, 170, 118, { size: 9, color: C.muted, max: 300 });
       // The conditions (D41): weather, floodlights, the referee and your legs.
       const sky = m.wet ? 'Rain' : m.hot ? 'Hot sun' : m.weather === 'cloud' ? 'Cloudy' : 'Clear';
       text(`${sky}${m.night ? ' · floodlights' : ''} · Referee ${m.ref.name} (${m.ref.word}) · ${m.fit < .8 ? 'tired legs' : 'fresh legs'}`, 170, 133, { size: 9, color: C.accent, max: 300 });
@@ -2647,7 +2655,7 @@
 
   // The Skills app's trees, or a legend's own tree (D43): both pan and switch with Q and E.
   const treeScreen = () => scr.name === 'trees' || scr.name === 'legendtree';
-  const SCREENS = { title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), legendtree: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
+  const SCREENS = { office: () => OF.draw(), title: drawTitle, create: drawCreate, world: drawWorld, phone: () => PH.draw(), map: drawMap, calendar: drawCalendar, airport: drawAirport, shop: () => ST.drawShop(), home: () => ST.drawHome(), bank: () => ST.drawBankHall(), agency: () => ST.drawAgency(), tv: () => ST.drawTV(), wardrobe: () => ST.drawWardrobe(), museum: drawMuseum, help: drawHelp, mentors: drawMentors, mentor: drawMentor, drill: drawDrill, result: drawResult, trees: () => TV.draw(), legendtree: () => TV.draw(), persona: drawPersona, legends: drawLegends, player: drawPlayer, league: drawLeague, cup: drawCup, europe: drawEurope, inbox: drawInbox, clubs: drawClubs, talk: drawTalk, season: drawSeason, match: drawMatch, savecode: drawSaveCode };
 
   // ---------- Rendering ----------
   function render() {
@@ -2678,6 +2686,7 @@
     }
     placeNameInput();
     placeSavePanel();
+    placeAskInput();
   }
   const view = { draw: render };
 
@@ -2784,6 +2793,26 @@
   playArea.appendChild(nameInput);
   nameInput.addEventListener('input', () => { if (scr.draft) scr.draft.name = nameInput.value; });
   nameInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); canvas.focus({ preventScroll: true }); } });
+  // The manager's office: a real text box for questions in your own words (D46).
+  const askInput = document.createElement('input');
+  Object.assign(askInput, { id: 'ask-manager', type: 'text', maxLength: 140, autocomplete: 'off', spellcheck: true, className: 'name-input ask-input', hidden: true, placeholder: 'Ask the manager anything…', enterKeyHint: 'send' });
+  askInput.setAttribute('aria-label', 'Ask the manager a question');
+  playArea.appendChild(askInput);
+  const askSend = () => { if (OF.send(askInput.value)) askInput.value = ''; };
+  askInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); askSend(); }
+    else if (event.key === 'Escape') { event.preventDefault(); canvas.focus({ preventScroll: true }); }
+  });
+  S.askSend = askSend;
+  S.askFocus = () => { if (!askInput.hidden) askInput.focus({ preventScroll: true }); };
+  S.askShown = () => !askInput.hidden;
+  function placeAskInput() {
+    const show = scr.name === 'office' && !paused && !dialog && !!career;
+    if (askInput.hidden === show) askInput.hidden = !show;
+    if (!show) { if (document.activeElement === askInput) canvas.focus({ preventScroll: true }); return; }
+    const scale = canvas.clientWidth / W, r = OF.INPUT;
+    Object.assign(askInput.style, { left: canvas.offsetLeft + r.x * scale + 'px', top: canvas.offsetTop + r.y * scale + 'px', width: r.w * scale + 'px', height: r.h * scale + 'px', fontSize: Math.max(12, 11 * scale) + 'px' });
+  }
   function placeNameInput() {
     const show = scr.name === 'create' && scr.step === 1 && !paused;
     if (nameInput.hidden === show) nameInput.hidden = !show;

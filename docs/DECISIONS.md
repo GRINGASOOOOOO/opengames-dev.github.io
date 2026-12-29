@@ -410,6 +410,8 @@ the data (see TESTING.md for the payload).
 - **Later change:** D43 applies the worn boots' effect, which was shown but
   never applied; five more pairs come from legends' trees.
 - **Later change:** D45 adds a ninth tree to the Skills app, Celebrate.
+- **Later change:** D46 adds a second building to every training ground: the
+  manager's office.
 
 ## D17 — Football Striker: a freer week and playable matches (added 2026-11-30)
 
@@ -1179,6 +1181,9 @@ football, the move itself waits for a transfer window.
   the window, contract ends, older saves), `game.js` (Transfers screen, offer
   cards, clubs list, talks, season review, the move at the window, help),
   `stores.js` (the agency's button).
+- **Later change:** D46: the manager's office can also open talks with your
+  own club, with one more round of patience when the manager trusts you; a
+  transfer request there makes offers at the next window certain.
 
 ## D34 — Football Striker: skill moves as jointed clips with real ball physics (added 2026-12-17)
 
@@ -2067,6 +2072,82 @@ name in the commentary.
   skipping), `game.js` (tap to skip; help text), `treeview.js` (preview,
   picker, Mix), `phone.js` (the setting), `index.html`, `source.html`;
   `tests/logic.test.cjs`: three new tests.
+
+## D46 — Football Striker: the manager's office and a manager to talk to (added 2026-12-29)
+
+**Decision:** At the user's request ("Add a building called office and that
+building is the managers office. There will be a custom made manager AI where
+u can discuss future topics like other players, transfers, contract
+extensions and much more stuff involving football") every training ground
+now has a second building, the Office, and inside it your club's manager,
+who talks with you about your career and can change it.
+- **The building:** a modern block beside the changing rooms in every
+  city's training-ground block, on the map as "Manager's office". In your
+  club's city it opens the office; elsewhere it says your own manager works
+  in your club's city.
+- **The manager is made up, not a real person:** a name, age, years at the
+  club, favourite formation, a face and clothes (a suit or the club's
+  tracksuit) and one of four coaching styles (Tactician, Motivator, Mentor,
+  Old school), each with its own way of talking, motto and preferred plan.
+  All of it comes from the club's id, so a club keeps its manager; academy
+  players meet an Academy director instead. Real clubs and players are
+  mentioned only through the game's own data (table, ratings, the league's
+  invented scorers); the manager's words are invented.
+- **Talking:** pick a topic (How am I doing?, Playing time, My contract,
+  Transfers, Other players, Next match, Season target, Captaincy, The
+  season, My position, Fitness, National team, About you) or type a question
+  in your own words in a real text box. The manager works out what you mean
+  from keywords and from names: team-mates, the league's scorers, any club,
+  positions, game plans and numbers ("Is Liverpool watching me?", "What do
+  you think of Novak?", "Should we press high?", "I will score 25 goals").
+  Small talk, jokes and rudeness get answers too; nonsense gets a polite
+  nudge with three topics. Answers follow from the career: ratings, form,
+  role and how far you are from the first eleven, the weakest and strongest
+  stats for your position, contract and market wage, offers and interested
+  clubs, the table and the cups, the next opponent's form and danger man,
+  injuries, cards and energy, the national-team route. Follow-up choices
+  appear as buttons.
+- **Built in, no online AI:** rules and phrase lists in the game itself, so
+  it works offline, costs nothing, and the same question in the same week
+  gets the same answer (tests can check it).
+- **What talks change** (rules in `logic.js`):
+  - Trust, 0–100 (starts at 50 with each new manager): +1 for the first
+    visit in a week (up to 65), good match ratings raise it, poor ones and
+    nagging or rudeness lower it, a transfer request costs 12.
+  - Playing time: a bench or rotation player may get a promise of the next
+    two starts (high trust and form), or a chance: on earlier off the bench,
+    and a goal or a 7.5 rating earns the next three starts. A no costs a
+    little trust. Once a week.
+  - Next match: four game plans (High press, Hit them on the break, Keep the
+    ball, Stay compact) with real match effects for the next club match;
+    the manager recommends one from the opponent's strength and their style,
+    agreeing with it adds trust, and below 30 trust the manager overrules
+    you. The pre-match screen shows the plan.
+  - Season target: a fair or a bold number of goals (an average rating for
+    defenders), or your own typed number; meeting it at the season's end
+    pays a bonus (double for bold) and reputation, missing it costs trust.
+  - Transfers: tip one of three players from the manager's shortlist; when
+    the window opens the club signs them or not (more likely with trust),
+    and each signing from the last two seasons makes the team around you
+    stronger (+0.6, up to +3). Ask to leave (after a confirmation) and offers
+    are sure to come at the next window; take it back with "I want to stay".
+  - Contract: the manager sends you to your club's board (the D33 talks)
+    and, at 70 trust or more, puts in a word: one more round of patience.
+  - Captaincy: 10 matches for the club, a starting place, 70 trust and no
+    transfer request; the armband gives +10 reputation and a slightly
+    stronger team, and is lost if trust falls below 40.
+- **Saved state:** a new `career.office` {club, trust, log, asked, promise,
+  plan, target, pitch, signings, listed, captain}; it is created on the
+  first visit, reset when you join a club, and old or broken saves get a
+  fresh one.
+- **Files:** new `football-striker/manager.js` (`StrikerManager`: who the
+  manager is, topics, understanding typed questions, answers) and
+  `football-striker/office.js` (`StrikerOffice`: the office screen);
+  changed `logic.js` (office state, plans, promises, targets, tips,
+  transfer requests, captaincy, team strength, old saves), `world.js` (the
+  building), `game.js` (the door, the screen, the text box, talks and the
+  clubs list returning to the office, the pre-match plan), `style.css`,
+  `index.html`, `source.html`; `tests/logic.test.cjs`: eight new tests.
 
 ## Maintaining this record
 
