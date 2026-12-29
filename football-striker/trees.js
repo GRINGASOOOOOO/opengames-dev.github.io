@@ -149,13 +149,28 @@ const StrikerTrees = (() => {
     tackleStun: v => `Tackled players down ${pct(v)} longer`, interceptReach: v => `+${v} reach to cut out passes`, touchTight: v => `Ball ${pct(v)} closer at a sprint`,
     mateRating: v => `Team-mates +${v} rating`, longShot: v => `Distance costs ${pct(v)} less accuracy`,
     // Legend trees (D43)
-    lgCd: v => `Signature move recharges ${v}s sooner`, lgBoost: v => `Signature move ${pct(v)} stronger`
+    lgCd: v => `Signature move recharges ${v}s sooner`, lgBoost: v => `Signature move ${pct(v)} stronger`,
+    // The Celebrate tree (D45)
+    celebMix: () => 'Mix: a different celebration each goal', celebStamina: v => `+${pct(v)} stamina back when you score`,
+    celebFans: v => `+${v} followers a goal`, celebRush: v => `${pct(v)} faster for 15 s after you score`, celebRating: v => `+${v} rating a goal`
   };
   const pct = v => `${Math.round(v * 100)}%`;
   const describe = fx => Object.entries(fx || {}).map(([k, v]) => FX_TEXT[k] ? FX_TEXT[k](v) : k).join(' · ');
   const scaleFx = (fx, k) => Object.fromEntries(Object.entries(fx).map(([key, v]) => [key, Math.round(v * k * 1000) / 1000]));
   // The Skills app's trees. Each legend's tree ('lg:<id>', D43) opens from the Specialties screen instead.
-  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['country', 'Country'], ['club', 'Club']];
+  const TREE_LIST = [['moves', 'Moves'], ['position', 'Role'], ['allround', 'All-Round'], ['physical', 'Physical'], ['mentality', 'Mind'], ['fame', 'Fame'], ['celebrate', 'Celebrate'], ['country', 'Country'], ['club', 'Club']];
+  // The Celebrate tree (D45): three rows of celebrations to unlock and a row of perks that pay off when
+  // you score. Each celebration is animated in celebrate.js. [name, cost, level, what it is]
+  const CELEB_TREE = {
+    rows: ['Crowd', 'Swagger', 'Acrobatic', 'Showtime'],
+    celebs: [
+      [['Fist pump', 1, 1, 'pump your fist and bounce'], ['Cup the ear', 1, 3, 'lean in and cup an ear to the crowd'], ['Shush', 2, 7, 'a finger to your lips for the away end'], ['Point to the fans', 2, 11, 'point to the fans, both hands, jumping']],
+      [['Salute', 1, 2, 'stand to attention and salute'], ['Robot', 1, 5, 'a stiff, jerky robot dance'], ['Take a bow', 2, 9, 'a deep bow, then arms up'], ['Moonwalk', 3, 14, 'glide backwards, hand on your head']],
+      [['Airplane', 1, 4, 'arms out, banking like a plane'], ['Cartwheel', 2, 8, 'a cartwheel, then arms up'], ['Belly slide', 2, 12, 'dive and slide on your front'], ['Front flip', 3, 18, 'a running front somersault']]
+    ],
+    perks: [['Encore', { celebMix: 1 }, 1, 3], ['Crowd Fever', { celebStamina: .15 }, 1, 6], ['Showboat', { celebFans: 80 }, 2, 10], ['Goal Rush', { celebRush: .1 }, 2, 14], ['Main Character', { celebRating: .15, celebFans: 80 }, 3, 20]]
+  };
+  const CELEB_NAMES = CELEB_TREE.celebs.flat().map(c => c[0]);
 
   // info: { group, primary, learned, pool(Set), positions, learnable, country, clubId, clubStyle, youth }
   function build(info) {
@@ -206,6 +221,16 @@ const StrikerTrees = (() => {
         req: { level, ...(extra || {}), nodes: c ? [`${prefix}:${r}:${c - 1}`] : [] }
       })));
     }
+    // Celebrate (D45): celebrations along three rows, perks along the fourth.
+    rows.celebrate = CELEB_TREE.rows.map((name, i) => [name, i]);
+    CELEB_TREE.celebs.forEach((list, r) => list.forEach(([name, cost, level, what], x) => nodes.push({
+      id: `cel:${r}:${x}`, tree: 'celebrate', kind: 'celeb', celeb: name, name, cost, x, y: r, desc: `Goal celebration: ${what}.`,
+      req: { level, nodes: x ? [`cel:${r}:${x - 1}`] : [] }
+    })));
+    CELEB_TREE.perks.forEach(([name, fx, cost, level], x) => nodes.push({
+      id: `cel:p:${x}`, tree: 'celebrate', kind: 'perk', name, fx, cost, x, y: 3, desc: describe(fx),
+      req: { level, nodes: x ? [`cel:p:${x - 1}`] : [] }
+    }));
     // Country
     const c = info.country;
     rows.country = [['Pride', 0], ['Heritage', 1], ['International', 2]];
@@ -262,6 +287,6 @@ const StrikerTrees = (() => {
     }
     return { nodes, rows };
   }
-  return { MOVES, FAMILIES, MOVE_POOL, SLOTS, MOVE_COST, MOVE_LEVEL, ACCESSORIES, STYLES, ROLE, TREE_LIST, build, describe };
+  return { MOVES, FAMILIES, MOVE_POOL, SLOTS, MOVE_COST, MOVE_LEVEL, ACCESSORIES, STYLES, ROLE, TREE_LIST, CELEB_TREE, CELEB_NAMES, build, describe };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerTrees;

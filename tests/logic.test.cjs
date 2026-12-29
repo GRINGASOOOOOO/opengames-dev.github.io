@@ -2140,3 +2140,156 @@ test("Legends' skill moves: each of the 15 plays its own trick in a match, stron
   // Not with the ball, nothing happens.
   s = make(); s.m.ball.owner = null; assert.equal(Match.skill(s.m, 'bridge'), false);
 });
+
+test('Goal celebrations (D45): every celebration you can have is animated, with whole bones at every moment', () => {
+  const Cel = require('../football-striker/celebrate.js'), TR = require('../football-striker/trees.js'), LG = require('../football-striker/legends.js');
+  const legendCelebs = LG.IDS.flatMap(id => LG.celebrations(Object.fromEntries(LG.treeNodes(LG.LEGEND[id]).filter(n => n.kind === 'celeb').map(n => [`lg:${id}:${n.key}`, true]))));
+  const all = [...Striker.CELEBRATIONS, ...legendCelebs, ...TR.CELEB_NAMES];
+  assert.equal(Striker.CELEBRATIONS.length, 8); assert.equal(legendCelebs.length, 10); assert.equal(TR.CELEB_NAMES.length, 12);
+  assert.equal(new Set(all).size, 30, 'thirty different celebrations');
+  for (const id of all) assert.ok(Cel.has(id), `${id} has an animation`);
+  assert.deepEqual(new Set(Cel.list()), new Set(all), 'and no animation is left over');
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const bones = [['hipA', 'kneeA', 5.2], ['kneeA', 'ankA', 5.1], ['hipB', 'kneeB', 5.2], ['kneeB', 'ankB', 5.1], ['shA', 'elA', 3.4], ['elA', 'haA', 3.1], ['shB', 'elB', 3.4], ['elB', 'haB', 3.1], ['neck', 'head', 3.1]];
+  for (const id of all) {
+    const a = Cel.ANIMS[id];
+    assert.ok(a.peak > 0 && a.peak <= 3, `${id}: a moment for the still card`);
+    let low = Infinity, moved = 0;
+    const first = Cel.frame(id, 0).J;
+    for (let t = 0; t <= 3.3; t += 1 / 15) {
+      const { J, key } = Cel.frame(id, t);
+      assert.ok(key.startsWith(id + '@'));
+      for (const [k, v] of Object.entries(J)) if (Array.isArray(v)) assert.ok(v.every(Number.isFinite), `${id} ${k} at ${t}`);
+      for (const [p, q, l] of bones) assert.ok(Math.abs(d(J[p], J[q]) - l) < 1e-6, `${id}: ${p}–${q} keeps its length at ${t}`);
+      for (const k of ['ankA', 'ankB', 'kneeA', 'kneeB', 'haA', 'haB', 'head', 'hipA']) low = Math.min(low, J[k][2]);
+      moved = Math.max(moved, ...['haA', 'haB', 'head', 'ankA'].map(k => d(J[k], first[k])));
+    }
+    assert.ok(low > -.01 && low < 1.5, `${id}: on the grass, not under it (${low.toFixed(2)})`);
+    assert.ok(moved > 2, `${id}: it moves`);
+  }
+  // The hands land where the celebration says: a finger to the lips, a salute at the brow, a cupped ear.
+  const near = (id, t, hand, part, r) => { const { J } = Cel.frame(id, t); assert.ok(d(J[hand], J[part]) < r, `${id}: ${hand} by the ${part} (${d(J[hand], J[part]).toFixed(2)})`); };
+  near('Shush', 1.2, 'haB', 'head', 3.4); near('Salute', 1.4, 'haB', 'head', 3.2); near('Cup the ear', 1.4, 'haA', 'head', 4);
+  near('Heart hands', 1.3, 'haA', 'haB', 1.6); near('Kiss the ball', 1.3, 'haA', 'haB', 2.2);
+  // The flips go all the way round: upside down in the middle, on their feet at the end.
+  for (const id of ['Backflip', 'Front flip', 'Cartwheel']) {
+    const mid = Cel.frame(id, Cel.ANIMS[id].peak).J, end = Cel.frame(id, 3).J;
+    assert.ok(mid.head[2] < mid.ankA[2], `${id}: upside down at its peak`);
+    assert.ok(end.head[2] > end.ankA[2] + 15, `${id}: standing at the end`);
+  }
+  // Every frame draws without throwing, still or moving, into the scene and the preview.
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => grad), set: (o, k, v) => { o[k] = v; return true; } });
+  const S = { A: { player() {} }, text() {} };
+  const m = { me: { look: {}, kit: ['#c33', '#fff'], acc: {}, name: 'Test' }, kits: [['#c33', '#fff'], ['#33c', '#fff']], plan: { us: { name: 'Us' }, them: { name: 'Them' } }, score: [1, 0] };
+  for (const id of all) for (const still of [false, true]) for (let t = 0; t <= Cel.length(still); t += .25) {
+    m.celeb = { id, min: 12, t, T: Cel.length(still), still };
+    Cel.draw(ctx, m, S);
+    Cel.preview(ctx, S, id, 0, 0, 144, 80, t, {}, ['#c33', '#fff'], {}, still);
+  }
+});
+
+test('The Celebrate tree (D45): celebrations to unlock, perks that pay off when you score, and Mix', () => {
+  const c = Striker.newCareer({ name: 'Party Test', country: 'ENG', position: 'ST' });
+  assert.deepEqual(c.settings, { celebrate: 'full' });
+  const TR = require('../football-striker/trees.js');
+  assert.ok(TR.TREE_LIST.some(([id, label]) => id === 'celebrate' && label === 'Celebrate'));
+  assert.equal(TR.TREE_LIST.length, 9);
+  const nodes = Striker.allNodes(c).filter(n => n.tree === 'celebrate');
+  assert.equal(nodes.length, 17);
+  assert.equal(nodes.filter(n => n.kind === 'celeb').length, 12);
+  assert.equal(new Set(nodes.map(n => n.id)).size, 17);
+  for (const n of nodes) { assert.ok(n.desc && n.cost > 0 && n.req.level > 0, n.id); if (n.x) assert.deepEqual(n.req.nodes, [n.id.replace(/\d+$/, x => x - 1)]); }
+  // In order along each row; unlocking one adds it to your list and puts it on.
+  c.level = 30; c.sp = 60;
+  assert.match(Striker.lockReason(c, nodes.find(n => n.id === 'cel:2:1')), /Airplane|previous/i);
+  assert.equal(Striker.celebrations(c).length, 8);
+  assert.equal(Striker.unlock(c, 'cel:2:0'), true);
+  assert.equal(c.look.celebration, 'Airplane');
+  assert.equal(Striker.unlock(c, 'cel:2:1'), true);
+  assert.deepEqual(Striker.celebrations(c).slice(8), ['Airplane', 'Cartwheel']);
+  // Mix needs Encore; with it, a goal can bring any celebration you have.
+  c.look.celebration = Striker.MIX; Striker.validate(c);
+  assert.equal(c.look.celebration, Striker.CELEBRATIONS[0], 'no Mix without Encore');
+  assert.equal(Striker.unlock(c, 'cel:p:0'), true);
+  c.look.celebration = Striker.MIX; Striker.validate(c);
+  assert.equal(c.look.celebration, Striker.MIX);
+  const seen = new Set(); for (let i = 0; i < 10; i++) seen.add(Striker.celebrationFor(c, () => i / 10));
+  assert.deepEqual([...seen].sort(), Striker.celebrations(c).slice().sort());
+  c.look.celebration = 'Cartwheel'; assert.equal(Striker.celebrationFor(c), 'Cartwheel');
+  // A celebration you do not have falls back; so does a broken setting.
+  c.look.celebration = 'Front flip'; c.settings = { celebrate: 'loud' }; Striker.validate(c);
+  assert.equal(c.look.celebration, Striker.CELEBRATIONS[0]); assert.equal(c.settings.celebrate, 'full');
+  delete c.settings; Striker.validate(c); assert.deepEqual(c.settings, { celebrate: 'full' });
+  // Perks: rating and followers for each goal.
+  for (const id of ['cel:p:1', 'cel:p:2', 'cel:p:3', 'cel:p:4']) assert.equal(Striker.unlock(c, id), true, id);
+  const fx = Striker.effects(c);
+  assert.equal(fx.celebMix, 1); assert.equal(fx.celebStamina, .15); assert.equal(fx.celebFans, 160); assert.equal(fx.celebRush, .1); assert.equal(fx.celebRating, .15);
+  const plain = Striker.newCareer({ name: 'Plain', country: 'ENG', position: 'ST' });
+  const outcome = { goals: 2, assists: 0, stops: 0, misses: 0, for: 2, against: 1 };
+  assert.equal(Math.round((Striker.rateMatch(c, outcome) - Striker.rateMatch(plain, outcome)) * 10) / 10, .3);
+});
+
+test('A goal you score plays your celebration: the match waits, a tap skips, Short is a still card, Off is none', () => {
+  global.StrikerCelebrate = require('../football-striker/celebrate.js');
+  const Cel = global.StrikerCelebrate;
+  try {
+    const { Match } = strikerSandbox();
+    const played = [];
+    global.OGAudio = { play: s => played.push(s) };
+    const career = Striker.newCareer({ name: 'Goal Test', country: 'ENG', position: 'ST' });
+    career.level = 30; career.sp = 60;
+    for (const id of ['cel:1:0', 'cel:1:1', 'cel:p:0', 'cel:p:1', 'cel:p:2', 'cel:p:3']) assert.equal(Striker.unlock(career, id), true);
+    career.look.celebration = 'Robot';
+    Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career, text() {} });
+    const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter';
+    const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+    m.phase = 'live';
+    const score = () => {
+      m.phase = 'live';
+      for (const k of m.players) if (k.gk && k.team === 1) { k.x = Match.PL; k.y = 60; }
+      const b = m.ball; b.owner = null; b.last = m.me; b.x = Match.PL - 6; b.y = Match.PWD / 2; b.z = 1; b.vx = 500; b.vy = 0; b.vz = 0; b.type = 'shot';
+      for (let i = 0; i < 10 && m.phase === 'live'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    };
+    global.OG.reducedMotion.matches = false;
+    m.stamina = .3;
+    const goals = m.score[0];
+    score();
+    assert.equal(m.score[0], goals + 1); assert.equal(m.out.goals, 1);
+    assert.deepEqual([m.celeb.id, m.celeb.still, m.celeb.T], ['Robot', false, Cel.T]);
+    assert.ok(m.stamina >= .45 && m.stamina < .47, 'Crowd Fever gives stamina back');
+    assert.equal(m.rushT, 15, 'Goal Rush starts');
+    assert.ok(m.log.some(l => /Robot!/.test(l.text || l)), 'the commentary names it');
+    // The match holds still, play waits, and it ends on its own.
+    const clock = m.clock, wait = m.wait;
+    for (let i = 0; i < 60; i++) Match.update(m, 1 / 60, { x: 1, y: 0 });
+    assert.equal(m.clock, clock); assert.equal(m.wait, wait); assert.equal(m.phase, 'goal');
+    for (let i = 0; i < 400 && m.celeb; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.celeb, null); assert.ok(played.includes('flip'));
+    // Then the restart comes as usual, and Goal Rush runs down.
+    for (let i = 0; i < 400 && m.phase === 'goal'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.notEqual(m.phase, 'goal');
+    m.phase = 'live'; for (let i = 0; i < 60; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.ok(m.rushT < 15 && m.rushT > 13, 'Goal Rush counts down in play');
+    // A tap (the action button) skips to the end.
+    score();
+    Match.update(m, .3, { x: 0, y: 0 });
+    Match.action(m);
+    assert.ok(m.celeb.T - m.celeb.t <= .2 + 1e-9);
+    for (let i = 0; i < 14; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.celeb, null);
+    // Short: a still card; reduced motion too. Off: straight on, but the perks still pay.
+    career.settings.celebrate = 'short'; score();
+    assert.deepEqual([m.celeb.still, m.celeb.T], [true, Cel.STILL_T]);
+    m.celeb = null; career.settings.celebrate = 'full'; global.OG.reducedMotion.matches = true; score();
+    assert.equal(m.celeb.still, true);
+    m.celeb = null; career.settings.celebrate = 'off'; m.stamina = .2; score();
+    assert.ok(!m.celeb, 'no scene'); assert.equal(m.phase, 'goal'); assert.ok(m.stamina > .2); assert.equal(m.out.celebs, 5);
+    // Their goals bring no celebration.
+    career.settings.celebrate = 'full'; m.phase = 'live';
+    const b = m.ball; b.owner = null; b.last = m.players.find(p => p.team === 1 && !p.gk); b.x = 6; b.y = Match.PWD / 2; b.z = 1; b.vx = -500; b.vy = 0;
+    for (const k of m.players) if (k.gk && k.team === 0) { k.x = 0; k.y = 60; }
+    for (let i = 0; i < 10 && m.phase === 'live'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    assert.equal(m.phase, 'goal'); assert.ok(!m.celeb);
+  } finally { delete global.StrikerCelebrate; }
+});

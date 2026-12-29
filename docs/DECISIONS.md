@@ -409,6 +409,7 @@ earlier rounds simulated, and points for skills that no longer exist refunded.
 the data (see TESTING.md for the payload).
 - **Later change:** D43 applies the worn boots' effect, which was shown but
   never applied; five more pairs come from legends' trees.
+- **Later change:** D45 adds a ninth tree to the Skills app, Celebrate.
 
 ## D17 — Football Striker: a freer week and playable matches (added 2026-11-30)
 
@@ -1624,6 +1625,8 @@ plays its own full-screen cinematic when fired in a match.
   `index.html`, `source.html` and `tests/logic.test.cjs` (one new test).
 - **Later change:** D42's Rocket (CR7's specialty) uses the cinematic with the
   legend's colour and emblem.
+- **Later change:** D45 plays your goal celebration the same way: the match
+  waits, a tap skips, and reduced motion shows a still card.
 
 ## D41 — Football Striker: a more realistic game (added 2026-12-27)
 
@@ -1960,6 +1963,8 @@ for street wear and skill moves and like a whole bunch of other stuff"):
 - **Later change:** D44 replaces the ten common moves in these trees with ten
   moves of the legends' own, and gives all 15 an effect of their own in
   matches.
+- **Later change:** D45 animates the ten legends' celebrations, shows each in
+  its tree's detail, and adds a ninth Skills tree, Celebrate.
 
 ## D44 — Football Striker: legends' skill moves with effects of their own (added 2026-12-28)
 
@@ -2009,6 +2014,59 @@ these included, did the same thing in a match, scaled only by its stars.
   `logic.js` (old saves), `drills.js` (tricks for the new moves),
   `treeview.js` (the tree's intro text), `index.html`, `source.html`;
   `tests/logic.test.cjs`: one new test.
+
+## D45 — Football Striker: animated goal celebrations and a Celebrate tree (added 2026-12-29)
+
+**Decision:** At the user's request ("Add a celebration animation for each
+celebration and add a celebration skill tree"), every goal celebration is
+now an animation of your player, played full screen when you score, and the
+Skills app has a ninth tree, Celebrate. Until now a celebration was only a
+name in the commentary.
+- **30 animations**, one for each celebration: the eight standard ones (Knee
+  slide, Backflip, Arms wide, Heart hands, Corner-flag dance, Calm shrug,
+  Jump and spin, Point to the sky), the ten from legends' trees (D43), and
+  the twelve from the new tree. Each is a list of keyframed poses (body turn,
+  flips, cartwheels, jumps, travel, trunk lean and twist, head, arms and
+  legs) over about three seconds. Hands that touch the body (a finger to the
+  lips, a salute, a cupped ear, heart hands, folded arms, a ball to kiss)
+  reach their spot by two-bone IK, so they land in the right place from any
+  angle. Props: a corner flag, a goalpost, the ball, rising hearts.
+- **The player is drawn in your kit and look:** a new `StrikerArt.player`
+  paints a jointed outfield body (bare arms, socks and boots, your skin,
+  hair and beard) from the pose, painted at 3 pixels a unit and drawn twice
+  as big; frames are cached.
+- **The scene:** after your goal the match waits (as for D40's cinematics)
+  while a 3.3 s scene plays in front of the stand behind the goal: the crowd
+  jumping, scarves and confetti in your colours, the boards, the
+  celebration's name, the minute and the score. A tap or Space skips it;
+  then the usual restart follows. Team-mates' and the other side's goals
+  have no scene.
+- **Setting:** the phone's Settings app has "Goal celebrations: full scene,
+  short card or off". Short, or reduced motion, shows a still card of the
+  celebration's key moment for 1.4 s; Off goes straight on.
+- **The Celebrate tree:** four rows. Crowd (Fist pump, Cup the ear, Shush,
+  Point to the fans), Swagger (Salute, Robot, Take a bow, Moonwalk) and
+  Acrobatic (Airplane, Cartwheel, Belly slide, Front flip) unlock
+  celebrations in order along each row (1 to 3 skill points, level 1 to 18).
+  Showtime holds five perks: Encore (Mix: a different celebration you have
+  for each goal), Crowd Fever (+15% stamina back when you score), Showboat
+  (+80 followers a goal), Goal Rush (10% faster for 15 s of play after you
+  score) and Main Character (+0.15 rating and +80 followers a goal).
+- **Choosing:** unlocking a celebration puts it on, as in legends' trees.
+  Each celebration's detail plays it in a small window with "Use it", and
+  the Celebrate tab with nothing selected plays yours with arrows through
+  every one you have (standard, legends', this tree's, then Mix).
+- **Saves:** a new `settings` field {celebrate}; a saved celebration the
+  career no longer has (or Mix without Encore) falls back to Knee slide.
+- **Not changed:** dribbling skill moves still have no animation clips (D35);
+  celebrations are a separate thing the user asked for.
+- **Files:** new `football-striker/celebrate.js` (`StrikerCelebrate`: poses,
+  scene, preview); changed `art.js` (`player`), `trees.js` (the tree and its
+  perk texts), `logic.js` (celebrations from the tree, Mix, the perks, the
+  setting, old saves), `matchplay.js` (`m.celeb`, the freeze, the perks,
+  skipping), `game.js` (tap to skip; help text), `treeview.js` (preview,
+  picker, Mix), `phone.js` (the setting), `index.html`, `source.html`;
+  `tests/logic.test.cjs`: three new tests.
 
 ## Maintaining this record
 

@@ -60,7 +60,7 @@ const StrikerMatch = (() => {
       my: { pass: (s('shortPass') * .6 + s('vision') * .4), shoot: s('finishing'), power: s('shotPower'), long: s('longShots'), drib: (s('ballControl') + s('flair') + s('agility')) / 3, ctrl: s('ballControl'), agility: s('agility'), flair: s('flair'), tackle: (s('tackling') + s('footballIQ')) / 2, strength: s('strength'), stamina: s('stamina'), cross: s('crossing') },
       ball: { x: PL / 2, y: PWD / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, lastTeam: -1, noPick: null, noPickT: 0, intended: null, type: '' },
       phase: 'pre', half: entry >= 45 ? 2 : 1, clock: entry ? (entry - (entry >= 45 ? 45 : 0)) / 45 * HALF : 0, t: 0,
-      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0 }, baseFx: fx, liveOn: [], psT: 0, specCd: {}, lostT: 0, giveGoT: 0, lastContrib: -99,
+      cam: { x: (FW - 640) / 2, y: (FH - 360) / 2 }, log: [], popups: [], out: { goals: 0, assists: 0, stops: 0, misses: 0, passes: 0, passDone: 0, skills: 0 }, baseFx: fx, liveOn: [], psT: 0, specCd: {}, lostT: 0, giveGoT: 0, rushT: 0, lastContrib: -99,
       holdT: 0, holdPass: 0, foulT: 0, foulK: 0, sambaT: 0, lgShot: null, lgPass: null, lgGuardT: 0, lgGuardK: 1, lgTrail: null, dozeT: 0, zoneT: 0, zoneK: 1, dashT: 0, dashK: 1, wall: null, buff: null,
       stamina: 1, charge: 0, charging: false, callT: 0, skillCd: 0, cutCd: 0, lastDir: { x: 1, y: 0 }, dirAge: 0, sprinting: false, tackleCd: 0, inv: 0, burst: 0, idle: 0, skillT: 0, aim: { x: 1, y: 0 },
       poss: [1, 1], shots: [0, 0], passes: [0, 0], passDone: [0, 0], talk: 'calm', assistArm: null, wait: 0, nextKick: 0, skillPage: 0
@@ -139,8 +139,9 @@ const StrikerMatch = (() => {
 
   // ---------- Simulation ----------
   function update(m, dt, inp) {
-    // A special-shot cinematic (cinematics.js) holds the whole match still until it ends.
+    // A special-shot cinematic (cinematics.js) or your goal celebration (celebrate.js) holds the whole match still until it ends.
     if (m.cine) { cineStep(m, dt); return null; }
+    if (m.celeb) { celebStep(m, dt); return null; }
     m.t += dt;
     effects(m, dt);
     for (const pp of m.popups) pp.t -= dt;
@@ -231,7 +232,7 @@ const StrikerMatch = (() => {
   // The player you control.
   function human(m, dt, inp) {
     const p = m.me, b = m.ball, has = b.owner === p;
-    m.callT -= dt; m.skillCd -= dt; m.tackleCd -= dt; m.inv -= dt; m.burst -= dt; m.skillT -= dt; p.stun -= dt; m.lostT -= dt; m.giveGoT -= dt;
+    m.callT -= dt; m.skillCd -= dt; m.tackleCd -= dt; m.inv -= dt; m.burst -= dt; m.skillT -= dt; p.stun -= dt; m.lostT -= dt; m.giveGoT -= dt; m.rushT -= dt;
     for (const k in m.specCd) m.specCd[k] -= dt;
     m.holdT -= dt; m.foulT -= dt; m.sambaT -= dt; m.lgGuardT -= dt; m.dozeT -= dt; m.zoneT -= dt; m.dashT -= dt; m.crunchT -= dt; m.onsideT -= dt;
     const len = Math.hypot(inp.x, inp.y);
@@ -244,7 +245,7 @@ const StrikerMatch = (() => {
       m.idle = 0;
       // With the ball: close control when jogging, longer knock-ons (quicker, but loose) when sprinting.
       // p.speed holds the match-long pace; live playstyles that add pace (tapPower) scale it from here.
-      const sp = p.speed * (m.knock ? .92 : 1) * (1 + (m.fx.tapPower || 0)) / (1 + (m.baseFx.tapPower || 0)) * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 + .2 * (m.fx.burstBoost || 0) : 1) * (m.giveGoT > 0 ? 1 + (m.fx.giveGo || 0) : 1) * (m.dashT > 0 ? m.dashK : 1) * (m.dozeT > 0 ? 1.1 : 1) * (has ? (sprint ? .94 : .86) : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
+      const sp = p.speed * (m.knock ? .92 : 1) * (1 + (m.fx.tapPower || 0)) / (1 + (m.baseFx.tapPower || 0)) * (sprint ? 1.25 : 1) * (m.burst > 0 ? 1.35 + .2 * (m.fx.burstBoost || 0) : 1) * (m.giveGoT > 0 ? 1 + (m.fx.giveGo || 0) : 1) * (m.rushT > 0 ? 1 + (m.fx.celebRush || 0) : 1) * (m.dashT > 0 ? m.dashK : 1) * (m.dozeT > 0 ? 1.1 : 1) * (has ? (sprint ? .94 : .86) : 1) * (.72 + .28 * Math.min(1, m.stamina * 2.5));
       const k = Math.min(1, len);
       let ux = inp.x / len, uy = inp.y / len;
       // A pass on its way to you: your run bends to meet it, so it is not cut out behind you.
@@ -306,7 +307,7 @@ const StrikerMatch = (() => {
   }
   // PASS button: pass with the ball, call for it when a teammate has it, tackle otherwise.
   function action(m) {
-    if (m.cine) { skipCine(m); return; }
+    if (m.cine || m.celeb) { skipCine(m); return; }
     if (m.phase === 'fk') { fkShort(m); return; }
     if (m.phase !== 'live') return;
     const p = m.me, b = m.ball;
@@ -602,6 +603,25 @@ const StrikerMatch = (() => {
     if (!cineStart(m, key, info, sp)) { popup(m, sp.name + '!', '#f2c94c', true); OGAudio.play('success'); }
     return true;
   }
+  // Your goal celebration (D45): a full-screen scene of you doing it (a still card when motion is reduced
+  // or the setting is Short; nothing when it is Off). The Celebrate tree's perks pay off here too.
+  function celebStart(m, id, min) {
+    const c = S.career(), mode = (c.settings && c.settings.celebrate) || 'full';
+    if (m.fx.celebStamina) m.stamina = Math.min(m.staCap, m.stamina + m.fx.celebStamina);
+    if (m.fx.celebRush) m.rushT = 15;
+    m.out.celebs = (m.out.celebs || 0) + 1;
+    if (mode === 'off' || typeof StrikerCelebrate === 'undefined' || !StrikerCelebrate.has(id)) return false;
+    const still = mode === 'short' || !!(typeof OG !== 'undefined' && OG.reducedMotion && OG.reducedMotion.matches);
+    m.charging = false;
+    m.celeb = { id, min, t: 0, T: StrikerCelebrate.length(still), still };
+    return true;
+  }
+  function celebStep(m, dt) {
+    const c = m.celeb, t0 = c.t;
+    c.t += dt;
+    if (!c.still && t0 <= 1.2 && c.t > 1.2) OGAudio.play('flip');
+    if (c.t >= c.T) m.celeb = null;
+  }
   // The full-screen scene for a special shot (D40). The shot is already struck; the match waits,
   // and goes on with the ball in flight once the scene ends or is skipped.
   function cineStart(m, key, info, sp) {
@@ -620,7 +640,7 @@ const StrikerMatch = (() => {
   }
   // Skipping jumps to the closing flash; a tap in the first quarter second is taken as the button press.
   function skipCine(m) {
-    const c = m.cine;
+    const c = m.cine || m.celeb;
     if (!c || c.t < .25) return false;
     c.t = Math.max(c.t, c.T - (c.still ? .05 : .2));
     return true;
@@ -1904,7 +1924,12 @@ const StrikerMatch = (() => {
     const own = scorer && scorer.team !== team;
     if (team === 0) {
       if (scorer && scorer.human && m.fkShot && b.kickT === m.fkShot.kickT) { m.out.fkGoals = (m.out.fkGoals || 0) + 1; popup(m, 'Free-kick goal!', '#f2e3a0'); }
-      if (scorer && scorer.human) { m.out.goals++; m.lastContrib = minute(m); popup(m, 'GOAL!', '#f2c94c', true); say(m, `${min}' GOAL! ${scorer.name} scores! ${S.career().look.celebration || 'Knee slide'}!`); }
+      if (scorer && scorer.human) {
+        m.out.goals++; m.lastContrib = minute(m); popup(m, 'GOAL!', '#f2c94c', true);
+        const cel = S.L.celebrationFor ? S.L.celebrationFor(S.career()) : 'Knee slide';
+        say(m, `${min}' GOAL! ${scorer.name} scores! ${cel}!`);
+        celebStart(m, cel, min);
+      }
       else {
         if (!own && m.assistArm && m.t - m.assistArm.t < 8 + (m.fx.assistBoost ? 4 : 0)) { m.out.assists++; m.lastContrib = minute(m); popup(m, 'Assist!', '#9fd0a8'); }
         popup(m, 'GOAL!', '#f2c94c', true); say(m, `${min}' GOAL! ${own ? 'An own goal' : `${scorer.name} scores`} for ${m.plan.us.name}.`);
@@ -2208,6 +2233,7 @@ const StrikerMatch = (() => {
     // In the Zone: a cool wash over the slowed world.
     if (m.zoneT > 0 && m.phase === 'live') { g.fillStyle = 'rgba(120, 170, 230, .15)'; g.fillRect(0, 0, 640, 360); }
     if (m.cine && typeof StrikerCine !== 'undefined') StrikerCine.draw(g, m, S);
+    else if (m.celeb && typeof StrikerCelebrate !== 'undefined') StrikerCelebrate.draw(g, m, S);
     else hud(m, o);
   }
   // Rain: streaks falling across the screen and splashes on the grass (still, with reduced motion).

@@ -1,4 +1,4 @@
-/* Football Striker skill-tree screen: the Skills app's eight trees on a pannable board with a detail
+/* Football Striker skill-tree screen: the Skills app's nine trees on a pannable board with a detail
    panel. The same board, dark and with no tabs, is each legend's own tree (D43), opened from the
    Specialties screen ('legendtree': scr.legend is the legend's id, scr.tab its tree 'lg:<id>'). */
 const StrikerTreeView = S => {
@@ -224,10 +224,12 @@ const StrikerTreeView = S => {
         physical: 'Energy, efficiency and athletic perks for life in the city.',
         mentality: 'Composure, leadership and big-game temperament.',
         fame: 'Followers, sponsors, wages and discounts.',
+        celebrate: 'Unlock celebrations, and perks that pay off when you score. Pick yours below.',
         country: `${L.COUNTRY[c.country].name}: national pride, heritage and international duty.`,
         club: c.youth ? 'Opens when you sign a professional contract.' : `${L.CLUBS[c.club].name} play ${L.STYLES[L.CLUBS[c.club].style].name}.`
       }[scr.tab];
       S.wrapText(blurb, x + 12, y + 42, w - 24, 12, { size: 10, color: C.muted });
+      if (scr.tab === 'celebrate') celebPicker(x, y, w, h);
       if (scr.tab === 'allround' || scr.tab === 'moves') {
         A.turf(g, x + 24, y + 130, 120, 120, 20);
         g.strokeStyle = '#f4f2e8aa'; g.lineWidth = 1; g.strokeRect(x + 28.5, y + 134.5, 111, 111);
@@ -252,13 +254,20 @@ const StrikerTreeView = S => {
       ty = S.wrapText(n.desc || '', x + 58, ty + 2, w - 70, 11, { size: 9, color: th.muted, maxLines: 4 });
       ty = Math.max(ty, y + 92);
     } else ty = S.wrapText(n.desc || '', x + 12, ty, w - 24, 11, { size: 9, color: th.muted, maxLines: 5 });
+    // A celebration plays in a little window (D45).
+    if (n.kind === 'celeb' && typeof StrikerCelebrate !== 'undefined') {
+      const still = OG.reducedMotion.matches;
+      S.panel(x + 12, ty, w - 24, 84, { fill: dark ? '#2c323a' : '#f1efe6', stroke: 'transparent', radius: 6 });
+      StrikerCelebrate.preview(g, S, n.celeb, x + 14, ty + 2, w - 28, 80, S.now(), c.look, S.kitNow(), c.acc, still);
+      ty += 88;
+    }
     if (n.kind === 'move') {
       const t = typeof StrikerDrills !== 'undefined' ? StrikerDrills.trickOf(n.move) : null;
       if (t) { S.panel(x + 12, ty + 2, w - 24, 20, { fill: th.chip, stroke: 'transparent', radius: 5 }); S.text(`${t.label} · beats a ${t.beats}`, x + 20, ty + 16, { size: 10, color: t.color, max: w - 40 }); ty += 30; }
     }
     ty += 4;
     S.text('Requires', x + 12, ty + 6, { size: 9, color: th.title });
-    reqLines(n).slice(0, 7).forEach(([label, ok], i) => S.text(`${ok ? '✓' : '×'} ${label}`, x + 12, ty + 20 + i * 11, { size: 9, color: ok ? th.good : th.bad, max: w - 24 }));
+    reqLines(n).slice(0, Math.max(1, Math.min(7, Math.floor((y + h - 50 - (ty + 20)) / 11) + 1))).forEach(([label, ok], i) => S.text(`${ok ? '✓' : '×'} ${label}`, x + 12, ty + 20 + i * 11, { size: 9, color: ok ? th.good : th.bad, max: w - 24 }));
     const reason = L.lockReason(c, n), bx = x + 12, by = y + h - 44, bw = w - 24;
     const btn = (id, label, o) => dark ? darkButton(id, bx, by, bw, 34, label, o) : S.button(id, bx, by, bw, 34, label, o);
     if (n.kind === 'move' && st === 'done') {
@@ -276,8 +285,27 @@ const StrikerTreeView = S => {
     } else if (n.kind === 'celeb' && st === 'done') {
       const on = c.look.celebration === n.celeb;
       btn('equip', on ? 'Your celebration' : 'Use it', { primary: !on, disabled: on, sub: 'After every goal you score', onPress: () => { c.look.celebration = n.celeb; S.save(); } });
+    } else if (n.fx && n.fx.celebMix && st === 'done') {
+      const on = c.look.celebration === L.MIX;
+      btn('equip', on ? 'Mixing' : 'Use Mix', { primary: !on, disabled: on, sub: 'A different celebration each goal', onPress: () => { c.look.celebration = L.MIX; S.save(); } });
     } else if (n.kind === 'gear' && st === 'done') btn('unlock', 'At home', { disabled: true, sub: `+${item.style} style` });
     else btn('unlock', st === 'done' ? 'Unlocked' : 'Unlock', { primary: !reason, disabled: !!reason, sub: st === 'done' ? '' : reason || `${n.cost} SP`, onPress: () => unlock(n) });
+  }
+  // The Celebrate tab with nothing selected: your celebration playing, and arrows through every one you
+  // have (standard, legends' and this tree's, then Mix once Encore is unlocked).
+  function celebPicker(x, y, w, h) {
+    if (typeof StrikerCelebrate === 'undefined') return;
+    const c = S.career(), g = S.ctx(), list = [...L.celebrations(c), ...(L.effects(c).celebMix ? [L.MIX] : [])];
+    const cur = list.includes(c.look.celebration) ? c.look.celebration : list[0], i = list.indexOf(cur);
+    const mix = cur === L.MIX, still = OG.reducedMotion.matches;
+    const shown = mix ? list[Math.floor(S.now() / 3.6) % (list.length - 1)] : cur;
+    S.panel(x + 12, y + 96, w - 24, 118, { fill: '#f1efe6', stroke: 'transparent', radius: 6 });
+    StrikerCelebrate.preview(g, S, shown, x + 14, y + 98, w - 28, 114, S.now(), c.look, S.kitNow(), c.acc, still);
+    S.text(mix ? `Mix · ${shown}` : cur, x + w / 2, y + 230, { size: 11, color: C.ink, align: 'center', max: w - 60 });
+    S.text(`${i + 1} of ${list.length}`, x + w / 2, y + 243, { size: 8, color: C.muted, align: 'center' });
+    const set = step => { c.look.celebration = list[(i + step + list.length) % list.length]; S.save(); };
+    S.button('celeb-prev', x + 12, y + 218, 26, 28, '<', { size: 12, onPress: () => set(-1) });
+    S.button('celeb-next', x + w - 38, y + 218, 26, 28, '>', { size: 12, onPress: () => set(1) });
   }
   // Panning by dragging inside the board.
   function pointer(type, p) {

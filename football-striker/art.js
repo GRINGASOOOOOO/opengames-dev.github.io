@@ -681,6 +681,100 @@ const StrikerArt = (() => {
     else if (top.pattern === 'sash') for (let i = 0; i < Lo.th - 1; i++) r(5 + Math.round(i * 4 / Math.max(1, Lo.th - 2)), T + 1 + i, 1, 1, t.trim);
     else r(8, T + 1, 1, 1, t.trim);
   }
+  // ---------- A player in kit, posed joint by joint (D45: goal celebrations) ----------
+  // J holds points [x, depth, height] around the feet: x across the screen, depth towards the camera
+  // (the view looks down a little, so nearer is lower on the screen), height above the grass. J.face
+  // is where the head looks, J.fwd where the chest faces. Painted at u pixels a unit, far parts first,
+  // and kept once made; drawn with its feet at (x, y), s times bigger.
+  const playerCache = new Map();
+  function player(ctx, x, y, key, J, look, kit, u = 2, s = 1, acc = {}) {
+    if (typeof document === 'undefined') return null;
+    const k = key + '|' + u + '|' + JSON.stringify([look, kit, acc]);
+    let img = playerCache.get(k);
+    if (!img) { if (playerCache.size > 700) playerCache.clear(); img = paintPlayer(J, look || KEEPER_LOOK, kit, u, acc); playerCache.set(k, img); }
+    if (ctx) ctx.drawImage(img, Math.round(x - img.ox * s), Math.round(y - img.oy * s), img.width * s, img.height * s);
+    return img;
+  }
+  function paintPlayer(J, look, kit, u, acc) {
+    const W = 64 * u, HT = 52 * u, ox = 32 * u, oy = 42 * u;
+    const pt = painter(W, HT, ox, oy, u), { cap, ell, poly } = pt;
+    const t = tones(look, kit, acc, ['#f4f2e8', '#b8483a'], undefined, null);
+    const P = j => [j[0], j[1] * .5 - Math.max(0, j[2])];
+    const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const sh = (R, back = 0) => (nx, ny) => pickTone(R, lightAt(nx, ny) - back);
+    const SK = [t.skinDD, t.skinD, t.skin, t.skinL], SHR = ramp(t.shirt), SHO = ramp(t.shorts), SO = ramp(t.sock), BO = [darker(t.boot, .5), t.bootD, t.boot, mix(t.boot, '#ffffff', .3)];
+    const mid = (J.hipA[1] + J.hipB[1]) / 2, backOf = d => Math.max(0, Math.min(.24, (mid - d) * .07));
+    const hip = lerp(J.hipA, J.hipB, .5), sho = lerp(J.shA, J.shB, .5);
+    const parts = [];
+    const leg = side => {
+      const hp = J['hip' + side], kn = J['knee' + side], an = J['ank' + side], toe = J['toe' + side], d = (hp[1] + kn[1] + an[1]) / 3, back = backOf(d);
+      parts.push({ d: d - .02, paint: () => {
+        cap(P(hp), P(kn), 1.5, 1.12, (nx, ny, k) => k < .45 ? sh(SHO, back)(nx, ny) : sh(SK, back)(nx, ny));
+        cap(P(kn), P(an), 1.12, .85, (nx, ny, k) => k < .18 ? sh(SK, back)(nx, ny) : k < .28 ? t.sockBand : sh(SO, back)(nx, ny));
+        cap(P(an), P(toe), 1, .85, (nx, ny) => ny > .45 ? t.sole : sh(BO, back)(nx, ny));
+      } });
+    };
+    const arm = side => {
+      const s0 = J['sh' + side], el = J['el' + side], ha = J['ha' + side], d = (s0[1] + el[1] + ha[1]) / 3, back = backOf(d);
+      parts.push({ d: d + .02, paint: () => {
+        // A darker rim keeps a sleeve apart from the shirt behind it.
+        const sleeve = (nx, ny) => nx * nx + ny * ny > .62 ? SHR[0] : sh(SHR, back)(nx, ny);
+        cap(P(s0), P(el), 1.22, 1, (nx, ny, k) => t.sleeves || k < .62 ? sleeve(nx, ny) : sh(SK, back)(nx, ny));
+        cap(P(el), P(ha), .9, .75, t.sleeves ? (nx, ny, k) => k < .8 ? sleeve(nx, ny) : sh(SK, back)(nx, ny) : (nx, ny) => nx * nx + ny * ny > .7 ? t.skinDD : sh(SK, back)(nx, ny));
+        ell(P(ha), 1.05, 1.05, sh(SK, back));
+      } });
+    };
+    leg('A'); leg('B'); arm('A'); arm('B');
+    // The body: a rounded trunk (it keeps its thickness side on) under a front that widens when square to us.
+    parts.push({ d: mid, paint: () => {
+      const lat = [J.shB[0] - J.shA[0], J.shB[1] - J.shA[1], J.shB[2] - J.shA[2]], ll = Math.hypot(...lat) || 1, L = lat.map(v => v / ll);
+      const out = (q, k) => [q[0] + L[0] * k, q[1] + L[1] * k, q[2] + L[2] * k];
+      const waistA = lerp(J.hipA, J.shA, .27), waistB = lerp(J.hipB, J.shB, .27);
+      cap(P(hip), P(lerp(hip, sho, .3)), 2.3, 2.3, sh(SHO));
+      cap(P(lerp(hip, sho, .5)), P(sho), 2.35, 2.6, sh(SHR));
+      const span = Math.abs(P(J.shB)[0] - P(J.shA)[0]);
+      if (span > 1.2) {
+        const sx = [P(out(J.shA, -.9)), P(out(J.shB, .9))], cx = (sx[0][0] + sx[1][0]) / 2, half = Math.max(1, Math.abs(sx[1][0] - sx[0][0]) / 2);
+        const shade = R => (X) => pickTone(R, lightAt(Math.max(-.95, Math.min(.95, ((X + .5 - ox) / u - cx) / half)), -.1));
+        poly([out(J.hipA, -.7), out(J.hipB, .7), out(waistB, .8), out(waistA, -.8)].map(P), shade(SHO));
+        poly([out(waistA, -.8), out(waistB, .8), out(J.shB, .9), out(J.shA, -.9)].map(P), shade(SHR));
+        ell(P(J.shA), 1.2, 1.2, sh(SHR)); ell(P(J.shB), 1.2, 1.2, sh(SHR));
+      }
+      cap(P(sho), P(J.neck), 1, .9, sh(SK));
+      // A collar in the trim colour where the shirt meets the neck.
+      ell(P(lerp(sho, J.neck, .62)), 1.1, .45, () => t.trim);
+    } });
+    // The head: front on, side on or from behind, from where it looks.
+    parts.push({ d: J.head[1] + .5, paint: () => {
+      const hc = P(J.head), nk = P(J.neck), ux = hc[0] - nk[0], uy = hc[1] - nk[1], ul = Math.hypot(ux, uy) || 1, up = [ux / ul, uy / ul];
+      const lt = [-up[1], up[0]], fx = J.face[0], fy = J.face[1];
+      const front = fy > .5, away = fy < -.45, side = fx >= 0 ? 1 : -1, fw = [lt[0] * side, lt[1] * side];
+      const HR = [darker(t.hair, .55), t.hairD, t.hair, t.hairL], style = look.hair | 0, long = style === 3 || style === 8;
+      ell(hc, 2.45, 2.75, (nx, ny, X, Y) => {
+        const along = nx * up[0] + ny * up[1], across = nx * lt[0] + ny * lt[1], toward = nx * fw[0] + ny * fw[1];
+        let hair;
+        if (style === 5) hair = false;
+        else if (away) hair = along > (long ? -.9 : -.45);
+        else if (front) hair = style === 0 ? along > .55 && (X + Y) % 2 : along > .42 || (long && Math.abs(across) > .72 && along > -.6);
+        else hair = style === 0 ? along > .5 && (X + Y) % 2 : along > .3 || (-toward > (long ? .25 : .55) && along > -.45);
+        if (acc.headband && !away && along > .22 && along < .44) return '#f4f2e8';
+        if (!hair && look.beard && !away && along < -.38 && (front || toward > -.2)) return noise(X, Y) < .5 ? t.stubble : t.hairD;
+        return hair ? pickTone(HR, lightAt(nx, ny) - (noise(X, Y) < .2 ? .3 : 0)) : pickTone(SK, lightAt(nx, ny));
+      });
+      const at = (a, b) => [hc[0] + lt[0] * a + up[0] * b, hc[1] + lt[1] * a + up[1] * b];
+      if (front) {
+        const sx = Math.max(-.6, Math.min(.6, fx)) * .6;
+        ell(at(-.95 + sx, .15), .42, .42, () => t.eye); ell(at(.95 + sx, .15), .42, .42, () => t.eye);
+        if (J.mouth) ell(at(sx, -1.25), .7, .5, () => '#5a2a22'); else ell(at(sx, -1.2), .55, .22, () => t.lip);
+      } else if (!away) {
+        pt.dot([hc[0] + fw[0] * 1.3 + up[0] * .15, hc[1] + fw[1] * 1.3 + up[1] * .15], t.eye);
+        pt.dot([hc[0] + fw[0] * 2.4 - up[0] * .7, hc[1] + fw[1] * 2.4 - up[1] * .7], t.skinD);
+        if (J.mouth) ell([hc[0] + fw[0] * 1.7 - up[0] * 1.3, hc[1] + fw[1] * 1.7 - up[1] * 1.3], .5, .4, () => '#5a2a22');
+      }
+    } });
+    parts.sort((a, b) => a.d - b.d).forEach(q => q.paint());
+    return pt.finish();
+  }
   function tones(look, kit, acc, nation, pants, outfit) {
     const skin = SKIN[look.skin] || SKIN[1], hc = (HAIR[look.hairColor] || HAIR[0]).slice(0, 7);
     const bottom = outfit && outfit.bottom, long = !!bottom && bottom.look !== 'shorts';
@@ -1155,5 +1249,5 @@ const StrikerArt = (() => {
     r(2, 3, 12, 11, tint); r(2, 3, 12, 2, darker(tint, .7)); r(4, 7, 8, 4, '#f4f2e8'); r(5, 8, 6, 2, darker(tint, .9));
     if (item.style >= 4) { r(12, 1, 2, 2, '#f2c94c'); r(13, 0, 1, 1, '#f2c94c'); }
   }
-  return { walker, car, dog, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon };
+  return { walker, car, dog, grid, C, SKIN, HAIR, BOOTS, HAIR_NAMES, BEARD_NAMES, darker, mix, portrait, runner, dot, ball, keeper, goalie, flag, badge, turf, hturf, icon, player };
 })();

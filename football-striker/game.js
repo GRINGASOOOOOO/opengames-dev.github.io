@@ -2438,7 +2438,7 @@
       ['Move and drive', 'Arrow keys or WASD; Shift runs. On touch, drag on the left or tap a spot. Buy a car at AutoCity Motors and drive it around your home city.'],
       ['Talk and enter', 'Walk up to people and doors, then press Space, E or the A button. Shops, the bank, agency, TV studio and your home all open inside.'],
       ['Your week', 'Do things in any order; there is no curfew. League: Tue or Wed, and Sat or Sun. Cup ties: Thu or Fri. Champions League: Tue or Wed, and that week the league match moves to Thu or Fri. Press Match to play. Wages come after the weekend match.'],
-      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for eight skill trees, and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
+      ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees (one of them for goal celebrations), and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot; skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
     ];
@@ -2865,8 +2865,8 @@
     canvas.focus({ preventScroll: true });
     keyboardMode = false;
     const p = toGame(event), b = hit(p);
-    // A tap anywhere skips a special-shot cinematic (D40).
-    if (scr.name === 'match' && match && match.cine) { MT.skipCine(match); view.draw(); return; }
+    // A tap anywhere skips a special-shot cinematic (D40) or a goal celebration (D45).
+    if (scr.name === 'match' && match && (match.cine || match.celeb)) { MT.skipCine(match); view.draw(); return; }
     if (b && b.hold) { held[b.hold] = true; holdPointers.set(event.pointerId, b.hold); capture(event.pointerId); return; }
     if (matchLive() && !b && MT.inJoystick(p)) { mjoy = { id: event.pointerId, x: p.x, y: p.y }; capture(event.pointerId); return; }
     // On the skill-tree board a drag pans; a short tap still presses the node under it.

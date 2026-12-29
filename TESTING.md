@@ -702,7 +702,67 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker legends' skill moves (2026-12-28, latest)
+## Football Striker goal celebrations (2026-12-29, latest)
+
+**Changes** (D45):
+- New `celebrate.js` (`StrikerCelebrate`): 30 keyframed celebrations (8
+  standard, 10 from legends' trees, 12 from the new tree), hand targets
+  reached by two-bone IK, the full-screen scene after your goal, a still
+  card, and a small preview.
+- `art.js`: `player`, a jointed outfield player in your kit and look, painted
+  from a pose and cached.
+- `trees.js`, `logic.js`: the Celebrate tree (12 celebrations in three rows,
+  five perks), celebrations from it in `celebrations`, `celebrationFor` (Mix),
+  the perks (stamina, followers, a 15 s speed boost, rating), a `settings`
+  field, and old saves' celebrations checked.
+- `matchplay.js`: `m.celeb` holds the match still while it plays; a tap or
+  Space skips it. `phone.js`: "Goal celebrations: full scene, short card or
+  off". `treeview.js`: a preview in each celebration's detail, a picker on
+  the Celebrate tab, "Use Mix" on Encore. `game.js`: tap to skip, help text.
+
+Docs: D45, plus "later change" notes on D16, D40 and D43. Asset token
+`2026-12-29.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 64 passed (61 before plus 3 new), three
+  runs in a row. The new tests check that:
+  - all 30 celebrations have an animation, none is left over, and each moves;
+  - every bone keeps its length at every frame, and the body stays on the
+    grass;
+  - the shush, salute, cupped ear, heart hands and kissed ball put the hands
+    where they belong, and the flips are upside down at their peak and
+    standing at the end;
+  - every frame of every scene, card and preview draws;
+  - the tree has 17 nodes unlocked in order;
+  - celebrations join your list and are put on;
+  - Mix needs Encore and brings every celebration you have;
+  - bad saved values fall back, and the rating and follower perks add up;
+  - in a match, your goal starts the scene with your celebration, holds the
+    clock and the restart, ends on its own, is skipped by a tap, and is a
+    still card with Short or reduced motion and absent with Off;
+  - Crowd Fever and Goal Rush apply; and the other side's goals bring no
+    scene.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs`: passed.
+- Chromium screenshots (scripts in the scratchpad):
+  - all 30 celebrations side by side at their key moment and at three other
+    moments;
+  - the Celebrate tab with the picker playing;
+  - a locked and an unlocked celebration's preview, and Encore and Goal Rush;
+  - a legend's celebration in its tree;
+  - the phone Settings app;
+  - real goals in a match with Moonwalk, Samba dance and Backflip, then a tap
+    to skip, the Short card and Off.
+
+  No console errors.
+  - Fixes from these: hands meant to touch the face or chest landed short
+    (now placed by IK); sleeves blended into the shirt (now outlined); the
+    shirt's hem showed through the shorts; Henry's Statue pose and Ronaldo's
+    Spin and land now match their descriptions (knees down with arms out; a
+    half-turn in the air).
+- Single file: 1300 KB (1253 before); the smoke test passed.
+
+## Football Striker legends' skill moves (2026-12-28)
 
 **Changes** (D44):
 - `trees.js`, `legends.js`: 15 legend moves, three per legend and none shared

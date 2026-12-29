@@ -483,13 +483,16 @@ const StrikerPhone = S => {
     S.text('Wallpaper', SX + 10, SY + 56, { size: 10, color: inner() });
     WALLPAPERS.forEach(([a, b], i) => { S.button('wall-' + i, SX + 10 + i * 34, SY + 62, 30, 40, '', { selected: l.wallpaper === i, radius: 6, onPress: () => { l.wallpaper = i; S.save(); } }); const g = ctx(); g.fillStyle = a; g.fillRect(SX + 14 + i * 34, SY + 66, 22, 32); g.fillStyle = b; g.fillRect(SX + 14 + i * 34, SY + 84, 22, 14); });
     S.button('notify', SX + 10, SY + 112, SW - 20, 24, `Notifications: ${l.notify === false ? 'off' : 'on'}`, { size: 10, radius: 7, onPress: () => { l.notify = l.notify === false; S.save(); } });
-    S.text(`${SH.PHONES[l.phone].name}`, SX + 10, SY + 154, { size: 10, color: inner() });
-    S.text(tier() < 3 ? 'Upgrade at TechZone for more apps.' : 'Top of the range.', SX + 10, SY + 168, { size: 9, color: mute() });
-    S.text(`${APPS.filter(a => a[3] <= tier()).length} of ${APPS.length} apps installed`, SX + 10, SY + 181, { size: 9, color: mute() });
-    S.button('savecode', SX + 10, SY + 196, SW - 20, 26, 'Save code (back up or move)', { size: 10, radius: 7, onPress: () => S.openSaveCode('phone') });
-    S.button('quit', SX + 10, SY + 228, SW - 20, 26, 'Save & quit to title', { size: 10, radius: 7, onPress: () => { S.save(); S.go('title', { focus: 'continue' }); } });
-    if (!S.storageOK) S.text('This view cannot keep saves: use Save code.', SX + 10, SY + 266, { size: 8, color: C.bad || '#b8483a', max: SW - 20 });
-    S.wrapText(L.DISCLAIMER, SX + 10, SY + 280, SW - 20, 10, { size: 8, color: mute(), maxLines: 3 });
+    // Goal celebrations (D45): the full scene, a short card, or straight back to play.
+    const cs = S.career().settings || (S.career().settings = { celebrate: 'full' }), modes = L.CELEB_SETTINGS, label = { full: 'full scene', short: 'short card', off: 'off' };
+    S.button('celebset', SX + 10, SY + 140, SW - 20, 24, `Goal celebrations: ${label[cs.celebrate] || 'full scene'}`, { size: 10, radius: 7, onPress: () => { cs.celebrate = modes[(modes.indexOf(cs.celebrate) + 1) % modes.length]; S.save(); } });
+    S.text(`${SH.PHONES[l.phone].name}`, SX + 10, SY + 180, { size: 10, color: inner() });
+    S.text(tier() < 3 ? 'Upgrade at TechZone for more apps.' : 'Top of the range.', SX + 10, SY + 193, { size: 9, color: mute() });
+    S.text(`${APPS.filter(a => a[3] <= tier()).length} of ${APPS.length} apps installed`, SX + 10, SY + 205, { size: 9, color: mute() });
+    S.button('savecode', SX + 10, SY + 214, SW - 20, 26, 'Save code (back up or move)', { size: 10, radius: 7, onPress: () => S.openSaveCode('phone') });
+    S.button('quit', SX + 10, SY + 244, SW - 20, 26, 'Save & quit to title', { size: 10, radius: 7, onPress: () => { S.save(); S.go('title', { focus: 'continue' }); } });
+    if (!S.storageOK) S.text('This view cannot keep saves: use Save code.', SX + 10, SY + 280, { size: 8, color: C.bad || '#b8483a', max: SW - 20 });
+    S.wrapText(L.DISCLAIMER, SX + 10, SY + 292, SW - 20, 10, { size: 8, color: mute(), maxLines: 3 });
   }
   // Side jobs this week in this city, and the side games with your best scores. Tap one to track it.
   function drawJobs() {

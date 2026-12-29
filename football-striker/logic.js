@@ -140,6 +140,7 @@ const StrikerLogic = (() => {
   const HEIGHTS = { Short: { cm: 168, mods: { agility: 3, acceleration: 2, strength: -4 } }, Average: { cm: 180, mods: {} }, Tall: { cm: 192, mods: { strength: 4, agility: -2, acceleration: -1 } } };
   const ord = n => n + ([, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
   const CELEBRATIONS = ['Knee slide', 'Backflip', 'Arms wide', 'Heart hands', 'Corner-flag dance', 'Calm shrug', 'Jump and spin', 'Point to the sky'];
+  const CELEB_SETTINGS = ['full', 'short', 'off'];
 
   // Real clubs: [name, short, city, tier, colour, colour, style]
   const L = (id, name, country, mod, region, clubs) => ({ id, name, country, mod, region, clubs: clubs.map(([n, short, city, tier, c1, c2, style], i) => ({ id: id + i, league: id, name: n, short, city, tier, colors: [c1, c2], style })) });
@@ -316,7 +317,7 @@ const StrikerLogic = (() => {
     const home = HOME_CITY[country];
     const career = {
       v: 3, name, country, position, playPos: position,
-      look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats,
+      look: { skin: 2, hair: 1, hairColor: 0, beard: 0, boots: 0, number: 9, foot: 'Right', celebration: CELEBRATIONS[0], ...look, height }, stats, settings: { celebrate: 'full' },
       money: 600, form: 60, boots: [0, 1, 2, 3, 4], world: freshWorld(home), life: freshLife(),
       level: 1, xp: 0, sp: 3, rep: 0, unlocked: {}, learned: [], equipped: [], acc: {},
       medals: {}, season: 1, week: 1, sessions: 2, age: 17, club: null, youth: true, league: null,
@@ -454,8 +455,17 @@ const StrikerLogic = (() => {
     if (node.kind === 'celeb') career.look.celebration = node.celeb;
     return true;
   }
-  // Goal celebrations you can pick: the standard ones and those unlocked in legends' trees.
-  const celebrations = career => [...CELEBRATIONS, ...LG.celebrations(career.unlocked)];
+  // Goal celebrations you can pick: the standard ones, those unlocked in legends' trees and those from
+  // the Celebrate tree (D45).
+  const treeCelebrations = unlocked => TR.CELEB_TREE.celebs.flatMap((list, r) => list.filter((_, x) => unlocked[`cel:${r}:${x}`]).map(c => c[0]));
+  const celebrations = career => [...CELEBRATIONS, ...LG.celebrations(career.unlocked), ...treeCelebrations(career.unlocked)];
+  // The celebration for a goal: your chosen one, or with Encore's Mix (D45) a different one each time.
+  const MIX = 'Mix';
+  function celebrationFor(career, rng = Math.random) {
+    const list = celebrations(career), pick = career.look.celebration;
+    if (pick === MIX && effects(career).celebMix) return list[Math.floor(rng() * list.length) % list.length];
+    return list.includes(pick) ? pick : 'Knee slide';
+  }
   function effects(career) {
     const fx = {};
     const add = more => { for (const key in more) fx[key] = (fx[key] || 0) + more[key]; };
@@ -1043,7 +1053,7 @@ const StrikerLogic = (() => {
     rating += fx.ratingBoost || 0;
     if (plan && plan.them.rating >= 78) rating += fx.bigGame || 0;
     // Playstyles that reward what you did: goals, assists and the tricks that came off.
-    rating += (fx.goalRating || 0) * outcome.goals + (fx.assistRating || 0) * outcome.assists + (fx.skillRating || 0) * Math.min(outcome.skills || 0, 6);
+    rating += ((fx.goalRating || 0) + (fx.celebRating || 0)) * outcome.goals + (fx.assistRating || 0) * outcome.assists + (fx.skillRating || 0) * Math.min(outcome.skills || 0, 6);
     // A clashing persona swings both ways.
     if (fx.volatile) rating = 6.5 + (rating - 6.5) * (1 + fx.volatile);
     return Math.round(clamp(rating, 3, 10) * 10) / 10;
@@ -1274,7 +1284,7 @@ const StrikerLogic = (() => {
     if (euro?.progress === 'won') career.rep = Math.min(1000, career.rep + 40);
     const change = rating >= 8 ? 8 : rating >= 7 ? 5 : rating >= 6 ? 1 : -6;
     career.form = clamp(Math.round((career.form ?? 60) + (change < 0 ? change * (1 - (fxs.formGuard || 0)) : change)), 0, 100);
-    if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * 60);
+    if (career.life) career.life.followers += Math.round((rating >= 8 ? 120 : rating >= 7 ? 50 : 15) * (1 + (fxs.followerBoost || 0)) + outcome.goals * (60 + (fxs.celebFans || 0)));
     const persona = career.persona ? PE.afterMatch(career.persona, plan, outcome, rating) : { amounts: {}, urges: [] };
     const legends = career.legends ? LG.afterMatch(career, plan, outcome, rating) : { xp: 0, levels: [], opened: [] };
     legendNews(career, legends.opened);
@@ -1735,6 +1745,12 @@ const StrikerLogic = (() => {
       else career.legends = LG.normalize(career.legends);
       // A legend's move node unlocked before its move changed (D44) teaches the move it has now.
       for (const n of allNodes(career)) if (n.move && n.legend && career.unlocked[n.id]) career.unlocked['move:' + n.move] = true;
+      // A celebration you no longer have (or Mix without Encore, D45) falls back to the first one.
+      const cel = career.look.celebration;
+      if (!(cel === MIX ? effects(career).celebMix : celebrations(career).includes(cel))) career.look.celebration = CELEBRATIONS[0];
+      // Settings (D45): how your goal celebrations play: the full scene, a short card, or not at all.
+      if (!career.settings || typeof career.settings !== 'object' || Array.isArray(career.settings)) career.settings = {};
+      if (!CELEB_SETTINGS.includes(career.settings.celebrate)) career.settings.celebrate = 'full';
       // Saves from before injuries, cards and awards (D41).
       if (career.injury && !(INJURY[career.injury.id] && Number.isFinite(career.injury.days) && career.injury.days > 0)) career.injury = null;
       career.injury ??= null;
@@ -1758,7 +1774,7 @@ const StrikerLogic = (() => {
     roundRobin, seasonFixtures, youthLeague, proLeague, simScore, standings, team, fixture, fixtureAt, weekRounds, matchSlot, clubResult, CUPS, newCup, cupTie, missCup, cupStatus, shootout, CONTINENTAL, newEuro, euroFixture, euroWeek, missEuro, euroCatchUp, euroStatus, restIfBusy, euroDayCode, euroDayLabel, phaseTable, ord, intlFixture, squadRole, teamStrength, planMatch, rateMatch,
     finishMatch, advanceWeek, seasonSummary, endSeason, transferOffers, roleFor, joinClub, startSeason, seeded, validate,
     marketWage, offerTerms, transferWindow, windowWeek, TALK_LEVELS, clubInterest, interestedClubs, openTalks, counterOffer, agree, cancelDeal,
-    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations,
+    PE, investTrait, upgradePlaystyle, instinct, resolveUrge, resetPersona, LG, setLegend, legendNews, celebrations, celebrationFor, MIX, CELEB_SETTINGS,
     INJURIES, INJURY, injure, healDay, physio, physioCost, unavailable, sitOut, discipline, YELLOW_LIMIT, ageBody, topScorers, playerOfMonth, seasonAwards
   };
 })();
