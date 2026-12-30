@@ -12,7 +12,7 @@ const StrikerMatch = (() => {
   // Squad numbers by formation slot, printed on the backs of shirts.
   const SHIRT_NUMBERS = [1, 3, 5, 4, 2, 6, 10, 8, 11, 9, 7];
   const JOY = { x: 70, y: 288, r: 42 };
-  const PASS_BTN = { x: 536, y: 226, r: 24 }, SHOOT_BTN = { x: 482, y: 302, r: 27 };
+  const PASS_BTN = { x: 536, y: 226, r: 24 }, SHOOT_BTN = { x: 482, y: 302, r: 27 }, CROSS_BTN = { x: 549, y: 296, r: 21 };
   const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const rnd = Math.random;
   const GROUND = 1.15, AIR = .4, GRAV = 620;
@@ -144,7 +144,7 @@ const StrikerMatch = (() => {
     // Collecting your own knock-on (Panna, Knock and Run, Up and Over): a moment clear of tackles.
     if (p.human && b.type === 'knock' && b.safeFor === p && !b.owner) m.inv = Math.max(m.inv, .5);
     if (b.passTeam != null) { if (p.team === b.passTeam) { m.passDone[p.team]++; if (b.passHuman) m.out.passDone++; } b.passTeam = null; b.passHuman = false; }
-    b.owner = p; b.last = p; b.lastTeam = p.team; b.intended = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0;
+    b.owner = p; b.last = p; b.lastTeam = p.team; b.intended = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0; b.cross = null;
     if (m.wall && p !== m.wall.mate) m.wall = null;
     p.think = .3 + rnd() * .3;
     if (m.oneTwo && m.oneTwo.mate === p) p.think = .16;
@@ -195,6 +195,7 @@ const StrikerMatch = (() => {
     fkWatch(m);
     penaltyStep(m, dt);
     m.passPlan = m.ball.owner === m.me ? previewPass(m) : null;
+    m.crossPlan = m.ball.owner === m.me ? previewCross(m) : null;
     camera(m, dt);
     return null;
   }
@@ -230,7 +231,22 @@ const StrikerMatch = (() => {
     if (attacking && along > .7) x += 54;
     x = clamp(x, 40, PL - 100);
     const y = clamp(across * PWD + (b.y - PWD / 2) * .24, 18, PWD - 18);
+    // With you wide in their final third, ready to cross (D50), the forwards attack the box.
+    const run = p.team === 0 && b.owner === m.me && !p.human && boxRun(m, p);
+    if (run) return run;
     return { x: p.team ? PL - x : x, y };
+  }
+  // Runs into the box for your cross: the striker to the near-centre, the far winger to the back post,
+  // the far midfielder to the edge of the box. The winger on your side stays wide.
+  const crossSpot = m => m.me.x > PL - 430 && Math.abs(m.me.y - PWD / 2) > 130;
+  function boxRun(m, p) {
+    if (!crossSpot(m)) return null;
+    const side = m.me.y < PWD / 2 ? -1 : 1, far = q => (FORMATION[q.slot][1] - .5) * side < 0;
+    const sway = Math.sin(m.t * 1.3 + p.slot) * 10;
+    if (p.slot === SLOT.ST) return { x: PL - 140 + sway, y: PWD / 2 + side * 22 };
+    if ((p.slot === 8 || p.slot === 10) && far(p)) return { x: PL - 120 + sway, y: PWD / 2 - side * 72 };
+    if ((p.slot === 6 || p.slot === 7) && far(p)) return { x: PL - 236 + sway, y: PWD / 2 - side * 30 };
+    return null;
   }
   // Where the keeper stands: on the line from the middle of his goal to the ball, further off his line as play
   // comes near, so he narrows the angle and takes the near post when the ball is wide.
@@ -450,17 +466,17 @@ const StrikerMatch = (() => {
     const look = p.human ? m.lgPassNow : null;
     if (p.human) m.lgPassNow = null;
     const err = (1 - clamp(acc, 0, 1)) * (p.human && d > 300 ? 1 - (look && look.long ? 1 : m.fx.longPass || 0) : 1);
-    if (p.human && plan.kind !== 'lob') plan = { ...plan, speed: plan.speed * (1 + (m.fx.passSpeed || 0) + (look ? look.firm : 0)) };
-    const off = (rnd() * 2 - 1) * err * d * (plan.kind === 'lob' ? .3 : .12);
+    if (p.human && plan.kind !== 'lob' && plan.kind !== 'whip') plan = { ...plan, speed: plan.speed * (1 + (m.fx.passSpeed || 0) + (look ? look.firm : 0)) };
+    const off = (rnd() * 2 - 1) * err * d * (plan.kind === 'lob' ? .3 : plan.kind === 'whip' ? .2 : .12);
     const ex = plan.x - dy / d * off, ey = plan.y + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
     const speed = plan.speed * (1 + (rnd() * 2 - 1) * err * .16);
-    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = plan.vz; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0;
+    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = plan.vz; b.curve = b.wobble = null; b.slow = 0; b.safeT = 0; b.cross = null;
     if (p.human) zoneOff(m);
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = t; b.type = 'pass'; b.kickT = m.t;
     b.passTeam = p.team; b.passHuman = !!p.human;
     // A teammate's pass to you while you stand offside is flagged when you play it (not from a throw-in, corner or goal kick).
     b.offside = !!(t && t.human && !p.human && p.team === t.team && !m.noOff && offsideAt(m, t)); m.noOff = false;
-    m.passes[p.team]++; if (p.human) { m.out.passes++; if (plan.kind !== 'ground') popup(m, plan.kind === 'lob' ? 'Lofted pass' : 'Through ball', '#cfe0ea'); }
+    m.passes[p.team]++; if (p.human) { m.out.passes++; if (plan.kind === 'lob' || plan.kind === 'through') popup(m, plan.kind === 'lob' ? 'Lofted pass' : 'Through ball', '#cfe0ea'); }
     OGAudio.play('move');
   }
   function kick(m, p, tx, ty, speed, type, intended, acc = .8) {
@@ -468,13 +484,104 @@ const StrikerMatch = (() => {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
     const off = (rnd() * 2 - 1) * (1 - clamp(acc, 0, 1)) * d * .16;
     const ex = tx + -dy / d * off, ey = ty + dx / d * off, ed = Math.hypot(ex - b.x, ey - b.y) || 1;
-    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0; b.curve = b.wobble = null; b.dip = 0; b.skid = false; b.slow = 0; b.safeT = 0;
+    b.owner = null; b.vx = (ex - b.x) / ed * speed; b.vy = (ey - b.y) / ed * speed; b.vz = type === 'shot' ? b.vz : d > 360 ? 120 : 0; b.curve = b.wobble = null; b.dip = 0; b.skid = false; b.slow = 0; b.safeT = 0; b.cross = null;
     if (p.human) zoneOff(m);
     b.last = p; b.lastTeam = p.team; b.noPick = p; b.noPickT = .2; b.intended = intended; b.type = type; b.kickT = m.t;
     b.passTeam = type === 'pass' ? p.team : null; b.passHuman = type === 'pass' && p.human; b.offside = false; m.noOff = false;
     if (type === 'pass') { m.passes[p.team]++; if (p.human) m.out.passes++; }
     OGAudio.play('move');
   }
+  // ---------- Crossing (D50) ----------
+  // In their half, CROSS plays the ball into the box: at the team-mate there the stick points at most (weighed
+  // by how free they are and how close to goal), or into the space by the penalty spot when nobody is there.
+  // Whipped in to head height, or driven low when the team-mate is close (a cut-back). A team-mate who meets it
+  // near goal heads or volleys it first time; the defender marking him may win it, and a defender who gets
+  // there first heads it away. Crossing (the stat) and the delivery perks make it truer.
+  const CROSS_HEAD = 18, CROSS_FROM = PL * .55, crossT = d => clamp(d / 560, .42, .8);
+  const canCross = m => m.phase === 'live' && m.ball.owner === m.me && !(m.pen && !m.pen.taken) && m.me.x >= CROSS_FROM;
+  function crossPick(m) {
+    const p = m.me, aim = m.aim;
+    let best = null, bs = -1e9;
+    for (const t of m.players) {
+      if (t.team !== 0 || t === p || t.gk || t.sentOff) continue;
+      if (t.x < PL - 300 || Math.abs(t.y - PWD / 2) > 270) continue;
+      const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy);
+      if (d < 50 || d > 640) continue;
+      const cos = (dx * aim.x + dy * aim.y) / d;
+      const score = cos * 90 + Math.min(80, openness(m, t)) * .9 - Math.hypot(PL - t.x, PWD / 2 - t.y) * .25 + (inBox(1, t.x, t.y) ? 40 : 0);
+      if (score > bs) { bs = score; best = t; }
+    }
+    return best;
+  }
+  function planCross(m, t) {
+    const p = m.me, b = m.ball;
+    let x = PL - SPOT - 10, y = PWD / 2 + (p.y < PWD / 2 ? 30 : -30);
+    if (t) {
+      const T0 = crossT(dist(b, t));
+      x = clamp(t.x + t.vx * T0 * .8, PL - 280, PL - 16); y = clamp(t.y + t.vy * T0 * .8, PWD / 2 - 250, PWD / 2 + 250);
+    }
+    const d = Math.hypot(x - b.x, y - b.y);
+    if (t && d < 140) { const speed = groundSpeed(d) * 1.05; return { kind: 'low', x, y, vz: 0, T: groundTime(d, speed), speed }; }
+    // Flight time T (whipped: quicker and flatter than a lofted pass), then the lift that brings it down to head
+    // height at the target, and the pace that covers the distance through the air.
+    const T = crossT(d), vz = (CROSS_HEAD + GRAV * T * T / 2) / T;
+    return { kind: 'whip', x, y, vz, T, speed: d * AIR / (1 - Math.exp(-AIR * T)) };
+  }
+  function previewCross(m) {
+    if (!canCross(m)) return null;
+    const t = crossPick(m);
+    return { t, ...planCross(m, t) };
+  }
+  function cross(m) {
+    if (m.cine || m.celeb) { skipCine(m); return false; }
+    if (m.phase !== 'live' || m.ball.owner !== m.me) return false;
+    if (m.pen && !m.pen.taken) return hint(m, 'Penalty: hold SHOOT, aim up or down');
+    if (m.me.x < CROSS_FROM) return hint(m, 'Get into their half to cross');
+    const p = m.me, b = m.ball, t = crossPick(m), plan = planCross(m, t);
+    m.assistArm = { t: m.t };
+    const q = clamp(.5 + m.my.cross * .45 + (m.fx.crossSlow || 0) * 1.5, .3, .97);
+    launch(m, p, t, plan, q);
+    b.cross = { kind: plan.kind, q };
+    m.charging = false; m.charge = 0;
+    m.out.crosses = (m.out.crosses || 0) + 1;
+    popup(m, plan.kind === 'low' ? 'Cut-back!' : 'Cross!', '#cfe0ea');
+    return true;
+  }
+  // The ball reaches a player: a first-time header or volley, a header clear, or (false) just a touch.
+  function crossMeet(m, p) {
+    const b = m.ball, c = b.cross;
+    b.cross = null;
+    if (p.team !== b.lastTeam) { if (b.z < 6) return false; headClear(m, p, b.lastTeam === 0); return true; }
+    const goalX = p.team ? 0 : PL, dGoal = Math.hypot(goalX - p.x, PWD / 2 - p.y), head = b.z >= 8;
+    if (dGoal > 300) return false;
+    // The defender with him can get there first.
+    let opp = null, od = 22;
+    for (const o of m.players) if (o.team !== p.team && !o.gk && o.stun <= 0 && dist(o, p) < od) { od = dist(o, p); opp = o; }
+    if (opp && head && rnd() < clamp(.42 + (opp.r - p.r) * .02 - c.q * .25, .1, .6)) { headClear(m, opp, p.team === 0); return true; }
+    const acc = clamp((p.r - 40) / 55 + c.q * .2 - dGoal / 900 + (p.team === 0 ? (m.fx.assistBoost || 0) * .5 : 0), .2, .92);
+    // Placed away from the keeper, mostly: met first time, he has had no time to set himself.
+    const gk = m.players.find(o => o.gk && o.team !== p.team), away = gk ? (gk.y > PWD / 2 ? -1 : 1) : 1;
+    const aimY = PWD / 2 + (rnd() < .75 ? away : -away) * (GOAL - 7) * (.6 + rnd() * .4), z0 = b.z;
+    b.vz = head ? -30 + rnd() * 70 : 20 + rnd() * 70;
+    kick(m, p, goalX + (p.team ? -30 : 30), aimY + (rnd() * 2 - 1) * (1 - acc) * 34, head ? 440 + rnd() * 140 : 500 + rnd() * 160, 'shot', null, 1);
+    // Met first time off a good delivery, the keeper is still moving across: slower to react (as a special shot is).
+    b.z = z0; b.slow = .06 + c.q * .24;
+    m.shots[p.team]++;
+    if (p.team === 0) m.out.crossHits = (m.out.crossHits || 0) + 1;
+    popup(m, head ? 'Header!' : 'First time!', '#f2c94c');
+    say(m, `${Math.floor(minute(m))}' ${p.name || (p.team ? m.plan.them.name : m.plan.us.name)} ${head ? 'heads' : 'volleys'} it at goal!`);
+    OGAudio.play('hit');
+    return true;
+  }
+  function headClear(m, p, ours) {
+    const b = m.ball, dir = p.team ? -1 : 1, z0 = b.z;
+    const tx = clamp(p.x + dir * (110 + rnd() * 90), 8, PL - 8), ty = clamp(p.y + (rnd() - .5) * 180, 8, PWD - 8);
+    kick(m, p, tx, ty, 260 + rnd() * 120, 'clear', null, 1);
+    b.z = z0; b.vz = 120 + rnd() * 80;
+    popup(m, ours ? 'Headed clear' : 'Cleared!', ours ? '#f3dcd6' : '#9fd0a8');
+    if (ours && rnd() < .5) say(m, `${Math.floor(minute(m))}' The cross is headed away.`);
+  }
+
   // Where the ball will be after tau seconds: in the air, then a soft landing, then rolling.
   function ballAt(m, tau) {
     // Flight under gravity and air drag, then bounces (a lofted pass dies on landing), then a roll.
@@ -1909,6 +2016,8 @@ const StrikerMatch = (() => {
       if (best.gk && b.type === 'shot' && b.slow > 0 && speed > 380) { gkSave(m, best, 'hand'); return; }
       if (best.human && b.lastTeam === 1 && b.type === 'pass') { m.out.stops++; popup(m, 'Intercepted!', '#9fd0a8'); }
       const hands = best.gk && inBox(best.team, b.x, b.y) && !(b.lastTeam === best.team && b.type === 'pass');
+      if (b.cross && !best.gk && !best.human && crossMeet(m, best)) return;
+      if (best.gk && b.cross && best.team !== b.lastTeam) popup(m, 'Claimed', best.team ? '#f3dcd6' : '#9fd0a8');
       give(m, best);
       if (hands) { best.holding = true; best.holdT = .8 + rnd() * 1.2; if (best.gs === 'guard') gkState(best, 'hold', { arms: 'chest' }); }
     }
@@ -2149,6 +2258,26 @@ const StrikerMatch = (() => {
       for (let i = 0; i < 4; i++) { const yy = M + m.ripple.y - 16 + i * 10 - cy; g.beginPath(); g.moveTo(M + gxs - cx, yy); g.quadraticCurveTo(M + gxs + 11 - cx + Math.sin(m.t * 30 + i) * 6 * k, yy + 4, M + gxs + 22 - cx, yy); g.stroke(); }
     }
     const b = m.ball;
+    // Where a cross would go (D50): a gold dashed ring under the team-mate, or a gold mark on the spot;
+    // off the screen, a gold arrow at its edge points the way.
+    const cp = m.crossPlan;
+    if (cp && b.owner === m.me && m.phase === 'live') {
+      const pulse = still ? 1 : .7 + Math.sin(m.t * 6 + 1) * .3, rx = (cp.t ? cp.t.x : cp.x) + ox, ry = (cp.t ? cp.t.y : cp.y) + oy + 1;
+      g.globalAlpha = pulse; g.strokeStyle = g.fillStyle = '#f2c94c'; g.lineWidth = 1.5;
+      if (rx > 8 && rx < 632 && ry > 30 && ry < 352) {
+        g.setLineDash([2, 2]);
+        g.beginPath(); g.ellipse(rx, ry, 13, 6.5, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+        if (!cp.t) { g.beginPath(); g.moveTo(rx - 3, ry - 3); g.lineTo(rx + 3, ry + 3); g.moveTo(rx + 3, ry - 3); g.lineTo(rx - 3, ry + 3); g.stroke(); }
+      } else {
+        const px = b.x + ox, py = b.y + oy, a = Math.atan2(ry - py, rx - px);
+        const ex = clamp(rx, 14, 626), ey = clamp(ry, 38, 346);
+        g.save(); g.translate(ex, ey); g.rotate(a);
+        g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -6); g.lineTo(-2, 0); g.lineTo(-5, 6); g.closePath(); g.fill();
+        g.strokeStyle = '#23352d'; g.lineWidth = 1; g.stroke();
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    }
     // Who your pass will go to: a ring under them, and for a through ball the spot it is played into.
     const pp = m.passPlan;
     if (pp && b.owner === m.me && m.phase === 'live') {
@@ -2459,7 +2588,9 @@ const StrikerMatch = (() => {
     const passLabel = has ? 'PASS' : mate ? 'CALL' : 'TACKLE', shootLabel = has ? 'SHOOT' : 'SPRINT';
     S.button('m-pass', PASS_BTN.x - PASS_BTN.r, PASS_BTN.y - PASS_BTN.r, PASS_BTN.r * 2, PASS_BTN.r * 2, passLabel, { control: true, radius: PASS_BTN.r, size: 10, onPress: () => action(m) });
     S.button('m-shoot', SHOOT_BTN.x - SHOOT_BTN.r, SHOOT_BTN.y - SHOOT_BTN.r, SHOOT_BTN.r * 2, SHOOT_BTN.r * 2, shootLabel, { control: true, hold: 'shoot', radius: SHOOT_BTN.r, size: 10 });
-    if (o.keys) { S.text('Space', PASS_BTN.x, PASS_BTN.y + PASS_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); S.text('hold K', SHOOT_BTN.x, SHOOT_BTN.y + SHOOT_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); }
+    // CROSS (D50): lit when you have the ball in their half.
+    S.button('m-cross', CROSS_BTN.x - CROSS_BTN.r, CROSS_BTN.y - CROSS_BTN.r, CROSS_BTN.r * 2, CROSS_BTN.r * 2, 'CROSS', { control: true, radius: CROSS_BTN.r, size: 9, disabled: !canCross(m), onPress: () => cross(m) });
+    if (o.keys) { S.text('Space', PASS_BTN.x, PASS_BTN.y + PASS_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); S.text('hold K', SHOOT_BTN.x, SHOOT_BTN.y + SHOOT_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); S.text('L', CROSS_BTN.x, CROSS_BTN.y + CROSS_BTN.r + 9, { size: 8, color: '#f8f7f2cc', align: 'center', shadow: '#23352d' }); }
     // Skill moves column
     const moves = o.moves || [];
     S.text('Skill', 610, 120, { size: 9, color: C.chalk, align: 'center', shadow: '#23352d' });
@@ -2495,6 +2626,6 @@ const StrikerMatch = (() => {
   }
   const inJoystick = p => Math.hypot(p.x - JOY.x, p.y - JOY.y) < JOY.r + 30 || (p.x < 200 && p.y > 200);
   const stickFrom = p => { const dx = p.x - JOY.x, dy = p.y - JOY.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / JOY.r); return { x: dx / d * k, y: dy / d * k }; };
-  return { init, create, update, draw, action, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, fkStyle, FK_STYLES, fkStyles, fkDirect, fkBand, freeKick: (m, team, x, y) => restart(m, team, x, y, 'Free kick'), PL, PWD, HALF, SLOT, SPOT, WALL };
+  return { init, create, update, draw, action, cross, canCross, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, fkStyle, FK_STYLES, fkStyles, fkDirect, fkBand, freeKick: (m, team, x, y) => restart(m, team, x, y, 'Free kick'), PL, PWD, HALF, SLOT, SPOT, WALL };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerMatch;

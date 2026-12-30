@@ -2402,6 +2402,46 @@ Year" line on the season review.
   help); `art.js` (43 new flags); `index.html`, `source.html`;
   `tests/logic.test.cjs` (one test changed, eleven new).
 
+## D50 — Football Striker: a CROSS button in matches (added 2026-12-30)
+
+**Decision:** At the user's request ("Add a cross button", then "Cross the
+ball in matches") live matches have a third action next to PASS and SHOOT.
+Before this, crossing was only a training drill (D14); in matches a wide
+player could only pass along the ground, lob the ringed team-mate or shoot.
+- **Controls:** a CROSS touch button (below PASS, right of SHOOT, clear of
+  the skill column) and the L key (C works too). It is lit only with the
+  ball in the other half; elsewhere it is dimmed and pressing it says "Get
+  into their half to cross". No gamepad button: the shared input layer has
+  one action button, already PASS.
+- **Target:** the team-mate in or near the box that the stick points at
+  most, weighed by how free he is and how close to goal (never the keeper);
+  with nobody there, the space by the penalty spot. A gold dashed ring marks
+  it while you have the ball, or a gold arrow at the edge of the screen when
+  it is off the screen.
+- **Delivery:** whipped in, quicker and flatter than a lofted pass, timed to
+  come down at head height where the team-mate is running; within about
+  eleven metres it is a low cut-back along the ground. Accuracy comes from
+  Crossing and from the delivery perks that already slowed the drill's
+  marker (Whipped Cross, Byline Cross, Early Cross, Overlap, Switch Play,
+  Long Ball, Aerial Threat), whose labels now say they also make match
+  crosses truer.
+- **Runs:** with you wide in their final third, the striker attacks the near
+  centre of the box, the far winger the back post and the far midfielder the
+  edge of the box; the winger on your side stays wide.
+- **The finish:** a team-mate who meets it within about 24 metres of goal heads
+  it (high ball) or volleys it (low) first time at the corners, mostly away
+  from the keeper; the defender with him can win a high ball and head it
+  clear. Met first time, the keeper is slower to react, more so off a better
+  cross. A defender who gets to it first heads it away; a keeper claims it
+  in his box as before. A goal from it is your assist.
+- **Balance** (a staged attack, nobody closing you down, 300 crosses per
+  level): with Crossing 40, 70 and 95, 4%, 6% and 15% of crosses became
+  goals; about two-thirds were met by a header or volley.
+- **Files:** `matchplay.js` (cross, box runs, the finish, headed
+  clearances, the button and ring, `StrikerMatch.cross`/`canCross`);
+  `game.js` (L and C keys, the pre-match card, help); `trees.js` (perk
+  labels); `tests/logic.test.cjs` (four new tests).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

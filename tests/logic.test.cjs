@@ -2923,3 +2923,98 @@ test("Saves: broken World Cup data is dropped, and the old world vote becomes th
   const v = Striker.validate(JSON.stringify(bad));
   assert.equal(v.wc, null); assert.equal(v.wcq, null); assert.equal(v.gala, null);
 });
+
+// ---------- Crossing in matches (D50) ----------
+function crossMatch(level, setup) {
+  const { Match } = strikerSandbox();
+  const career = Striker.newCareer({ name: 'Cross Test', country: 'ENG', position: 'RW' });
+  Striker.joinClub(career, 'ENG3', Striker.seeded(2));
+  for (const k of Object.keys(career.stats)) career.stats[k] = level;
+  Match.init({ L: Striker, announce() {}, equippedAcc: () => ({}), career: () => career, text() {} });
+  const plan = Striker.planMatch(career, Striker.fixture(career)); plan.role = 'Starter';
+  const m = Match.create({ plan, career, kitUs: ['#2f6b5e', '#f4f2e8'], difficulty: 'normal', nation: ['#fff', '#000'] });
+  m.phase = 'live';
+  m.ball.owner = m.me; m.ball.lastTeam = 0;
+  if (setup) setup(m, Match);
+  m.ball.x = m.me.x; m.ball.y = m.me.y;
+  return { Match, m, career };
+}
+const runFrames = (Match, m, n, until) => { for (let i = 0; i < n; i++) { Match.update(m, 1 / 60, { x: 0, y: 0 }); if (until && until()) return true; } return false; };
+
+test('CROSS (D50): from the right wing the forwards attack the box, and a team-mate meets it first time', () => {
+  let crosses = 0, met = 0, shots = 0;
+  for (let trial = 0; trial < 16; trial++) {
+    const { Match, m } = crossMatch(70, m => { m.me.x = 1120 + trial * 4; m.me.y = 720; });
+    // You hold it on the wing while the runs are made (nobody closes you down in this test).
+    for (let i = 0; i < 420; i++) { m.inv = 1; m.me.x = Math.min(m.me.x, 1240); Match.update(m, 1 / 60, { x: 0, y: 0 }); }
+    assert.equal(m.ball.owner, m.me);
+    assert.ok(Match.canCross(m));
+    const st = m.players.find(p => p.team === 0 && p.slot === 9);
+    assert.ok(st.x > Match.PL - 210 && Math.abs(st.y - Match.PWD / 2) < 70, `the striker is in the box (${st.x | 0}, ${st.y | 0})`);
+    m.aim = { x: -.2, y: -1 };
+    const before = m.shots[0];
+    assert.equal(Match.cross(m), true); crosses++;
+    assert.equal(m.ball.owner, null); assert.equal(m.ball.type, 'pass'); assert.ok(m.ball.cross && m.ball.vz > 100, 'whipped in the air');
+    assert.ok(m.assistArm, 'an assist is armed');
+    runFrames(Match, m, 120, () => (m.out.crossHits || 0) > 0 || m.ball.owner);
+    if (m.out.crossHits) { met++; if (m.shots[0] === before + 1 && m.ball.type === 'shot') shots++; }
+    assert.equal(m.out.crosses, 1);
+  }
+  assert.equal(crosses, 16);
+  assert.ok(met >= 8, `most crosses are met first time (${met}/16)`);
+  assert.equal(shots, met, 'every first-time finish is a shot at goal');
+});
+
+test('CROSS (D50): refused in your own half, unlit without the ball, and a short one is a low cut-back', () => {
+  const { Match, m } = crossMatch(70, m => { m.me.x = 400; m.me.y = 600; });
+  assert.equal(Match.canCross(m), false);
+  assert.ok(!Match.cross(m));
+  assert.equal(m.ball.owner, m.me, 'you keep the ball');
+  assert.ok(m.popups.some(p => /their half/.test(p.text)), 'a hint says why');
+  m.ball.owner = null;
+  m.me.x = 1100;
+  assert.equal(Match.canCross(m), false, 'no cross without the ball');
+  // Near the byline with a team-mate a few yards away in the box: pulled back along the ground.
+  const { Match: M2, m: m2 } = crossMatch(70, (m, M) => {
+    m.me.x = M.PL - 60; m.me.y = M.PWD / 2 + 150;
+    for (const p of m.players) if (!p.human && !p.gk) { p.x = p.team ? M.PL - 300 : 500; p.y = 100; }
+    const mate = m.players.find(p => p.team === 0 && p.slot === 9);
+    mate.x = M.PL - 150; mate.y = M.PWD / 2 + 60; mate.vx = mate.vy = 0;
+  });
+  m2.aim = { x: -.8, y: -.6 };
+  assert.equal(M2.cross(m2), true);
+  assert.equal(m2.ball.cross.kind, 'low'); assert.equal(m2.ball.vz, 0);
+  assert.ok(m2.popups.some(p => p.text === 'Cut-back!'));
+});
+
+test('CROSS (D50): the Crossing stat and the delivery perks make the cross truer', () => {
+  const quality = (level, perk) => {
+    const { Match, m } = crossMatch(level, m => { m.me.x = 1150; m.me.y = 760; if (perk) m.fx.crossSlow = perk; });
+    m.aim = { x: 0, y: -1 };
+    assert.equal(Match.cross(m), true);
+    return m.ball.cross.q;
+  };
+  const low = quality(40), mid = quality(70), high = quality(95), perked = quality(70, .12);
+  assert.ok(low < mid && mid < high, `${low} < ${mid} < ${high}`);
+  assert.ok(perked > mid);
+  assert.ok(high <= .97);
+});
+
+test('CROSS (D50): a defender who reaches the cross first heads it away', () => {
+  let cleared = 0;
+  for (let trial = 0; trial < 6; trial++) {
+    const { Match, m } = crossMatch(70, (m, M) => {
+      m.me.x = 1150; m.me.y = 760;
+      // No team-mate up: it goes into the space by the penalty spot, where a centre-back stands.
+      for (const p of m.players) if (!p.human && !p.gk) { p.x = p.team ? 300 : 200; p.y = 100 + p.slot * 50; }
+      const cb = m.players.find(p => p.team === 1 && p.slot === 2);
+      cb.x = M.PL - M.SPOT - 10; cb.y = M.PWD / 2 - 30; cb.vx = cb.vy = 0;
+    });
+    m.aim = { x: 0, y: -1 };
+    assert.equal(Match.cross(m), true);
+    assert.equal(m.ball.intended, null, 'into space');
+    runFrames(Match, m, 90, () => m.popups.some(p => p.text === 'Headed clear') || (m.ball.owner && m.ball.owner.team === 1));
+    if (m.popups.some(p => p.text === 'Headed clear') || (m.ball.owner && m.ball.owner.team === 1)) cleared++;
+  }
+  assert.ok(cleared >= 4, `the defender deals with it (${cleared}/6)`);
+});

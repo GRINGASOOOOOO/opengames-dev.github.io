@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-29.5`, on every page (homepage and source page included). When any
+`?v=2026-12-30.1`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -169,7 +169,17 @@ score, pens, out, prize}) or let it pass with `wcPlayDay(career, null)` or
 season; `ballonSpeech(career, id)` (ids in `SPEECHES`) only for a winner.
 `summer.js` (`StrikerSummer(S)`, loaded after `office.js` and before
 `game.js`) draws the `worldcup` and `gala` screens; `game.js` gives it
-`S.startWcMatch(fx)`. Choose a unique slug and document any new persisted key,
+`S.startWcMatch(fx)`.
+
+Crossing in matches (D50): `StrikerMatch.cross(m)` plays the human's cross
+(true when played) and `StrikerMatch.canCross(m)` says whether it can be
+(live, your ball, no penalty pending, in the other half); `game.js` calls
+`cross` for the L and C keys and the `m-cross` touch button does the same.
+A cross in flight carries `ball.cross` ({kind: 'whip' or 'low', q}),
+cleared when anyone takes the ball or kicks it; `m.crossPlan` is the
+preview drawn while you have the ball; `m.out.crosses` and
+`m.out.crossHits` count crosses and first-time finishes from them (not
+saved). Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
 Settings/fullscreen lifecycle is owned by createUI. Do not add competing

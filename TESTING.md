@@ -702,7 +702,59 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker World Cup and Ballon d'Or night (2026-12-29, latest)
+## Football Striker CROSS button in matches (2026-12-30, latest)
+
+**Changes** (D50):
+- `matchplay.js`: a CROSS action (touch button, L or C key) with the ball in
+  the other half: the team-mate the stick points at in or near the box, or
+  the space by the penalty spot, marked by a gold ring (an arrow at the
+  screen edge when off the screen); a whipped cross to head height, or a low
+  cut-back when close; forwards attack the box when you are wide in their
+  final third; a first-time header or volley at goal, which the marking
+  defender can win; headed clearances; Crossing and the delivery perks set
+  its accuracy.
+- `game.js`: the L and C keys, a shorter pre-match card with a CROSS line,
+  help text. `trees.js`: the delivery perks' labels.
+
+Docs: D50 and the `StrikerMatch.cross` contract. Asset token `2026-12-30.1`.
+The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 93 passed (89 before, four new). The
+  tests check that:
+  - from the right wing, after the runs, the striker is in the box, CROSS
+    plays a whipped ball in the air, arms an assist and counts the cross,
+    and at least half of 16 crosses are met first time, each as a shot at
+    goal;
+  - in your own half CROSS is refused with a hint and you keep the ball,
+    it is unlit without the ball, and from near the byline to a team-mate
+    close by it is a low cut-back;
+  - Crossing 40 < 70 < 95 gives a truer cross, a delivery perk adds to it,
+    and it is capped;
+  - with nobody up, a centre-back by the penalty spot heads the cross away.
+- A headless simulation (not committed): 300 crosses from the right wing in
+  a staged attack at each of Crossing 40, 70 and 95 gave 4%, 6% and 15%
+  goals.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, a debug copy of the game with a test hook (screenshots looked
+  at, no console errors): the pre-match card on a wet day fits above its
+  buttons; a Chelsea right winger on the wing with the CROSS button lit and
+  the gold arrow pointing at the striker; L crossed it in and the striker
+  headed it at goal (saved once, blocked once); a tap on the CROSS button
+  from the left wing crossed it and it was headed; in his own half the
+  button was dimmed and L gave "Get into their half to cross"; far from the
+  box with nobody up, the arrow pointed at the penalty spot.
+- The single-file builds (plain and `--claude`, the latter loaded inside a
+  page body as claude.ai does) have the cross and load with no console
+  errors.
+
+Not checked: a whole match played by hand with crosses (the flows above set
+the player on the wing through the test hook); a phone or tablet in hand
+(touch was a mouse click on the canvas in Chromium); a gamepad cross (there
+is no gamepad button for it).
+
+## Football Striker World Cup and Ballon d'Or night (2026-12-29)
 
 **Changes** (D49):
 - `logic.js`: 64 nations (46 new, with regions, ratings and kits); a World

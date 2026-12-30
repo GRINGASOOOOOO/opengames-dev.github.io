@@ -134,7 +134,7 @@ const StrikerTrees = (() => {
     keeperSlow: v => `Keepers react ${pct(v)} later`, targetSize: v => `Corner targets ${pct(v)} bigger`, aimSteady: v => `Aim sways ${pct(v)} less`,
     powerSlow: v => `Power meter ${pct(v)} slower`, tapPower: v => `Sprint steps carry ${pct(v)} more`, staminaDrain: v => `Tire ${pct(-v)} slower`,
     comboWindow: v => `Skill windows ${pct(v)} longer`, controlTight: v => `Ball stays ${pct(v)} closer`, passWindow: v => `Lanes close ${pct(v)} slower`,
-    passClock: v => `+${v}s on the pass clock`, crossSlow: v => `Cross marker ${pct(v)} slower`, tackleWindow: v => `Tackle window ${pct(v)} wider`,
+    passClock: v => `+${v}s on the pass clock`, crossSlow: v => `Cross marker ${pct(v)} slower; truer match crosses`, tackleWindow: v => `Tackle window ${pct(v)} wider`,
     iqReveal: () => 'Spot fake touches sooner', strengthBoost: v => `${pct(v)} stronger in duels`, extraMoment: v => `+${v} key moment per match`,
     assistChance: v => `Teammates finish ${pct(v)} more`, teamBoost: v => `Team +${v} rating`, ratingBoost: v => `+${v} match rating`,
     xpBoost: v => `+${pct(v)} XP`, repBoost: v => `+${pct(v)} reputation`, moveSlots: v => `+${v} skill move slot`, maxEnergy: v => `+${v} max energy`,

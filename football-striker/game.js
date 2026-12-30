@@ -2485,7 +2485,7 @@
       ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees (one of them for goal celebrations), and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['World Cup and Ballon d\'Or', 'A World Cup every four years, in the summers of 2030, 2034 and on: with Call-Up you play the qualifiers in the two seasons before it, then the tournament. After every season, the Ballon d\'Or night: be one of the 30 nominees and walk the red carpet.'],
-      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot; skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
+      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. CROSS (L) in their half whips it into the box for a team-mate to head or volley. Skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
     ];
     blocks.forEach(([title, body], i) => {
       const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
@@ -2642,9 +2642,9 @@
       const sky = m.wet ? 'Rain' : m.hot ? 'Hot sun' : m.weather === 'cloud' ? 'Cloudy' : 'Clear';
       text(`${sky}${m.night ? ' · floodlights' : ''} · Referee ${m.ref.name} (${m.ref.word}) · ${m.fit < .8 ? 'tired legs' : 'fresh legs'}`, 170, 133, { size: 9, color: C.accent, max: 300 });
       const lines = [
-        'Move: joystick or arrows. Full push or Shift sprints, with longer touches. Turn sharply to wrong-foot a defender.',
-        'PASS (Space or J): goes to the ringed teammate; aim to pick another. Pass and run on for a one-two.',
-        'SHOOT (hold K): hold to power up, aim up or down while you let go.',
+        'Move: joystick or arrows; full push or Shift sprints. Turn sharply to wrong-foot a defender.',
+        'PASS (Space or J) to the ringed teammate, aim to pick another. SHOOT: hold K, aim, let go.',
+        'CROSS (L) in their half: whipped into the box (gold ring) for a team-mate to head or volley.',
         'Skill moves (right, or keys 1–5): beat the defender in front of you.'
       ];
       const extra = [m.wet && 'Wet pitch: the ball skids on, keepers spill more, sharp turns can slip.', m.hot && 'Heat: you tire sooner.', m.fit < .8 && 'Low energy: you tire sooner and risk injury. Rest before match days.'].filter(Boolean);
@@ -3003,6 +3003,7 @@
     } else if (scr.name === 'phone' && (key === 'm' || key === 'Tab') && !event.repeat) { event.preventDefault(); go('world'); }
     if (matchLive() && !event.repeat) {
       if (key === 'j') MT.action(match);
+      if ((key === 'l' || key === 'c') && match.phase === 'live') { keyboardMode = true; MT.cross(match); }
       if (/^[1-9]$/.test(key) && match.phase === 'fk') MT.fkStyle(match, Number(key) - 1);
       else if (/^[1-9]$/.test(key)) { const moves = matchMoves(); const id = moves[(match.skillPage * 5) + Number(key) - 1] || moves[Number(key) - 1]; if (id) id.startsWith('sp:') ? MT.special(match, id.slice(3)) : MT.skill(match, id); }
     }
