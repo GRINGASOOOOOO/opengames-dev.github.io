@@ -2460,8 +2460,50 @@ now follow at 147–160 px/s. Over 24 first halves played by the AI alone
 32–94.
 - **Not included:** the bigger goals and team-mates shooting at an open goal
   instead of passing, asked for in the same message; that work was stopped
-  before it was made.
+  before it was made. **Later change:** D52 made both.
 - **Files:** `matchplay.js`; `tests/logic.test.cjs` (one new test).
+
+## D52 — Football Striker: bigger goals, and team-mates who finish your passes (added 2026-12-31)
+
+**Decision:** At the user's request ("Make the goal posts bigger and make it
+easier to make assist since for some reason the other player will get an
+open goal but will decide to pass it"), in matches:
+- **The goal** is 96 px wide and 30 high (`GOAL` 48, `BAR` 30), up from 76
+  and 24; a real goal to this pitch's scale would be about 90 by 30. The
+  net, the keeper's ground, shots' aim, penalties, free kicks (whose view
+  keeps the goal the same width on screen, so the wall and the keeper look
+  smaller against it) and crosses all follow the two numbers. The training
+  drills keep their own goals.
+- **Team-mates on the ball near goal** (your side only) look at the chance
+  (`shotChance`): within 300 px, with the goal in view and no defender in
+  the way, it is "clear"; with the keeper down, diving, behind the ball or
+  more than 43 px to one side of the line from the ball to the middle of
+  the goal, it is "open".
+  - An open goal is shot at at once.
+  - A clear chance is shot at, checked every 0.12–0.3 s instead of every
+    0.35–0.8 s; unmarked and still more than 170 px out he carries it closer
+    first. He does not pass it, not even to you when you call for it.
+  - Before, he shot only three times in ten at each look and otherwise
+    dribbled or passed: within two seconds, with a defender near, 52% shot
+    (65% with the keeper out of the way).
+- **Their finishing:** your team-mates aim at the side away from the keeper
+  (eight times in ten), nearer the corner, harder (470–650 px/s) and lower.
+  Within 4 s of your pass the keeper is slower to their shot (`ASSIST_SLOW`,
+  0.22, as a special shot's `slow`), so the assist you set up goes in more
+  often. The other side shoots as before.
+- **Measured** (headless, a team-mate 130–220 px out with the ball and a
+  defender near, 150 tries each): with the keeper out of the way, 150 shots
+  and 137 goals (before: 112 shots, 101 goals, 5 passes); with the keeper
+  set, 150 shots and 8 goals; just after your pass, 150 shots and 48 goals
+  (before, without the aid: 84 shots, 21 goals, 9 passes). Your own shots
+  from the box at a random height and power: 9–11% scored, up from 7–11%.
+  24 first halves with you standing still: 17–29 goals (10–24 before).
+  Crosses (staged, D50) at Crossing 40, 70 and 95: 6%, 7% and 19% goals;
+  the header's keeper delay was trimmed to `.06 + 0.2 × quality` to keep
+  that near the D50 figures.
+- **Files:** `matchplay.js` (goal size, `shotChance`, team-mates' decisions
+  and finishing, `GOAL` and `BAR` exported); `tests/logic.test.cjs` (three
+  new tests).
 
 ## Maintaining this record
 

@@ -3031,3 +3031,66 @@ test('Team-mates keep up (D51): forwards run with your attack instead of jogging
   const pace = p => p.speed / (128 + (p.r - 60) * 1.5);
   for (const p of m.players.filter(q => !q.human && !q.gk)) assert.ok(Math.abs(pace(p) - (p.team ? 1 : 1.06)) < 1e-9);
 });
+
+// ---------- Bigger goals and team-mates who finish (D52) ----------
+function mateOnBall(m, M, { keeperOut = false, marker = false } = {}) {
+  const C = M.PWD / 2, st = m.players.find(p => p.team === 0 && p.slot === 9);
+  for (const p of m.players) if (!p.gk && !p.human && p !== st) { p.x = p.team ? 300 : 200; p.y = 60 + p.slot * 60; p.vx = p.vy = 0; }
+  m.me.x = M.PL - 380; m.me.y = C + 200;
+  st.x = M.PL - 170; st.y = C + 30; st.think = 0;
+  if (marker) { const cb = m.players.find(p => p.team === 1 && p.slot === 2); cb.x = st.x + 20; cb.y = st.y + 40; }
+  const k = m.players.find(p => p.team === 1 && p.gk);
+  if (keeperOut) { k.x = M.PL - 60; k.y = C - 120; }
+  m.ball.owner = st; m.ball.last = st; m.ball.lastTeam = 0;
+  return { st, k };
+}
+
+test('The goal is bigger (D52): 96 px wide and 30 high, so a shot a little inside the old post counts', () => {
+  const { Match, m } = crossMatch(70);
+  assert.equal(Match.GOAL, 48); assert.equal(Match.BAR, 30);
+  const C = Match.PWD / 2;
+  const fire = (y, z) => {
+    m.phase = 'live';
+    for (const k of m.players) if (k.gk && k.team === 1) { k.x = Match.PL; k.y = 60; }
+    const mate = m.players.find(p => p.team === 0 && p.slot === 9);
+    const b = m.ball; b.owner = null; b.last = mate; b.lastTeam = 0; b.x = Match.PL - 6; b.y = y; b.z = z; b.vx = 500; b.vy = 0; b.vz = 0; b.type = 'shot';
+    const s0 = m.score[0];
+    for (let i = 0; i < 10 && m.phase === 'live'; i++) Match.update(m, 1 / 60, { x: 0, y: 0 });
+    return m.score[0] > s0;
+  };
+  assert.equal(fire(C + 44, 4), true, 'between the new posts (wide of the old ones)');
+  assert.equal(fire(C - 44, 27), true, 'under the new bar (over the old one)');
+  assert.equal(fire(C + 54, 4), false, 'wide of the new post');
+});
+
+test('Team-mates (D52) shoot at an open goal at once and take a clear chance instead of passing, even when you call for it', () => {
+  // The keeper out of the way: a shot within a few frames.
+  for (let trial = 0; trial < 6; trial++) {
+    const { Match, m } = crossMatch(70, (m, M) => mateOnBall(m, M, { keeperOut: true }));
+    let shot = false;
+    for (let i = 0; i < 12 && !shot; i++) { m.callT = 2; m.inv = 2; Match.update(m, 1 / 60, { x: 0, y: 0 }); shot = m.shots[0] > 0; }
+    assert.ok(shot, 'an open goal is hit at once');
+    assert.equal(m.passes[0], 0);
+  }
+  // The keeper set and a defender close by: a shot, never a pass back to you.
+  let shots = 0;
+  for (let trial = 0; trial < 10; trial++) {
+    const { Match, m } = crossMatch(70, (m, M) => mateOnBall(m, M, { marker: true }));
+    for (let i = 0; i < 120 && !m.shots[0] && !m.passes[0]; i++) { m.callT = 2; m.inv = 2; Match.update(m, 1 / 60, { x: 0, y: 0 }); }
+    assert.equal(m.passes[0], 0, 'no pass with a clear sight of goal');
+    if (m.shots[0]) shots++;
+  }
+  assert.ok(shots >= 9, `clear chances are taken (${shots}/10)`);
+});
+
+test("A team-mate's shot soon after your pass (D52) leaves the keeper slower to react", () => {
+  const slowAfter = armed => {
+    const { Match, m } = crossMatch(70, (m, M) => mateOnBall(m, M, { marker: true }));
+    if (armed) m.assistArm = { t: m.t };
+    for (let i = 0; i < 120 && !m.shots[0]; i++) { m.inv = 2; Match.update(m, 1 / 60, { x: 0, y: 0 }); }
+    assert.equal(m.shots[0], 1);
+    return m.ball.slow;
+  };
+  assert.ok(slowAfter(true) > .15);
+  assert.equal(slowAfter(false), 0);
+});

@@ -702,7 +702,52 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker team-mates' pace (2026-12-31, latest)
+## Football Striker bigger goals and team-mates' finishing (2026-12-31, latest)
+
+**Changes** (D52): `matchplay.js`: the goal is 96 by 30 px (was 76 by 24);
+your team-mates on the ball shoot at once at an open goal and take a clear
+chance instead of passing (carrying it closer when unmarked and far out),
+aim away from the keeper, harder and lower, and within 4 s of your pass the
+keeper is slower to their shot; the cross header's keeper delay trimmed;
+`GOAL` and `BAR` exported.
+
+Docs: D52, a later-change note on D51, the `GOAL`/`BAR` contract. Asset
+token `2026-12-31.2`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 97 passed (94 before, three new). The
+  tests check that:
+  - the goal is 48 and 30; a shot 44 px from the middle low, or 44 px out at
+    27 high, scores; 54 px out goes wide;
+  - with the keeper out of the way a team-mate shoots within 12 frames and
+    never passes, six times out of six, while you call for the ball; with
+    the keeper set and a defender close, he never passes and shoots in at
+    least nine of ten tries;
+  - a team-mate's shot just after your pass carries the keeper delay, and
+    one without your pass does not.
+- Headless measurements (not committed), 150 tries each, a team-mate
+  130–220 px out with a defender near: keeper out of the way, 150 shots and
+  137 goals (before: 112 shots, 101 goals, 5 passes); keeper set, 150 shots,
+  8 goals; just after your pass, 150 shots, 48 goals (before, keeper set:
+  84 shots, 21 goals, 9 passes). Your shots from the box at random height
+  and power: 9% (stats 55) and 11% (stats 80), before 7% and 11%. 24 first
+  halves with you standing still: 17–29 goals, before 10–24. 300 staged
+  crosses at Crossing 40, 70 and 95: 6%, 7% and 19% goals (D50: 4%, 6%,
+  15%).
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, the debug copy (screenshots looked at, no console errors): the
+  bigger goal in front of you; a team-mate with the keeper out of the way
+  scoring at once after your pass, with "Assist!" and the assist counted;
+  a free kick 20 metres out in the first-person view, the wider goal behind
+  the wall.
+- The single-file builds (plain and `--claude` inside a page body) load
+  with no console errors.
+
+Not checked: a whole match played by hand; a phone or tablet in hand; the
+other side's finishing, which did not change.
+
+## Football Striker team-mates' pace (2026-12-31)
 
 **Changes** (D51): `matchplay.js`: your team-mates are 6% quicker than the
 same rating on the other side, run (112% of their pace) to a spot more than

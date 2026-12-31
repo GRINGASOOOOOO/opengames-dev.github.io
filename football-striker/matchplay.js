@@ -4,10 +4,14 @@
    long and scrolls with play; the radar shows the whole of it. */
 const StrikerMatch = (() => {
   let S = null;
-  const PL = 1320, PWD = 840, M = 132, GOAL = 38, BAR = 24, HALF = 225;
+  // The goal (D52): GOAL is half its width, BAR the crossbar's height (38 and 24 before; a real goal to this
+  // pitch's scale would be about 45 and 30).
+  const PL = 1320, PWD = 840, M = 132, GOAL = 48, BAR = 30, HALF = 225;
   // Your team-mates' pace (D51): a little quicker than the same rating on the other side, and they run (MATE_RUN) to
   // a spot well away, up with an attack or back when it breaks down, and carry the ball at MATE_CARRY, not a jog.
   const MATE_PACE = 1.06, MATE_RUN = 1.12, MATE_BACK = 1, MATE_CARRY = 1;
+  // How much slower the keeper is to a team-mate's shot within 4 s of your pass (D52), as b.slow.
+  const ASSIST_SLOW = .22;
   const STAND = M - 44; // depth of the stands around the pitch (the rest is boards and run-off)
   const FW = PL + M * 2, FH = PWD + M * 2;
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
@@ -568,7 +572,7 @@ const StrikerMatch = (() => {
     b.vz = head ? -30 + rnd() * 70 : 20 + rnd() * 70;
     kick(m, p, goalX + (p.team ? -30 : 30), aimY + (rnd() * 2 - 1) * (1 - acc) * 34, head ? 440 + rnd() * 140 : 500 + rnd() * 160, 'shot', null, 1);
     // Met first time off a good delivery, the keeper is still moving across: slower to react (as a special shot is).
-    b.z = z0; b.slow = .06 + c.q * .24;
+    b.z = z0; b.slow = .06 + c.q * .2;
     m.shots[p.team]++;
     if (p.team === 0) m.out.crossHits = (m.out.crossHits || 0) + 1;
     popup(m, head ? 'Header!' : 'First time!', '#f2c94c');
@@ -615,7 +619,10 @@ const StrikerMatch = (() => {
   function shoot(m, p, power, inp) {
     const b = m.ball, goalX = p.team ? -30 : PL + 30;
     burst(m, b.x, b.y, 6, ['#9fc78a', '#f4f2e8'], 'turf');
-    const aimY = p.human && Math.abs(inp.y) > .25 ? PWD / 2 + Math.sign(inp.y) * (GOAL - 6) * Math.min(1, Math.abs(inp.y) * 1.2) : PWD / 2 + (rnd() < .5 ? -1 : 1) * (GOAL - 9) * (.5 + rnd() * .5);
+    // Team-mates (D52) mostly go for the side of the goal away from the keeper; the other side picks a corner at random.
+    const k = !p.human && p.team === 0 ? m.players.find(o => o.gk && o.team === 1) : null;
+    const side = k ? (k.y > PWD / 2 ? -1 : 1) * (rnd() < .8 ? 1 : -1) : rnd() < .5 ? -1 : 1;
+    const aimY = p.human && Math.abs(inp.y) > .25 ? PWD / 2 + Math.sign(inp.y) * (GOAL - 6) * Math.min(1, Math.abs(inp.y) * 1.2) : PWD / 2 + side * (k ? (GOAL - 7) * (.7 + rnd() * .3) : (GOAL - 9) * (.5 + rnd() * .5));
     const d = Math.hypot((p.team ? 0 : PL) - p.x, aimY - p.y);
     let acc, speed;
     if (p.human) {
@@ -627,8 +634,9 @@ const StrikerMatch = (() => {
       // Incisive Pass: team-mates finish your passes better.
       const fed = p.team === 0 && m.assistArm && m.t - m.assistArm.t < 8 ? m.fx.assistBoost || 0 : 0;
       acc = clamp((p.r - 40) / 55 + fed, .3, .95);
-      speed = 420 + rnd() * 200;
-      b.vz = 50 + rnd() * 70;
+      // Your team-mates (D52) strike it harder and lower.
+      speed = p.team ? 420 + rnd() * 200 : 470 + rnd() * 180;
+      b.vz = p.team ? 50 + rnd() * 70 : 30 + rnd() * 60;
     }
     // Open Up and Step-Over Strike (D44): a shot just after is truer, the strike harder.
     const set = p.human && m.lgShot && m.t < m.lgShot.until ? m.lgShot : null;
@@ -636,6 +644,8 @@ const StrikerMatch = (() => {
     if (set) { speed *= 1 + set.power; popup(m, set.name, '#f2c94c'); }
     const err = (rnd() * 2 - 1) * ((1 - acc) * 36 + (p.human && power > .9 ? 20 : 0)) * (p.human ? aimFactor(m, p, d) : 1 + d / 480) * (m.pen && m.pen.taker === p ? .55 : 1) * (set ? 1 - set.acc : 1);
     kick(m, p, goalX, aimY + err, speed, 'shot', null, 1);
+    // A team-mate's shot soon after your pass (D52): the defence is still pulled apart, and the keeper slower to set.
+    if (!p.human && p.team === 0 && m.assistArm && m.t - m.assistArm.t < 4) b.slow = ASSIST_SLOW;
     m.shots[p.team]++;
     if (p.team === 1) blockShot(m, p);
     if (p.human) { m.myShot = true; popup(m, power > .9 ? 'Power shot!' : 'Shot!', '#f2c94c'); }
@@ -1537,6 +1547,11 @@ const StrikerMatch = (() => {
     if (m.pen && !m.pen.taken && m.pen.taker === p) { p.vx = p.vy = 0; if (m.pen.t > 1.1) shoot(m, p, 1, { x: 0, y: 0 }); return; }
     // Wall Pass: the return comes first time.
     if (m.wall && m.wall.mate === p) { const w = m.wall; m.wall = null; if (m.t - w.t < 3 && m.me.stun <= 0) { wallReturn(m, p); return; } }
+    // Your team-mates (D52) put a chance away instead of passing it: an open goal at once, a clear sight of goal
+    // in range after a moment's look.
+    const chance = p.team === 0 && !(m.pen && !m.pen.taken) ? shotChance(m, p) : null;
+    if (chance === 'open') { shoot(m, p, .8, { x: 0, y: 0 }); return; }
+    if (chance === 'clear' && p.think > .3) p.think = .12 + rnd() * .18;
     // Dribble towards goal, sliding away from the nearest opponent.
     let rx = 0, ry = 0;
     for (const o of m.players) { if (o.team === p.team) continue; const d = dist(o, p); if (d < 50) { rx += (p.x - o.x) / d * (50 - d); ry += (p.y - o.y) / d * (50 - d); } }
@@ -1547,6 +1562,12 @@ const StrikerMatch = (() => {
     const dGoal = Math.hypot(goalX - p.x, PWD / 2 - p.y), pressure = openness(m, p);
     // Opponents pick their moment a little more carefully, so better passing does not flood your goal.
     const fed = p.team === 0 && m.assistArm && m.t - m.assistArm.t < 8 ? m.fx.assistBoost || 0 : 0;
+    if (chance === 'clear') {
+      // Unmarked and still a way out, he carries it closer first; closed down or close in, he shoots. He does not pass it.
+      const roomy = dGoal > 170 && pressure > 50;
+      if (!roomy || rnd() < .15) shoot(m, p, .8, { x: 0, y: 0 });
+      return;
+    }
     if (dGoal < 230 && Math.abs(p.y - PWD / 2) < 190 && rnd() < (p.team ? .2 : .3) + (m.talk === 'attack' && p.team === 0 ? .08 : 0) + fed * .6) { shoot(m, p, .8, { x: 0, y: 0 }); return; }
     if (p.team === 0 && m.me.stun <= 0 && dist(p, m.me) < 660) {
       // You called for it, or you passed and ran on for the return (a one-two).
@@ -1557,6 +1578,24 @@ const StrikerMatch = (() => {
       if ((m.callT > 0 || runningOn) && lane && (!offsideAt(m, me) || rnd() < .3)) { passTo(m, p, me, .92); m.callT = 0; m.oneTwo = null; if (runningOn) popup(m, 'One-two!', '#cfe0ea'); return; }
     }
     if (pressure < 38 || rnd() < .26) { const t = bestTarget(m, p); if (t) { passTo(m, p, t, clamp(.4 + (p.r - 50) / 80 + (p.team === 0 ? m.fx.matePass || 0 : 0), .35, .92)); return; } }
+  }
+  // How clear a shot p has (D52): 'open' when the keeper is out of the way, 'clear' when the goal is in range and
+  // in view with no defender in the way, otherwise null.
+  function shotChance(m, p) {
+    const gx = p.team ? 0 : PL, c = PWD / 2, f = p.team ? -1 : 1, dx = (gx - p.x) * f, d = Math.hypot(gx - p.x, c - p.y);
+    if (dx < 8 || d > 300) return null;
+    // The goal mouth as seen from here: too narrow from a tight angle.
+    if (Math.abs(Math.atan2(c + GOAL - p.y, dx) - Math.atan2(c - GOAL - p.y, dx)) < .2) return null;
+    const ux = (gx - p.x) / d, uy = (c - p.y) / d;
+    for (const o of m.players) {
+      if (o.team === p.team || o.gk || o.sentOff || o.stun > 0) continue;
+      const along = (o.x - p.x) * ux + (o.y - p.y) * uy, off = Math.abs((o.x - p.x) * uy - (o.y - p.y) * ux);
+      if (along > 4 && along < d && off < 12 + along * .08) return null;
+    }
+    const k = m.players.find(o => o.gk && o.team !== p.team);
+    if (!k || ['dive', 'down', 'rise', 'smother'].includes(k.gs)) return 'open';
+    const kAlong = (k.x - p.x) * ux + (k.y - p.y) * uy, kOff = Math.abs((k.x - p.x) * uy - (k.y - p.y) * ux);
+    return kAlong < 0 || kOff > GOAL * .9 ? 'open' : 'clear';
   }
   function bestTarget(m, p, backOk) {
     let best = null, bs = -60;
@@ -2632,6 +2671,6 @@ const StrikerMatch = (() => {
   }
   const inJoystick = p => Math.hypot(p.x - JOY.x, p.y - JOY.y) < JOY.r + 30 || (p.x < 200 && p.y > 200);
   const stickFrom = p => { const dx = p.x - JOY.x, dy = p.y - JOY.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / JOY.r); return { x: dx / d * k, y: dy / d * k }; };
-  return { init, create, update, draw, action, cross, canCross, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, fkStyle, FK_STYLES, fkStyles, fkDirect, fkBand, freeKick: (m, team, x, y) => restart(m, team, x, y, 'Free kick'), PL, PWD, HALF, SLOT, SPOT, WALL };
+  return { init, create, update, draw, action, cross, canCross, skill, special, skipCine, simulateRest, teamTalk, minute, inJoystick, stickFrom, offsideAt, offsideLine, penalty, fkStyle, FK_STYLES, fkStyles, fkDirect, fkBand, freeKick: (m, team, x, y) => restart(m, team, x, y, 'Free kick'), PL, PWD, HALF, SLOT, SPOT, WALL, GOAL, BAR };
 })();
 if (typeof module !== 'undefined') module.exports = StrikerMatch;
