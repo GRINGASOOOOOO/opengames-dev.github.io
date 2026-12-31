@@ -3094,3 +3094,97 @@ test("A team-mate's shot soon after your pass (D52) leaves the keeper slower to 
   assert.ok(slowAfter(true) > .15);
   assert.equal(slowAfter(false), 0);
 });
+
+// ---------- Music list (D53) ----------
+const StrikerMusic = require('../football-striker/music.js');
+const musicRig = (rows = []) => {
+  const store = {
+    all: async () => rows.slice(),
+    put: async r => { const i = rows.findIndex(x => x.id === r.id); if (i >= 0) rows[i] = r; else rows.push(r); },
+    del: async id => { const i = rows.findIndex(x => x.id === id); if (i >= 0) rows.splice(i, 1); }
+  };
+  const audios = [], opened = [];
+  const makeAudio = () => {
+    const a = { src: '', dataset: {}, volume: 1, currentTime: 0, duration: 200, paused: true, ev: {},
+      addEventListener(k, f) { (this.ev[k] ||= []).push(f); }, play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; },
+      removeAttribute() { this.src = ''; }, load() {} };
+    audios.push(a); return a;
+  };
+  let n = 0;
+  const music = StrikerMusic.create({ store, makeAudio, url: b => `blob:${b.name}:${++n}`, free() {}, open: u => { opened.push(u); return {}; } });
+  return { music, rows, audios, opened };
+};
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('The music list (D53) holds the seven songs asked for, in order, with their artists', () => {
+  assert.deepEqual(StrikerMusic.SONGS.map(s => `${s.title} | ${s.artist}`), [
+    'Pain | PinkPantheress',
+    'The Largest | BigXthaPlug',
+    'Ni**as in Paris | JAY-Z & Kanye West',
+    'Sugar on My Tongue | Tyler, the Creator',
+    '90210 | Travis Scott ft. Kacy Hill',
+    'Pink + White | Frank Ocean',
+    'Father Stretch My Hands, Pt. 1 | Kanye West'
+  ]);
+  for (const s of StrikerMusic.SONGS) {
+    assert.ok(s.album && s.year > 2000, s.title);
+    assert.match(StrikerMusic.searchUrl(s), /^https:\/\/www\.youtube\.com\/results\?search_query=/);
+  }
+  assert.equal(new Set(StrikerMusic.SONGS.map(s => s.id)).size, 7);
+  assert.equal(StrikerMusic.clock(75.4), '1:15');
+  assert.equal(StrikerMusic.tidy('my_warm-up song.mp3'), 'my warm-up song');
+});
+
+test('Music (D53) plays only your own files, steps round the list and keeps your files', async () => {
+  const { music, rows, audios, opened } = musicRig();
+  await music.loading;
+  assert.equal(music.playable().length, 0);
+  assert.equal(music.play('pain'), false, 'no file, no sound');
+  assert.equal(music.setFile('father', { name: 'notes.txt', type: 'text/plain' }), false);
+  assert.match(music.note, /not an audio file/);
+  assert.equal(music.setFile('pain', { name: 'pain.mp3', type: 'audio/mpeg' }), 'pain');
+  assert.equal(music.setFile('sugar', { name: 'sugar.m4a', type: 'audio/mp4' }), 'sugar');
+  const own = music.setFile(null, { name: 'Warm_up.wav', type: 'audio/wav' });
+  assert.ok(own.startsWith('own:'));
+  assert.equal(music.list().length, 8);
+  assert.equal(music.song(own).title, 'Warm up');
+  assert.ok(music.toggle());
+  assert.equal(music.current, 'pain');
+  assert.equal(audios[0].src, 'blob:pain.mp3:1');
+  assert.equal(music.next(), true); assert.equal(music.current, 'sugar');
+  audios[0].ev.ended[0]();
+  assert.equal(music.current, own, 'the next song with a file plays when one ends');
+  assert.equal(music.next(), true); assert.equal(music.current, 'pain', 'round to the top');
+  assert.equal(music.prev(), true); assert.equal(music.current, own);
+  audios[0].currentTime = 30; music.prev();
+  assert.equal(audios[0].currentTime, 0, 'back to the start of a song under way');
+  assert.equal(music.current, own);
+  music.pause(); assert.equal(music.playing, false);
+  assert.equal(music.setVolume(1.4), 1); assert.equal(music.setVolume(.25), .3); assert.equal(audios[0].volume, .3);
+  assert.ok(music.find('paris'));
+  assert.match(opened[0], /search_query=JAY-Z/);
+  await tick();
+  assert.deepEqual(rows.map(r => r.id).sort(), ['_settings', own, 'pain', 'sugar'].sort());
+  // A fresh start finds them again.
+  const again = musicRig(rows).music;
+  await again.loading;
+  assert.deepEqual(again.playable().map(s => s.id), ['pain', 'sugar', own]);
+  assert.equal(again.volume, .3);
+  again.remove(own); again.remove('pain'); await tick();
+  assert.equal(again.list().length, 7);
+  assert.deepEqual(rows.map(r => r.id).sort(), ['_settings', 'sugar']);
+});
+
+test('Music (D53) without storage still plays for the session and says so', async () => {
+  const failing = { all: async () => { throw new Error('blocked'); }, put: async () => {}, del: async () => {} };
+  const music = StrikerMusic.create({ store: failing, makeAudio: () => ({ dataset: {}, addEventListener() {}, play() {}, pause() {}, removeAttribute() {}, load() {} }), url: () => 'blob:x', free() {} });
+  await music.loading;
+  assert.equal(music.persist, false);
+  assert.match(music.note, /until you close the page/);
+  assert.equal(music.setFile('90210', { name: '90210.mp3', type: 'audio/mpeg' }), '90210');
+  assert.ok(music.play());
+  const none = StrikerMusic.create({ store: null, makeAudio: () => null });
+  await none.loading;
+  assert.equal(none.loaded, true);
+  assert.equal(none.persist, false);
+});

@@ -33,7 +33,7 @@ Keep viewport-fit=cover, metadata, shared favicon, skip link, and noscript text.
 Use relative paths for runtime assets and navigation.
 
 Every local stylesheet and script URL carries one release token, currently
-`?v=2026-12-31.2`, on every page (homepage and source page included). When any
+`?v=2026-12-31.3`, on every page (homepage and source page included). When any
 runtime CSS/JS file changes, replace the token on all pages. Otherwise a browser
 or GitHub Pages cache can pair a new game file with an old shared helper; this
 happened during Blocks development and broke its drawing. The browser suite
@@ -135,7 +135,13 @@ report its state with `football-striker:cloud` (`checking`, `on`, `saving`,
 (D47, `tools/claude-manager-brain.js`): `state` (`checking`, `ready`, `off`),
 `on`, `usable()`, `toggle()` and `ask(career, history, { onText, onDecision,
 signal })`, which the office uses for typed questions when it is usable;
-`football-striker:brain` in `localStorage` keeps the player's choice. Helpers do not
+`football-striker:brain` in `localStorage` keeps the player's choice. Football
+Striker's music list (D53) keeps the player's own audio files, outside the
+career and its save codes, in the IndexedDB database
+`opengames-football-striker-music` (store `songs`, keyed by `id`: a song of
+the list's id such as `pain`, an added song's `own:…` id, or `_settings` with
+`volume` 0–1); a record without a blob, or for a song no longer on the list, is
+skipped. Where IndexedDB is denied the files last until the page closes. Helpers do not
 save game sessions.
 
 Football Striker's real people (D48) live in `football-striker/people.js`,
@@ -181,7 +187,18 @@ preview drawn while you have the ball; `m.out.crosses` and
 `m.out.crossHits` count crosses and first-time finishes from them (not
 saved). `StrikerMatch.GOAL` (48, half the goal's width) and `BAR` (30, the
 crossbar's height) set the match goal (D52); anything that aims at, draws or
-judges the goal reads them. Choose a unique slug and document any new persisted key,
+judges the goal reads them.
+
+Music (D53): `music.js` (`StrikerMusic`, loaded before `phone.js`) is the
+music list and its player; the game ships no recordings. `StrikerMusic.SONGS`
+is the list ({id, title, artist, album, year, q}); the page-wide player
+(`StrikerMusic.create(deps)` for tests, with `store`, `makeAudio`, `url`,
+`free` and `open` stand-ins) has `list()`, `setFile(id or null, file)`,
+`remove`, `play`, `pause`, `toggle`, `next`, `prev`, `setVolume`, `progress`,
+`find(id)` (a YouTube search in a new tab), `pick(id or null)` (a file picker)
+and `gesture(fn)`, which runs `fn` at once for a mouse or key and on the
+following click for a touch, as browsers want for file pickers, new tabs and
+first sounds. The phone's `music` app draws it. Choose a unique slug and document any new persisted key,
 default, validation, and reset behavior. Never rely on storage for core play.
 
 Settings/fullscreen lifecycle is owned by createUI. Do not add competing

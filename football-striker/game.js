@@ -2485,13 +2485,19 @@
       ['Getting better', 'Only mentor lessons raise stats; mentors are real legends in their cities. Levels give skill points for nine skill trees (one of them for goal celebrations), and PP for the Persona app: your top trait unlocks playstyles to level 3, your second to level 1. Specialties of five legends unlock through career challenges (Specialty app), each with its own skill tree of perks, skill moves, street wear, celebrations and kit.'],
       ['Life off the pitch', 'Clothes, watches and cars raise your style; followers bring sponsors. Food restores energy. Talk contracts with any club at any time: Transfers app, or the agency. Moves happen when a window opens.'],
       ['World Cup and Ballon d\'Or', 'A World Cup every four years, in the summers of 2030, 2034 and on: with Call-Up you play the qualifiers in the two seasons before it, then the tournament. After every season, the Ballon d\'Or night: be one of the 30 nominees and walk the red carpet.'],
-      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. CROSS (L) in their half whips it into the box for a team-mate to head or volley. Skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.']
+      ['Matches', 'Joystick or arrows move you. PASS (Space) goes to the ringed teammate, calls for it or tackles. Hold SHOOT (K) to shoot. CROSS (L) in their half whips it into the box for a team-mate to head or volley. Skill moves: 1–5. A free kick in range: aim with the stick, pick a style (1–4), hold SHOOT and let go in the green, or PASS to take it short.'],
+      ['Music', 'Phone, Music: your list of songs (Pain, The Largest, Ni**as in Paris, Sugar on My Tongue, 90210, Pink + White, Father Stretch My Hands, Pt. 1). The game has no recordings: tap + on a song to add your own file of it, and it plays as you play. Find it searches YouTube.']
     ];
-    blocks.forEach(([title, body], i) => {
-      const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * 102;
-      panel(x, y, 304, 96);
+    // Six blocks a page (D53: a seventh and eighth had run off the bottom).
+    const per = 6, pages = Math.ceil(blocks.length / per), page = Math.min(scr.page || 0, pages - 1);
+    if (pages > 1) button('help-page', W - 108, 7, 96, 26, page < pages - 1 ? `More ${page + 1}/${pages} ▶` : `◀ Page 1/${pages}`, { size: 10, dark: true, onPress: () => { scr.page = page < pages - 1 ? page + 1 : 0; } });
+    // A page with fewer rows gives each block more room.
+    const shown = blocks.slice(page * per, page * per + per), rows = Math.ceil(shown.length / 2), ph = Math.floor(306 / rows) - 6;
+    shown.forEach(([title, body], i) => {
+      const x = 12 + (i % 2) * 312, y = 48 + Math.floor(i / 2) * (ph + 6);
+      panel(x, y, 304, ph);
       text(title, x + 12, y + 20, { size: 12, color: C.accent });
-      wrap(body, x + 12, y + 38, 280, 12, { size: 10, maxLines: 5 });
+      wrap(body, x + 12, y + 38, 280, 12, { size: 10, maxLines: Math.floor((ph - 40) / 12) + 1 });
     });
   }
 

@@ -702,7 +702,56 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker bigger goals and team-mates' finishing (2026-12-31, latest)
+## Football Striker music list (2026-12-31, latest)
+
+**Changes** (D53): new `music.js` (the user's seven songs, a player for the
+player's own audio files kept in IndexedDB, a YouTube search per song); a
+Music app on every phone (`phone.js`); Help in two pages with a Music block
+(`game.js`); `index.html` loads `music.js`; `source.html` links it. The game
+carries no recordings.
+
+Docs: D53, the music contract and its IndexedDB store in
+GAME_DEVELOPMENT.md. Asset token `2026-12-31.3`. The claude.ai page was
+updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 100 passed (97 before, three new). The
+  tests check that:
+  - the list holds the seven songs in the user's order with their artists,
+    albums and years, and each has a YouTube search link;
+  - with a stand-in store and audio element: no file means no sound; a text
+    file is refused; files for two songs and one added song play; next and
+    previous step round the list, skipping songs without a file; a song's
+    end plays the next; previous goes back to the start of a song under
+    way; volume is held to 0–1 in tenths; the files and volume are stored
+    and found again on a fresh start; removing takes them out;
+  - when storage fails it plays for the session and says so; with no store
+    and no audio it still loads.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, the debug copy, basic phone and smartphone (screenshots looked
+  at, no console errors): Music on the second home page; the list of seven
+  with none ready; a song card; "Add your copy" through the real file
+  picker with a generated 4 s tone (WAV) played at once (time moving);
+  "Find it" asked for `youtube.com/results?search_query=BigXthaPlug%20The%20Largest`
+  in a new tab (the page itself could not load from this sandbox, whose
+  network does not allow YouTube; later runs stubbed `window.open`); an
+  added song of the player's own; pause, next, the song's end playing the
+  next; the list's second page; music still playing after closing the phone
+  in the city; after a reload both files were still on the list.
+- Chromium emulating a Pixel 7 with touch: a tap on "Add your copy" opened
+  the file picker; pause and play by tap.
+- Help: both pages drawn; the Matches block, before below the screen, shows
+  in full on page 2 with Music.
+- The single-file builds (plain and `--claude` inside a page body) load
+  with no console errors and carry `StrikerMusic` with its seven songs.
+
+Not checked: a real song file (only generated tones); Safari and Firefox;
+a phone or tablet in hand; inside claude.ai, whether its frame allows the
+file picker, IndexedDB and a new tab (the app falls back to playing for the
+session, and says when a tab was refused).
+
+## Football Striker bigger goals and team-mates' finishing (2026-12-31)
 
 **Changes** (D52): `matchplay.js`: the goal is 96 by 30 px (was 76 by 24);
 your team-mates on the ball shoot at once at an open goal and take a clear

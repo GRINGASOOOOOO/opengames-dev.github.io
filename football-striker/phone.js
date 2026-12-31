@@ -9,7 +9,7 @@ const StrikerPhone = S => {
   const APPS = [
     ['messages', 'Messages', '#3c7a4a', 0, 'in'], ['contacts', 'Contacts', '#7a7f86', 0, 'in'], ['calendar', 'Calendar', '#d9a441', 0, 'calendar'], ['jobs', 'Activities', '#e07b39', 0, 'in'], ['map', 'Map', '#2f5f8a', 0, 'map'],
     ['player', 'Player', '#2f6b5e', 0, 'player'], ['skills', 'Skills', '#b8483a', 0, 'trees'], ['persona', 'Persona', '#7a3b6e', 0, 'persona'], ['legends', 'Specialty', '#a8781f', 0, 'legends'], ['league', 'League', '#3c7a4a', 0, 'league'], ['cup', 'Cup', '#c9a84c', 0, 'cup'], ['europe', 'Champions', '#1f3b73', 0, 'europe'], ['transfers', 'Transfers', '#e07b39', 0, 'inbox'],
-    ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'],
+    ['mentors', 'Mentors', '#5b3a6e', 0, 'mentors'], ['bank', 'Bank', '#26365e', 0, 'in'], ['wardrobe', 'Wardrobe', '#c96b8a', 0, 'wardrobe'], ['garage', 'Garage', '#3f454f', 0, 'in'], ['music', 'Music', '#c8463c', 0, 'in'],
     ['social', 'Pitchgram', '#d94f8a', 1, 'in'], ['news', 'News', '#b8483a', 1, 'in'], ['camera', 'Camera', '#252921', 1, 'in'], ['gallery', 'Gallery', '#e8a0b8', 1, 'in'],
     ['flights', 'Flights', '#4a8bc2', 1, 'in'], ['fitness', 'Fitness', '#2fb38a', 2, 'in'], ['weather', 'Weather', '#8fc1e3', 2, 'in'], ['scout', 'Scout', '#7a6a4a', 3, 'in'],
     ['settings', 'Settings', '#65685e', 0, 'in'], ['help', 'Help', '#7a7f86', 0, 'help']
@@ -129,7 +129,8 @@ const StrikerPhone = S => {
       mentors: () => { r(7, 1, 2, 3, w); r(2, 5, 12, 3, w); r(4, 8, 8, 3, w); r(3, 11, 3, 4, w); r(10, 11, 3, 4, w); }, bank: () => { r(1, 5, 14, 2, w); r(7, 1, 2, 4, w); r(2, 8, 2, 5, w); r(7, 8, 2, 5, w); r(12, 8, 2, 5, w); r(1, 13, 14, 2, w); }, wardrobe: () => { r(3, 2, 10, 2, w); r(1, 4, 14, 3, w); r(3, 7, 10, 8, w); }, garage: () => { r(1, 7, 14, 5, w); r(3, 4, 10, 3, w); r(2, 12, 3, 2, '#252921'); r(11, 12, 3, 2, '#252921'); },
       social: () => { r(2, 2, 12, 12, w); r(4, 4, 8, 8, a[2]); r(6, 6, 4, 4, w); r(11, 3, 2, 2, a[2]); }, news: () => { r(1, 2, 14, 12, w); r(3, 4, 6, 4, a[2]); r(10, 4, 3, 1, a[2]); r(10, 6, 3, 1, a[2]); r(3, 10, 10, 1, a[2]); }, camera: () => { r(1, 4, 14, 10, w); r(5, 2, 6, 2, w); r(5, 6, 6, 6, a[2]); r(6, 7, 4, 4, w); }, gallery: () => { r(1, 2, 14, 12, w); r(2, 9, 5, 4, '#3c7a4a'); r(6, 7, 5, 6, '#2f6b5e'); r(10, 4, 3, 3, '#d9a441'); },
       flights: () => { r(1, 7, 14, 2, w); r(6, 3, 3, 10, w); r(2, 5, 2, 6, w); }, fitness: () => { r(1, 8, 3, 1, w); r(4, 5, 2, 6, w); r(6, 3, 2, 10, w); r(8, 6, 2, 4, w); r(10, 8, 5, 1, w); }, weather: () => { r(9, 2, 5, 5, '#f2c94c'); r(2, 7, 11, 5, w); r(4, 5, 5, 3, w); }, scout: () => { r(2, 2, 8, 8, w); r(4, 4, 4, 4, a[2]); r(9, 9, 5, 5, w); },
-      settings: () => { r(6, 1, 4, 14, w); r(1, 6, 14, 4, w); r(3, 3, 10, 10, w); r(6, 6, 4, 4, a[2]); }, help: () => S.text('?', x + s / 2, y + s * .72, { size: s > 28 ? 20 : 13, color: w, align: 'center' }) }[id];
+      settings: () => { r(6, 1, 4, 14, w); r(1, 6, 14, 4, w); r(3, 3, 10, 10, w); r(6, 6, 4, 4, a[2]); },
+      music: () => { r(5, 1, 9, 3, w); r(5, 4, 2, 7, w); r(12, 4, 2, 6, w); r(2, 10, 5, 4, w); r(9, 9, 5, 4, w); }, help: () => S.text('?', x + s / 2, y + s * .72, { size: s > 28 ? 20 : 13, color: w, align: 'center' }) }[id];
     if (p) p();
   }
   function badgeFor(id) {
@@ -494,6 +495,73 @@ const StrikerPhone = S => {
     if (!S.storageOK) S.text('This view cannot keep saves: use Save code.', SX + 10, SY + 280, { size: 8, color: C.bad || '#b8483a', max: SW - 20 });
     S.wrapText(L.DISCLAIMER, SX + 10, SY + 292, SW - 20, 10, { size: 8, color: mute(), maxLines: 3 });
   }
+  // ---------- Music (D53): your list, played from your own copies ----------
+  const MU = typeof StrikerMusic !== 'undefined' && StrikerMusic.list ? StrikerMusic : null;
+  // A short "now playing" note, except in a match or a drill.
+  if (MU) MU.on(kind => { if (kind === 'play' && MU.current && !['match', 'drill'].includes(S.scr().name)) { const s = MU.song(MU.current); S.toast(`Now playing: ${s.title} · ${s.artist}`); } });
+  const panelFill = () => tier() === 0 ? '#9aab78' : '#fff';
+  function drawMusic() {
+    const sub = S.scr().sub;
+    appHeader('Music', sub.song ? () => { sub.song = null; S.focus(null); } : undefined);
+    if (!MU) { S.wrapText('Music is not available in this view.', SX + 10, SY + 60, SW - 20, 11, { size: 9, color: mute() }); return; }
+    if (sub.song && MU.song(sub.song)) { drawSong(sub); return; }
+    const g = ctx(), cur = MU.current ? MU.song(MU.current) : null, pr = MU.progress(), any = MU.playable().length;
+    // Now playing: the song, its time and the controls.
+    S.panel(SX + 8, SY + 42, SW - 16, 76, { fill: panelFill(), stroke: C.line, radius: 8 });
+    appIcon('music', SX + 14, SY + 48, 24);
+    S.text(cur ? cur.title : 'Nothing playing', SX + 44, SY + 58, { size: 10, color: inner(), max: SW - 60 });
+    S.text(cur ? cur.artist : any ? 'Press play' : 'Tap + on a song to add your copy', SX + 44, SY + 70, { size: 8, color: mute(), max: SW - 60 });
+    S.bar(SX + 14, SY + 76, SW - 28, 4, pr.d ? pr.t / pr.d : 0, APP.music[2]);
+    S.text(`${MU.clock(pr.t)} / ${MU.clock(pr.d)}`, SX + 14, SY + 89, { size: 7, color: mute() });
+    S.text(`Volume ${Math.round(MU.volume * 100)}%`, SX + SW - 14, SY + 89, { size: 7, color: mute(), align: 'right' });
+    S.button('mu-prev', SX + 14, SY + 93, 34, 20, '◀◀', { size: 8, radius: 6, disabled: !any, onPress: () => MU.gesture(() => MU.prev()) });
+    S.button('mu-play', SX + 52, SY + 93, 48, 20, MU.playing ? 'II' : '▶', { size: 10, radius: 6, primary: true, disabled: !any, onPress: () => MU.gesture(() => MU.toggle()) });
+    S.button('mu-next', SX + 104, SY + 93, 34, 20, '▶▶', { size: 8, radius: 6, disabled: !any, onPress: () => MU.gesture(() => MU.next()) });
+    S.button('mu-vol-', SX + SW - 60, SY + 93, 22, 20, '-', { size: 10, radius: 6, disabled: MU.volume <= 0, onPress: () => MU.setVolume(MU.volume - .1) });
+    S.button('mu-vol+', SX + SW - 36, SY + 93, 22, 20, '+', { size: 10, radius: 6, disabled: MU.volume >= 1, onPress: () => MU.setVolume(MU.volume + .1) });
+    // Your list: a tap plays a song you have a file for, or opens it to add one; the button on the right opens any song.
+    const list = MU.list(), per = 6, pages = Math.max(1, Math.ceil(list.length / per)), page = L.clamp(sub.page || 0, 0, pages - 1);
+    S.text(`Your list · ${list.length} songs · ${any} ready`, SX + 10, SY + 130, { size: 9, color: inner() });
+    list.slice(page * per, page * per + per).forEach((s, i) => {
+      const y = SY + 135 + i * 24, n = page * per + i + 1, on = s.id === MU.current;
+      S.button('mu-' + s.id, SX + 8, y, SW - 42, 22, '', { radius: 6, selected: on, onPress: () => { if (s.ready) MU.gesture(() => MU.play(s.id)); else { sub.song = s.id; S.focus(null); } } });
+      g.fillStyle = on && MU.playing ? APP.music[2] : C.good; g.strokeStyle = mute(); g.lineWidth = 1;
+      g.beginPath(); g.arc(SX + 18, y + 11, 3.5, 0, Math.PI * 2); if (s.ready) g.fill(); else g.stroke();
+      S.text(`${n}. ${s.title}`, SX + 27, y + 10, { size: 9, color: inner(), max: SW - 74 });
+      S.text(s.artist, SX + 27, y + 19, { size: 7, color: mute(), max: SW - 74 });
+      S.button('mu-i-' + s.id, SX + SW - 32, y, 24, 22, s.ready ? 'i' : '+', { size: 10, radius: 6, onPress: () => { sub.song = s.id; S.focus(null); } });
+    });
+    const by = SY + 135 + per * 24 + 2;
+    if (pages > 1) {
+      S.button('mu-page-', SX + 8, by, 24, 20, '◀', { size: 9, radius: 6, disabled: page === 0, onPress: () => { sub.page = page - 1; } });
+      S.button('mu-page+', SX + SW - 32, by, 24, 20, '▶', { size: 9, radius: 6, disabled: page >= pages - 1, onPress: () => { sub.page = page + 1; } });
+      S.text(`${page + 1}/${pages}`, SX + SW / 2, by + 32, { size: 7, color: mute(), align: 'center' });
+    }
+    S.button('mu-add', SX + 36, by, SW - 72, 20, '+ Add another song', { size: 8, radius: 6, onPress: () => { MU.note = ''; MU.pick(null); } });
+    const note = MU.note || (!MU.loaded ? 'Loading your songs…' : MU.persist ? 'Your files stay on this device.' : 'Your files last until you close the page.');
+    S.text(note, SX + 10, SY + SH_ - 6, { size: 7, color: MU.note ? (C.bad || '#b8483a') : mute(), max: pages > 1 ? SW / 2 - 24 : SW - 20 });
+  }
+  function drawSong(sub) {
+    const s = MU.list().find(x => x.id === sub.song), on = s.id === MU.current;
+    let y = wrapLines(s.title, SX + 10, SY + 58, SW - 20, 14, { size: 12, color: inner(), maxLines: 2 });
+    S.text(s.artist, SX + 10, y + 4, { size: 10, color: inner(), max: SW - 20 });
+    if (!s.own) S.text(`${s.album} · ${s.year}`, SX + 10, y + 18, { size: 9, color: mute(), max: SW - 20 });
+    y += 30;
+    S.panel(SX + 8, y, SW - 16, 30, { fill: panelFill(), stroke: C.line, radius: 7 });
+    S.text(s.ready ? 'Your copy' : 'No file yet', SX + 16, y + 12, { size: 9, color: s.ready ? C.good : mute() });
+    S.text(s.ready ? s.file : 'Add a file of this song from your device.', SX + 16, y + 24, { size: 8, color: mute(), max: SW - 32 });
+    y += 38;
+    const btn = (id, label, opts, fn) => { S.button(id, SX + 10, y, SW - 20, 24, label, { size: 9, radius: 7, ...opts, onPress: fn }); y += 28; };
+    if (s.ready) btn('mu-s-play', on && MU.playing ? 'Pause' : 'Play', { primary: true }, () => MU.gesture(() => { if (on && MU.playing) MU.pause(); else MU.play(s.id); }));
+    btn('mu-s-file', s.ready ? 'Replace your copy' : 'Add your copy', { primary: !s.ready }, () => { MU.note = ''; MU.pick(s.id); });
+    if (!s.own) btn('mu-s-find', 'Find it on YouTube (new tab)', {}, () => MU.gesture(() => { if (!MU.find(s.id)) S.toast('The browser did not open a new tab'); }));
+    if (s.own) btn('mu-s-del', 'Remove from your list', {}, () => { MU.remove(s.id); sub.song = null; S.toast(`${s.title} removed`); });
+    else if (s.ready) btn('mu-s-del', 'Remove your copy', {}, () => { MU.remove(s.id); S.toast('File removed'); });
+    S.wrapText('The game has no recordings: add a file of the song (MP3, M4A, WAV…). It plays as you play, in the city, at training and in matches.', SX + 10, y + 6, SW - 20, 10, { size: 8, color: mute(), maxLines: 4 });
+    if (MU.note) S.text(MU.note, SX + 10, SY + SH_ - 8, { size: 7, color: C.bad || '#b8483a', max: SW - 20 });
+  }
+  const wrapLines = (t, x, y, w, lh, o) => S.wrapText(t, x, y, w, lh, o);
+
   // Side jobs this week in this city, and the side games with your best scores. Tap one to track it.
   function drawJobs() {
     const c = career(), sub = S.scr().sub, tab = sub.tab || 'jobs';
@@ -518,7 +586,7 @@ const StrikerPhone = S => {
     });
     S.wrapText('Tap a game to find it. Keepy-uppy by the park pitch, the crossbar at the training pitch, football tennis on the beach or park, quiz night at the café from 18:00.', SX + 8, SY + 66 + 4 * 46 + 10, SW - 16, 10, { size: 8, color: mute(), maxLines: 4 });
   }
-  const IN_APP = { jobs: drawJobs, messages: drawMessages, contacts: drawContacts, bank: drawBank, garage: drawGarage, social: drawSocial, news: drawNews, camera: drawCamera, gallery: drawGallery, flights: drawFlights, fitness: drawFitness, weather: drawWeather, scout: drawScout, settings: drawSettings };
+  const IN_APP = { music: drawMusic, jobs: drawJobs, messages: drawMessages, contacts: drawContacts, bank: drawBank, garage: drawGarage, social: drawSocial, news: drawNews, camera: drawCamera, gallery: drawGallery, flights: drawFlights, fitness: drawFitness, weather: drawWeather, scout: drawScout, settings: drawSettings };
 
   // ---------- Home screen ----------
   function draw() {

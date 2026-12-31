@@ -2505,6 +2505,46 @@ open goal but will decide to pass it"), in matches:
   and finishing, `GOAL` and `BAR` exported); `tests/logic.test.cjs` (three
   new tests).
 
+## D53 — Football Striker: a music list on the phone (added 2026-12-31)
+
+**Decision:** At the user's request ("Can u add a music list / Include these
+songs …"), the phone has a **Music** app (on every phone, after Garage on the home
+screen) holding the user's list, in their order:
+1. Pain, PinkPantheress (to hell with it, 2021)
+2. The Largest, BigXthaPlug (Take Care, 2024); the user wrote "Largest"
+3. Ni\*\*as in Paris, JAY-Z & Kanye West (Watch the Throne, 2011), the title
+   starred as the user wrote it
+4. Sugar on My Tongue, Tyler, the Creator (CHROMAKOPIA, 2024)
+5. 90210, Travis Scott ft. Kacy Hill (Rodeo, 2015)
+6. Pink + White, Frank Ocean (Blonde, 2016)
+7. Father Stretch My Hands, Pt. 1, Kanye West (The Life of Pablo, 2016)
+
+**The recordings are not in the game.** They are copyrighted, and the game
+must stay free, static and offline with nothing to download from a backend
+(AGENTS.md), so it carries no audio, lyrics or sound-alikes of them. Instead:
+- **Your copy:** each song takes an audio file from the player's device (`+`,
+  "Add your copy"); it plays from the list, and goes on in the city, at
+  training and in matches. More songs of the player's own can be added (up to
+  30). Files stay on the device in IndexedDB where the browser allows, never in
+  the career or save codes, so a save code stays small and holds no music.
+- **Find it:** opens a YouTube search for the song in a new tab, to listen or
+  to find where to buy it. Inside claude.ai the new tab may be refused; the
+  app says so.
+- **Player:** play/pause, previous (back to the start first, after 3 s), next,
+  volume in tenths; at a song's end the next song with a file plays, round the
+  list. A short "Now playing" note shows, except in a match or a drill.
+- **Gestures:** a file picker, a new tab or the first sound start inside the tap
+  or key that asked for them: for a touch, on the click after the finger lifts.
+
+**Help** now has two pages of six blocks: with the World Cup block (D49) the
+Matches block had been drawn below the screen; Music joins it on page 2,
+where a block has room for its whole text.
+
+**Files:** `music.js` (new: the list, the player, its storage); `phone.js`
+(the Music app, its icon and screens); `game.js` (Help pages and the Music
+entry); `index.html` (loads `music.js` before `phone.js`); `source.html`;
+`tests/logic.test.cjs` (three new tests); `docs/GAME_DEVELOPMENT.md`.
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files
