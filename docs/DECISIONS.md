@@ -2442,6 +2442,27 @@ player could only pass along the ground, lob the ringed team-mate or shoot.
   `game.js` (L and C keys, the pre-match card, help); `trees.js` (perk
   labels); `tests/logic.test.cjs` (four new tests).
 
+## D51 — Football Striker: team-mates run with the play (added 2026-12-31)
+
+**Decision:** The user said the team-mates "are really slow". Measured on
+the right wing, sprinting with the ball, you went 148–173 px/s while your
+forwards followed at 87–126: off the ball every AI player moved at 82% of
+his pace (a jog) and carried the ball at 86%. Now:
+- your team-mates are 6% quicker than players of the same rating on the
+  other side (`MATE_PACE`);
+- a team-mate whose spot is more than 70 px away runs to it: at 112% of his
+  pace up with your team's attack (`MATE_RUN`), at full pace back when it
+  breaks down (`MATE_BACK`); near his spot he still jogs;
+- a team-mate on the ball carries it at full pace (`MATE_CARRY`).
+The other side is unchanged. In the same run the striker and the far winger
+now follow at 147–160 px/s. Over 24 first halves played by the AI alone
+(you standing still), goals went from 4–18 to 7–21 and shots from 24–99 to
+32–94.
+- **Not included:** the bigger goals and team-mates shooting at an open goal
+  instead of passing, asked for in the same message; that work was stopped
+  before it was made.
+- **Files:** `matchplay.js`; `tests/logic.test.cjs` (one new test).
+
 ## Maintaining this record
 
 For a new decision, add a stable D-number, date, choice, reason, affected files

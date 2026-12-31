@@ -702,7 +702,36 @@ Docs: D26. Asset token `2026-12-14.7`. The claude.ai page was updated.
 **Not verified:** how it looks and runs by hand on a phone, Safari, Firefox
 and physical devices.
 
-## Football Striker CROSS button in matches (2026-12-30, latest)
+## Football Striker team-mates' pace (2026-12-31, latest)
+
+**Changes** (D51): `matchplay.js`: your team-mates are 6% quicker than the
+same rating on the other side, run (112% of their pace) to a spot more than
+70 px away while your team attacks and at full pace back when it breaks
+down, and carry the ball at full pace instead of 86%.
+
+Docs: D51. Asset token `2026-12-31.1`. The claude.ai page was updated.
+
+**Checks:**
+- `node --test tests/logic.test.cjs`: 94 passed (93 before, one new): with
+  you sprinting up the right wing for four seconds, the striker and the far
+  winger cover more than 80% of your distance, and every team-mate's pace is
+  1.06 times the rating formula while the other side's is 1.
+- A headless measurement (not committed), sprinting up the right wing for
+  four seconds: before, you went 148 (all stats 55) or 173
+  (stats 80) px/s and the forwards 87–126; after, the forwards 87–160 (the
+  near winger stays wide, as before).
+- 24 first halves with you standing still (not committed): goals 4–18 and
+  shots 24–99 before; 7–21 and 32–94 after.
+- `SKIP_FIREFOX=1 node tests/browser.cjs`, `SKIP_FIREFOX=1 node
+  tests/focus-browser.cjs` and `node tests/input-browser.cjs` passed.
+- Chromium, the debug copy: the CROSS flow from D50 again (wing cross with
+  L, a tap on the button, own half refused), no console errors.
+- The single-file builds (plain and `--claude` inside a page body) load
+  with no console errors.
+
+Not checked: a whole match played by hand; a phone or tablet in hand.
+
+## Football Striker CROSS button in matches (2026-12-30)
 
 **Changes** (D50):
 - `matchplay.js`: a CROSS action (touch button, L or C key) with the ball in

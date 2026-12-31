@@ -5,6 +5,9 @@
 const StrikerMatch = (() => {
   let S = null;
   const PL = 1320, PWD = 840, M = 132, GOAL = 38, BAR = 24, HALF = 225;
+  // Your team-mates' pace (D51): a little quicker than the same rating on the other side, and they run (MATE_RUN) to
+  // a spot well away, up with an attack or back when it breaks down, and carry the ball at MATE_CARRY, not a jog.
+  const MATE_PACE = 1.06, MATE_RUN = 1.12, MATE_BACK = 1, MATE_CARRY = 1;
   const STAND = M - 44; // depth of the stands around the pitch (the rest is boards and run-off)
   const FW = PL + M * 2, FH = PWD + M * 2;
   const FORMATION = [[.04, .5], [.24, .14], [.2, .38], [.2, .62], [.24, .86], [.42, .5], [.54, .3], [.54, .7], [.76, .16], [.8, .5], [.76, .84]];
@@ -58,7 +61,7 @@ const StrikerMatch = (() => {
       const r = (team ? themR : usR + (human ? 0 : fx.mateRating || 0)) + (rng() * 6 - 3);
       players.push({
         team, slot, gk: slot === 0, human, r, x: 0, y: 0, vx: 0, vy: 0, dir: team ? 'left' : 'right', anim: 0, stun: 0, cd: 0, think: 0,
-        speed: human ? (114 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 50) * (1 + (fx.tapPower || 0)) : 128 + (r - 60) * 1.5,
+        speed: human ? (114 + (s('sprintSpeed') * .6 + s('acceleration') * .4) * 50) * (1 + (fx.tapPower || 0)) : (128 + (r - 60) * 1.5) * (team ? 1 : MATE_PACE),
         look: human ? career.look : { ...StrikerWorld.randomLook(rng), number: SHIRT_NUMBERS[slot] }, acc: human ? S.equippedAcc() : {},
         kit: slot === 0 ? (team ? gkThem : gkUs) : team ? kitThem : kitUs,
         name: human ? career.name.split(' ').pop() : team ? theirs[slot]?.say || '' : names[slot], full: team ? theirs[slot]?.full : undefined
@@ -1497,7 +1500,10 @@ const StrikerMatch = (() => {
       } else if (opp && !opp.holding && dist(p, opp) < (opp.human ? 100 : 66) && FORMATION[p.slot][0] < .5) {
         steer(p, { x: (opp.x + (p.team ? PL - 12 : 12)) / 2 * .2 + opp.x * .8, y: opp.y }, .9);
         if (dist(p, opp) < 16 && p.cd <= 0) tryTackle(m, p, opp);
-      } else steer(p, target(m, p), .82);
+      } else {
+        const t = target(m, p), far = Math.hypot(t.x - p.x, t.y - p.y) > 70;
+        steer(p, t, p.team === 0 && far ? (owner && owner.team === 0 ? MATE_RUN : MATE_BACK) : .82);
+      }
       move(m, p, dt);
     }
   }
@@ -1534,7 +1540,7 @@ const StrikerMatch = (() => {
     // Dribble towards goal, sliding away from the nearest opponent.
     let rx = 0, ry = 0;
     for (const o of m.players) { if (o.team === p.team) continue; const d = dist(o, p); if (d < 50) { rx += (p.x - o.x) / d * (50 - d); ry += (p.y - o.y) / d * (50 - d); } }
-    steer(p, { x: goalX + (p.team ? 90 : -90), y: PWD / 2 + (p.y - PWD / 2) * .6 + ry * .8 }, .86);
+    steer(p, { x: goalX + (p.team ? 90 : -90), y: PWD / 2 + (p.y - PWD / 2) * .6 + ry * .8 }, p.team ? .86 : MATE_CARRY);
     p.think -= dt;
     if (p.think > 0) return;
     p.think = .35 + rnd() * .45;

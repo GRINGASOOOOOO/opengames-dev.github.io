@@ -3018,3 +3018,16 @@ test('CROSS (D50): a defender who reaches the cross first heads it away', () => 
   }
   assert.ok(cleared >= 4, `the defender deals with it (${cleared}/6)`);
 });
+
+test('Team-mates keep up (D51): forwards run with your attack instead of jogging, and are a touch quicker', () => {
+  const { Match, m } = crossMatch(80, m => { m.me.x = 500; m.me.y = 700; });
+  const fwd = m.players.filter(p => p.team === 0 && !p.human && (p.slot === 8 || p.slot === 9));
+  const x0 = fwd.map(p => p.x), me0 = m.me.x;
+  for (let i = 0; i < 240; i++) { m.inv = 2; Match.update(m, 1 / 60, { x: 1, y: 0, sprint: true }); }
+  assert.equal(m.ball.owner, m.me);
+  const mine = (m.me.x - me0) / 4;
+  fwd.forEach((p, i) => assert.ok((p.x - x0[i]) / 4 > mine * .8, `slot ${p.slot} keeps up: ${((p.x - x0[i]) / 4) | 0} vs your ${mine | 0} px/s`));
+  // Same rating, same pace formula: your side's outfield players are a little quicker than theirs.
+  const pace = p => p.speed / (128 + (p.r - 60) * 1.5);
+  for (const p of m.players.filter(q => !q.human && !q.gk)) assert.ok(Math.abs(pace(p) - (p.team ? 1 : 1.06)) < 1e-9);
+});
