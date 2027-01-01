@@ -21,8 +21,8 @@ const tri=([m,d,l])=>({1:m,2:d,3:l});
 // ---- rarities
 // 31 steps. The first twelve ever made are the even ones up to 22, so old items keep their place
 const RAR=[['Scrap','#9aa0a8'],['Basic','#c2b8a3'],['Common','#dfe6ec'],['Handy','#b6e36a'],['Uncommon','#4fd45c'],['Unusual','#2fc4a0'],['Rare','#4b9bff'],['Super Rare','#5f78ff'],['Epic','#a35cff'],['Heroic','#e065ff'],['Legendary','#ffae2b'],['Fabled','#ff7d2b'],['Mythic','#ff3f74'],['Ancient','#d9a066'],['Divine','#fff0a0'],['Radiant','#ffd84a'],['Stellar','#7fe9ff'],['Galactic','#4f8dff'],['Cosmic','#8f6bff'],['Void','#b04dff'],['Eternal','#3dffc0'],['Infinite','#8affd8'],['Impossible','#ffffff'],['Glitched','#39ff4a'],['Forbidden','#ff2a2a'],['Paradox','#ff8ae8'],['Omega','#ffc400'],['Secret','#c9d4ff'],['Beyond','#00e5ff'],['Trillionth','#ffe9b0'],['Curly','#ffa94d']],TOP=RAR.length-1;
-const SH0=[5,25,160,1100,8e3,6e4,4.5e5,3.5e6,2.6e7,2e8,1.5e9,1e10],WD0=[.72,.95,1.25,1.55,1.9,2.25,2.6,3,3.4,3.9,4.5,5.2],
- SHOT=RAR.map((_,r)=>r>22?1e10*1.42**(r-22):r==1?9:r%2?Math.sqrt(SH0[r>>1]*SH0[(r>>1)+1]):SH0[r/2]),WIDE=RAR.map((_,r)=>r>22?5.2+(r-22)*.16:r%2?(WD0[r>>1]+WD0[(r>>1)+1])/2:WD0[r/2]),
+const SH0=[5,21,130,900,6.5e3,4.8e4,3.6e5,2.8e6,2.1e7,1.6e8,1.1e9,7e9],WD0=[.72,.9,1.15,1.45,1.75,2.1,2.4,2.8,3.15,3.6,4.15,4.8],
+ SHOT=RAR.map((_,r)=>r>22?7e9*1.34**(r-22):r==1?9:r%2?Math.sqrt(SH0[r>>1]*SH0[(r>>1)+1]):SH0[r/2]),WIDE=RAR.map((_,r)=>r>22?4.8+(r-22)*.14:r%2?(WD0[r>>1]+WD0[(r>>1)+1])/2:WD0[r/2]),
  SPN=['Bent Scoop','Lolly Flick','Trowel Dash','Sand Scoop','Shovel Rush','Rust Run','Sizzle Wave','Steel Sweep','Big Bundle','Blue Streak','Road Breaker','Timber','Power Bore','Ruby Quake','Halo Ring','Cloud Cutter','Comet Trail','Lance Beam','Nebula Rip','Black Hole','Sunburst','Clockwork Bore','Planet Crack','The Last Dig'],ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 // ---- tools: name, picture, colours, (old radius), swings a second. Width and special size come from the rarity: WIDE and SHOT
 const G1=['#aeb9c4','#6d7986','#eef4f8'],TL=[
